@@ -1,0 +1,943 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --tbgm-primary: #d93b68;
+  --tbgm-primary-hover: #be2a55;
+  --tbgm-secondary: #ff8fb1;
+  --tbgm-bg: #fff8fa;
+  --tbgm-card: rgba(255, 255, 255, 0.78);
+  --tbgm-border: #f5cdd9;
+  --tbgm-text: #3d222c;
+  --tbgm-muted: #6c4654;
+  --tbgm-font-display: 'Quicksand', system-ui, sans-serif;
+  --tbgm-font-body: 'Nunito', system-ui, sans-serif;
+  --tbgm-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.dark {
+  --tbgm-primary: #f46c92;
+  --tbgm-primary-hover: #ff85a7;
+  --tbgm-secondary: #c9648a;
+  --tbgm-bg: #141c30;
+  --tbgm-card: rgba(234, 243, 255, 0.78);
+  --tbgm-border: #7aa7e8;
+  --tbgm-text: #1e40af;
+  --tbgm-muted: #1d4ed8;
+}
+
+html {
+  background-color: var(--tbgm-bg);
+  overflow-x: clip;
+}
+
+body {
+  font-family: var(--tbgm-font-body);
+  color: var(--tbgm-text);
+  background-color: transparent;
+  overflow-x: clip;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: var(--tbgm-font-body);
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--tbgm-font-display);
+  text-wrap: balance;
+}
+
+.font-mono-num {
+  font-family: var(--tbgm-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle bakery surface & soft shadow (GPU-friendly without per-card backdrop blur lag) */
+.bakery-card {
+  background-color: var(--tbgm-card);
+  border: 1px solid var(--tbgm-border);
+  box-shadow: 0 8px 24px -10px rgba(185, 62, 102, 0.14);
+}
+
+.dark .bakery-card {
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.35);
+}
+
+/* Character-related feature frames & cards background */
+.char-feature-card,
+.char-feature-scope .bakery-card {
+  background-image:
+    linear-gradient(rgba(255, 248, 252, 0.42), rgba(255, 242, 248, 0.48)),
+    url('/assets/aistudio/d1f3637d6a04208e99e4c6148fd62327_57c93fc1.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark .char-feature-card,
+.dark .char-feature-scope .bakery-card {
+  background-image:
+    linear-gradient(rgba(226, 238, 255, 0.36), rgba(216, 232, 255, 0.44)),
+    url('/assets/aistudio/d1f3637d6a04208e99e4c6148fd62327_57c93fc1.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Full-size strawberry bunny background for web navigation menu (Sidebar & Mobile Drawer) */
+.menu-bg-surface {
+  background-image:
+    linear-gradient(rgba(255, 246, 250, 0.28), rgba(255, 238, 246, 0.36)),
+    url('/assets/aistudio/34285285e1a904ef0a2564f68bac5db6_987f2b24.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark .menu-bg-surface {
+  background-image:
+    linear-gradient(rgba(226, 238, 255, 0.32), rgba(216, 232, 255, 0.40)),
+    url('/assets/aistudio/34285285e1a904ef0a2564f68bac5db6_987f2b24.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Full-size bunny & teddy background for Admin Auth unlock modal */
+.admin-auth-bg {
+  background-image:
+    linear-gradient(rgba(255, 247, 253, 0.34), rgba(248, 238, 255, 0.42)),
+    url('/assets/aistudio/10e769994440cadfa6bcf930a6f48012_e4516b1a.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark .admin-auth-bg {
+  background-image:
+    linear-gradient(rgba(226, 238, 255, 0.38), rgba(216, 232, 255, 0.46)),
+    url('/assets/aistudio/10e769994440cadfa6bcf930a6f48012_e4516b1a.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Full-size pastel pastry bunny/bear background for all Góc Giải Trí menus, cards, shops & modals */
+.entertainment-feature-scope .bakery-card {
+  background-image:
+    linear-gradient(rgba(255, 251, 253, 0.26), rgba(255, 245, 250, 0.34)),
+    url('/assets/aistudio/bcbc389355da578070edd919cecc63d6_63fe7af6.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark .entertainment-feature-scope .bakery-card {
+  background-image:
+    linear-gradient(rgba(226, 238, 255, 0.32), rgba(216, 232, 255, 0.40)),
+    url('/assets/aistudio/bcbc389355da578070edd919cecc63d6_63fe7af6.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Full-size blueberry hydrangea ribbon background for Góc Linh Thú (bubble, popup & handbook modal) */
+.spirit-corner-bg {
+  background-image:
+    linear-gradient(rgba(244, 249, 255, 0.30), rgba(235, 245, 255, 0.38)),
+    url('/assets/aistudio/912f4c2f887530297e95a90db6bc11a3_d9fc7a39.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark .spirit-corner-bg {
+  background-image:
+    linear-gradient(rgba(226, 238, 255, 0.34), rgba(216, 232, 255, 0.42)),
+    url('/assets/aistudio/912f4c2f887530297e95a90db6bc11a3_d9fc7a39.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Full-size strawberry blossom gingham ribbon background for Máy Nghe Nhạc (panel & bubble) */
+.music-player-bg {
+  background-image:
+    linear-gradient(rgba(255, 246, 250, 0.30), rgba(255, 238, 245, 0.40)),
+    url('/assets/aistudio/2aba7993cc0e719941b9594b9faa68c9_3c56d606.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark .music-player-bg {
+  background-image:
+    linear-gradient(rgba(226, 238, 255, 0.34), rgba(216, 232, 255, 0.44)),
+    url('/assets/aistudio/2aba7993cc0e719941b9594b9faa68c9_3c56d606.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* GPU Anti-Lag: Disable expensive multi-pass backdrop-filter blurs across mobile & desktop while preserving translucent surfaces */
+[class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Permanent legible royal-blue (xanh lam) typography across ALL features in Dark Mode */
+.dark body {
+  color: #1e40af;
+}
+
+.dark input,
+.dark textarea,
+.dark select {
+  color: #1e40af;
+  background-color: rgba(239, 246, 255, 0.86);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #2563eb;
+  opacity: 0.78;
+}
+
+.dark .bakery-card {
+  color: #1e40af;
+}
+
+.dark [class*="dark:bg-black/"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-slate-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-slate-800"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-zinc-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-zinc-800"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-rose-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-rose-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-pink-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-pink-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-amber-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-amber-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-sky-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-sky-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-emerald-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-emerald-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-violet-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-violet-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-indigo-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-indigo-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-purple-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-purple-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-fuchsia-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-red-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-red-900"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-teal-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-yellow-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-orange-950"]:not(.pointer-events-none):not(.fixed),
+.dark [class*="dark:bg-blue-950"]:not(.pointer-events-none):not(.fixed) {
+  background-color: rgba(232, 242, 255, 0.78) !important;
+  color: #000000;
+}
+
+/* Unlimited Custom Text Color Override (fast inheritance without expensive universal :not(* ) descendant scans) */
+.custom-text-active body,
+.custom-text-active .bakery-card {
+  color: var(--tbgm-custom-text) !important;
+}
+
+.custom-text-active input,
+.custom-text-active textarea,
+.custom-text-active select {
+  color: var(--tbgm-custom-text) !important;
+}
+
+.custom-text-active input::placeholder,
+.custom-text-active textarea::placeholder {
+  color: var(--tbgm-custom-text) !important;
+  opacity: 0.65;
+}
+
+/* Exempt white-text banners and image overlays */
+.tbgm-text-color-exempt,
+.tbgm-text-color-exempt h1,
+.tbgm-text-color-exempt h2,
+.tbgm-text-color-exempt h3,
+.tbgm-text-color-exempt p,
+.tbgm-text-color-exempt span {
+  color: #ffffff;
+}
+
+/* Permanent white / black text overlaid on character card images (locked to 2 colors across Light/Dark modes) */
+.tbgm-img-text-white,
+.tbgm-img-text-white * {
+  color: #ffffff !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 10px rgba(0, 0, 0, 0.68);
+}
+
+.tbgm-img-text-black,
+.tbgm-img-text-black * {
+  color: #000000 !important;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.98), 0 0 10px rgba(255, 255, 255, 0.88);
+}
+
+.tbgm-permanent-black,
+.tbgm-permanent-black *,
+.dark .tbgm-permanent-black,
+.dark .tbgm-permanent-black *,
+.custom-text-active .tbgm-permanent-black,
+.custom-text-active .tbgm-permanent-black * {
+  color: #000000 !important;
+}
+
+/* Global safeguard: turn washed-out pastel dark:text-* / dark:text-white inside bright feature cards & modals into crisp #000000 */
+.dark :is(
+  [class*="dark:text-pink-100"],
+  [class*="dark:text-pink-200"],
+  [class*="dark:text-pink-300"],
+  [class*="dark:text-rose-100"],
+  [class*="dark:text-rose-200"],
+  [class*="dark:text-rose-300"],
+  [class*="dark:text-emerald-100"],
+  [class*="dark:text-emerald-200"],
+  [class*="dark:text-emerald-300"],
+  [class*="dark:text-emerald-400"],
+  [class*="dark:text-amber-100"],
+  [class*="dark:text-amber-200"],
+  [class*="dark:text-amber-300"],
+  [class*="dark:text-sky-100"],
+  [class*="dark:text-sky-200"],
+  [class*="dark:text-sky-300"],
+  [class*="dark:text-purple-100"],
+  [class*="dark:text-purple-200"],
+  [class*="dark:text-purple-300"],
+  [class*="dark:text-violet-100"],
+  [class*="dark:text-violet-200"],
+  [class*="dark:text-violet-300"],
+  [class*="dark:text-fuchsia-100"],
+  [class*="dark:text-fuchsia-200"],
+  [class*="dark:text-fuchsia-300"],
+  [class*="dark:text-indigo-100"],
+  [class*="dark:text-indigo-200"],
+  [class*="dark:text-indigo-300"],
+  [class*="dark:text-teal-100"],
+  [class*="dark:text-teal-200"],
+  [class*="dark:text-teal-300"],
+  [class*="dark:text-zinc-100"],
+  [class*="dark:text-zinc-200"],
+  [class*="dark:text-zinc-300"],
+  [class*="dark:text-slate-100"],
+  [class*="dark:text-slate-200"],
+  [class*="dark:text-slate-300"],
+  [class*="dark:text-red-100"],
+  [class*="dark:text-red-200"],
+  [class*="dark:text-red-300"],
+  [class*="dark:text-blue-100"],
+  [class*="dark:text-blue-200"],
+  [class*="dark:text-blue-300"],
+  [class*="dark:text-yellow-100"],
+  [class*="dark:text-yellow-200"],
+  [class*="dark:text-yellow-300"],
+  [class*="dark:text-orange-100"],
+  [class*="dark:text-orange-200"],
+  [class*="dark:text-orange-300"],
+  [class*="dark:text-white"]
+):not(.tbgm-text-color-exempt):not(.tbgm-text-color-exempt *):not(.tbgm-img-text-white):not(.tbgm-img-text-white *):not(.bakery-btn-primary):not(.bakery-btn-primary *):not([class*="bg-gradient-to-"]):not([class*="dark:bg-blue-"]):not([class*="bg-pink-600"]):not([class*="bg-emerald-600"]):not([class*="bg-emerald-500"]):not([class*="bg-rose-500"]):not([class*="bg-rose-600"]):not([class*="bg-violet-600"]):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-black/4"]):not([class*="bg-black/5"]):not([class*="bg-black/6"]):not([class*="bg-black/7"]) {
+  color: #000000 !important;
+}
+
+.bakery-btn-primary {
+  background-color: var(--tbgm-primary);
+  color: #ffffff;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.bakery-btn-primary:hover:not(:disabled) {
+  background-color: var(--tbgm-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -4px rgba(217, 59, 104, 0.35);
+}
+
+.bakery-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+/* Floating ambient particles (compositor-only) */
+@keyframes tbgm-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-12px) scale(1.06);
+    opacity: 0.55;
+  }
+}
+
+@keyframes tbgm-sparkle-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-tbgm-float {
+  animation: tbgm-float 7s ease-in-out infinite;
+}
+
+/* Cute sweet Daily Mission celebration animations */
+@keyframes tbgm-sweet-rise {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.45) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(calc(var(--sweet-drift-x, 0px) * 0.25), -14vh, 0) scale(1.12)
+      rotate(calc(var(--sweet-rot, 0deg) * 0.4));
+  }
+  75% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--sweet-drift-x, 0px), -82vh, 0) scale(0.88)
+      rotate(var(--sweet-rot, 0deg));
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-sweet-burst {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.3);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(
+        calc(-50% + var(--sweet-dx, 0px)),
+        calc(-50% + var(--sweet-dy, 0px)),
+        0
+      )
+      scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-sweet-banner {
+  0% {
+    transform: translate3d(0, -18px, 0) scale(0.82);
+    opacity: 0;
+  }
+  14% {
+    transform: translate3d(0, 3px, 0) scale(1.03);
+    opacity: 1;
+  }
+  22% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -14px, 0) scale(0.94);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-mascot-hop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg) scale(1);
+  }
+  35% {
+    transform: translateY(-7px) rotate(6deg) scale(1.12);
+  }
+  65% {
+    transform: translateY(-2px) rotate(-3deg) scale(1.04);
+  }
+}
+
+@keyframes tbgm-harvest-float {
+  0% {
+    transform: translate3d(0, 10px, 0) scale(0.65);
+    opacity: 0;
+  }
+  18% {
+    transform: translate3d(0, -6px, 0) scale(1.08);
+    opacity: 1;
+  }
+  72% {
+    transform: translate3d(0, -28px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -48px, 0) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-harvest-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-currency-bump {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.07);
+  }
+  65% {
+    transform: scale(0.985);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes tbgm-delta-rise {
+  0% {
+    transform: translate3d(0, 8px, 0) scale(0.78);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(0, -2px, 0) scale(1.06);
+    opacity: 1;
+  }
+  78% {
+    transform: translate3d(0, -14px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -24px, 0) scale(0.94);
+    opacity: 0;
+  }
+}
+
+.animate-tbgm-sweet-rise {
+  animation-name: tbgm-sweet-rise;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+.animate-tbgm-sweet-burst {
+  animation: tbgm-sweet-burst 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-tbgm-sweet-banner {
+  animation: tbgm-sweet-banner 2.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-tbgm-mascot-hop {
+  animation: tbgm-mascot-hop 0.85s ease-in-out infinite;
+}
+
+.animate-tbgm-harvest-float {
+  animation: tbgm-harvest-float 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-tbgm-harvest-ring {
+  animation: tbgm-harvest-ring 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-tbgm-currency-bump {
+  animation: tbgm-currency-bump 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-tbgm-delta-rise {
+  animation: tbgm-delta-rise 1.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Seasonal garden particle animations (compositor-only: transform & opacity) */
+@keyframes tbgm-season-petal-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.85);
+    opacity: 0;
+  }
+  14% {
+    opacity: var(--season-peak-opacity, 0.8);
+  }
+  50% {
+    transform: translate3d(calc(var(--season-drift-x, 40px) * 0.65), calc(var(--season-travel-y, 520px) * 0.5), 0)
+      rotate(calc(var(--season-rot, 150deg) * 0.55)) scale(1);
+  }
+  86% {
+    opacity: var(--season-peak-opacity, 0.8);
+  }
+  100% {
+    transform: translate3d(var(--season-drift-x, 40px), var(--season-travel-y, 520px), 0)
+      rotate(var(--season-rot, 150deg)) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-season-firefly-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--season-peak-opacity, 0.85);
+    transform: translate3d(calc(var(--season-drift-x, 24px) * 0.3), calc(var(--season-travel-y, 520px) * -0.18), 0) scale(1.1);
+  }
+  52% {
+    opacity: 0.45;
+    transform: translate3d(calc(var(--season-drift-x, 24px) * -0.4), calc(var(--season-travel-y, 520px) * -0.5), 0) scale(0.85);
+  }
+  82% {
+    opacity: var(--season-peak-opacity, 0.85);
+    transform: translate3d(calc(var(--season-drift-x, 24px) * 0.75), calc(var(--season-travel-y, 520px) * -0.82), 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(var(--season-drift-x, 24px), calc(var(--season-travel-y, 520px) * -1), 0) scale(0.65);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-season-leaf-drift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9);
+    opacity: 0;
+  }
+  14% {
+    opacity: var(--season-peak-opacity, 0.85);
+  }
+  38% {
+    transform: translate3d(calc(var(--season-drift-x, 54px) * 0.7), calc(var(--season-travel-y, 520px) * 0.38), 0)
+      rotate(calc(var(--season-rot, 220deg) * 0.4)) scale(1.04);
+  }
+  70% {
+    transform: translate3d(calc(var(--season-drift-x, 54px) * 0.2), calc(var(--season-travel-y, 520px) * 0.72), 0)
+      rotate(calc(var(--season-rot, 220deg) * 0.75)) scale(0.96);
+  }
+  86% {
+    opacity: var(--season-peak-opacity, 0.85);
+  }
+  100% {
+    transform: translate3d(var(--season-drift-x, 54px), var(--season-travel-y, 520px), 0)
+      rotate(var(--season-rot, 220deg)) scale(0.88);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-season-snow-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: var(--season-peak-opacity, 0.85);
+  }
+  50% {
+    transform: translate3d(calc(var(--season-drift-x, 22px) * -0.5), calc(var(--season-travel-y, 520px) * 0.5), 0)
+      rotate(calc(var(--season-rot, 160deg) * 0.5));
+  }
+  86% {
+    opacity: var(--season-peak-opacity, 0.85);
+  }
+  100% {
+    transform: translate3d(var(--season-drift-x, 22px), var(--season-travel-y, 520px), 0)
+      rotate(var(--season-rot, 160deg));
+    opacity: 0;
+  }
+}
+
+.animate-tbgm-season-petal-fall {
+  animation-name: tbgm-season-petal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-season-firefly-rise {
+  animation-name: tbgm-season-firefly-rise;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-season-leaf-drift {
+  animation-name: tbgm-season-leaf-drift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-season-snow-fall {
+  animation-name: tbgm-season-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes tbgm-spirit-stroll {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-4px) rotate(-3deg);
+  }
+  75% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+@keyframes tbgm-spirit-emote {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(0, -2px, 0) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-tbgm-spirit-stroll {
+  animation: tbgm-spirit-stroll 0.55s ease-in-out infinite;
+}
+
+.animate-tbgm-spirit-emote {
+  animation: tbgm-spirit-emote 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes tbgm-garden-dissolve-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tbgm-garden-dissolve-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+
+.animate-tbgm-garden-dissolve-in {
+  animation: tbgm-garden-dissolve-in 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.animate-tbgm-garden-dissolve-out {
+  animation: tbgm-garden-dissolve-out 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+/* Cute, zero-lag compositor-only Monthly Check-In button & card animations */
+@keyframes tbgm-checkin-stamp {
+  0% {
+    transform: scale(0.86);
+  }
+  38% {
+    transform: scale(1.09) translateY(-3px);
+  }
+  70% {
+    transform: scale(0.97);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tbgm-checkin-badge-pop {
+  0% {
+    transform: scale(0.2) rotate(-32deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.28) rotate(10deg);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(0.94) rotate(-4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-checkin-ripple {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-checkin-puff {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(
+        calc(-50% + var(--puff-x, 0px)),
+        calc(-50% + var(--puff-y, -48px)),
+        0
+      )
+      scale(1.08)
+      rotate(var(--puff-rot, 16deg));
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-checkin-praise {
+  0% {
+    transform: translate3d(-50%, 6px, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(-50%, -10px, 0) scale(1.04);
+    opacity: 1;
+  }
+  76% {
+    transform: translate3d(-50%, -26px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-50%, -42px, 0) scale(0.94);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-checkin-banner-in {
+  0% {
+    transform: translate3d(0, -8px, 0) scale(0.95);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, 1px, 0) scale(1.015);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-tbgm-checkin-stamp {
+  animation: tbgm-checkin-stamp 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.animate-tbgm-checkin-badge-pop {
+  animation: tbgm-checkin-badge-pop 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-checkin-ripple {
+  animation: tbgm-checkin-ripple 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-checkin-puff {
+  animation: tbgm-checkin-puff 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-checkin-praise {
+  animation: tbgm-checkin-praise 960ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-checkin-banner-in {
+  animation: tbgm-checkin-banner-in 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tbgm-float,
+  .animate-tbgm-sweet-rise,
+  .animate-tbgm-sweet-burst,
+  .animate-tbgm-sweet-banner,
+  .animate-tbgm-mascot-hop,
+  .animate-tbgm-harvest-float,
+  .animate-tbgm-harvest-ring,
+  .animate-tbgm-currency-bump,
+  .animate-tbgm-delta-rise,
+  .animate-tbgm-season-petal-fall,
+  .animate-tbgm-season-firefly-rise,
+  .animate-tbgm-season-leaf-drift,
+  .animate-tbgm-season-snow-fall,
+  .animate-tbgm-spirit-stroll,
+  .animate-tbgm-spirit-emote,
+  .animate-tbgm-garden-dissolve-in,
+  .animate-tbgm-garden-dissolve-out,
+  .animate-tbgm-checkin-stamp,
+  .animate-tbgm-checkin-badge-pop,
+  .animate-tbgm-checkin-ripple,
+  .animate-tbgm-checkin-puff,
+  .animate-tbgm-checkin-praise,
+  .animate-tbgm-checkin-banner-in {
+    animation: none !important;
+  }
+}
+
+/* Custom pastel scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(217, 59, 104, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(217, 59, 104, 0.5);
+}

@@ -1,0 +1,202 @@
+import React from 'react';
+import {
+  BookHeart,
+  FolderHeart,
+  Gamepad2,
+  Globe2,
+  Heart,
+  Home,
+  Image as ImageIcon,
+  LayoutGrid,
+  PlusCircle,
+  Settings,
+  Tags,
+  Terminal,
+  X,
+} from 'lucide-react';
+import { useBakery } from '../context/BakeryContext';
+import type { AppRoute } from '../types';
+
+interface SidebarProps {
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onCloseMobile }) => {
+  const {
+    route,
+    setRoute,
+    isAdmin,
+    openCharacterEditor,
+    characters,
+    entertainment,
+    setActiveEntertainmentLocation,
+    setVaultGenreFilter,
+  } = useBakery();
+
+  const favCount = characters.filter((c) => c.favorite).length;
+  const newDailyQuestCount = entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length;
+
+  const bakeryNav: Array<{
+    id: AppRoute;
+    label: string;
+    icon: React.ReactNode;
+    adminOnly?: boolean;
+    count?: number;
+  }> = [
+    { id: 'home', label: 'Trang chủ', icon: <Home className="w-4 h-4" /> },
+    { id: 'editor', label: 'Nướng Nhân Vật Mới', icon: <PlusCircle className="w-4 h-4" />, adminOnly: true },
+    { id: 'vault', label: 'Kho Nhân Vật', icon: <LayoutGrid className="w-4 h-4" />, count: characters.length },
+    { id: 'image-vault', label: 'Kho Ảnh Nhân Vật', icon: <ImageIcon className="w-4 h-4" />, adminOnly: true },
+    { id: 'prompt-vault', label: 'Kho Lưu Trữ Lệnh', icon: <Terminal className="w-4 h-4" /> },
+    { id: 'favorites', label: 'Yêu Thích & Nháp', icon: <Heart className="w-4 h-4" />, count: favCount },
+    { id: 'collections', label: 'Bộ Sưu Tập', icon: <FolderHeart className="w-4 h-4" /> },
+    { id: 'genres', label: 'Kệ Thể Loại & Tag', icon: <Tags className="w-4 h-4" /> },
+    { id: 'worlds', label: 'Lò Nướng Thế Giới', icon: <Globe2 className="w-4 h-4" /> },
+    { id: 'settings', label: 'Góc Bếp & Sao Lưu', icon: <Settings className="w-4 h-4" />, adminOnly: true },
+  ];
+
+  const handleSelect = (id: AppRoute, adminOnly?: boolean) => {
+    onCloseMobile();
+    if (id === 'vault') setVaultGenreFilter(null);
+    if (id === 'editor' && adminOnly) {
+      openCharacterEditor(null);
+      return;
+    }
+    if (id === 'entertainment') {
+      setActiveEntertainmentLocation(null);
+    }
+    setRoute(id);
+  };
+
+  const navContent = (
+    <div className="flex flex-col h-full py-4 px-3 overflow-y-auto">
+      {/* Section 1: Chatbot Character Bakery */}
+      <div className="mb-2 px-3 text-xs font-bold tracking-wide text-[var(--tbgm-text)]/80">
+        Tiệm Bánh Nhân Vật
+      </div>
+      <div className="space-y-1">
+        {bakeryNav
+          .filter((item) => !item.adminOnly || isAdmin)
+          .map((item) => {
+            const active = route === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelect(item.id, item.adminOnly)}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[var(--tbgm-primary)] text-white shadow-sm'
+                    : 'text-[var(--tbgm-text)] hover:bg-white/65 dark:hover:bg-black/35'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="shrink-0">{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="flex items-center gap-1 shrink-0">
+                  {typeof item.count === 'number' && (
+                    <span
+                      className={`text-xs font-mono-num ${
+                        active ? 'text-white/90' : 'text-[var(--tbgm-text)]/75'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+      </div>
+
+      {/* Strict Separation Divider */}
+      <div className="my-4 border-t border-[var(--tbgm-border)]" />
+
+      {/* Section 2: Completely Separate Category — Dream Entertainment */}
+      <div className="mb-2 px-3 text-xs font-bold tracking-wide text-[var(--tbgm-text)]/80">
+        Danh Mục Riêng · Giải Trí
+      </div>
+      <button
+        type="button"
+        onClick={() => handleSelect('entertainment')}
+        className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+          route === 'entertainment'
+            ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md'
+            : 'bg-white/75 dark:bg-black/40 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-rose-400 backdrop-blur-[2px]'
+        }`}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Gamepad2 className="w-4 h-4 shrink-0" />
+          <span className="truncate">Góc Giải Trí</span>
+        </span>
+        {newDailyQuestCount > 0 && (
+          <span
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0 shadow-xs"
+            title={`${newDailyQuestCount} nhiệm vụ hàng ngày mới`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            {newDailyQuestCount}
+          </span>
+        )}
+      </button>
+
+      <div className="mt-2 px-3 text-[11px] leading-relaxed text-[var(--tbgm-text)]/80">
+        25+ địa điểm cày Dream, Candy &amp; Star, Candy Store, 1.025 Pokemon &amp; Điểm Danh Tháng — tách biệt hoàn toàn với Kho Nhân Vật.
+      </div>
+
+      {/* Bottom Bakery Cupcake Note */}
+      <div className="mt-auto pt-6 pb-20 lg:pb-24">
+        <div className="rounded-2xl p-3.5 border border-[var(--tbgm-border)] bg-white/70 dark:bg-black/40 backdrop-blur-[2px] text-center">
+          <div className="text-2xl mb-1" aria-hidden="true">
+            🧁
+          </div>
+          <p className="text-xs font-medium leading-relaxed text-[var(--tbgm-text)]/85">
+            “Bánh hôm nay cũng ngọt như giấc mơ của bạn ♡”
+          </p>
+          <div className="mt-2 pt-2 border-t border-[var(--tbgm-border)] flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[var(--tbgm-primary)]">
+            <BookHeart className="w-3.5 h-3.5" />
+            <span>{isAdmin ? 'Chế độ Chủ Tiệm (Đang mở)' : 'Tiệm Bánh Giấc Mơ · TBGM'}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-[var(--tbgm-border)] menu-bg-surface sticky top-14 sm:top-16 h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)]">
+        {navContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative w-72 max-w-[85vw] h-full menu-bg-surface border-r border-[var(--tbgm-border)] shadow-xl flex flex-col">
+            <div className="flex items-center justify-between px-4 h-14 border-b border-[var(--tbgm-border)] bg-white/40 dark:bg-black/25 backdrop-blur-[2px]">
+              <span className="font-display font-bold text-sm text-[var(--tbgm-text)]">
+                Tiệm Bánh Giấc Mơ
+              </span>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center border border-[var(--tbgm-border)] bg-white/60 dark:bg-black/30 cursor-pointer"
+                aria-label="Đóng menu"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">{navContent}</div>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+});

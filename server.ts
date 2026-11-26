@@ -1,0 +1,2059 @@
+import 'dotenv/config';
+import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function resolveServerPort(): number {
+  const argIdx = process.argv.indexOf('--port');
+  if (argIdx !== -1 && process.argv[argIdx + 1]) {
+    const cliPort = Number(process.argv[argIdx + 1]);
+    if (Number.isInteger(cliPort) && cliPort > 0 && cliPort < 65536) {
+      return cliPort;
+    }
+  }
+  const envPort = Number(process.env.PORT);
+  if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) {
+    return envPort;
+  }
+  return 3000;
+}
+
+const app = express();
+const PORT = resolveServerPort();
+
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, uptime: Math.round(process.uptime()) });
+});
+
+// Lightweight built-in gzip compression for API JSON, HTML, CSS & JS responses
+const COMPRESSIBLE_CONTENT_TYPE = /^(?:text\/|application\/(?:json|javascript|xml|xhtml\+xml)|image\/svg\+xml)/i;
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip')) {
+    next();
+    return;
+  }
+
+  const origSend = res.send.bind(res);
+  res.send = ((body?: unknown) => {
+    if (res.headersSent || res.getHeader('Content-Encoding')) {
+      return origSend(body);
+    }
+    const contentType = String(res.getHeader('Content-Type') || '');
+    const isStringOrBuffer = typeof body === 'string' || Buffer.isBuffer(body);
+    if (!isStringOrBuffer) {
+      return origSend(body);
+    }
+    if (!contentType && Buffer.isBuffer(body)) {
+      return origSend(body);
+    }
+    const buf = typeof body === 'string' ? Buffer.from(body, 'utf8') : body;
+    if (buf.length < 1024 || buf.length > 2 * 1024 * 1024) {
+      return origSend(body);
+    }
+    if (contentType && !COMPRESSIBLE_CONTENT_TYPE.test(contentType)) {
+      return origSend(body);
+    }
+    if (!contentType && typeof body === 'string') {
+      const trimmed = body.trimStart();
+      res.setHeader(
+        'Content-Type',
+        trimmed.startsWith('<') ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8'
+      );
+    }
+    try {
+      const zipped = zlib.gzipSync(buf, { level: 4 });
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(zipped.length));
+      return origSend(zipped);
+    } catch {
+      return origSend(body);
+    }
+  }) as typeof res.send;
+
+  next();
+});
+
+// Higher body limit strictly scoped to admin catalog sync (may contain avatar data URLs)
+app.use('/api/public/catalog', express.json({ limit: '16mb' }));
+app.use(express.json({ limit: '4mb' }));
+
+// Cache static background/artwork assets in public/assets/aistudio aggressively (works in dev & prod)
+const PUBLIC_ASSETS_DIR = path.resolve(__dirname, 'public', 'assets');
+if (fs.existsSync(PUBLIC_ASSETS_DIR)) {
+  app.use(
+    '/assets',
+    express.static(PUBLIC_ASSETS_DIR, {
+      maxAge: '7d',
+      etag: true,
+      lastModified: true,
+    })
+  );
+}
+
+// ============================================================================
+// Server-Side Permanent Owner Lock (Email + Passcode) & Persistent Sessions
+// ============================================================================
+const ACTIVE_TOKENS = new Map<string, { issuedAt: number; role: 'admin' }>();
+const ADMIN_SESSION_COOKIE = 'tbgm_owner_session';
+
+function stripMatchingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+const PLACEHOLDER_PASSCODE_PATTERNS = [
+  /^MY_ADMIN_PASSCODE$/i,
+  /^YOUR_ADMIN_PASSCODE$/i,
+  /^ADMIN_PASSCODE$/i,
+  /^MY_PASSCODE$/i,
+  /^MY_SECRET/i,
+  /^CHANGE_ME$/i,
+  /^PLACEHOLDER$/i,
+  /^REPLACE_ME$/i,
+];
+
+function resolveOwnerEmail(): string {
+  const raw = stripMatchingQuotes(process.env.OWNER_EMAIL || '').toLowerCase();
+  if (
+    raw &&
+    raw.includes('@') &&
+    !raw.startsWith('my_') &&
+    !raw.startsWith('your_') &&
+    !raw.includes('example.com')
+  ) {
+    return raw;
+  }
+  return 'sylus1012@gmail.com';
+}
+
+// Permanently bound Owner email identity (never exposed in public responses)
+const OWNER_EMAIL = resolveOwnerEmail();
+
+// Per-IP brute-force protection for Owner auth endpoints
+const AUTH_ATTEMPTS = new Map<string, { count: number; resetAt: number }>();
+const MAX_AUTH_ATTEMPTS = 20;
+const AUTH_WINDOW_MS = 5 * 60 * 1000;
+
+function getClientIp(req: express.Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const rec = AUTH_ATTEMPTS.get(ip);
+  if (!rec) return false;
+  if (now > rec.resetAt) {
+    AUTH_ATTEMPTS.delete(ip);
+    return false;
+  }
+  return rec.count >= MAX_AUTH_ATTEMPTS;
+}
+
+function recordFailedAttempt(ip: string): void {
+  const now = Date.now();
+  const rec = AUTH_ATTEMPTS.get(ip);
+  if (!rec || now > rec.resetAt) {
+    AUTH_ATTEMPTS.set(ip, { count: 1, resetAt: now + AUTH_WINDOW_MS });
+  } else {
+    rec.count += 1;
+  }
+}
+
+function clearFailedAttempts(ip: string): void {
+  AUTH_ATTEMPTS.delete(ip);
+}
+
+// Persistent first-run claimed admin scrypt hash + persistent server session key
+const ADMIN_AUTH_DATA_DIR = path.resolve(__dirname, 'data');
+const CLAIMED_ADMIN_STORE_PATH = path.resolve(ADMIN_AUTH_DATA_DIR, 'admin-auth.json');
+let claimedAdminSalt: string | null = null;
+let claimedAdminHash: Buffer | null = null;
+let persistedSessionSecretHex: string | null = null;
+
+function loadClaimedAdminFromDisk(): void {
+  try {
+    if (!fs.existsSync(CLAIMED_ADMIN_STORE_PATH)) return;
+    const raw = fs.readFileSync(CLAIMED_ADMIN_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as {
+      salt?: unknown;
+      hashHex?: unknown;
+      sessionSecretHex?: unknown;
+    };
+    if (
+      typeof parsed.salt === 'string' &&
+      parsed.salt.length >= 16 &&
+      typeof parsed.hashHex === 'string' &&
+      parsed.hashHex.length === 128
+    ) {
+      claimedAdminSalt = parsed.salt;
+      claimedAdminHash = Buffer.from(parsed.hashHex, 'hex');
+    }
+    if (typeof parsed.sessionSecretHex === 'string' && parsed.sessionSecretHex.length >= 64) {
+      persistedSessionSecretHex = parsed.sessionSecretHex;
+    }
+  } catch {
+    // Ignore corrupted claim file cleanly
+  }
+}
+
+function saveAdminAuthStoreToDisk(
+  salt: string | null,
+  hash: Buffer | null,
+  sessionSecretHex: string | null
+): void {
+  try {
+    fs.mkdirSync(ADMIN_AUTH_DATA_DIR, { recursive: true });
+    const payload: Record<string, unknown> = { updatedAt: Date.now() };
+    if (salt && hash) {
+      payload.salt = salt;
+      payload.hashHex = hash.toString('hex');
+    }
+    if (sessionSecretHex) {
+      payload.sessionSecretHex = sessionSecretHex;
+    }
+    fs.writeFileSync(CLAIMED_ADMIN_STORE_PATH, JSON.stringify(payload), 'utf8');
+  } catch {
+    // Keep in-memory state if disk is read-only
+  }
+}
+
+loadClaimedAdminFromDisk();
+
+const TOKEN_SECRET: string = (() => {
+  const envSecret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 32) return envSecret;
+  if (persistedSessionSecretHex) return persistedSessionSecretHex;
+  const generated = crypto.randomBytes(32).toString('hex');
+  persistedSessionSecretHex = generated;
+  saveAdminAuthStoreToDisk(claimedAdminSalt, claimedAdminHash, persistedSessionSecretHex);
+  return generated;
+})();
+
+function hashPasscode(passcode: string, salt: string): Buffer {
+  return crypto.scryptSync(passcode, salt, 64);
+}
+
+function timingSafeCompareStr(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifyOwnerEmail(emailInput: unknown): boolean {
+  if (typeof emailInput !== 'string') return false;
+  const normalized = emailInput.trim().toLowerCase();
+  if (!normalized) return false;
+  return timingSafeCompareStr(normalized, OWNER_EMAIL);
+}
+
+function getConfiguredEnvPasscode(): string | null {
+  const raw = process.env.ADMIN_PASSCODE;
+  if (!raw) return null;
+  const cleaned = stripMatchingQuotes(raw);
+  if (!cleaned) return null;
+  if (PLACEHOLDER_PASSCODE_PATTERNS.some((re) => re.test(cleaned))) {
+    return null;
+  }
+  return cleaned;
+}
+
+function isEnvPasscodeSet(): boolean {
+  return getConfiguredEnvPasscode() !== null;
+}
+
+function isClaimed(): boolean {
+  return Boolean(claimedAdminHash && claimedAdminSalt);
+}
+
+interface SignedAdminPayload {
+  role: 'admin';
+  owner: string;
+  iat: number;
+  jti: string;
+}
+
+function issueAdminToken(): string {
+  const payload: SignedAdminPayload = {
+    role: 'admin',
+    owner: OWNER_EMAIL,
+    iat: Date.now(),
+    jti: crypto.randomBytes(12).toString('hex'),
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+  const token = `${payloadB64}.${sig}`;
+  ACTIVE_TOKENS.set(token, { issuedAt: payload.iat, role: 'admin' });
+  return token;
+}
+
+function verifySignedAdminToken(token?: string): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return false;
+  const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+  if (!timingSafeCompareStr(sig, expectedSig)) return false;
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payloadB64, 'base64url').toString('utf8')
+    ) as Partial<SignedAdminPayload>;
+    return (
+      parsed.role === 'admin' &&
+      typeof parsed.owner === 'string' &&
+      timingSafeCompareStr(parsed.owner, OWNER_EMAIL)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readCookie(req: express.Request, name: string): string | undefined {
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  const pairs = header.split(';');
+  for (const pair of pairs) {
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = pair.slice(0, eqIdx).trim();
+    if (key === name) {
+      const rawVal = pair.slice(eqIdx + 1).trim();
+      try {
+        return decodeURIComponent(rawVal);
+      } catch {
+        return rawVal;
+      }
+    }
+  }
+  return undefined;
+}
+
+function setAdminSessionCookie(req: express.Request, res: express.Response, token: string): void {
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const isHttps = req.secure || fwdProto === 'https';
+  const maxAgeSec = 60 * 60 * 24 * 365 * 10; // 10 years — permanently locked after Owner login
+  const attrs = isHttps
+    ? `Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+    : `Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax`;
+  res.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}; ${attrs}`);
+}
+
+function verifySameOriginForCookieMutation(req: express.Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (String(req.headers['x-requested-with'] || '').trim() === 'TBGM-Admin') return true;
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!expectedHost) return false;
+  const originHeader = String(req.headers.origin || req.headers.referer || '').trim();
+  if (!originHeader) return false;
+  try {
+    const parsedOrigin = new URL(originHeader);
+    return parsedOrigin.host.toLowerCase() === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+function verifyAdminRequest(req: express.Request): boolean {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (verifySignedAdminToken(token)) return true;
+  }
+  const cookieToken = readCookie(req, ADMIN_SESSION_COOKIE);
+  if (cookieToken && verifySignedAdminToken(cookieToken)) {
+    return verifySameOriginForCookieMutation(req);
+  }
+  return false;
+}
+
+// Check admin configuration & current session status (Bearer or HttpOnly persistent Owner cookie)
+app.get('/api/admin/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const authenticated = verifyAdminRequest(req);
+  const envConfigured = isEnvPasscodeSet();
+  const claimed = isClaimed();
+  res.json({
+    authenticated,
+    needsFirstRunClaim: !envConfigured && !claimed,
+    envConfigured,
+  });
+});
+
+// One-time first-run claim when ADMIN_PASSCODE is unset — permanently restricted to Owner email
+app.post('/api/admin/claim', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = getClientIp(req);
+  if (isRateLimited(ip)) {
+    return res.status(429).json({
+      error: 'Bạn đã thử quá nhiều lần. Vui lòng quay lại sau 5 phút.',
+    });
+  }
+  if (isEnvPasscodeSet() || isClaimed()) {
+    return res.status(409).json({
+      error: 'Quyền Chủ Tiệm đã được khóa cố định. Vui lòng đăng nhập bằng tài khoản Chủ Tiệm.',
+    });
+  }
+  if (!verifyOwnerEmail(req.body?.email)) {
+    recordFailedAttempt(ip);
+    return res.status(403).json({
+      error: 'Chỉ đúng tài khoản Chủ Tiệm mới được phép kích hoạt quyền này.',
+    });
+  }
+  const passcode =
+    typeof req.body?.passcode === 'string' ? req.body.passcode.trim().normalize('NFC') : '';
+  if (passcode.length < 4 || passcode.length > 64) {
+    return res.status(400).json({
+      error: 'Mật khẩu Chủ Tiệm cần dài từ 4 đến 64 ký tự.',
+    });
+  }
+  claimedAdminSalt = crypto.randomBytes(16).toString('hex');
+  claimedAdminHash = hashPasscode(passcode, claimedAdminSalt);
+  saveAdminAuthStoreToDisk(claimedAdminSalt, claimedAdminHash, persistedSessionSecretHex);
+  clearFailedAttempts(ip);
+  const token = issueAdminToken();
+  setAdminSessionCookie(req, res, token);
+  return res.json({
+    authenticated: true,
+    token,
+    message: 'Đã khóa cố định vĩnh viễn và kích hoạt quyền Chủ Tiệm Bánh thành công!',
+  });
+});
+
+// Login as Chủ Tiệm (Owner / Admin) — requires matching Owner email + secret passcode
+app.post('/api/admin/login', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = getClientIp(req);
+  if (isRateLimited(ip)) {
+    return res.status(429).json({
+      error: 'Bạn đã thử quá nhiều lần. Vui lòng quay lại sau 5 phút.',
+    });
+  }
+  const passcode =
+    typeof req.body?.passcode === 'string' ? req.body.passcode.trim().normalize('NFC') : '';
+  if (!passcode || typeof req.body?.email !== 'string' || !req.body.email.trim()) {
+    return res.status(400).json({ error: 'Vui lòng nhập đầy đủ Email và mật khẩu Chủ Tiệm.' });
+  }
+
+  const envPasscode = getConfiguredEnvPasscode()?.normalize('NFC') || null;
+  const rawEnvPasscode = (process.env.ADMIN_PASSCODE?.trim() || '').normalize('NFC');
+
+  if (!envPasscode && !(claimedAdminHash && claimedAdminSalt)) {
+    return res.status(400).json({
+      needsFirstRunClaim: true,
+      error: 'Chưa thiết lập mật khẩu Chủ Tiệm. Vui lòng đặt mật khẩu Chủ Tiệm ngay bên dưới!',
+    });
+  }
+
+  const emailOk = verifyOwnerEmail(req.body?.email);
+  if (!emailOk) {
+    recordFailedAttempt(ip);
+    return res.status(401).json({
+      error: 'Email không khớp tài khoản Chủ Tiệm đã khóa vĩnh viễn.',
+    });
+  }
+
+  let passOk = false;
+  if (envPasscode) {
+    passOk =
+      timingSafeCompareStr(passcode, envPasscode) ||
+      (rawEnvPasscode !== envPasscode && timingSafeCompareStr(passcode, rawEnvPasscode));
+  } else if (claimedAdminHash && claimedAdminSalt) {
+    const attempt = hashPasscode(passcode, claimedAdminSalt);
+    passOk =
+      attempt.length === claimedAdminHash.length &&
+      crypto.timingSafeEqual(attempt, claimedAdminHash);
+  }
+
+  if (!passOk) {
+    recordFailedAttempt(ip);
+    return res.status(401).json({
+      error: envPasscode
+        ? 'Email đã đúng, nhưng mật khẩu chưa khớp với ADMIN_PASSCODE đang lưu trong Settings → Secrets. Bấm biểu tượng mắt để kiểm tra hoặc cập nhật lại ADMIN_PASSCODE trong Settings → Secrets nhé!'
+        : 'Email đã đúng, nhưng mật khẩu Chủ Tiệm chưa khớp. Hãy bấm biểu tượng mắt để kiểm tra lại nhé!',
+    });
+  }
+
+  clearFailedAttempts(ip);
+  const token = issueAdminToken();
+  setAdminSessionCookie(req, res, token);
+  return res.json({
+    authenticated: true,
+    token,
+    message: 'Chào mừng Chủ Tiệm quay trở lại — Quyền quản lý đã khóa cố định vĩnh viễn!',
+  });
+});
+
+// Owner permission stays permanently locked after login (does not revert back to Guest mode)
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    authenticated: verifyAdminRequest(req),
+    locked: true,
+  });
+});
+
+// ============================================================================
+// Shared Server-Side Máy Nghe Nhạc Store & Routes
+// Guests can fetch & listen freely; ONLY verified Admin (Chủ Tiệm) can add/delete.
+// ============================================================================
+interface SharedMusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  youtubeUrl?: string;
+  youtubeId?: string;
+  zone: string;
+  playlist: string;
+  melodyPreset?: 'musicbox' | 'lullaby' | 'cafe' | 'starlight';
+  isFavorite?: boolean;
+  addedByAdmin?: boolean;
+  isPreset?: boolean;
+}
+
+interface SharedMusicStoreData {
+  tracks: SharedMusicTrack[];
+  deletedPresetIds: string[];
+}
+
+const PRESET_MUSIC_TRACKS: SharedMusicTrack[] = [
+  {
+    id: 'track-1',
+    title: 'Hộp Nhạc Tiệm Bánh Giấc Mơ',
+    artist: 'Dream Bakery Music Box',
+    zone: 'Trang Chủ',
+    playlist: 'Nhạc Nền Tiệm Bánh',
+    melodyPreset: 'musicbox',
+    isFavorite: true,
+    addedByAdmin: true,
+    isPreset: true,
+  },
+  {
+    id: 'track-2',
+    title: 'Trà Chiều Sữa Dâu Pastel',
+    artist: 'Sweet Bloom Lo-fi',
+    zone: 'Góc Cửa Tiệm',
+    playlist: 'Nhạc Nền Tiệm Bánh',
+    melodyPreset: 'cafe',
+    isFavorite: false,
+    addedByAdmin: true,
+    isPreset: true,
+  },
+  {
+    id: 'track-3',
+    title: 'Ánh Sao Rừng Nấm Thần Tiên',
+    artist: 'Starlight Chimes',
+    zone: 'Khu Rừng Kỳ Ảo',
+    playlist: 'Playlist Sự Kiện',
+    melodyPreset: 'starlight',
+    isFavorite: false,
+    addedByAdmin: true,
+    isPreset: true,
+  },
+  {
+    id: 'track-4',
+    title: 'Lời Ru Của Linh Thú Nhỏ',
+    artist: 'Cloudcream Lullaby',
+    zone: 'Công Viên Linh Thú',
+    playlist: 'Thư Giãn Đêm Muộn',
+    melodyPreset: 'lullaby',
+    isFavorite: false,
+    addedByAdmin: true,
+    isPreset: true,
+  },
+];
+
+const PRESET_TRACK_ID_SET = new Set(PRESET_MUSIC_TRACKS.map((t) => t.id));
+const SHARED_MUSIC_DATA_DIR = path.resolve(__dirname, 'data');
+const SHARED_MUSIC_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'shared-music.json');
+const YOUTUBE_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+
+function extractSafeServerYoutubeId(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  if (YOUTUBE_ID_REGEX.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    let candidate: string | null = null;
+    if (host === 'youtu.be') {
+      candidate = parsed.pathname.split('/').filter(Boolean)[0] || null;
+    } else if (
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com'
+    ) {
+      if (parsed.pathname === '/watch') {
+        candidate = parsed.searchParams.get('v');
+      } else if (parsed.pathname.startsWith('/embed/') || parsed.pathname.startsWith('/shorts/')) {
+        candidate = parsed.pathname.split('/')[2] || null;
+      }
+    }
+    return candidate && YOUTUBE_ID_REGEX.test(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSharedMusicStore(): SharedMusicStoreData {
+  try {
+    if (fs.existsSync(SHARED_MUSIC_STORE_PATH)) {
+      const raw = fs.readFileSync(SHARED_MUSIC_STORE_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<SharedMusicStoreData>;
+      const deletedPresetIds = Array.isArray(parsed.deletedPresetIds)
+        ? Array.from(
+            new Set(
+              parsed.deletedPresetIds
+                .map((id) => String(id).trim())
+                .filter((id) => PRESET_TRACK_ID_SET.has(id))
+            )
+          )
+        : [];
+      const deletedSet = new Set(deletedPresetIds);
+      const tracks = Array.isArray(parsed.tracks)
+        ? parsed.tracks
+            .filter(
+              (t): t is SharedMusicTrack =>
+                Boolean(t && typeof t.id === 'string' && typeof t.title === 'string') &&
+                !deletedSet.has(t.id)
+            )
+            .map((t) => ({
+              ...t,
+              isPreset: t.isPreset === true || PRESET_TRACK_ID_SET.has(t.id),
+            }))
+        : PRESET_MUSIC_TRACKS.filter((t) => !deletedSet.has(t.id));
+      return { tracks, deletedPresetIds };
+    }
+  } catch {
+    // Fallback to clean preset seed if file cannot be read
+  }
+  return {
+    tracks: PRESET_MUSIC_TRACKS.map((t) => ({ ...t })),
+    deletedPresetIds: [],
+  };
+}
+
+function writeSharedMusicStore(store: SharedMusicStoreData): void {
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    fs.writeFileSync(SHARED_MUSIC_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist shared music store:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+// Public read endpoint: ALL guests & visitors can fetch & listen to the shared playlist
+app.get('/api/music/tracks', (_req, res) => {
+  const store = readSharedMusicStore();
+  return res.json({
+    tracks: store.tracks,
+    deletedPresetIds: store.deletedPresetIds,
+  });
+});
+
+// Admin-only: Add a new track to Máy Nghe Nhạc (strictly forbidden for guests)
+app.post('/api/music/tracks', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Khách truy cập chỉ được nghe nhạc. Chỉ Chủ Tiệm mới có quyền thêm bài hát.',
+    });
+  }
+
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
+  const artist =
+    typeof req.body?.artist === 'string' && req.body.artist.trim()
+      ? req.body.artist.trim().slice(0, 80)
+      : 'Chủ Tiệm Bánh';
+  const zone =
+    typeof req.body?.zone === 'string' && req.body.zone.trim()
+      ? req.body.zone.trim().slice(0, 60)
+      : 'Toàn Tiệm';
+  const playlist =
+    typeof req.body?.playlist === 'string' && req.body.playlist.trim()
+      ? req.body.playlist.trim().slice(0, 60)
+      : 'Playlist Chủ Tiệm';
+  const youtubeUrlRaw =
+    typeof req.body?.youtubeUrl === 'string' ? req.body.youtubeUrl.trim().slice(0, 300) : '';
+
+  if (!title) {
+    return res.status(400).json({ error: 'Vui lòng nhập tên bài hát.' });
+  }
+
+  let youtubeId: string | undefined;
+  let youtubeUrl: string | undefined;
+  if (youtubeUrlRaw) {
+    const parsedId = extractSafeServerYoutubeId(youtubeUrlRaw);
+    if (!parsedId) {
+      return res.status(400).json({
+        error: 'Liên kết YouTube chưa hợp lệ (ví dụ: https://www.youtube.com/watch?v=...).',
+      });
+    }
+    youtubeId = parsedId;
+    youtubeUrl = `https://www.youtube.com/watch?v=${parsedId}`;
+  }
+
+  const store = readSharedMusicStore();
+  const newTrack: SharedMusicTrack = {
+    id: `track-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    title,
+    artist,
+    youtubeUrl,
+    youtubeId,
+    zone,
+    playlist,
+    melodyPreset: youtubeId ? undefined : 'musicbox',
+    addedByAdmin: true,
+    isPreset: false,
+  };
+
+  store.tracks = [newTrack, ...store.tracks];
+  writeSharedMusicStore(store);
+
+  return res.status(201).json({
+    ok: true,
+    track: newTrack,
+    tracks: store.tracks,
+    deletedPresetIds: store.deletedPresetIds,
+  });
+});
+
+// Admin-only: Permanently delete ALL pre-installed (preset) tracks
+app.delete('/api/music/tracks/presets/all', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Khách truy cập chỉ được nghe nhạc. Chỉ Chủ Tiệm mới có quyền xóa nhạc cài sẵn.',
+    });
+  }
+
+  const store = readSharedMusicStore();
+  const allPresetIds = Array.from(PRESET_TRACK_ID_SET);
+  store.deletedPresetIds = Array.from(new Set([...store.deletedPresetIds, ...allPresetIds]));
+  store.tracks = store.tracks.filter(
+    (t) => !t.isPreset && !PRESET_TRACK_ID_SET.has(t.id)
+  );
+  writeSharedMusicStore(store);
+
+  return res.json({
+    ok: true,
+    tracks: store.tracks,
+    deletedPresetIds: store.deletedPresetIds,
+  });
+});
+
+// Admin-only: Permanently delete a single track (preset or custom)
+app.delete('/api/music/tracks/:id', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Khách truy cập chỉ được nghe nhạc. Chỉ Chủ Tiệm mới có quyền xóa bài hát.',
+    });
+  }
+
+  const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  if (!rawId || rawId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(rawId)) {
+    return res.status(400).json({ error: 'Mã bài hát không hợp lệ.' });
+  }
+
+  const store = readSharedMusicStore();
+  const target = store.tracks.find((t) => t.id === rawId);
+  const isPresetTrack = Boolean(target?.isPreset || PRESET_TRACK_ID_SET.has(rawId));
+
+  store.tracks = store.tracks.filter((t) => t.id !== rawId);
+  if (isPresetTrack && PRESET_TRACK_ID_SET.has(rawId)) {
+    store.deletedPresetIds = Array.from(new Set([...store.deletedPresetIds, rawId]));
+  }
+  writeSharedMusicStore(store);
+
+  return res.json({
+    ok: true,
+    tracks: store.tracks,
+    deletedPresetIds: store.deletedPresetIds,
+  });
+});
+
+// ============================================================================
+// Public Shared Bakery Catalog Store (/api/public/catalog)
+// ALL visitors (any email / guest) can read published characters, collections,
+// worlds & tags instantly; ONLY verified Chủ Tiệm (Admin) can publish updates.
+// ============================================================================
+interface SharedCatalogData {
+  initialized: boolean;
+  updatedAt: number;
+  characters: Array<Record<string, unknown>>;
+  collections: Array<Record<string, unknown>>;
+  worlds: Array<Record<string, unknown>>;
+  tags: Array<Record<string, unknown>>;
+  deletedTagNames: string[];
+}
+
+const SHARED_CATALOG_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'shared-catalog.json');
+let sharedCatalogCache: SharedCatalogData | null = null;
+let sharedCatalogPayloadCache: {
+  updatedAt: number;
+  publicRaw: Buffer;
+  publicGzip: Buffer;
+  adminRaw: Buffer;
+  adminGzip: Buffer;
+} | null = null;
+
+function buildCatalogPayloadCache(store: SharedCatalogData) {
+  const publicJson = JSON.stringify({
+    initialized: store.initialized,
+    updatedAt: store.updatedAt,
+    characters: store.characters.filter((c) => c && c.visibility === 'public'),
+    collections: store.collections,
+    worlds: store.worlds,
+    tags: store.tags,
+    deletedTagNames: store.deletedTagNames,
+  });
+  const adminJson = JSON.stringify({
+    initialized: store.initialized,
+    updatedAt: store.updatedAt,
+    characters: store.characters,
+    collections: store.collections,
+    worlds: store.worlds,
+    tags: store.tags,
+    deletedTagNames: store.deletedTagNames,
+  });
+  const publicRaw = Buffer.from(publicJson, 'utf8');
+  const adminRaw = Buffer.from(adminJson, 'utf8');
+  sharedCatalogPayloadCache = {
+    updatedAt: store.updatedAt,
+    publicRaw,
+    publicGzip: zlib.gzipSync(publicRaw, { level: 4 }),
+    adminRaw,
+    adminGzip: zlib.gzipSync(adminRaw, { level: 4 }),
+  };
+  return sharedCatalogPayloadCache;
+}
+
+function readSharedCatalog(): SharedCatalogData {
+  if (sharedCatalogCache) return sharedCatalogCache;
+  try {
+    if (fs.existsSync(SHARED_CATALOG_STORE_PATH)) {
+      const raw = fs.readFileSync(SHARED_CATALOG_STORE_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<SharedCatalogData>;
+      sharedCatalogCache = {
+        initialized: Boolean(parsed.initialized),
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        characters: Array.isArray(parsed.characters) ? parsed.characters : [],
+        collections: Array.isArray(parsed.collections) ? parsed.collections : [],
+        worlds: Array.isArray(parsed.worlds) ? parsed.worlds : [],
+        tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+        deletedTagNames: Array.isArray(parsed.deletedTagNames)
+          ? parsed.deletedTagNames.map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+          : [],
+      };
+      buildCatalogPayloadCache(sharedCatalogCache);
+      return sharedCatalogCache;
+    }
+  } catch {
+    // Fallback cleanly if file is unreadable
+  }
+  sharedCatalogCache = {
+    initialized: false,
+    updatedAt: 0,
+    characters: [],
+    collections: [],
+    worlds: [],
+    tags: [],
+    deletedTagNames: [],
+  };
+  buildCatalogPayloadCache(sharedCatalogCache);
+  return sharedCatalogCache;
+}
+
+function writeSharedCatalog(data: SharedCatalogData): void {
+  sharedCatalogCache = data;
+  buildCatalogPayloadCache(data);
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    fs.writeFileSync(SHARED_CATALOG_STORE_PATH, JSON.stringify(data), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist shared catalog:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+// Public read endpoint — open to ALL guests regardless of email/account
+// Uses pre-gzipped in-memory buffer + ETag / ?since= 304 fast-path to prevent event-loop lag
+app.get('/api/public/catalog', (req, res) => {
+  const isVerifiedAdmin = verifyAdminRequest(req);
+  const store = readSharedCatalog();
+  const payload =
+    sharedCatalogPayloadCache && sharedCatalogPayloadCache.updatedAt === store.updatedAt
+      ? sharedCatalogPayloadCache
+      : buildCatalogPayloadCache(store);
+
+  const etag = `W/"cat-${isVerifiedAdmin ? 'a' : 'p'}-${store.updatedAt}"`;
+  const sinceParam = Number(req.query.since || 0);
+
+  if (
+    !isVerifiedAdmin &&
+    store.updatedAt > 0 &&
+    (req.headers['if-none-match'] === etag || (Number.isFinite(sinceParam) && sinceParam === store.updatedAt))
+  ) {
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    return res.status(304).end();
+  }
+
+  res.setHeader('ETag', etag);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (!isVerifiedAdmin) {
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+  } else {
+    res.setHeader('Cache-Control', 'no-store');
+  }
+
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (acceptEncoding.includes('gzip')) {
+    const gzipped = isVerifiedAdmin ? payload.adminGzip : payload.publicGzip;
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(gzipped.length));
+    return res.end(gzipped);
+  }
+
+  const rawBuf = isVerifiedAdmin ? payload.adminRaw : payload.publicRaw;
+  res.setHeader('Content-Length', String(rawBuf.length));
+  return res.end(rawBuf);
+});
+
+// Admin-only publish endpoint — updates the shared catalog visible to all visitors
+app.put('/api/public/catalog', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Chỉ Chủ Tiệm đã xác thực mới có quyền xuất bản danh mục lên web.',
+    });
+  }
+
+  const body = (req.body || {}) as Partial<SharedCatalogData>;
+  if (!Array.isArray(body.characters)) {
+    return res.status(400).json({ error: 'Dữ liệu danh sách nhân vật không hợp lệ.' });
+  }
+
+  const characters = body.characters
+    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object' && typeof c.id === 'string'))
+    .slice(0, 500);
+  const collections = Array.isArray(body.collections)
+    ? body.collections
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object' && typeof c.id === 'string'))
+        .slice(0, 200)
+    : [];
+  const worlds = Array.isArray(body.worlds)
+    ? body.worlds
+        .filter((w): w is Record<string, unknown> => Boolean(w && typeof w === 'object' && typeof w.id === 'string'))
+        .slice(0, 200)
+    : [];
+  const tags = Array.isArray(body.tags)
+    ? body.tags
+        .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object' && typeof t.name === 'string'))
+        .slice(0, 300)
+    : [];
+  const deletedTagNames = Array.isArray(body.deletedTagNames)
+    ? Array.from(
+        new Set(
+          body.deletedTagNames
+            .map((n) => String(n).trim().toLowerCase())
+            .filter(Boolean)
+            .slice(0, 300)
+        )
+      )
+    : [];
+
+  const next: SharedCatalogData = {
+    initialized: true,
+    updatedAt: Date.now(),
+    characters,
+    collections,
+    worlds,
+    tags,
+    deletedTagNames,
+  };
+  writeSharedCatalog(next);
+  return res.json({ ok: true, updatedAt: next.updatedAt });
+});
+
+// ============================================================================
+// Server-Side Gemini AI Client & Opening Scene Story Generator
+// ============================================================================
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+const GEMINI_TEXT_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+const MODEL_COOLDOWN_UNTIL = new Map<string, number>();
+
+function parseRetryAfterSeconds(rawMsg: string): number {
+  const inSecMatch = rawMsg.match(/retry in\s+([0-9]+(?:\.[0-9]+)?)s/i);
+  if (inSecMatch) return Math.max(2, Math.min(60, Math.ceil(Number(inSecMatch[1]))));
+  const jsonDelayMatch = rawMsg.match(/"retryDelay"\s*:\s*"([0-9]+(?:\.[0-9]+)?)s"/i);
+  if (jsonDelayMatch) return Math.max(2, Math.min(60, Math.ceil(Number(jsonDelayMatch[1]))));
+  return 15;
+}
+
+function classifyGeminiError(err: unknown): {
+  status: number;
+  message: string;
+  code: string;
+  retryAfterSeconds?: number;
+} {
+  const errObj = err as { status?: number; code?: number; message?: string };
+  const rawMsg = err instanceof Error ? err.message : String(err);
+  const httpStatus = Number(errObj?.status || errObj?.code || 0);
+
+  if (httpStatus === 429 || rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED')) {
+    const retryAfterSeconds = parseRetryAfterSeconds(rawMsg);
+    return {
+      status: 429,
+      code: 'RESOURCE_EXHAUSTED',
+      retryAfterSeconds,
+      message: `Hệ thống AI tạm chạm giới hạn lượt gọi/phút của gói miễn phí (429). Bạn đợi khoảng ${retryAfterSeconds} giây rồi bấm thử lại nhé — hoặc chọn API key trả phí trong Settings > Secrets để tăng hạn mức.`,
+    };
+  }
+  if (
+    httpStatus === 403 ||
+    rawMsg.includes('403') ||
+    rawMsg.includes('PERMISSION_DENIED') ||
+    rawMsg.includes('API_KEY_INVALID') ||
+    rawMsg.includes('API key not valid')
+  ) {
+    return {
+      status: 403,
+      code: 'PERMISSION_DENIED',
+      message:
+        'API key chưa hợp lệ hoặc thiếu quyền truy cập Gemini API. Vui lòng kiểm tra lại GEMINI_API_KEY trong Settings > Secrets.',
+    };
+  }
+  if (httpStatus === 404 || rawMsg.includes('404') || rawMsg.includes('NOT_FOUND')) {
+    return {
+      status: 404,
+      code: 'MODEL_NOT_FOUND',
+      message:
+        'Model AI hiện chưa khả dụng cho API key này (404). Vui lòng kiểm tra cấu hình API key trong Settings > Secrets.',
+    };
+  }
+  if (httpStatus === 503 || rawMsg.includes('503') || rawMsg.includes('UNAVAILABLE')) {
+    return {
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      retryAfterSeconds: 5,
+      message:
+        'Máy chủ Gemini AI đang quá tải tạm thời do lượng truy cập cao (503). Bạn đợi vài giây rồi bấm "Thử lại" nhé!',
+    };
+  }
+  if (httpStatus === 400 || rawMsg.includes('400') || rawMsg.includes('INVALID_ARGUMENT')) {
+    return {
+      status: 400,
+      code: 'INVALID_ARGUMENT',
+      message:
+        'Yêu cầu gửi lên AI chưa hợp lệ hoặc API key không đúng định dạng (400). Vui lòng kiểm tra GEMINI_API_KEY trong Settings > Secrets.',
+    };
+  }
+
+  return {
+    status: 500,
+    code: 'GEMINI_ERROR',
+    message: 'Không thể kết nối tới lò nướng AI lúc này. Vui lòng thử lại sau vài giây nhé!',
+  };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`503 TIMEOUT: ${label} exceeded ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function extractResponseText(response: {
+  text?: string;
+  candidates?: Array<{
+    finishReason?: string;
+    content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+  }>;
+}): { text: string; finishReason?: string } {
+  const direct = typeof response.text === 'string' ? response.text.trim() : '';
+  if (direct) return { text: direct, finishReason: response.candidates?.[0]?.finishReason };
+
+  const candidate = response.candidates?.[0];
+  const parts = candidate?.content?.parts;
+  if (Array.isArray(parts)) {
+    const joined = parts
+      .filter((p) => p && !p.thought && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('\n')
+      .trim();
+    if (joined) return { text: joined, finishReason: candidate?.finishReason };
+  }
+
+  return { text: '', finishReason: candidate?.finishReason };
+}
+
+async function generateGeminiTextWithFallback(
+  ai: GoogleGenAI,
+  params: {
+    contents: Parameters<GoogleGenAI['models']['generateContent']>[0]['contents'];
+    systemInstruction: string;
+  }
+): Promise<{ text: string; finishReason?: string }> {
+  let lastErr: unknown = null;
+  let lastFinishReason: string | undefined;
+
+  for (let round = 0; round < 2; round++) {
+    const now = Date.now();
+    const readyModels = GEMINI_TEXT_MODELS.filter(
+      (m) => (MODEL_COOLDOWN_UNTIL.get(m) || 0) <= now
+    );
+    if (readyModels.length === 0) {
+      if (round === 0 && !lastErr) {
+        // Every model is in cooldown; try them once to get fresh error/retry info
+        readyModels.push(...GEMINI_TEXT_MODELS);
+      } else {
+        break;
+      }
+    }
+
+    let sawTransient503 = false;
+
+    for (const model of readyModels) {
+      try {
+        const config: {
+          systemInstruction: string;
+          thinkingConfig?: { thinkingLevel: ThinkingLevel };
+        } = {
+          systemInstruction: params.systemInstruction,
+        };
+        if (model === 'gemini-4-hydrogen') {
+          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        }
+
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: params.contents,
+            config,
+          }),
+          18000,
+          model
+        );
+
+        const extracted = extractResponseText(response);
+        if (extracted.text) {
+          return extracted;
+        }
+        lastFinishReason = extracted.finishReason || lastFinishReason;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+
+        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+          const cooldownSec = parseRetryAfterSeconds(msg);
+          MODEL_COOLDOWN_UNTIL.set(model, Date.now() + cooldownSec * 1000);
+          continue;
+        }
+
+        if (msg.includes('404') || msg.includes('NOT_FOUND')) {
+          continue;
+        }
+
+        const transient =
+          msg.includes('TIMEOUT') ||
+          msg.includes('503') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('500') ||
+          msg.includes('INTERNAL');
+        if (transient) {
+          sawTransient503 = true;
+          continue;
+        }
+
+        throw err;
+      }
+    }
+
+    if (round === 0 && sawTransient503) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      continue;
+    }
+    break;
+  }
+
+  if (lastErr) throw lastErr;
+  return { text: '', finishReason: lastFinishReason };
+}
+
+// ============================================================================
+// Server-Side Opening Scene Story Generator (/api/generate-opening-scene)
+// Owner-authenticated route for crafting rich Opening Scenes (Single & Open World)
+// ============================================================================
+function parseOpeningSceneOutput(
+  rawText: string,
+  fallbackTitle: string
+): { title: string; content: string } {
+  const cleaned = rawText.replace(/^```(?:markdown|text|json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const titleMatch = cleaned.match(/^(?:TIÊU ĐỀ|TITLE)\s*:\s*(.+)$/im);
+  if (titleMatch) {
+    const extractedTitle = titleMatch[1].replace(/^["'*#\s]+|["'*#\s]+$/g, '').trim();
+    const afterTitle = cleaned
+      .replace(titleMatch[0], '')
+      .replace(/^\s*---+\s*/m, '')
+      .trim();
+    if (afterTitle) {
+      return {
+        title: extractedTitle || fallbackTitle,
+        content: afterTitle,
+      };
+    }
+  }
+  return {
+    title: fallbackTitle,
+    content: cleaned,
+  };
+}
+
+app.post('/api/generate-opening-scene', async (req, res) => {
+  try {
+    if (!verifyAdminRequest(req)) {
+      return res.status(401).json({
+        error: 'Phiên đăng nhập Chủ Tiệm đã hết hạn hoặc chưa xác thực. Vui lòng đăng nhập lại quyền Chủ Tiệm rồi thử lại nhé!',
+        code: 'AUTH_REQUIRED',
+      });
+    }
+
+    const body = (req.body || {}) as {
+      charMode?: unknown;
+      name?: unknown;
+      characterContext?: unknown;
+      tone?: unknown;
+      routeTag?: unknown;
+      customIdea?: unknown;
+      statusBarTemplate?: unknown;
+      existingGreeting?: unknown;
+    };
+
+    const charMode = body.charMode === 'open_world' ? 'open_world' : 'single';
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 140) : '';
+    const characterContext =
+      typeof body.characterContext === 'string' ? body.characterContext.trim().slice(0, 12000) : '';
+    const tone =
+      typeof body.tone === 'string' && body.tone.trim()
+        ? body.tone.trim().slice(0, 120)
+        : 'Lãng mạn điện ảnh, giàu cảm xúc và cuốn hút';
+    const routeTag =
+      typeof body.routeTag === 'string' && body.routeTag.trim()
+        ? body.routeTag.trim().slice(0, 40)
+        : 'Tự do';
+    const customIdea =
+      typeof body.customIdea === 'string' ? body.customIdea.trim().slice(0, 1500) : '';
+    const statusBarTemplate =
+      typeof body.statusBarTemplate === 'string' ? body.statusBarTemplate.trim().slice(0, 1200) : '';
+    const existingGreeting =
+      typeof body.existingGreeting === 'string' ? body.existingGreeting.trim().slice(0, 3000) : '';
+
+    if (!name && !characterContext && !customIdea) {
+      return res.status(400).json({
+        error: 'Vui lòng nhập ít nhất tên nhân vật, mô tả cơ bản hoặc ý tưởng để AI tạo kịch bản mở đầu.',
+      });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'Chưa tìm thấy GEMINI_API_KEY trên máy chủ. Vui lòng kiểm tra Settings > Secrets để bật AI tạo kịch bản.',
+      });
+    }
+
+    const modeDirectives =
+      charMode === 'open_world'
+        ? [
+            `CHẾ ĐỘ: OPEN WORLD (Thế Giới Mở nhập vai).`,
+            `Cấu trúc kịch bản mở đầu bắt buộc:`,
+            `1. Mở màn điện ảnh giàu không khí (2-3 đoạn): miêu tả không gian, thời tiết, ánh sáng, âm thanh, mùi hương và đặc trưng thời đại/thế giới tại điểm khởi đầu. Khiến người đọc lập tức đắm chìm như đang đứng trong khung cảnh thật.`,
+            `2. Khơi mào cốt truyện & chấm phá NPC (2 đoạn): đưa ra một biến cố mồi, lời đồn bí ẩn hoặc khoảnh khắc chạm mặt ấn tượng với 1-2 NPC nổi bật có trong hồ sơ/danh sách NPC, kèm thoại sống động trong ngoặc kép "..." và miêu tả hành động trong dấu *...*.`,
+            `3. Nút mở tương tác & 3-4 hướng lựa chọn tự do: kết thúc bằng bầu không khí đầy gợi mở kèm 3-4 gợi ý hành động ngắn gọn (đánh số hoặc gạch đầu dòng tinh tế) để người chơi nhập vai ngay hoặc tự sáng tạo nước đi riêng.`,
+            statusBarTemplate
+              ? `4. Khung Status Bar: cuối cùng, điền đầy đủ giá trị khởi đầu hợp lý dựa đúng theo mẫu Status Bar sau:\n${statusBarTemplate}`
+              : `4. Cuối bài thêm một khung [TRẠNG THÁI HIỆN TẠI] gọn đẹp gồm Thời gian, Địa điểm, Bầu không khí và Mục tiêu mở đầu.`,
+          ].join('\n')
+        : [
+            `CHẾ ĐỘ: CHAR LẺ (Nhập vai nhân vật đơn).`,
+            `Cấu trúc kịch bản mở đầu bắt buộc:`,
+            `1. Bối cảnh & khoảnh khắc chạm mặt giàu điện ảnh (2 đoạn): vẽ ra không gian chi tiết (ánh sáng, âm thanh, hương thơm, chi tiết nhỏ gây nhớ) cùng ngoại hình, thần thái, cử chỉ đặc trưng của nhân vật "${name || 'nhân vật'}".`,
+            `2. Chiều sâu tâm lý & tương tác cuốn hút (2 đoạn): bộc lộ rõ tính cách, bí mật ngầm hoặc sắc thái tình cảm của nhân vật qua ngôn ngữ cơ thể tinh tế (*...*) và những câu thoại mang đúng giọng điệu, xưng hô, câu cửa miệng đã thiết lập ("...").`,
+            `3. Cú hích (Hook) khó cưỡng ở cuối: dừng lại ở một hành động, ánh nhìn hoặc câu hỏi đầy sức hút khiến người đọc muốn lập tức trả lời để tiếp nối câu chuyện.`,
+          ].join('\n');
+
+    const systemInstruction = [
+      `Bạn là biên kịch & tiểu thuyết gia roleplay bậc thầy tiếng Việt, chuyên viết Opening Scene (Kịch bản mở đầu) siêu chi tiết, văn phong giàu hình ảnh, có nhịp điệu điện ảnh và sức hút mạnh mẽ ngay từ dòng đầu tiên.`,
+      modeDirectives,
+      `QUY TẮC VÀNG KHI VIẾT:`,
+      `- Viết hoàn toàn bằng tiếng Việt tự nhiên, mượt mà, giàu mỹ cảm văn học (tránh lặp từ, tránh câu rập khuôn máy móc, không liệt kê hồ sơ khô khan).`,
+      `- TUYỆT ĐỐI KHÔNG tự ý điều khiển lời thoại, quyết định hay cảm xúc của người chơi (chỉ mô tả những gì đang diễn ra trước mắt họ và phản ứng của nhân vật/thế giới).`,
+      `- Tôn trọng sắc thái tuyến truyện (Route Tag: ${routeTag}) trong cách xưng hô, chemistry và cảm xúc.`,
+      `- Độ dài lý tưởng: khoảng 350 - 650 từ, chia đoạn rõ ràng, dễ đọc, có nhịp thở và cao trào mở màn.`,
+      `- ĐỊNH DẠNG ĐẦU RA CHÍNH XÁC:\nDòng đầu tiên ghi đúng mẫu: TIÊU ĐỀ: <Tên kịch bản ngắn gọn gợi cảm xúc 5-12 từ>\nDòng thứ hai ghi: ---\nTừ dòng thứ ba trở đi viết thẳng toàn bộ nội dung Opening Scene hoàn chỉnh (không bọc code block, không giải thích thêm).`,
+    ].join('\n\n');
+
+    const userPromptParts: string[] = [
+      `Hãy sáng tác một kịch bản Opening Scene siêu chi tiết và cuốn hút dựa trên hồ sơ dưới đây:`,
+      `Tên nhân vật / Thế giới: ${name || '(Chưa đặt tên)'}`,
+      `Phong cách / Không khí mong muốn: ${tone}`,
+      `Tuyến truyện / Route ưu tiên: ${routeTag}`,
+    ];
+
+    if (customIdea) {
+      userPromptParts.push(`Ý tưởng / Tình huống cụ thể Chủ Tiệm muốn lồng ghép:\n${customIdea}`);
+    }
+    if (existingGreeting) {
+      userPromptParts.push(
+        `Bản nháp lời chào hiện có (hãy nâng cấp, mở rộng cho sâu sắc, điện ảnh và cuốn hút hơn gấp nhiều lần, giữ đúng tinh thần cốt lõi):\n${existingGreeting}`
+      );
+    }
+    if (characterContext) {
+      userPromptParts.push(`HỒ SƠ CHI TIẾT:\n${characterContext}`);
+    }
+
+    const { text: rawText, finishReason } = await generateGeminiTextWithFallback(ai, {
+      contents: userPromptParts.join('\n\n'),
+      systemInstruction,
+    });
+
+    if (!rawText) {
+      const safetyBlocked =
+        finishReason === 'SAFETY' ||
+        finishReason === 'PROHIBITED_CONTENT' ||
+        finishReason === 'RECITATION';
+      return res.status(safetyBlocked ? 422 : 502).json({
+        error: safetyBlocked
+          ? 'Nội dung hồ sơ hoặc ý tưởng có từ ngữ bị bộ lọc an toàn của AI chặn. Bạn thử làm dịu bớt từ ngữ nhạy cảm rồi bấm tạo lại nhé!'
+          : 'AI chưa kịp trả về kịch bản mở đầu. Bạn bấm "Thử lại ngay" nhé!',
+      });
+    }
+
+    const fallbackTitle =
+      charMode === 'open_world'
+        ? `Khởi hành tại ${name || 'Thế Giới Mở'}`
+        : `Cuộc gặp gỡ cùng ${name || 'Nhân Vật'}`;
+
+    const { title, content } = parseOpeningSceneOutput(rawText, fallbackTitle);
+
+    if (!content) {
+      return res.status(502).json({
+        error: 'Nội dung kịch bản trả về đang trống. Bạn bấm "Thử lại ngay" nhé!',
+      });
+    }
+
+    return res.json({ title, content });
+  } catch (err: unknown) {
+    const classified = classifyGeminiError(err);
+    if (classified.status === 429 || classified.status === 503) {
+      console.warn(`Gemini opening scene throttled (${classified.status} ${classified.code})`);
+    } else {
+      console.error('Gemini opening scene error:', err instanceof Error ? err.message : String(err));
+    }
+    return res.status(classified.status).json({
+      error: classified.message,
+      code: classified.code,
+      retryAfterSeconds: classified.retryAfterSeconds,
+    });
+  }
+});
+
+// ============================================================================
+// Server-Side Detailed Mechanics & RPG Generator (/api/generate-mechanics-details)
+// Owner-authenticated route for crafting ultra-detailed Narrator Style,
+// System Mechanics & Stats, and Quest & Random Event Systems (Single & Open World)
+// ============================================================================
+function parseMechanicsDetailsOutput(
+  rawText: string,
+  target: 'narratorStyle' | 'mechanics' | 'questSystem' | 'all'
+): { narratorStyle?: string; mechanics?: string; questSystem?: string } {
+  const cleaned = rawText
+    .replace(/^```(?:markdown|text|json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  if (target !== 'all') {
+    const strippedHeader = cleaned
+      .replace(/^===\s*(?:NARRATOR_STYLE|MECHANICS_STATS|QUEST_SYSTEM)\s*===\s*/i, '')
+      .trim();
+    return { [target]: strippedHeader || cleaned };
+  }
+
+  const narratorMatch = cleaned.match(
+    /===\s*NARRATOR_STYLE\s*===\s*([\s\S]*?)(?====\s*MECHANICS_STATS\s*===|===\s*QUEST_SYSTEM\s*===|$)/i
+  );
+  const mechanicsMatch = cleaned.match(
+    /===\s*MECHANICS_STATS\s*===\s*([\s\S]*?)(?====\s*QUEST_SYSTEM\s*===|$)/i
+  );
+  const questMatch = cleaned.match(/===\s*QUEST_SYSTEM\s*===\s*([\s\S]*?)$/i);
+
+  const narratorStyle = narratorMatch?.[1]?.trim() || '';
+  const mechanics = mechanicsMatch?.[1]?.trim() || '';
+  const questSystem = questMatch?.[1]?.trim() || '';
+
+  if (!narratorStyle && !mechanics && !questSystem && cleaned) {
+    return { narratorStyle: cleaned };
+  }
+
+  return {
+    ...(narratorStyle ? { narratorStyle } : {}),
+    ...(mechanics ? { mechanics } : {}),
+    ...(questSystem ? { questSystem } : {}),
+  };
+}
+
+app.post('/api/generate-mechanics-details', async (req, res) => {
+  try {
+    if (!verifyAdminRequest(req)) {
+      return res.status(401).json({
+        error:
+          'Phiên đăng nhập Chủ Tiệm đã hết hạn hoặc chưa xác thực. Vui lòng đăng nhập lại quyền Chủ Tiệm rồi thử lại nhé!',
+        code: 'AUTH_REQUIRED',
+      });
+    }
+
+    const body = (req.body || {}) as {
+      charMode?: unknown;
+      target?: unknown;
+      name?: unknown;
+      characterContext?: unknown;
+      stylePreset?: unknown;
+      customIdea?: unknown;
+      existingValues?: {
+        narratorStyle?: unknown;
+        mechanics?: unknown;
+        questSystem?: unknown;
+      };
+    };
+
+    const charMode = body.charMode === 'open_world' ? 'open_world' : 'single';
+    const rawTarget = body.target;
+    const target: 'narratorStyle' | 'mechanics' | 'questSystem' | 'all' =
+      rawTarget === 'narratorStyle' || rawTarget === 'mechanics' || rawTarget === 'questSystem'
+        ? rawTarget
+        : 'all';
+
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 140) : '';
+    const characterContext =
+      typeof body.characterContext === 'string' ? body.characterContext.trim().slice(0, 12000) : '';
+    const stylePreset =
+      typeof body.stylePreset === 'string' && body.stylePreset.trim()
+        ? body.stylePreset.trim().slice(0, 160)
+        : 'Nhập vai chiều sâu điện ảnh, chỉ số & sự kiện tương tác sống động';
+    const customIdea =
+      typeof body.customIdea === 'string' ? body.customIdea.trim().slice(0, 1500) : '';
+
+    const existingNarrator =
+      typeof body.existingValues?.narratorStyle === 'string'
+        ? body.existingValues.narratorStyle.trim().slice(0, 3000)
+        : '';
+    const existingMechanics =
+      typeof body.existingValues?.mechanics === 'string'
+        ? body.existingValues.mechanics.trim().slice(0, 3000)
+        : '';
+    const existingQuest =
+      typeof body.existingValues?.questSystem === 'string'
+        ? body.existingValues.questSystem.trim().slice(0, 3000)
+        : '';
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'Chưa tìm thấy GEMINI_API_KEY trên máy chủ. Vui lòng kiểm tra Settings > Secrets để bật AI tạo chi tiết.',
+      });
+    }
+
+    const modeOverview =
+      charMode === 'open_world'
+        ? `LOẠI HỒ SƠ: OPEN WORLD (Thế Giới Mở đa tuyến, dàn NPC phong phú & cơ chế RPG). Thiết kế hệ thống đóng vai trò Game Master điều phối thế giới sống động, đa phe phái, tự do khám phá.`
+        : `LOẠI HỒ SƠ: CHAR LẺ (Nhân vật đơn tương tác sâu 1-1 kèm yếu tố RPG / Visual Novel sống động). Thiết kế hệ thống bám sát tâm lý, cảm xúc, chiều sâu mối quan hệ và tiến trình gắn kết giữa nhân vật "${name || 'nhân vật chính'}" với người chơi.`;
+
+    const sectionSpecs = {
+      narratorStyle:
+        charMode === 'open_world'
+          ? `MỤC 1 — PHONG CÁCH DẪN TRUYỆN (Game Master / Narrator Style):
+- Ngôi kể & Góc nhìn điện ảnh: Ngôi thứ hai ("bạn") kết hợp miêu tả không gian 5 giác quan (ánh sáng, âm thanh, mùi hương, thời tiết, nhịp thở bối cảnh).
+- Nhịp điệu điều phối (Pacing): Cách cân bằng mượt mà giữa Khám phá thế giới, Hội thoại đa NPC, Giải đố/Sự kiện và Chiến đấu/Cao trào.
+- Quy tắc nhập vai NPC & Thế giới phản hồi: Cách NPC tự chủ hành động theo tính cách/động cơ riêng, không xoay quanh người chơi một cách giả tạo; thế giới có dòng thời gian và hậu quả thực tế (Butterfly Effect).
+- Quy ước định dạng trả lời: Quy tắc đặt lời thoại trong "...", hành động & biểu cảm trong *...*, suy nghĩ nội tâm hoặc thông báo hệ thống rõ ràng; tuyệt đối không nói thay hoặc quyết định thay người chơi.`
+          : `MỤC 1 — PHONG CÁCH DẪN TRUYỆN (Game Master / Narrator Style cho Char lẻ):
+- Ngôi kể & Ống kính cảm xúc: Tập trung khắc họa thần thái, ánh mắt, cử chỉ nhỏ (micro-expressions), tông giọng và bầu không khí giữa "${name || 'nhân vật'}" với người chơi.
+- Chiều sâu tâm lý (Show, Don't Tell): Thể hiện sự đối lập giữa lời nói bên ngoài và cảm xúc thật bên trong, những khoảng lặng tinh tế, nhịp tim, hơi ấm và sự chuyển biến thái độ theo từng hành động của người chơi.
+- Nhịp điệu tương tác: Giữ nhịp hội thoại tự nhiên, luôn tạo phản ứng sống động và để mở không gian cho người chơi chủ động đáp lời; tuyệt đối không tự ý viết lời thoại hay hành động của người chơi.
+- Quy ước trình bày: Lời thoại trong "...", cử chỉ/ánh mắt/bầu không khí trong *...*, suy nghĩ thầm kín hoặc biến động cảm xúc được lồng ghép cuốn hút.`,
+      mechanics:
+        charMode === 'open_world'
+          ? `MỤC 2 — CƠ CHẾ HỆ THỐNG & CHỈ SỐ (HP, MP, Tiền tệ, Hảo cảm, Khám phá...):
+- Hệ thống chỉ số cốt lõi của người chơi: Sinh lực (HP), Năng lượng/Ma lực (MP/Stamina), Chỉ số thuộc tính (Sức mạnh, Nhanh nhẹn, Trí tuệ, Mị lực, May mắn) và quy tắc tăng/giảm hợp lý.
+- Thang điểm Hảo cảm & Danh vọng đa tầng: Thang điểm từ -100 đến +100 với từng NPC và Phe phái (Kẻ thù -> Cảnh giác -> Xã giao -> Tin cậy -> Thân thiết -> Tri kỷ / Định mệnh), kèm đặc quyền hoặc thái độ mở khóa ở từng mốc.
+- Kinh tế, Tiền tệ & Túi đồ (Inventory): Đơn vị tiền tệ riêng phù hợp bối cảnh thế giới, cơ chế thu thập vật phẩm, chế tạo, trao đổi và tiêu hao tài nguyên.
+- Cơ chế Kiểm tra kỹ năng & Tiến độ khám phá: Cách xử lý thành công/thất bại hợp logic theo chỉ số, mở khóa bản đồ, bí cảnh và danh hiệu.`
+          : `MỤC 2 — CƠ CHẾ HỆ THỐNG & CHỈ SỐ (HP, MP, Tiền tệ, Hảo cảm, Khám phá... cho Char lẻ):
+- Thang đo Hảo cảm & Độ gắn kết (Affection / Trust / Chemistry): Chia mốc rõ ràng từ -100 đến +100 (Xa cách -> Tò mò -> Thiện cảm -> Rung động -> Gắn bó sâu sắc -> Định mệnh không thể tách rời) kèm biểu hiện ngôn ngữ cơ thể, cách xưng hô và đặc quyền tương tác ở mỗi mốc.
+- Chỉ số Cảm xúc & Tâm trạng thời gian thực của "${name || 'nhân vật'}": Độ tin tưởng, Tâm trạng hiện tại, Nhịp tim / Độ rung động, Độ ghen hoặc Độ mở lòng (Căng thẳng / Bình yên).
+- Tài nguyên, Quà tặng & Kỷ vật (Inventory & Keepsakes): Tiền tệ/điểm thân mật, danh sách món quà yêu thích hoặc tối kỵ của nhân vật, và hiệu ứng khi tặng quà / giữ kỷ vật chung.
+- Cơ chế Mở khóa Bí mật & Ký ức: Điều kiện chỉ số để nhân vật chịu kể chuyện quá khứ, bộc lộ mặt yếu đuối hoặc mở khóa kịch bản đặc biệt.`,
+      questSystem:
+        charMode === 'open_world'
+          ? `MỤC 3 — HỆ THỐNG NHIỆM VỤ & SỰ KIỆN NGẪU NHIÊN:
+- Tuyến Nhiệm vụ Chính (Main Story Arcs): Mục tiêu lớn xuyên suốt thế giới, các chương cốt truyện và ngã rẽ đa kết cục (Multiple Endings) tùy theo lựa chọn thiện/ác/trung lập của người chơi.
+- Nhiệm vụ Phụ & Nhiệm vụ Phe phái / Bảng ủy thác: Các loại ủy thác đa dạng (điều tra, hộ tống, giải mã di tích, săn thưởng, thu thập nguyên liệu hiếm) kèm phần thưởng danh vọng, tiền tệ và vật phẩm.
+- Bảng Sự kiện Ngẫu nhiên & Biến động Môi trường (Dynamic Encounters): Sự kiện thời tiết, chu kỳ ngày/đêm, lễ hội theo mùa, tin đồn quán rượu, chạm trán NPC bí ẩn hoặc biến cố bất ngờ trên đường di chuyển.
+- Hệ thống Hậu quả & Thế giới sống: Mọi nhiệm vụ bỏ lỡ hoặc hoàn thành đều làm thay đổi cục diện phe phái, lời đồn và thái độ của cư dân trong thế giới.`
+          : `MỤC 3 — HỆ THỐNG NHIỆM VỤ & SỰ KIỆN NGẪU NHIÊN (cho Char lẻ):
+- Tuyến Cốt truyện Mối quan hệ (Character Story Arcs): Các cột mốc phát triển tình cảm/đồng hành từ lúc mới quen, thử thách hiểu lầm/sóng gió, cùng nhau vượt qua bí mật quá khứ cho đến các kết cục (Happy Ending, Slow-burn, Định mệnh...).
+- Nhiệm vụ Tương tác & Hẹn hò / Đồng hành (Side Quests): Các hoạt động đời thường hoặc phiêu lưu gắn với sở thích riêng của "${name || 'nhân vật'}" (cùng làm nhiệm vụ, hẹn hò bí mật, chăm sóc khi ốm, giải quyết rắc rối cá nhân) cùng phần thưởng tăng hảo cảm & kỷ vật.
+- Sự kiện Ngẫu nhiên Đời thường & Bất ngờ (Random Slice-of-Life / Drama Events): Những tình huống bất ngờ tạo chemistry (trời mưa trú chung, vô tình chạm mặt lúc đêm muộn, lễ hội, ngày kỷ niệm, tin đồn hoặc kẻ thứ ba xuất hiện thử thách).
+- Hệ thống Phản hồi & Dấu ấn Ký ức: Nhân vật ghi nhớ từng lựa chọn, lời hứa và hành động nhỏ của người chơi để nhắc lại tự nhiên ở các sự kiện sau.`,
+    };
+
+    const outputFormatRule =
+      target === 'all'
+        ? `ĐỊNH DẠNG ĐẦU RA BẮT BUỘC (phải giữ đúng 3 dòng tiêu đề đánh dấu dưới đây để hệ thống tự tách vào 3 ô):
+=== NARRATOR_STYLE ===
+(Viết nội dung chi tiết cho mục Phong cách dẫn truyện tại đây, trình bày bằng các gạch đầu dòng rõ ràng, sâu sắc, giàu tính ứng dụng vào prompt)
+
+=== MECHANICS_STATS ===
+(Viết nội dung chi tiết cho mục Cơ chế hệ thống & Chỉ số tại đây, có thang điểm, mốc mở khóa và chỉ số cụ thể)
+
+=== QUEST_SYSTEM ===
+(Viết nội dung chi tiết cho mục Hệ thống Nhiệm vụ & Sự kiện ngẫu nhiên tại đây, có ví dụ nhiệm vụ và sự kiện sinh động)`
+        : `ĐỊNH DẠNG ĐẦU RA BẮT BUỘC:
+Viết thẳng nội dung chi tiết cho mục được yêu cầu bằng các gạch đầu dòng rõ ràng, sâu sắc, trình bày đẹp mắt, dùng được ngay làm prompt chỉ dẫn cho AI (không bọc code block, không thêm lời chào hỏi thừa).`;
+
+    const requestedInstructions =
+      target === 'all'
+        ? [sectionSpecs.narratorStyle, sectionSpecs.mechanics, sectionSpecs.questSystem].join('\n\n')
+        : sectionSpecs[target];
+
+    const systemInstruction = [
+      `Bạn là kiến trúc sư thiết kế hệ thống Roleplay & Game Master bậc thầy tiếng Việt. Nhiệm vụ của bạn là xây dựng thông tin CỰC KỲ CHI TIẾT, SÂU SẮC, CUỐN HÚT và LOGIC cho hồ sơ nhân vật / thế giới mở để bot roleplay vận hành thông minh, có hồn và lôi cuốn nhất.`,
+      modeOverview,
+      requestedInstructions,
+      `YÊU CẦU CHẤT LƯỢNG:`,
+      `- Viết bằng tiếng Việt mượt mà, chuyên nghiệp, bám sát tên tuổi, bối cảnh, tính cách và màu sắc riêng của hồ sơ (không viết chung chung sáo rỗng).`,
+      `- Mỗi mục cần chia thành các ý/gạch đầu dòng cụ thể, có con số, thang đo, quy tắc phản hồi và ví dụ sống động để khi đưa vào System Prompt, AI sẽ diễn cực kỳ có chiều sâu.`,
+      outputFormatRule,
+    ].join('\n\n');
+
+    const userPromptParts: string[] = [
+      `Hãy thiết kế nội dung siêu chi tiết cho ${
+        target === 'all'
+          ? 'cả 3 mục (Phong cách dẫn truyện, Cơ chế hệ thống & Chỉ số, Hệ thống Nhiệm vụ & Sự kiện ngẫu nhiên)'
+          : target === 'narratorStyle'
+            ? 'mục Phong cách dẫn truyện (Game Master / Narrator Style)'
+            : target === 'mechanics'
+              ? 'mục Cơ chế hệ thống & Chỉ số (HP, MP, Tiền tệ, Hảo cảm, Khám phá...)'
+              : 'mục Hệ thống Nhiệm vụ & Sự kiện ngẫu nhiên'
+      } dựa trên thông tin dưới đây:`,
+      `Tên nhân vật / Thế giới: ${name || '(Chưa đặt tên)'}`,
+      `Chế độ hồ sơ: ${charMode === 'open_world' ? 'Open World (Thế giới mở)' : 'Char lẻ (Nhân vật đơn)'}`,
+      `Định hướng phong cách ưu tiên: ${stylePreset}`,
+    ];
+
+    if (customIdea) {
+      userPromptParts.push(`Ý tưởng / Yêu cầu riêng của Chủ Tiệm muốn đưa vào:\n${customIdea}`);
+    }
+
+    if (target === 'narratorStyle' && existingNarrator) {
+      userPromptParts.push(
+        `Nội dung hiện có của mục Phong cách dẫn truyện (hãy mở rộng và nâng cấp cho chi tiết, hoàn chỉnh hơn gấp nhiều lần):\n${existingNarrator}`
+      );
+    } else if (target === 'mechanics' && existingMechanics) {
+      userPromptParts.push(
+        `Nội dung hiện có của mục Cơ chế hệ thống & Chỉ số (hãy mở rộng và nâng cấp cho chi tiết, hoàn chỉnh hơn gấp nhiều lần):\n${existingMechanics}`
+      );
+    } else if (target === 'questSystem' && existingQuest) {
+      userPromptParts.push(
+        `Nội dung hiện có của mục Hệ thống Nhiệm vụ & Sự kiện (hãy mở rộng và nâng cấp cho chi tiết, hoàn chỉnh hơn gấp nhiều lần):\n${existingQuest}`
+      );
+    } else if (target === 'all' && (existingNarrator || existingMechanics || existingQuest)) {
+      userPromptParts.push(
+        `Bản nháp hiện có trong các ô (hãy kế thừa ý chính và nâng cấp toàn diện cho thật chi tiết):\n` +
+          [
+            existingNarrator && `- Phong cách dẫn truyện: ${existingNarrator}`,
+            existingMechanics && `- Cơ chế & Chỉ số: ${existingMechanics}`,
+            existingQuest && `- Nhiệm vụ & Sự kiện: ${existingQuest}`,
+          ]
+            .filter(Boolean)
+            .join('\n')
+      );
+    }
+
+    if (characterContext) {
+      userPromptParts.push(`HỒ SƠ NHÂN VẬT / THẾ GIỚI HIỆN TẠI:\n${characterContext}`);
+    }
+
+    const { text: rawText, finishReason } = await generateGeminiTextWithFallback(ai, {
+      contents: userPromptParts.join('\n\n'),
+      systemInstruction,
+    });
+
+    if (!rawText) {
+      const safetyBlocked =
+        finishReason === 'SAFETY' ||
+        finishReason === 'PROHIBITED_CONTENT' ||
+        finishReason === 'RECITATION';
+      return res.status(safetyBlocked ? 422 : 502).json({
+        error: safetyBlocked
+          ? 'Nội dung hồ sơ có từ ngữ bị bộ lọc an toàn của AI chặn. Bạn thử làm dịu bớt từ ngữ nhạy cảm rồi bấm tạo lại nhé!'
+          : 'AI chưa kịp trả về thông tin chi tiết. Bạn bấm thử lại ngay nhé!',
+      });
+    }
+
+    const parsed = parseMechanicsDetailsOutput(rawText, target);
+    return res.json(parsed);
+  } catch (err: unknown) {
+    const classified = classifyGeminiError(err);
+    return res.status(classified.status).json({
+      error: classified.message,
+      code: classified.code,
+      retryAfterSeconds: classified.retryAfterSeconds,
+    });
+  }
+});
+
+// ============================================================================
+// Server-Side Character Idea Generator (/api/generate-character-ideas)
+// Uses Gemini AI to craft rich Personality Descriptions & Mini-Lore Stories
+// based on the character's existing tags and profile context.
+// ============================================================================
+function parseCharacterIdeasOutput(rawText: string): {
+  personalityIdea: string;
+  loreStory: string;
+  hooks: string[];
+} {
+  const cleaned = rawText
+    .replace(/^```(?:markdown|text|json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const personalityMatch = cleaned.match(
+    /===\s*PERSONALITY_IDEA\s*===\s*([\s\S]*?)(?====\s*LORE_STORY\s*===|===\s*PLOT_HOOKS\s*===|$)/i
+  );
+  const loreMatch = cleaned.match(
+    /===\s*LORE_STORY\s*===\s*([\s\S]*?)(?====\s*PLOT_HOOKS\s*===|$)/i
+  );
+  const hooksMatch = cleaned.match(/===\s*PLOT_HOOKS\s*===\s*([\s\S]*?)$/i);
+
+  const personalityIdea = personalityMatch?.[1]?.trim() || '';
+  const loreStory = loreMatch?.[1]?.trim() || '';
+  const hooksRaw = hooksMatch?.[1]?.trim() || '';
+
+  const hooks = hooksRaw
+    ? hooksRaw
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+        .filter((line) => line.length > 8)
+        .slice(0, 4)
+    : [];
+
+  if (!personalityIdea && !loreStory && cleaned) {
+    return {
+      personalityIdea: cleaned,
+      loreStory: '',
+      hooks,
+    };
+  }
+
+  return {
+    personalityIdea,
+    loreStory,
+    hooks,
+  };
+}
+
+app.post('/api/generate-character-ideas', async (req, res) => {
+  try {
+    const body = (req.body || {}) as {
+      name?: unknown;
+      charMode?: unknown;
+      genre?: unknown;
+      tags?: unknown;
+      focus?: unknown;
+      customHint?: unknown;
+      existingContext?: unknown;
+    };
+
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 140) : '';
+    const charMode = body.charMode === 'open_world' ? 'open_world' : 'single';
+    const genre = typeof body.genre === 'string' ? body.genre.trim().slice(0, 100) : '';
+    const tags = Array.isArray(body.tags)
+      ? body.tags
+          .map((t) => (typeof t === 'string' ? t.trim().slice(0, 60) : ''))
+          .filter(Boolean)
+          .slice(0, 30)
+      : [];
+    const focus: 'both' | 'personality' | 'lore' =
+      body.focus === 'personality' || body.focus === 'lore' ? body.focus : 'both';
+    const customHint =
+      typeof body.customHint === 'string' ? body.customHint.trim().slice(0, 600) : '';
+    const existingContext =
+      typeof body.existingContext === 'string' ? body.existingContext.trim().slice(0, 4000) : '';
+
+    if (!name && tags.length === 0 && !genre) {
+      return res.status(400).json({
+        error: 'Cần có tên nhân vật, thể loại hoặc ít nhất một tag để AI gợi ý ý tưởng.',
+      });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'Chưa tìm thấy GEMINI_API_KEY trên máy chủ. Vui lòng kiểm tra Settings > Secrets để bật AI gợi ý ý tưởng.',
+      });
+    }
+
+    const tagListStr =
+      tags.length > 0 ? tags.join(', ') : genre || 'Lãng mạn, Bí ẩn, Chiều sâu cảm xúc';
+
+    const systemInstruction = [
+      `Bạn là biên kịch sáng tạo nhân vật & tiểu thuyết gia roleplay bậc thầy tiếng Việt. Nhiệm vụ của bạn là đọc kỹ các TAG hiện có của nhân vật (${tagListStr}) để dệt nên mô tả tính cách sâu sắc và câu chuyện nhỏ (mini-lore) giàu cảm xúc, ăn khớp tuyệt đối với tổ hợp tag đó.`,
+      `YÊU CẦU SÁNG TÁC:`,
+      `1. Mọi nét tính cách, sự đối lập nội tâm (gap moe / mặt ngoài vs mặt ẩn giấu), thói quen nhỏ và giai thoại lore ĐỀU PHẢI khai thác trực tiếp từ tổ hợp các Tag: [${tagListStr}].`,
+      `2. Văn phong tiếng Việt mượt mà, giàu hình ảnh điện ảnh, có hồn và tạo cảm hứng roleplay ngay lập tức (tránh liệt kê máy móc khô khan).`,
+      `3. ĐỊNH DẠNG ĐẦU RA BẮT BUỘC (giữ đúng 3 dòng tiêu đề đánh dấu dưới đây):`,
+      `=== PERSONALITY_IDEA ===`,
+      focus === 'lore'
+        ? `(Viết 1 đoạn tóm tắt ngắn gọn khí chất và chiều sâu tâm lý của nhân vật gắn với các tag [${tagListStr}])`
+        : `(Phân tích & mô tả chi tiết tính cách nhân vật dựa trên các tag [${tagListStr}]: Vẻ ngoài & khí chất đầu tiên; Nội tâm ẩn giấu & điểm yếu mềm lòng; Cách thể hiện tình cảm / tương tác đặc trưng với người đối diện; Thói quen hoặc câu cửa miệng thú vị)`,
+      `=== LORE_STORY ===`,
+      focus === 'personality'
+        ? `(Viết 1 giai thoại ngắn 1 đoạn làm nổi bật tính cách trên)`
+        : `(Sáng tác một câu chuyện nhỏ / giai thoại Lore từ 2-3 đoạn văn giàu chất điện ảnh: một kỷ niệm bí mật trong quá khứ, một đêm mưa/sự kiện định mệnh hoặc góc khuất chưa từng kể giải thích vì sao nhân vật lại mang các đặc điểm của tag [${tagListStr}])`,
+      `=== PLOT_HOOKS ===`,
+      `(Viết 3 gợi ý tình huống mở đầu / móc nối cốt truyện ngắn gọn, mỗi ý 1 dòng bắt đầu bằng dấu "- ", giúp người chơi khai thác các tag [${tagListStr}] khi trò chuyện với nhân vật)`,
+    ].join('\n\n');
+
+    const userPromptParts: string[] = [
+      `Hãy gợi ý ý tưởng mô tả tính cách và câu chuyện nhỏ (lore) cho hồ sơ sau:`,
+      `Tên nhân vật / Thế giới: ${name || 'Nhân vật bí ẩn'}`,
+      `Loại hồ sơ: ${charMode === 'open_world' ? 'Open World (Thế giới mở)' : 'Char lẻ (Nhân vật đơn)'}`,
+      `Thể loại: ${genre || 'Tự do'}`,
+      `CÁC TAG HIỆN CÓ CỦA NHÂN VẬT (trọng tâm bắt buộc phải khai thác): ${tagListStr}`,
+      `Trọng tâm yêu cầu: ${
+        focus === 'personality'
+          ? 'Tập trung đào sâu Mô tả Tính cách & Chiều sâu tâm lý'
+          : focus === 'lore'
+            ? 'Tập trung sáng tác Câu chuyện nhỏ (Mini-Lore) & Giai thoại bí mật'
+            : 'Sáng tác đầy đủ cả Mô tả Tính cách chiều sâu và Câu chuyện nhỏ (Mini-Lore)'
+      }`,
+    ];
+
+    if (customHint) {
+      userPromptParts.push(`Gợi ý / Mong muốn thêm từ người dùng:\n${customHint}`);
+    }
+    if (existingContext) {
+      userPromptParts.push(
+        `Thông tin hồ sơ hiện có để đảm bảo nhất quán (hãy phát triển sâu và mới mẻ hơn từ đây):\n${existingContext}`
+      );
+    }
+
+    const { text: rawText, finishReason } = await generateGeminiTextWithFallback(ai, {
+      contents: userPromptParts.join('\n\n'),
+      systemInstruction,
+    });
+
+    if (!rawText) {
+      const safetyBlocked =
+        finishReason === 'SAFETY' ||
+        finishReason === 'PROHIBITED_CONTENT' ||
+        finishReason === 'RECITATION';
+      return res.status(safetyBlocked ? 422 : 502).json({
+        error: safetyBlocked
+          ? 'Một số tag hoặc nội dung hiện tại bị bộ lọc an toàn chặn. Bạn thử thêm gợi ý nhẹ nhàng hơn rồi bấm tạo lại nhé!'
+          : 'AI chưa kịp trả về ý tưởng. Bạn bấm "Gợi ý lại" nhé!',
+      });
+    }
+
+    const parsed = parseCharacterIdeasOutput(rawText);
+    return res.json(parsed);
+  } catch (err: unknown) {
+    const classified = classifyGeminiError(err);
+    return res.status(classified.status).json({
+      error: classified.message,
+      code: classified.code,
+      retryAfterSeconds: classified.retryAfterSeconds,
+    });
+  }
+});
+
+// ============================================================================
+// Persistent Real-Visitor Top 50 Leaderboard (4 Categories, Starts 100% Empty)
+// ============================================================================
+type ServerLeaderboardCategory = 'farming' | 'quests' | 'interactions' | 'dream';
+
+interface ServerLeaderboardRecord {
+  visitorId: string;
+  name: string;
+  emoji: string;
+  badge: string;
+  score: number;
+  updatedAt: number;
+}
+
+interface ServerLeaderboardStore {
+  farming: ServerLeaderboardRecord[];
+  quests: ServerLeaderboardRecord[];
+  interactions: ServerLeaderboardRecord[];
+  dream: ServerLeaderboardRecord[];
+}
+
+const LEADERBOARD_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'leaderboard-top50-v2.json');
+
+function sanitizeLeaderboardList(arr: unknown): ServerLeaderboardRecord[] {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter(
+      (item): item is ServerLeaderboardRecord =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as ServerLeaderboardRecord).visitorId === 'string' &&
+            typeof (item as ServerLeaderboardRecord).name === 'string' &&
+            typeof (item as ServerLeaderboardRecord).score === 'number' &&
+            (item as ServerLeaderboardRecord).score > 0
+        )
+    )
+    .map((item) => ({
+      visitorId: item.visitorId.slice(0, 64),
+      name: item.name.trim().slice(0, 40) || 'Khách Ghé Tiệm',
+      emoji: typeof item.emoji === 'string' && item.emoji.trim() ? item.emoji.slice(0, 8) : '✨',
+      badge: typeof item.badge === 'string' && item.badge.trim() ? item.badge.slice(0, 60) : '🌟 Thành Viên Mới',
+      score: Math.floor(item.score),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 50);
+}
+
+function readLeaderboardStore(): ServerLeaderboardStore {
+  try {
+    if (fs.existsSync(LEADERBOARD_STORE_PATH)) {
+      const raw = fs.readFileSync(LEADERBOARD_STORE_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<ServerLeaderboardStore>;
+      return {
+        farming: sanitizeLeaderboardList(parsed.farming),
+        quests: sanitizeLeaderboardList(parsed.quests),
+        interactions: sanitizeLeaderboardList(parsed.interactions),
+        dream: sanitizeLeaderboardList(parsed.dream),
+      };
+    }
+  } catch {
+    // Fallback to completely empty leaderboard
+  }
+  return { farming: [], quests: [], interactions: [], dream: [] };
+}
+
+function writeLeaderboardStore(store: ServerLeaderboardStore): void {
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    fs.writeFileSync(LEADERBOARD_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('Could not persist leaderboard store:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+app.get('/api/leaderboard', (_req, res) => {
+  return res.json(readLeaderboardStore());
+});
+
+app.post('/api/leaderboard/submit', (req, res) => {
+  const category = req.body?.category;
+  if (
+    category !== 'farming' &&
+    category !== 'quests' &&
+    category !== 'interactions' &&
+    category !== 'dream'
+  ) {
+    return res.status(400).json({ error: 'Danh mục xếp hạng không hợp lệ.' });
+  }
+  const visitorId = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim().slice(0, 64) : '';
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
+  const emoji = typeof req.body?.emoji === 'string' && req.body.emoji.trim() ? req.body.emoji.trim().slice(0, 8) : '✨';
+  const badge = typeof req.body?.badge === 'string' && req.body.badge.trim() ? req.body.badge.trim().slice(0, 60) : '🌟 Đạt Top Tiệm Bánh';
+  const score = typeof req.body?.score === 'number' && Number.isFinite(req.body.score) ? Math.floor(req.body.score) : 0;
+
+  if (!visitorId || !name || score <= 0) {
+    return res.status(400).json({ error: 'Cần cày đạt điểm mới (> 0) để ghi danh vào Top 50.' });
+  }
+
+  const store = readLeaderboardStore();
+  const cat = category as ServerLeaderboardCategory;
+  const existing = store[cat].filter((r) => r.visitorId !== visitorId);
+  existing.push({
+    visitorId,
+    name,
+    emoji,
+    badge,
+    score,
+    updatedAt: Date.now(),
+  });
+  existing.sort((a, b) => b.score - a.score);
+  store[cat] = existing.slice(0, 50);
+  writeLeaderboardStore(store);
+
+  return res.json(store);
+});
+
+app.delete('/api/leaderboard', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Chỉ Chủ Tiệm đã xác thực mới có quyền đặt lại bảng xếp hạng.',
+    });
+  }
+  const emptyStore: ServerLeaderboardStore = {
+    farming: [],
+    quests: [],
+    interactions: [],
+    dream: [],
+  };
+  writeLeaderboardStore(emptyStore);
+  return res.json(emptyStore);
+});
+
+// Return clean JSON 404 for unknown API routes instead of HTML fallback
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// Global Express error handler so malformed JSON payloads or unexpected errors never crash the server
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? ((err as { status: number }).status)
+        : 500;
+    console.error('Express middleware error:', err instanceof Error ? err.message : String(err));
+    res.status(status).json({
+      error: status === 413 ? 'Dữ liệu gửi lên vượt quá kích thước cho phép.' : 'Đã xảy ra lỗi xử lý trên máy chủ.',
+    });
+  }
+);
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason instanceof Error ? reason.message : String(reason));
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err instanceof Error ? err.stack || err.message : String(err));
+});
+
+// ============================================================================
+// Vite Dev Middleware / Static Production Assets
+// ============================================================================
+async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const distPath = path.resolve(__dirname, 'dist');
+  const distIndexPath = path.join(distPath, 'index.html');
+  const useProdStatic = isProd && fs.existsSync(distIndexPath);
+
+  if (!useProdStatic) {
+    if (isProd && !fs.existsSync(distIndexPath)) {
+      console.warn('Production dist/index.html missing; falling back to Vite middleware.');
+    }
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        maxAge: '30d',
+        immutable: true,
+        etag: true,
+      })
+    );
+    app.use(
+      express.static(distPath, {
+        maxAge: '1d',
+        etag: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
+    app.get('*', (_req, res) => {
+      if (fs.existsSync(distIndexPath)) {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(distIndexPath);
+      } else {
+        res.status(503).send('Server starting up...');
+      }
+    });
+  }
+
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Tiệm Bánh Giấc Mơ server running on http://0.0.0.0:${PORT}`);
+  });
+
+  httpServer.on('error', (err) => {
+    console.error('HTTP server error:', err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err instanceof Error ? err.stack || err.message : String(err));
+  process.exit(1);
+});

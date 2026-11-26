@@ -1,0 +1,800 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Archive,
+  Crown,
+  Download,
+  ImagePlus,
+  Moon,
+  Palette,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Sun,
+  Trash2,
+  Upload,
+  User,
+} from 'lucide-react';
+import { useBakery } from '../context/BakeryContext';
+import { ACCENT_PRESETS } from '../data/presets';
+import { ENTERTAINMENT_LOCATIONS } from '../data/entertainmentData';
+import { dbService } from '../services/db';
+import {
+  downloadJsonFile,
+  formatBytes,
+  formatDateTimeVi,
+} from '../utils/helpers';
+import { ConfirmModal } from '../components/ConfirmModal';
+import { EquippedAvatarWithFrame } from '../components/EquippedAvatarWithFrame';
+import { isImageAvatarSrc, processAvatarFileToDataUrl } from '../utils/avatarUpload';
+import type { AccentPresetKey, ExportPayload } from '../types';
+
+export const SettingsBackupPage: React.FC = () => {
+  const {
+    settings,
+    entertainment,
+    updateSettings,
+    characters,
+    backups,
+    isAdmin,
+    createBackupSnapshot,
+    getExportPayload,
+    restoreFromPayload,
+    clearAllData,
+    pushToast,
+  } = useBakery();
+
+  const [tab, setTab] = useState<'appearance' | 'random-bg' | 'backup' | 'profile'>('appearance');
+  const [importFilePayload, setImportFilePayload] = useState<Partial<ExportPayload> | null>(null);
+  const [importSummary, setImportSummary] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin && (tab === 'random-bg' || tab === 'backup')) {
+      setTab('appearance');
+    }
+  }, [isAdmin, tab]);
+
+  // Admin Random Background Studio inputs
+  const [customColorA, setCustomColorA] = useState('#ffe4f0');
+  const [customColorB, setCustomColorB] = useState('#ede2ff');
+  const [overrideTarget, setOverrideTarget] = useState('route:home');
+  const [overrideColor, setOverrideColor] = useState('#fff4f8');
+
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const avatarFileRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadProfileAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingAvatar(true);
+    try {
+      const dataUrl = await processAvatarFileToDataUrl(file);
+      updateSettings((p) => ({
+        ...p,
+        profile: { ...p.profile, avatar: dataUrl },
+      }));
+      pushToast('Đã tải lên và lưu Avatar từ máy vĩnh viễn!', 'success');
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? err.message : 'Không thể đọc ảnh Avatar này.',
+        'error'
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const hasCustomAvatarImage = isImageAvatarSrc(settings.profile?.avatar);
+
+  const storageBytes = dbService.estimateBytes(getExportPayload());
+
+  const handleExportFull = () => {
+    const payload = getExportPayload();
+    downloadJsonFile('tiem-banh-giac-mo-backup.json', payload);
+    pushToast('Đã xuất toàn bộ thư viện tiem-banh-giac-mo-backup.json! ♡', 'sparkle');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Partial<ExportPayload> & { character?: ExportPayload['characters'][number] };
+      if (parsed.character && parsed.character.name) {
+        setImportFilePayload({ characters: [parsed.character] });
+        setImportSummary(`Đã tìm thấy 1 nhân vật ("${parsed.character.name}").`);
+      } else if (Array.isArray(parsed.characters)) {
+        setImportFilePayload(parsed);
+        setImportSummary(`Đã tìm thấy ${parsed.characters.length} nhân vật trong tệp sao lưu.`);
+      } else {
+        pushToast('Tệp JSON không đúng định dạng Tiệm Bánh Giấc Mơ.', 'error');
+      }
+    } catch {
+      pushToast('Không thể đọc tệp JSON. Vui lòng kiểm tra lại tệp nhé!', 'error');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const addCustomPaletteEntry = (asGradient: boolean) => {
+    const entry = asGradient
+      ? `linear-gradient(135deg, ${customColorA} 0%, ${customColorB} 100%)`
+      : customColorA;
+    updateSettings(
+      (prev) => ({
+        ...prev,
+        randomBg: {
+          ...prev.randomBg,
+          customPalette: [entry, ...prev.randomBg.customPalette],
+        },
+      }),
+      true
+    );
+    pushToast('Đã thêm màu mới vào bảng màu Random vô hạn! 🌈', 'sparkle');
+  };
+
+  const applyFeatureOverride = () => {
+    updateSettings(
+      (prev) => ({
+        ...prev,
+        randomBg: {
+          ...prev.randomBg,
+          featureOverrides: {
+            ...prev.randomBg.featureOverrides,
+            [overrideTarget]: overrideColor,
+          },
+        },
+      }),
+      true
+    );
+    pushToast('Đã thiết lập màu nền riêng cho tính năng! 🎨', 'sparkle');
+  };
+
+  const removeFeatureOverride = (key: string) => {
+    updateSettings(
+      (prev) => {
+        const next = { ...prev.randomBg.featureOverrides };
+        delete next[key];
+        return {
+          ...prev,
+          randomBg: { ...prev.randomBg, featureOverrides: next },
+        };
+      },
+      true
+    );
+  };
+
+  return (
+    <div className="space-y-6 pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display font-bold text-2xl sm:text-3xl flex items-center gap-2">
+            <Settings className="w-6 h-6 text-[var(--tbgm-primary)]" />
+            Góc Bếp Cài Đặt & Kho Bảo Quản
+          </h1>
+          <p className="text-sm text-[var(--tbgm-muted)] mt-0.5">
+            Tùy biến giao diện sáng/tối, màu nền ngẫu nhiên vô hạn và sao lưu dữ liệu cục bộ IndexedDB.
+          </p>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="bakery-card rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto">
+        {[
+          { id: 'appearance', label: 'Giao diện & Màu chủ đạo', icon: <Palette className="w-4 h-4" />, adminOnly: false },
+          { id: 'random-bg', label: 'Studio Random Màu Nền (Chủ Tiệm)', icon: <Sparkles className="w-4 h-4" />, adminOnly: true },
+          { id: 'backup', label: 'Kho Bảo Quản & Import/Export', icon: <Archive className="w-4 h-4" />, adminOnly: true },
+          { id: 'profile', label: 'Hồ sơ tài khoản', icon: <User className="w-4 h-4" />, adminOnly: false },
+        ]
+          .filter((t) => !t.adminOnly || isAdmin)
+          .map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id as typeof tab)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                tab === t.id ? 'bg-[var(--tbgm-primary)] text-white' : 'text-[var(--tbgm-muted)]'
+              }`}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
+      </div>
+
+      {/* TAB 1: APPEARANCE */}
+      {tab === 'appearance' && (
+        <div className="bakery-card rounded-3xl p-6 space-y-6">
+          {/* Light / Dark Mode */}
+          <div>
+            <h2 className="font-display font-bold text-lg mb-2">Chế độ Sáng / Đêm Ngọt (Dark Mode)</h2>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => updateSettings((p) => ({ ...p, theme: 'light' }))}
+                className={`px-5 py-3 rounded-2xl border-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+                  settings.theme === 'light'
+                    ? 'border-[var(--tbgm-primary)] bg-rose-50 text-rose-900'
+                    : 'border-[var(--tbgm-border)]'
+                }`}
+              >
+                <Sun className="w-4 h-4 text-amber-500" />
+                <span>Kem Sáng Ngọt Ngào</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSettings((p) => ({ ...p, theme: 'dark' }))}
+                className={`px-5 py-3 rounded-2xl border-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+                  settings.theme === 'dark'
+                    ? 'border-[var(--tbgm-primary)] bg-rose-950 text-rose-100'
+                    : 'border-[var(--tbgm-border)]'
+                }`}
+              >
+                <Moon className="w-4 h-4 text-pink-300" />
+                <span>Đêm Cherry Tím Ngọt</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 8 Accent Color Presets */}
+          <div>
+            <h2 className="font-display font-bold text-lg mb-2">8 Bảng Màu Chủ Đạo Pastel</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {(Object.keys(ACCENT_PRESETS) as AccentPresetKey[]).map((key) => {
+                const preset = ACCENT_PRESETS[key];
+                const active = !settings.customTheme?.enabled && settings.accent === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() =>
+                      updateSettings((p) => ({
+                        ...p,
+                        accent: key,
+                        customTheme: { ...p.customTheme, enabled: false, customBgHex: '' },
+                      }))
+                    }
+                    className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                      active ? 'border-[var(--tbgm-primary)] shadow-sm' : 'border-[var(--tbgm-border)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xl">{preset.emoji}</span>
+                      <div className="flex items-center gap-1">
+                        <span className="w-4 h-4 rounded-full" style={{ backgroundColor: preset.primary }} />
+                        <span className="w-4 h-4 rounded-full" style={{ backgroundColor: preset.secondary }} />
+                      </div>
+                    </div>
+                    <div className="font-bold text-sm mt-2">{preset.label}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Font size & Animations */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--tbgm-border)]">
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Kích thước chữ</label>
+              <div className="flex gap-2">
+                {(['sm', 'md', 'lg'] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => updateSettings((p) => ({ ...p, fontSize: sz }))}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      settings.fontSize === sz
+                        ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                        : 'border-[var(--tbgm-border)]'
+                    }`}
+                  >
+                    {sz === 'sm' ? 'Nhỏ gọn' : sz === 'md' ? 'Tiêu chuẩn' : 'To dễ đọc'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Hiệu ứng chuyển động & Sparkle</label>
+              <button
+                type="button"
+                onClick={() =>
+                  updateSettings((p) => ({ ...p, animationsEnabled: !p.animationsEnabled }))
+                }
+                className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                  settings.animationsEnabled
+                    ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                    : 'border-[var(--tbgm-border)]'
+                }`}
+              >
+                {settings.animationsEnabled ? 'Đang bật hiệu ứng mềm mại ✨' : 'Đang tắt hiệu ứng'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ADMIN RANDOM BACKGROUND COLOR STUDIO */}
+      {tab === 'random-bg' && isAdmin && (
+        <div className="bakery-card rounded-3xl p-6 space-y-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display font-bold text-xl flex items-center gap-2">
+                <Crown className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                Studio Random Màu Nền Vô Hạn (Đặc quyền Chủ Tiệm)
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-1">
+                Tự động đổi màu nền mượt mà liên tục không giới hạn bảng màu, bật gradient động, chỉnh tốc độ và đặt màu riêng cho từng tính năng hoặc từng địa điểm Góc Giải Trí!
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] space-y-2">
+                <div className="text-xs font-bold">Chế độ Random liên tục</div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings(
+                      (p) => ({
+                        ...p,
+                        randomBg: { ...p.randomBg, enabled: !p.randomBg.enabled },
+                      }),
+                      true
+                    )
+                  }
+                  className={`w-full py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    settings.randomBg.enabled
+                      ? 'bg-[var(--tbgm-primary)] text-white'
+                      : 'border border-[var(--tbgm-border)]'
+                  }`}
+                >
+                  {settings.randomBg.enabled ? 'Đang BẬT Random 🌈' : 'Đang TẮT'}
+                </button>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] space-y-2">
+                <div className="text-xs font-bold">
+                  Tốc độ chuyển màu ({settings.randomBg.speedSeconds} giây)
+                </div>
+                <input
+                  type="range"
+                  min={3}
+                  max={25}
+                  value={settings.randomBg.speedSeconds}
+                  onChange={(e) =>
+                    updateSettings(
+                      (p) => ({
+                        ...p,
+                        randomBg: { ...p.randomBg, speedSeconds: Number(e.target.value) },
+                      }),
+                      true
+                    )
+                  }
+                  className="w-full accent-rose-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] space-y-2">
+                <div className="text-xs font-bold">Hiệu ứng ánh sáng & Gradient</div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSettings(
+                        (p) => ({
+                          ...p,
+                          randomBg: { ...p.randomBg, gradientMode: !p.randomBg.gradientMode },
+                        }),
+                        true
+                      )
+                    }
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      settings.randomBg.gradientMode
+                        ? 'bg-[var(--tbgm-primary)] text-white'
+                        : 'border border-[var(--tbgm-border)]'
+                    }`}
+                  >
+                    Gradient
+                  </button>
+                  <select
+                    value={settings.randomBg.lightEffect}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({
+                          ...p,
+                          randomBg: {
+                            ...p.randomBg,
+                            lightEffect: e.target.value as typeof p.randomBg.lightEffect,
+                          },
+                        }),
+                        true
+                      )
+                    }
+                    className="flex-1 px-2 rounded-xl text-xs font-bold border border-[var(--tbgm-border)] bg-white dark:bg-black/30"
+                  >
+                    <option value="soft">Nhẹ nhàng</option>
+                    <option value="glow">Hào quang</option>
+                    <option value="stars">Sao lấp lánh</option>
+                    <option value="none">Tắt hiệu ứng</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Unlimited Custom Color / Gradient Builder */}
+            <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] space-y-3">
+              <div className="font-bold text-sm">Thêm màu đơn hoặc Gradient tự do vào vòng xoay Random</div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-xs font-semibold">
+                  <span>Màu 1:</span>
+                  <input
+                    type="color"
+                    value={customColorA}
+                    onChange={(e) => setCustomColorA(e.target.value)}
+                    className="w-10 h-9 rounded-xl cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold">
+                  <span>Màu 2:</span>
+                  <input
+                    type="color"
+                    value={customColorB}
+                    onChange={(e) => setCustomColorB(e.target.value)}
+                    className="w-10 h-9 rounded-xl cursor-pointer"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => addCustomPaletteEntry(false)}
+                  className="px-3.5 py-2 rounded-full text-xs font-bold border border-[var(--tbgm-border)] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Thêm màu đơn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addCustomPaletteEntry(true)}
+                  className="px-3.5 py-2 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Thêm Gradient
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {settings.randomBg.customPalette.map((bg, i) => (
+                  <div
+                    key={i}
+                    className="w-10 h-10 rounded-xl border border-[var(--tbgm-border)] shadow-xs"
+                    style={{ background: bg }}
+                    title={bg}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Per-Feature / Per-Location Color Overrides */}
+            <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] space-y-3">
+              <div className="font-bold text-sm">
+                Thiết lập màu nền riêng cho từng tính năng / từng địa điểm Góc Giải Trí
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={overrideTarget}
+                  onChange={(e) => setOverrideTarget(e.target.value)}
+                  className="h-10 px-3 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-xs font-bold"
+                >
+                  <option value="route:home">Trang chủ</option>
+                  <option value="route:vault">Kho Nhân Vật</option>
+                  <option value="route:entertainment">Sảnh Góc Giải Trí</option>
+                  {ENTERTAINMENT_LOCATIONS.map((loc) => (
+                    <option key={loc.id} value={`loc:${loc.id}`}>
+                      {loc.emoji} {loc.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="color"
+                  value={overrideColor}
+                  onChange={(e) => setOverrideColor(e.target.value)}
+                  className="w-12 h-10 rounded-xl cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={applyFeatureOverride}
+                  className="h-10 px-4 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+                >
+                  Áp dụng màu riêng
+                </button>
+              </div>
+
+              {Object.keys(settings.randomBg.featureOverrides).length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {Object.entries(settings.randomBg.featureOverrides).map(([k, val]) => (
+                    <div
+                      key={k}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl border border-[var(--tbgm-border)] text-xs font-semibold"
+                    >
+                      <span className="w-4 h-4 rounded-full border" style={{ background: val }} />
+                      <span>{k}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeFeatureOverride(k)}
+                        className="text-rose-600 cursor-pointer"
+                        aria-label={`Xóa màu riêng ${k}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: KHO BẢO QUẢN (BACKUP / IMPORT / EXPORT) */}
+      {tab === 'backup' && isAdmin && (
+        <div className="space-y-5">
+          <div className="bakery-card rounded-3xl p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display font-bold text-xl">Kho Bảo Quản Dữ Liệu (IndexedDB)</h2>
+                <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
+                  Toàn bộ dữ liệu được lưu an toàn cục bộ bằng IndexedDB (không dùng Firebase). Không mất dữ liệu khi tải lại trang.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-[var(--tbgm-border)]">
+                <div className="text-xs text-[var(--tbgm-muted)]">Lần sao lưu gần nhất</div>
+                <div className="font-bold text-sm mt-1">
+                  {formatDateTimeVi(backups[0]?.createdAt)}
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-[var(--tbgm-border)]">
+                <div className="text-xs text-[var(--tbgm-muted)]">Tổng số nhân vật</div>
+                <div className="font-mono-num font-bold text-xl mt-0.5">{characters.length}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-[var(--tbgm-border)]">
+                <div className="text-xs text-[var(--tbgm-muted)]">Dung lượng ước tính</div>
+                <div className="font-mono-num font-bold text-xl mt-0.5">
+                  {formatBytes(storageBytes)}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => createBackupSnapshot()}
+                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Archive className="w-4 h-4" />
+                <span>Tạo bản sao lưu ngay</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportFull}
+                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export toàn bộ JSON</span>
+              </button>
+              <label className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer">
+                <Upload className="w-4 h-4" />
+                <span>Import JSON / Character Card</span>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
+              </label>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="h-10 px-4 rounded-full text-xs font-bold border border-rose-300 text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Đặt lại dữ liệu</span>
+                </button>
+              )}
+            </div>
+
+            {/* Import Conflict Resolution Box */}
+            {importFilePayload && (
+              <div className="p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 space-y-3">
+                <div className="font-bold text-sm">{importSummary}</div>
+                <p className="text-xs text-[var(--tbgm-muted)]">
+                  Chiếc hộp bánh này đã có dữ liệu. Nếu trùng ID nhân vật, bạn muốn xử lý thế nào?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreFromPayload(importFilePayload, 'overwrite');
+                      setImportFilePayload(null);
+                    }}
+                    className="px-4 py-1.5 rounded-full text-xs font-bold bg-rose-600 text-white cursor-pointer"
+                  >
+                    Ghi đè nhân vật trùng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreFromPayload(importFilePayload, 'duplicate');
+                      setImportFilePayload(null);
+                    }}
+                    className="px-4 py-1.5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+                  >
+                    Tạo bản sao mới
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreFromPayload(importFilePayload, 'skip');
+                      setImportFilePayload(null);
+                    }}
+                    className="px-4 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] cursor-pointer"
+                  >
+                    Bỏ qua trùng lặp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportFilePayload(null)}
+                    className="px-3 py-1.5 text-xs font-semibold text-[var(--tbgm-muted)] cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Saved Snapshots */}
+            {backups.length > 0 && (
+              <div className="pt-3 border-t border-[var(--tbgm-border)] space-y-2">
+                <div className="text-xs font-bold text-[var(--tbgm-muted)]">
+                  Bản sao lưu nhanh trong Kho Bảo Quản ({backups.length})
+                </div>
+                {backups.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-2xl border border-[var(--tbgm-border)] flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold">{formatDateTimeVi(b.createdAt)}</div>
+                      <div className="text-[var(--tbgm-muted)]">
+                        {b.characterCount} nhân vật · {formatBytes(b.sizeBytes)}
+                      </div>
+                    </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => restoreFromPayload(b.data, 'overwrite')}
+                        className="px-3 py-1.5 rounded-full font-bold border border-[var(--tbgm-border)] hover:border-rose-400 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Khôi phục
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PROFILE */}
+      {tab === 'profile' && (
+        <div className="bakery-card rounded-3xl p-6 space-y-5 max-w-xl">
+          <h2 className="font-display font-bold text-xl">
+            {isAdmin ? 'Hồ Sơ Chủ Tiệm' : 'Hồ Sơ Khách Ghé Tiệm'}
+          </h2>
+
+          {/* Permanent Device Avatar Upload Card */}
+          <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-rose-50/70 flex flex-col sm:flex-row items-center gap-4">
+            <EquippedAvatarWithFrame
+              frameId={entertainment.equippedAvatarFrameId}
+              avatarSrc={hasCustomAvatarImage ? settings.profile.avatar : undefined}
+              avatarEmoji={!hasCustomAvatarImage ? settings.profile?.avatar || '🧁' : '🧁'}
+              sizeClass="w-24 h-24 sm:w-28 sm:h-28"
+              alt={settings.profile.displayName || 'Avatar'}
+            />
+            <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+              <div className="text-sm font-bold tbgm-permanent-black">
+                Ảnh Avatar Cá Nhân (Lưu Vĩnh Viễn)
+              </div>
+              <p className="text-xs tbgm-permanent-black opacity-80 leading-relaxed">
+                Chọn bất kỳ ảnh nào từ điện thoại hoặc máy tính. Ảnh sẽ được lưu vĩnh viễn vào bộ nhớ trình duyệt và hiển thị cùng Khung Avatar đang trang bị.
+              </p>
+              <input
+                ref={avatarFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadProfileAvatar}
+                className="hidden"
+              />
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => avatarFileRef.current?.click()}
+                  className="h-9 px-4 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>{uploadingAvatar ? 'Đang xử lý ảnh...' : 'Tải ảnh Avatar từ máy'}</span>
+                </button>
+                {hasCustomAvatarImage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSettings((p) => ({
+                        ...p,
+                        profile: { ...p.profile, avatar: '🧁' },
+                      }));
+                      pushToast('Đã đặt lại Avatar về biểu tượng mặc định 🧁.', 'info');
+                    }}
+                    className="h-9 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white hover:border-rose-400 tbgm-permanent-black inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Đặt lại 🧁</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold mb-1">Tên hiển thị</label>
+            <input
+              type="text"
+              value={settings.profile.displayName}
+              onChange={(e) =>
+                updateSettings((p) => ({
+                  ...p,
+                  profile: { ...p.profile, displayName: e.target.value },
+                }))
+              }
+              className="w-full h-10 px-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">Giới thiệu ngắn (Bio)</label>
+            <textarea
+              rows={3}
+              value={settings.profile.bio}
+              onChange={(e) =>
+                updateSettings((p) => ({
+                  ...p,
+                  profile: { ...p.profile, bio: e.target.value },
+                }))
+              }
+              className="w-full p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
+            />
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={confirmClear}
+        title="Chiếc hộp bánh này đã có dữ liệu..."
+        message="Bạn có chắc chắn muốn đặt lại thư viện nhân vật về dữ liệu mẫu ban đầu không?"
+        confirmLabel="Đặt lại"
+        cancelLabel="Giữ lại"
+        requireTwoStep
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={() => {
+          void clearAllData();
+          setConfirmClear(false);
+        }}
+      />
+    </div>
+  );
+};

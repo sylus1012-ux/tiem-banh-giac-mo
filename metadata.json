@@ -1,0 +1,8 @@
+{
+  "name": "Tiệm Bánh Giấc Mơ",
+  "description": "Nơi những giấc mơ được nướng thành câu chuyện — Website lưu trữ, quản lý hồ sơ nhân vật chatbot, trò chuyện AI và Góc Giải Trí phép thuật.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

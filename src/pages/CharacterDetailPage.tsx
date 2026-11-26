@@ -1,0 +1,1332 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Copy,
+  Download,
+  Edit3,
+  ExternalLink,
+  Heart,
+  History,
+  Link2,
+  Loader2,
+  RotateCcw,
+  Save,
+  Sparkles,
+  Star,
+  Trash2,
+  Wand2,
+  X,
+} from 'lucide-react';
+import { useBakery } from '../context/BakeryContext';
+import {
+  buildFullCharacterPrompt,
+  downloadJsonFile,
+  formatDateTimeVi,
+  getVisibleGgaiSlotsForCharacter,
+  sanitizeExternalHttpUrl,
+  slugifyFilename,
+} from '../utils/helpers';
+import type { GgaiRoleLinks } from '../types';
+import { ConfirmModal } from '../components/ConfirmModal';
+
+type DetailTab =
+  | 'profile'
+  | 'personality'
+  | 'backstory'
+  | 'relationships'
+  | 'world'
+  | 'prompt'
+  | 'greeting'
+  | 'rules'
+  | 'notes'
+  | 'versions';
+
+const TABS: Array<{ id: DetailTab; label: string }> = [
+  { id: 'profile', label: 'Hồ sơ & Ngoại hình' },
+  { id: 'personality', label: 'Tính cách & Giọng nói' },
+  { id: 'backstory', label: 'Backstory' },
+  { id: 'relationships', label: 'Quan hệ' },
+  { id: 'world', label: 'Thế giới' },
+  { id: 'prompt', label: 'Prompt' },
+  { id: 'greeting', label: 'Greeting' },
+  { id: 'rules', label: 'Rules' },
+  { id: 'notes', label: 'Ghi chú' },
+  { id: 'versions', label: 'Phiên bản' },
+];
+
+export const CharacterDetailPage: React.FC = () => {
+  const {
+    characters,
+    selectedCharacterId,
+    isAdmin,
+    setRoute,
+    openCharacterEditor,
+    toggleFavoriteCharacter,
+    duplicateCharacter,
+    deleteCharacter,
+    restoreCharacterVersion,
+    saveCharacter,
+    pushToast,
+  } = useBakery();
+
+  const char = characters.find((c) => c.id === selectedCharacterId);
+
+  const [tab, setTab] = useState<DetailTab>(() =>
+    char?.charMode === 'open_world' ? 'world' : 'profile'
+  );
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [quickNote, setQuickNote] = useState('');
+  const [editingNote, setEditingNote] = useState(false);
+  const [editingGgaiLinks, setEditingGgaiLinks] = useState(false);
+  const [draftGgaiLinks, setDraftGgaiLinks] = useState<GgaiRoleLinks>({});
+
+  // Gemini AI 'Gợi ý ý tưởng' (Personality & Mini-Lore based on character tags)
+  const [showIdeaPanel, setShowIdeaPanel] = useState(false);
+  const [ideaFocus, setIdeaFocus] = useState<'both' | 'personality' | 'lore'>('both');
+  const [ideaCustomHint, setIdeaCustomHint] = useState('');
+  const [ideaLoading, setIdeaLoading] = useState(false);
+  const [ideaError, setIdeaError] = useState<string | null>(null);
+  const [generatedIdea, setGeneratedIdea] = useState<{
+    personalityIdea: string;
+    loreStory: string;
+    hooks: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    setTab(char?.charMode === 'open_world' ? 'world' : 'profile');
+    setEditingGgaiLinks(false);
+    setShowIdeaPanel(false);
+    setIdeaError(null);
+    setGeneratedIdea(null);
+    setIdeaCustomHint('');
+  }, [selectedCharacterId, char?.charMode]);
+
+  if (!char) {
+    return (
+      <div className="bakery-card rounded-3xl p-10 text-center max-w-lg mx-auto my-8">
+        <div className="text-4xl mb-2">🧁</div>
+        <h2 className="font-display font-bold text-xl">Không tìm thấy hồ sơ nhân vật</h2>
+        <p className="text-sm text-[var(--tbgm-muted)] mt-1">
+          Có thể chiếc bánh này đã được lấy khỏi kệ.
+        </p>
+        <button
+          type="button"
+          onClick={() => setRoute('vault')}
+          className="mt-4 h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary cursor-pointer"
+        >
+          Quay lại Kho Nhân Vật
+        </button>
+      </div>
+    );
+  }
+
+  const fullPrompt = buildFullCharacterPrompt(char);
+  const visibleGgaiSlots = getVisibleGgaiSlotsForCharacter(char.tags);
+  const configuredGgaiCount = visibleGgaiSlots.filter((slot) =>
+    Boolean(sanitizeExternalHttpUrl(char.ggaiLinks?.[slot.key]))
+  ).length;
+
+  const openGgaiQuickEditor = () => {
+    setDraftGgaiLinks({
+      bl: char.ggaiLinks?.bl || '',
+      bg: char.ggaiLinks?.bg || '',
+      gl: char.ggaiLinks?.gl || '',
+      gb: char.ggaiLinks?.gb || '',
+    });
+    setEditingGgaiLinks(true);
+  };
+
+  const handleSaveGgaiLinks = async () => {
+    const cleaned: GgaiRoleLinks = {
+      ...(char.ggaiLinks || {}),
+      bl: (draftGgaiLinks.bl || '').trim(),
+      bg: (draftGgaiLinks.bg || '').trim(),
+      gl: (draftGgaiLinks.gl || '').trim(),
+      gb: (draftGgaiLinks.gb || '').trim(),
+    };
+
+    for (const slot of visibleGgaiSlots) {
+      const val = cleaned[slot.key];
+      if (val && !sanitizeExternalHttpUrl(val)) {
+        pushToast(`Link ${slot.tag} chưa hợp lệ (cần dạng https://...).`, 'error');
+        return;
+      }
+    }
+
+    const ok = await saveCharacter(
+      { ...char, ggaiLinks: cleaned },
+      'Cập nhật link Chat Role GGAI'
+    );
+    if (ok) {
+      setEditingGgaiLinks(false);
+      pushToast('Đã lưu link Chat Role GGAI! ✨', 'sparkle');
+    }
+  };
+
+  const handleCopyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(fullPrompt);
+      pushToast('Đã sao chép toàn bộ Prompt! ♡', 'sparkle');
+    } catch {
+      pushToast('Không thể sao chép tự động, bạn có thể bôi đen sao chép nhé.', 'error');
+    }
+  };
+
+  const handleExportJson = () => {
+    downloadJsonFile(`${slugifyFilename(char.name)}.json`, {
+      exportVersion: '1.0.0',
+      type: 'tbgm-character-card',
+      createdAt: Date.now(),
+      character: char,
+    });
+    pushToast('Đã xuất file JSON nhân vật! ♡', 'sparkle');
+  };
+
+  const handleSaveQuickNote = async () => {
+    const ok = await saveCharacter({ ...char, notes: quickNote }, 'Cập nhật ghi chú riêng');
+    if (ok) setEditingNote(false);
+  };
+
+  const handleGenerateCharacterIdeas = async (
+    focusOverride?: 'both' | 'personality' | 'lore'
+  ) => {
+    const activeFocus = focusOverride || ideaFocus;
+    if (focusOverride) {
+      setIdeaFocus(focusOverride);
+    }
+    setShowIdeaPanel(true);
+    setIdeaLoading(true);
+    setIdeaError(null);
+
+    try {
+      const existingContext = [
+        char.slogan && `Slogan: ${char.slogan}`,
+        char.roleTitle && `Vai trò/Địa vị: ${char.roleTitle}`,
+        char.personality.summary && `Tính cách hiện có: ${char.personality.summary}`,
+        char.backstory.past && `Quá khứ hiện có: ${char.backstory.past}`,
+        char.world && `Thế giới: ${char.world}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const response = await fetch('/api/generate-character-ideas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: char.name,
+          charMode: char.charMode || 'single',
+          genre: char.genre,
+          tags: char.tags,
+          focus: activeFocus,
+          customHint: ideaCustomHint.trim(),
+          existingContext,
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        personalityIdea?: string;
+        loreStory?: string;
+        hooks?: string[];
+        error?: string;
+      };
+
+      if (!response.ok) {
+        const errMsg =
+          data.error ||
+          'Không thể tạo gợi ý ý tưởng lúc này. Bạn đợi vài giây rồi bấm thử lại nhé!';
+        setIdeaError(errMsg);
+        pushToast(errMsg, 'error');
+        return;
+      }
+
+      setGeneratedIdea({
+        personalityIdea: data.personalityIdea || '',
+        loreStory: data.loreStory || '',
+        hooks: Array.isArray(data.hooks) ? data.hooks : [],
+      });
+      pushToast(`Đã tạo gợi ý tính cách & lore theo tag của ${char.name}! ✨`, 'sparkle');
+    } catch {
+      const errMsg = 'Lỗi kết nối máy chủ AI. Bạn vui lòng thử lại sau giây lát nhé!';
+      setIdeaError(errMsg);
+      pushToast(errMsg, 'error');
+    } finally {
+      setIdeaLoading(false);
+    }
+  };
+
+  const handleApplyPersonalityIdea = async () => {
+    if (!generatedIdea?.personalityIdea) return;
+    const current = (char.personality.summary || '').trim();
+    const nextSummary = current
+      ? `${current}\n\n[Gợi ý chiều sâu theo Tags]:\n${generatedIdea.personalityIdea}`
+      : generatedIdea.personalityIdea;
+    const ok = await saveCharacter(
+      {
+        ...char,
+        personality: {
+          ...char.personality,
+          summary: nextSummary,
+        },
+      },
+      'Bổ sung mô tả tính cách từ AI Gợi ý ý tưởng'
+    );
+    if (ok) {
+      pushToast('Đã lưu mô tả tính cách vào hồ sơ nhân vật! 💫', 'sparkle');
+      setTab('personality');
+    }
+  };
+
+  const handleApplyLoreToBackstory = async () => {
+    if (!generatedIdea?.loreStory) return;
+    const current = (char.backstory.past || '').trim();
+    const nextPast = current
+      ? `${current}\n\n[Giai thoại / Lore theo Tags]:\n${generatedIdea.loreStory}`
+      : generatedIdea.loreStory;
+    const ok = await saveCharacter(
+      {
+        ...char,
+        backstory: {
+          ...char.backstory,
+          past: nextPast,
+        },
+      },
+      'Bổ sung câu chuyện nhỏ (Lore) từ AI Gợi ý ý tưởng'
+    );
+    if (ok) {
+      pushToast('Đã lưu câu chuyện nhỏ (Lore) vào mục Backstory! 📜', 'sparkle');
+      setTab('backstory');
+    }
+  };
+
+  const InfoRow: React.FC<{ label: string; value?: string }> = ({ label, value }) => {
+    if (!value || !value.trim()) return null;
+    return (
+      <div className="py-2 border-b border-[var(--tbgm-border)] last:border-b-0">
+        <div className="text-xs font-bold text-[var(--tbgm-muted)]">{label}</div>
+        <div className="text-sm mt-0.5 whitespace-pre-wrap leading-relaxed">{value}</div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-6 pb-16">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => setRoute('vault')}
+          className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Quay lại Kệ Bánh</span>
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!showIdeaPanel) {
+                setShowIdeaPanel(true);
+                if (!generatedIdea && !ideaLoading) {
+                  void handleGenerateCharacterIdeas('both');
+                }
+              } else {
+                void handleGenerateCharacterIdeas(ideaFocus);
+              }
+            }}
+            disabled={ideaLoading}
+            className="h-9 px-4 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
+          >
+            {ideaLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            <span>Gợi ý ý tưởng</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyPrompt}
+            className="h-9 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Sao chép Prompt</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="h-9 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Xuất JSON</span>
+          </button>
+        </div>
+      </div>
+
+      {/* GEMINI AI 'GỢI Ý Ý TƯỞNG' PANEL (PERSONALITY & MINI-LORE BASED ON TAGS) */}
+      {showIdeaPanel && (
+        <section className="bakery-card rounded-3xl p-4 sm:p-5 border-2 border-rose-300/90 dark:border-rose-800/80 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--tbgm-primary)]">
+                <Wand2 className="w-4 h-4" />
+                <span>GEMINI AI · GỢI Ý Ý TƯỞNG TÍNH CÁCH &amp; CÂU CHUYỆN NHỎ (LORE) THEO TAGS</span>
+              </div>
+              <h2 className="font-display font-bold text-base sm:text-lg">
+                ✨ Gợi ý ý tưởng sáng tạo cho {char.name}
+              </h2>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-xs font-semibold text-[var(--tbgm-muted)]">
+                  Dựa trên các tag hiện có:
+                </span>
+                {char.tags.length > 0 ? (
+                  char.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-2 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/60 text-[11px] font-bold text-[var(--tbgm-primary)]"
+                    >
+                      #{tag}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs italic text-[var(--tbgm-muted)]">
+                    (Chưa gắn tag — AI sẽ gợi ý dựa trên thể loại {char.genre})
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowIdeaPanel(false)}
+              className="w-8 h-8 rounded-full border border-[var(--tbgm-border)] inline-flex items-center justify-center hover:bg-rose-100 dark:hover:bg-rose-950 cursor-pointer shrink-0"
+              aria-label="Đóng khung gợi ý ý tưởng"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Controls: Focus Selector + Custom Hint + Generate Button */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="inline-flex rounded-2xl p-1 bg-rose-50/80 dark:bg-black/30 border border-[var(--tbgm-border)] shrink-0">
+              {(
+                [
+                  { id: 'both', label: '✨ Cả Tính cách & Lore' },
+                  { id: 'personality', label: '💫 Mô tả Tính cách' },
+                  { id: 'lore', label: '📜 Câu chuyện Lore' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setIdeaFocus(opt.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    ideaFocus === opt.id
+                      ? 'bg-[var(--tbgm-primary)] text-white shadow-2xs'
+                      : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              value={ideaCustomHint}
+              onChange={(e) => setIdeaCustomHint(e.target.value)}
+              placeholder="Gợi ý thêm (tùy chọn, VD: đêm mưa kỷ niệm, bí mật gia tộc, nét ngoài lạnh trong ấm...)"
+              className="flex-1 h-9 px-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/90 dark:bg-black/30 text-xs focus:outline-none focus:border-[var(--tbgm-primary)]"
+            />
+
+            <button
+              type="button"
+              onClick={() => void handleGenerateCharacterIdeas(ideaFocus)}
+              disabled={ideaLoading}
+              className="h-9 px-4 rounded-2xl text-xs font-bold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+            >
+              {ideaLoading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang dệt ý tưởng...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{generatedIdea ? 'Tạo gợi ý mới' : 'Gợi ý ngay'}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {ideaError && (
+            <div className="p-3 rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+              <span>{ideaError}</span>
+              <button
+                type="button"
+                onClick={() => void handleGenerateCharacterIdeas(ideaFocus)}
+                className="px-3 py-1 rounded-xl bg-rose-600 text-white font-bold shrink-0 cursor-pointer"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {ideaLoading && !generatedIdea && (
+            <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20 text-center space-y-2">
+              <Loader2 className="w-6 h-6 animate-spin text-[var(--tbgm-primary)] mx-auto" />
+              <p className="text-xs font-bold text-[var(--tbgm-muted)]">
+                Gemini AI đang phân tích tổ hợp tag ({char.tags.join(', ') || char.genre}) để sáng tác mô tả tính cách và câu chuyện nhỏ (lore)...
+              </p>
+            </div>
+          )}
+
+          {generatedIdea && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Personality Description Card */}
+              {generatedIdea.personalityIdea && (
+                <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 space-y-2.5 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display font-bold text-sm sm:text-base text-[var(--tbgm-primary)] flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>Mô tả Tính cách &amp; Chiều sâu tâm lý</span>
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(generatedIdea.personalityIdea);
+                          pushToast('Đã sao chép gợi ý mô tả tính cách! ✨', 'sparkle');
+                        }}
+                        className="h-7 px-2.5 rounded-xl border border-[var(--tbgm-border)] text-[11px] font-bold inline-flex items-center gap-1 hover:border-rose-400 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Sao chép</span>
+                      </button>
+                    </div>
+                    <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed text-[var(--tbgm-text)]">
+                      {generatedIdea.personalityIdea}
+                    </div>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="pt-2 border-t border-[var(--tbgm-border)] flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyPersonalityIdea()}
+                        className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-100/90 dark:bg-rose-950/70 text-[var(--tbgm-primary)] hover:bg-rose-200/80 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Lưu bổ sung vào Tính cách nhân vật</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mini-Lore Story Card */}
+              {generatedIdea.loreStory && (
+                <div className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 space-y-2.5 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display font-bold text-sm sm:text-base text-[var(--tbgm-primary)] flex items-center gap-1.5">
+                        <BookOpen className="w-4 h-4 shrink-0" />
+                        <span>Câu chuyện nhỏ / Giai thoại Lore</span>
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(generatedIdea.loreStory);
+                          pushToast('Đã sao chép câu chuyện nhỏ (Lore)! 📜', 'sparkle');
+                        }}
+                        className="h-7 px-2.5 rounded-xl border border-[var(--tbgm-border)] text-[11px] font-bold inline-flex items-center gap-1 hover:border-rose-400 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Sao chép</span>
+                      </button>
+                    </div>
+                    <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed text-[var(--tbgm-text)]">
+                      {generatedIdea.loreStory}
+                    </div>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="pt-2 border-t border-[var(--tbgm-border)] flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyLoreToBackstory()}
+                        className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-100/90 dark:bg-rose-950/70 text-[var(--tbgm-primary)] hover:bg-rose-200/80 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Lưu bổ sung vào Backstory</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Roleplay Hooks from Tags */}
+              {generatedIdea.hooks.length > 0 && (
+                <div className="lg:col-span-2 p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-rose-50/60 dark:bg-rose-950/25 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-extrabold text-[var(--tbgm-primary)]">
+                      🎭 Gợi ý Tình huống &amp; Móc nối Cốt truyện từ Tags
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(
+                          generatedIdea.hooks.map((h, i) => `${i + 1}. ${h}`).join('\n')
+                        );
+                        pushToast('Đã sao chép các móc nối cốt truyện! ✨', 'sparkle');
+                      }}
+                      className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Sao chép tất cả</span>
+                    </button>
+                  </div>
+                  <ul className="space-y-1.5 text-xs sm:text-sm">
+                    {generatedIdea.hooks.map((hook, idx) => (
+                      <li
+                        key={idx}
+                        className="p-2.5 rounded-xl bg-white/80 dark:bg-black/30 border border-[var(--tbgm-border)] leading-relaxed"
+                      >
+                        <strong className="text-[var(--tbgm-primary)]">#{idx + 1}:</strong> {hook}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* PROMINENT FULL-WIDTH GGAI DIRECT CHAT ROLE ACCESS FRAME (ALWAYS VISIBLE FOR GUESTS & ADMIN) */}
+      <section className="bakery-card char-feature-card rounded-3xl p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display font-bold text-base sm:text-lg flex items-center gap-2 text-[var(--tbgm-text)]">
+              <Link2 className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--tbgm-primary)] shrink-0" />
+              <span>Link Truy Cập GGAI</span>
+            </h2>
+            <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
+              Chọn tuyến tương ứng để mở thẳng giao diện chat role của <strong>{char.name}</strong> trong GGAI.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-xs font-bold text-[var(--tbgm-muted)]">
+              {configuredGgaiCount}/{visibleGgaiSlots.length} tuyến sẵn sàng
+            </span>
+            {isAdmin && !editingGgaiLinks && (
+              <button
+                type="button"
+                onClick={openGgaiQuickEditor}
+                className="h-9 px-3.5 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Gắn / Sửa link GGAI</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {editingGgaiLinks && isAdmin ? (
+          <div className="space-y-3 pt-1">
+            <div
+              className={`grid grid-cols-1 ${
+                visibleGgaiSlots.length === 1
+                  ? 'max-w-md'
+                  : visibleGgaiSlots.length === 2
+                    ? 'sm:grid-cols-2'
+                    : visibleGgaiSlots.length === 4
+                      ? 'sm:grid-cols-2 lg:grid-cols-4'
+                      : 'sm:grid-cols-2 lg:grid-cols-3'
+              } gap-3`}
+            >
+              {visibleGgaiSlots.map((slot) => {
+                const rawVal = draftGgaiLinks[slot.key] || '';
+                const safeUrl = sanitizeExternalHttpUrl(rawVal);
+                const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
+                return (
+                  <div
+                    key={slot.key}
+                    className="p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/35 space-y-1.5"
+                  >
+                    <label className="text-xs font-bold text-[var(--tbgm-text)] flex items-center justify-between gap-1">
+                      <span className="inline-flex items-center gap-1">
+                        <span>{slot.emoji}</span>
+                        <span>Tuyến {slot.tag}</span>
+                      </span>
+                      {safeUrl && (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-0.5"
+                        >
+                          <span>Mở thử</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </label>
+                    <input
+                      type="url"
+                      value={rawVal}
+                      onChange={(e) =>
+                        setDraftGgaiLinks((prev) => ({
+                          ...prev,
+                          [slot.key]: e.target.value,
+                        }))
+                      }
+                      placeholder={slot.placeholder}
+                      className={`w-full h-9 px-3 rounded-xl border bg-white/95 dark:bg-black/40 text-xs focus:outline-none ${
+                        hasInvalid
+                          ? 'border-rose-500 focus:border-rose-600'
+                          : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
+                      }`}
+                    />
+                    {hasInvalid && (
+                      <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                        Link cần dạng https://...
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-[var(--tbgm-muted)]">
+                Khung link hiển thị công khai tự động khớp theo tuyến đã gắn thẻ ({visibleGgaiSlots.map((s) => s.tag).join(' · ')}).
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingGgaiLinks(false)}
+                  className="h-9 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Hủy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveGgaiLinks()}
+                  className="h-9 px-4 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Lưu link GGAI</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            className={`grid grid-cols-1 ${
+              visibleGgaiSlots.length === 1
+                ? 'max-w-md'
+                : visibleGgaiSlots.length === 2
+                  ? 'sm:grid-cols-2'
+                  : visibleGgaiSlots.length === 4
+                    ? 'sm:grid-cols-2 lg:grid-cols-4'
+                    : 'sm:grid-cols-2 lg:grid-cols-3'
+            } gap-2.5`}
+          >
+            {visibleGgaiSlots.map((slot) => {
+              const safeUrl = sanitizeExternalHttpUrl(char.ggaiLinks?.[slot.key]);
+              if (safeUrl) {
+                return (
+                  <div
+                    key={slot.key}
+                    className={`p-3 rounded-2xl border flex flex-col justify-between gap-2.5 transition-colors ${slot.badgeClass}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
+                        <span>{slot.emoji}</span>
+                        <span>Tuyến {slot.tag}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(safeUrl);
+                          pushToast(`Đã sao chép link GGAI tuyến ${slot.tag}! ✨`, 'sparkle');
+                        }}
+                        className="w-7 h-7 rounded-lg bg-white/70 dark:bg-black/30 inline-flex items-center justify-center hover:scale-105 transition-transform cursor-pointer"
+                        title={`Sao chép link ${slot.tag}`}
+                        aria-label={`Sao chép link ${slot.tag}`}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-9 px-3 rounded-xl bg-white/90 dark:bg-black/45 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-95 transition-opacity"
+                      title={`Mở thẳng Chat Role ${slot.tag} trong GGAI`}
+                    >
+                      <span>Vào Chat Role {slot.tag}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                );
+              }
+
+              if (isAdmin) {
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={openGgaiQuickEditor}
+                    className="p-3 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/65 dark:bg-black/25 hover:border-[var(--tbgm-primary)] text-left flex flex-col justify-between gap-2 transition-colors cursor-pointer"
+                  >
+                    <div className="text-xs font-extrabold text-[var(--tbgm-text)] inline-flex items-center gap-1.5">
+                      <span>{slot.emoji}</span>
+                      <span>Tuyến {slot.tag}</span>
+                    </div>
+                    <div className="h-9 px-3 rounded-xl border border-dashed border-[var(--tbgm-border)] text-xs font-bold text-[var(--tbgm-primary)] inline-flex items-center justify-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Gắn link GGAI {slot.tag}</span>
+                    </div>
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={slot.key}
+                  className="p-3 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/50 dark:bg-black/20 flex flex-col justify-between gap-2 opacity-80"
+                >
+                  <div className="text-xs font-extrabold text-[var(--tbgm-muted)] inline-flex items-center gap-1.5">
+                    <span>{slot.emoji}</span>
+                    <span>Tuyến {slot.tag}</span>
+                  </div>
+                  <div className="h-9 px-3 rounded-xl bg-white/50 dark:bg-black/20 text-xs font-semibold text-[var(--tbgm-muted)] inline-flex items-center justify-center">
+                    Chưa gắn link GGAI
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT STICKY PORTRAIT PANEL */}
+        <aside className="lg:col-span-4 bakery-card rounded-3xl overflow-hidden lg:sticky lg:top-20">
+          <div className="aspect-[4/4] w-full bg-rose-100/70 dark:bg-rose-950/40 overflow-hidden relative">
+            {char.avatar ? (
+              <img
+                src={char.avatar}
+                alt={char.name}
+                referrerPolicy="no-referrer"
+                style={{ objectPosition: char.avatarPosition || 'center top' }}
+                className={`w-full h-full object-${char.avatarFit || 'cover'}`}
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center">
+                <span className="text-6xl">{char.emoji || '🧁'}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div>
+              <div className="text-xs font-bold text-[var(--tbgm-primary)]">
+                {char.charMode === 'open_world' ? '🌍 Open World' : '🧁 Char lẻ'} · {char.genre} · {char.status}
+              </div>
+              <h1 className="font-display font-bold text-2xl mt-0.5">{char.name}</h1>
+              {(char.aliases || char.nickname) && (
+                <div className="text-sm text-[var(--tbgm-muted)] mt-0.5">
+                  {[char.aliases, char.nickname].filter(Boolean).join(' · ')}
+                </div>
+              )}
+              {char.slogan && (
+                <p className="mt-2 text-xs italic text-[var(--tbgm-muted)]">“{char.slogan}”</p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between text-xs border-y border-[var(--tbgm-border)] py-2.5">
+              <span className="font-semibold text-[var(--tbgm-muted)]">Độ ngọt</span>
+              <span className="inline-flex items-center gap-0.5">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-3.5 h-3.5 ${
+                      i < char.sweetness
+                        ? 'fill-amber-400 text-amber-400'
+                        : 'text-rose-200 dark:text-rose-900'
+                    }`}
+                  />
+                ))}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-[var(--tbgm-text)]">Tags</div>
+              {char.tags.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {char.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-2 py-0.5 rounded-lg border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-[11px] font-bold text-[var(--tbgm-text)]"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-[var(--tbgm-muted)]">Chưa gắn tag</div>
+              )}
+            </div>
+
+            {/* Primary Actions */}
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowIdeaPanel(true);
+                  if (!generatedIdea && !ideaLoading) {
+                    void handleGenerateCharacterIdeas('both');
+                  }
+                }}
+                disabled={ideaLoading}
+                className="w-full h-10 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                {ideaLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>Gợi ý ý tưởng (Tính cách &amp; Lore)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleFavoriteCharacter(char.id)}
+                className="w-full h-10 rounded-full text-sm font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center justify-center gap-2 hover:border-rose-400 cursor-pointer"
+              >
+                <Heart
+                  className={`w-4 h-4 ${
+                    char.favorite ? 'fill-rose-500 text-rose-500' : 'text-rose-500'
+                  }`}
+                />
+                <span>{char.favorite ? 'Đã yêu thích ♡' : 'Thêm vào Yêu thích'}</span>
+              </button>
+
+              {isAdmin && (
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--tbgm-border)]">
+                  <button
+                    type="button"
+                    onClick={() => openCharacterEditor(char.id)}
+                    className="h-9 rounded-2xl text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Sửa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const copy = duplicateCharacter(char.id);
+                      if (copy) openCharacterEditor(copy.id);
+                    }}
+                    className="h-9 rounded-2xl text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Nhân bản</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="h-9 rounded-2xl text-xs font-bold border border-rose-200 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+
+        {/* RIGHT TABBED CONTENT */}
+        <div className="lg:col-span-8 space-y-4">
+          <div className="bakery-card rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  tab === t.id
+                    ? 'bg-[var(--tbgm-primary)] text-white'
+                    : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bakery-card rounded-3xl p-5 sm:p-6">
+            {tab === 'profile' && (
+              <div className="space-y-2">
+                <h2 className="font-display font-bold text-xl mb-3">Hồ sơ cơ bản & Ngoại hình</h2>
+                <InfoRow label="Tên thật" value={char.realName} />
+                <InfoRow label="Ngày sinh / Cung hoàng đạo" value={[char.birthday, char.zodiac].filter(Boolean).join(' · ')} />
+                <InfoRow label="Quốc tịch / Nơi sống" value={[char.nationality, char.residence].filter(Boolean).join(' · ')} />
+                <InfoRow label="Chức vụ / Địa vị" value={[char.roleTitle, char.statusRank].filter(Boolean).join(' · ')} />
+                <InfoRow label="Chiều cao & Dáng người" value={[char.appearance.height, char.appearance.bodyType].filter(Boolean).join(' · ')} />
+                <InfoRow label="Tóc & Mắt" value={[char.appearance.hairStyle, char.appearance.hairColor, char.appearance.eyeColor].filter(Boolean).join(' · ')} />
+                <InfoRow label="Đặc điểm khuôn mặt" value={char.appearance.faceFeatures} />
+                <InfoRow label="Trang phục thường ngày" value={char.appearance.dailyOutfit} />
+                <InfoRow label="Trang phục đặc biệt" value={char.appearance.specialOutfit} />
+                <InfoRow label="Phụ kiện & Dấu hiệu nhận dạng" value={[char.appearance.accessories, char.appearance.identifyingMarks].filter(Boolean).join(' · ')} />
+                <InfoRow label="Mùi hương & Phong cách" value={[char.appearance.scent, char.appearance.style].filter(Boolean).join(' · ')} />
+              </div>
+            )}
+
+            {tab === 'personality' && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="font-display font-bold text-xl">Tính cách &amp; Giao tiếp</h2>
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateCharacterIdeas('personality')}
+                    disabled={ideaLoading}
+                    className="h-8 px-3.5 rounded-full text-xs font-bold bg-rose-100/90 dark:bg-rose-950/70 text-[var(--tbgm-primary)] hover:bg-rose-200/80 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Gợi ý ý tưởng Tính cách từ Tags</span>
+                  </button>
+                </div>
+                <InfoRow label="Tính cách tổng quát" value={char.personality.summary} />
+                <InfoRow label="Ưu điểm / Điểm mạnh" value={[char.personality.pros, char.personality.strengths].filter(Boolean).join('\n')} />
+                <InfoRow label="Khuyết điểm / Điểm yếu" value={[char.personality.cons, char.personality.weaknesses].filter(Boolean).join('\n')} />
+                <InfoRow label="Sở thích" value={char.personality.likes} />
+                <InfoRow label="Điều ghét" value={char.personality.dislikes} />
+                <InfoRow label="Thói quen & Nỗi sợ" value={[char.personality.habits, char.personality.fears].filter(Boolean).join('\n')} />
+                <InfoRow label="Cách thể hiện tình cảm" value={char.personality.affectionStyle} />
+                <InfoRow label="Đối xử với người dùng" value={char.personality.treatUser} />
+                <InfoRow label="Cách nói chuyện & Giọng điệu" value={[char.speechStyle.speakingWay, char.speechStyle.tone].filter(Boolean).join(' · ')} />
+                <InfoRow label="Đại từ xưng hô & Cách gọi người dùng" value={[char.speechStyle.pronouns, char.speechStyle.callUser].filter(Boolean).join(' · ')} />
+                <InfoRow label="Câu cửa miệng" value={char.speechStyle.catchphrase} />
+                {char.speechStyle.exampleDialogues.length > 0 && (
+                  <div className="pt-3 space-y-2">
+                    <div className="text-xs font-bold text-[var(--tbgm-muted)]">Ví dụ hội thoại</div>
+                    {char.speechStyle.exampleDialogues.map((d) => (
+                      <div key={d.id} className="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 text-sm space-y-1">
+                        <div><strong>Người dùng:</strong> {d.userLine}</div>
+                        <div><strong>{char.name}:</strong> {d.characterLine}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tab === 'backstory' && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="font-display font-bold text-xl">Câu chuyện phía sau</h2>
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateCharacterIdeas('lore')}
+                    disabled={ideaLoading}
+                    className="h-8 px-3.5 rounded-full text-xs font-bold bg-rose-100/90 dark:bg-rose-950/70 text-[var(--tbgm-primary)] hover:bg-rose-200/80 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Gợi ý ý tưởng Câu chuyện nhỏ (Lore) từ Tags</span>
+                  </button>
+                </div>
+                <InfoRow label="Quá khứ" value={char.backstory.past} />
+                <InfoRow label="Gia đình & Tuổi thơ" value={[char.backstory.family, char.backstory.childhood].filter(Boolean).join('\n')} />
+                <InfoRow label="Những sự kiện quan trọng" value={char.backstory.keyEvents} />
+                <InfoRow label="Bí mật" value={char.backstory.secrets} />
+                <InfoRow label="Động lực & Mục tiêu" value={[char.backstory.motivation, char.backstory.goals].filter(Boolean).join('\n')} />
+                <InfoRow label="Ước mơ & Nỗi ám ảnh" value={[char.backstory.dreams, char.backstory.obsessions].filter(Boolean).join('\n')} />
+              </div>
+            )}
+
+            {tab === 'relationships' && (
+              <div className="space-y-3">
+                <h2 className="font-display font-bold text-xl">Mối quan hệ ({char.relationships.length})</h2>
+                {char.relationships.length === 0 ? (
+                  <p className="text-sm text-[var(--tbgm-muted)]">Chưa có mối quan hệ nào được thêm.</p>
+                ) : (
+                  char.relationships.map((r) => (
+                    <div key={r.id} className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/70 dark:bg-black/20">
+                      <div className="font-bold text-sm">
+                        {r.name} · <span className="text-[var(--tbgm-primary)]">{r.relation}</span> ({r.closeness})
+                      </div>
+                      {r.description && <p className="text-xs text-[var(--tbgm-muted)] mt-1">{r.description}</p>}
+                      {r.history && <p className="text-xs text-[var(--tbgm-muted)] mt-1">Lịch sử: {r.history}</p>}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {tab === 'world' && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <h2 className="font-display font-bold text-xl mb-3">
+                    {char.charMode === 'open_world'
+                      ? 'Open World — Bối Cảnh, Cơ Chế & Dàn NPC'
+                      : 'Thế giới & World Building'}
+                  </h2>
+                  <InfoRow label="Tên thế giới" value={char.world || char.worldBuilding.worldName} />
+                  {char.openWorldData?.worldScale && (
+                    <InfoRow label="Quy mô thế giới" value={char.openWorldData.worldScale} />
+                  )}
+                  {char.openWorldData?.startingLocation && (
+                    <InfoRow label="Điểm khởi đầu" value={char.openWorldData.startingLocation} />
+                  )}
+                  <InfoRow label="Thời đại & Địa điểm" value={[char.worldBuilding.era, char.worldBuilding.location].filter(Boolean).join(' · ')} />
+                  <InfoRow label="Địa danh nổi tiếng" value={char.worldBuilding.landmarks} />
+                  <InfoRow label="Xã hội & Văn hóa" value={[char.worldBuilding.socialSystem, char.worldBuilding.culture].filter(Boolean).join('\n')} />
+                  <InfoRow label="Chủng tộc & Sinh vật" value={char.worldBuilding.races} />
+                  <InfoRow label="Ma thuật & Công nghệ" value={[char.worldBuilding.magic, char.worldBuilding.technology].filter(Boolean).join('\n')} />
+                  <InfoRow label="Quy luật thế giới" value={char.worldBuilding.worldRules} />
+                  <InfoRow label="Các phe phái & Lịch sử" value={[char.worldBuilding.factions, char.worldBuilding.history].filter(Boolean).join('\n')} />
+                  {char.openWorldData?.narratorStyle && (
+                    <InfoRow label="Phong cách dẫn truyện (GM/Narrator)" value={char.openWorldData.narratorStyle} />
+                  )}
+                  {char.openWorldData?.mechanics && (
+                    <InfoRow label="Cơ chế hệ thống & Chỉ số" value={char.openWorldData.mechanics} />
+                  )}
+                  {char.openWorldData?.questSystem && (
+                    <InfoRow label="Hệ thống nhiệm vụ & Sự kiện" value={char.openWorldData.questSystem} />
+                  )}
+                  {char.openWorldData?.statusBarTemplate && (
+                    <InfoRow label="Mẫu bảng trạng thái" value={char.openWorldData.statusBarTemplate} />
+                  )}
+                </div>
+
+                {char.openWorldData?.npcListPrompt?.trim() && (
+                  <div className="pt-3 border-t border-[var(--tbgm-border)] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display font-bold text-lg">
+                        Prompt Danh Sách & Hệ Thống NPC
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(char.openWorldData?.npcListPrompt || '');
+                          pushToast('Đã sao chép Prompt danh sách NPC! ♡', 'sparkle');
+                        }}
+                        className="h-7 px-3 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-[var(--tbgm-primary)] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Sao chép
+                      </button>
+                    </div>
+                    <pre className="p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 text-xs sm:text-sm whitespace-pre-wrap font-sans leading-relaxed max-h-96 overflow-y-auto">
+                      {char.openWorldData.npcListPrompt}
+                    </pre>
+                  </div>
+                )}
+
+                {char.openWorldData?.npcs && char.openWorldData.npcs.length > 0 && (
+                  <div className="pt-3 border-t border-[var(--tbgm-border)] space-y-2.5">
+                    <h3 className="font-display font-bold text-lg">
+                      Dàn NPC trong thế giới ({char.openWorldData.npcs.length})
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {char.openWorldData.npcs.map((npc) => (
+                        <div
+                          key={npc.id}
+                          className="p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/70 dark:bg-black/20 space-y-1 text-xs"
+                        >
+                          <div className="font-bold text-sm text-[var(--tbgm-text)]">
+                            {npc.name || 'NPC chưa đặt tên'}
+                            {npc.role && (
+                              <span className="text-[var(--tbgm-primary)] font-semibold">
+                                {' '}
+                                · {npc.role}
+                              </span>
+                            )}
+                          </div>
+                          {(npc.faction || npc.genderAge) && (
+                            <div className="text-[var(--tbgm-muted)]">
+                              {[npc.faction, npc.genderAge].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
+                          {npc.appearance && (
+                            <p className="text-[var(--tbgm-muted)]">
+                              <strong>Ngoại hình:</strong> {npc.appearance}
+                            </p>
+                          )}
+                          {npc.personality && (
+                            <p className="text-[var(--tbgm-muted)]">
+                              <strong>Tính cách:</strong> {npc.personality}
+                            </p>
+                          )}
+                          {npc.relationToUser && (
+                            <p className="text-[var(--tbgm-muted)]">
+                              <strong>Quan hệ:</strong> {npc.relationToUser}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tab === 'prompt' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display font-bold text-xl">Linh Hồn Nhân Vật (Prompt đầy đủ)</h2>
+                  <button
+                    type="button"
+                    onClick={handleCopyPrompt}
+                    className="px-3.5 py-1.5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+                  >
+                    Sao chép toàn bộ
+                  </button>
+                </div>
+                <pre className="p-4 rounded-2xl bg-rose-50/80 dark:bg-black/35 border border-[var(--tbgm-border)] text-xs sm:text-sm whitespace-pre-wrap font-mono-num leading-relaxed overflow-x-auto">
+                  {fullPrompt}
+                </pre>
+              </div>
+            )}
+
+            {tab === 'greeting' && (
+              <div className="space-y-3">
+                <h2 className="font-display font-bold text-xl">Tin nhắn mở đầu ({char.greetings.length})</h2>
+                {char.greetings.map((g) => (
+                  <div key={g.id} className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-rose-50/60 dark:bg-rose-950/30">
+                    <div className="text-xs font-bold text-[var(--tbgm-primary)] mb-1">
+                      {g.name} {g.isDefault ? '· Mặc định' : ''}
+                    </div>
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                      {g.content || 'Chưa có nội dung lời chào.'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === 'rules' && (
+              <div className="space-y-3">
+                <h2 className="font-display font-bold text-xl">Quy tắc hành vi nhân vật</h2>
+                <ul className="space-y-2 text-sm">
+                  {char.rules.map((r, i) => (
+                    <li key={i} className="p-3 rounded-2xl bg-rose-50/60 dark:bg-rose-950/30 border border-[var(--tbgm-border)]">
+                      {i + 1}. {r}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {tab === 'notes' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display font-bold text-xl">Ghi chú riêng</h2>
+                  {isAdmin && !editingNote && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickNote(char.notes || '');
+                        setEditingNote(true);
+                      }}
+                      className="text-xs font-bold text-[var(--tbgm-primary)] hover:underline cursor-pointer"
+                    >
+                      Chỉnh sửa ghi chú
+                    </button>
+                  )}
+                </div>
+                {editingNote && isAdmin ? (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={6}
+                      value={quickNote}
+                      onChange={(e) => setQuickNote(e.target.value)}
+                      placeholder="Ghi lại ý tưởng cốt truyện, plot twist hoặc điểm cần sửa..."
+                      className="w-full p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingNote(false)}
+                        className="px-4 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveQuickNote()}
+                        className="px-4 py-1.5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+                      >
+                        Lưu ghi chú
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-[var(--tbgm-muted)] whitespace-pre-wrap leading-relaxed">
+                    {char.notes || 'Chưa có ghi chú riêng nào cho nhân vật này.'}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {tab === 'versions' && (
+              <div className="space-y-3">
+                <h2 className="font-display font-bold text-xl flex items-center gap-2">
+                  <History className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                  Lịch sử phiên bản ({char.versions.length})
+                </h2>
+                {char.versions.length === 0 ? (
+                  <p className="text-sm text-[var(--tbgm-muted)]">
+                    Mỗi lần Chủ Tiệm chỉnh sửa và lưu nhân vật, phiên bản cũ sẽ tự động được lưu tại đây để khôi phục khi cần.
+                  </p>
+                ) : (
+                  char.versions.map((ver) => (
+                    <div
+                      key={ver.id}
+                      className="p-3.5 rounded-2xl border border-[var(--tbgm-border)] flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="font-bold text-sm">Version {ver.versionNumber}</div>
+                        <div className="text-xs text-[var(--tbgm-muted)]">
+                          {formatDateTimeVi(ver.timestamp)} · {ver.summary}
+                        </div>
+                      </div>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => void restoreCharacterVersion(char.id, ver.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Khôi phục</span>
+                        </button>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={confirmDelete}
+        title="Chiếc bánh này sắp bị lấy khỏi kệ..."
+        message={`Bạn có chắc chắn muốn xóa nhân vật "${char.name}" không?`}
+        confirmLabel="Xóa"
+        cancelLabel="Giữ lại"
+        requireTwoStep
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          setConfirmDelete(false);
+          const ok = await deleteCharacter(char.id);
+          if (ok) setRoute('vault');
+        }}
+      />
+    </div>
+  );
+};

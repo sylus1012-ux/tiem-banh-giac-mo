@@ -1,0 +1,147 @@
+import React from 'react';
+import {
+  Crown,
+  Lock,
+  Menu,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import { useBakery } from '../context/BakeryContext';
+import { Logo } from './Logo';
+import { ThemePalettePopover } from './ThemePalettePopover';
+import type { AppRoute } from '../types';
+
+interface HeaderProps {
+  onOpenMobileMenu: () => void;
+}
+
+const TOP_LINKS: Array<{ id: AppRoute; label: string }> = [
+  { id: 'home', label: 'Trang chủ' },
+  { id: 'vault', label: 'Kho Nhân Vật' },
+  { id: 'collections', label: 'Bộ Sưu Tập' },
+  { id: 'entertainment', label: 'Góc Giải Trí' },
+];
+
+export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) => {
+  const {
+    route,
+    setRoute,
+    isAdmin,
+    setAdminModalOpen,
+    setQuickSearchOpen,
+    setActiveEntertainmentLocation,
+    entertainment,
+  } = useBakery();
+
+  const newDailyQuestCount = entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length;
+
+  const handleNav = (id: AppRoute) => {
+    if (id === 'entertainment') {
+      setActiveEntertainmentLocation(null);
+    }
+    setRoute(id);
+  };
+
+  return (
+    <header
+      style={{
+        backgroundImage: `url('/assets/aistudio/9354c35418b020dc3af2b2ba615e99d0_d82a724b.jpg')`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+      className="sticky top-0 z-30 h-14 sm:h-16 px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 border-b border-[var(--tbgm-border)] bg-[var(--tbgm-card)] backdrop-blur-md"
+    >
+      <div className="absolute inset-0 bg-transparent dark:bg-black/14 pointer-events-none" />
+      {/* Left: Mobile hamburger + Brand */}
+      <div className="relative z-10 flex items-center gap-1.5 sm:gap-2.5 min-w-0 bg-transparent px-1 py-1">
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          className="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-xl border border-white/40 bg-white/80 dark:bg-blue-50/85 text-black dark:text-blue-800 hover:bg-white shrink-0 cursor-pointer shadow-xs"
+          aria-label="Mở menu điều hướng"
+        >
+          <Menu className="w-4 h-4 text-black dark:text-blue-800 font-bold" />
+        </button>
+        <Logo onClick={() => handleNav('home')} />
+      </div>
+
+      {/* Center: Clean single-line navigation links */}
+      <nav
+        className="relative z-10 hidden xl:flex items-center gap-5 text-sm font-bold shrink-0 bg-white/70 dark:bg-blue-50/80 px-4 py-2 rounded-2xl shadow-xs border border-white/50 dark:border-blue-300/60 backdrop-blur-xs"
+        aria-label="Điều hướng chính"
+      >
+        {TOP_LINKS.map((link) => {
+          const active = route === link.id;
+          const isEntertainment = link.id === 'entertainment';
+          return (
+            <button
+              key={link.id}
+              type="button"
+              onClick={() => handleNav(link.id)}
+              className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer font-extrabold ${
+                active
+                  ? 'text-rose-600 dark:text-blue-700'
+                  : 'text-black dark:text-blue-800 hover:text-rose-600'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                {isEntertainment && <Sparkles className="w-3.5 h-3.5 text-amber-500" />}
+                {link.label}
+                {isEntertainment && newDailyQuestCount > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none shadow-xs"
+                    title={`${newDailyQuestCount} nhiệm vụ hàng ngày mới được làm mới`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                    {newDailyQuestCount}
+                  </span>
+                )}
+              </span>
+              {active && (
+                <span className="absolute left-0 right-0 -bottom-1 h-0.5 rounded-full bg-rose-600" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Right: Compact Search, Theme & Unlimited Palette icon, Owner Mode Lock */}
+      <div className="relative z-10 flex items-center gap-1.5 shrink-0 bg-transparent px-1 py-1">
+        <button
+          type="button"
+          onClick={() => setQuickSearchOpen(true)}
+          className="inline-flex items-center justify-center gap-1.5 w-8 h-8 md:w-auto md:h-8 md:px-3 rounded-full border border-white/50 bg-white/80 dark:bg-blue-50/85 text-xs font-black text-black dark:text-blue-800 hover:border-rose-300 transition-colors cursor-pointer shadow-xs"
+          aria-label="Tìm kiếm nhanh"
+        >
+          <Search className="w-3.5 h-3.5 shrink-0 text-black dark:text-blue-800" />
+          <span className="hidden md:inline whitespace-nowrap">Tìm bánh...</span>
+          <kbd className="hidden lg:inline text-[10px] font-mono-num opacity-70">Ctrl K</kbd>
+        </button>
+
+        <ThemePalettePopover />
+
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={() => setAdminModalOpen(true)}
+            className="inline-flex items-center gap-1 h-8 px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap shrink-0 transition-all cursor-pointer bg-rose-600 text-white shadow-xs hover:bg-rose-700"
+            title="Đang ở chế độ Chủ Tiệm Bánh (Chủ Sở Hữu)"
+          >
+            <Crown className="w-3.5 h-3.5 shrink-0" />
+            <span>Chủ Tiệm</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdminModalOpen(true)}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-full border border-white/50 bg-white/80 dark:bg-blue-50/85 text-black dark:text-blue-800 hover:text-rose-600 hover:border-rose-300 transition-all cursor-pointer shrink-0 shadow-xs"
+            aria-label="Cổng xác thực Chủ Tiệm"
+            title="Cổng xác thực riêng cho Chủ Tiệm"
+          >
+            <Lock className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+});
