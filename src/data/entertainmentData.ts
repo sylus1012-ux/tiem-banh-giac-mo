@@ -47,6 +47,7 @@ export interface EntertainmentLocation {
     | 'fishing'
     | 'cinema'
     | 'avatar-frames'
+    | 'milk-tea-shop'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -350,12 +351,12 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'Tiệm Trà Sữa Ánh Trăng',
     district: 'Góc Cửa Tiệm',
     emoji: '🧋',
-    tagline: 'Pha trà sữa, ghép topping & đơn combo',
-    description: 'Pha chế trà sữa trân châu đường đen, kem cheese hoa anh đào để cày Dream & Candy nhanh.',
+    tagline: 'Thực đơn 22 ly trà sữa nghệ thuật trong suốt · Pha chế & xem công thức chi tiết',
+    description: 'Khám phá bộ sưu tập 22 ly trà sữa nghệ thuật trong suốt chia từng ô riêng kèm công thức chi tiết, pha chế nhận Dream, Candy & Star.',
     activities: ['Lắc trà sữa dâu', 'Ghép combo topping', 'Phục vụ giờ cao điểm'],
-    rewards: ['Dream', 'Candy', 'Star', 'Topping', 'Vé hoạt động'],
+    rewards: ['22 Ly Trà Sữa', 'Dream', 'Candy', 'Star', 'Topping'],
     accentColor: '#f4e6ff',
-    mode: 'adventure',
+    mode: 'milk-tea-shop',
     baseCoins: 420,
     baseExp: 26,
     dropPool: [
@@ -401,8 +402,8 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'Shop Khung Avatar',
     district: 'Góc Cửa Tiệm',
     emoji: '🖼️',
-    tagline: '51 Khung Avatar Genshin Impact & Honkai: Star Rail · Từ 1.500 Dream/Candy/Star',
-    description: 'Cửa tiệm sưu tầm 51 khung avatar chính hiệu chia 2 tab riêng Genshin Impact (35 khung) và Honkai: Star Rail (16 khung). Mua vĩnh viễn bằng cả 3 loại tiền Dream, Candy & Star!',
+    tagline: '108 Khung Avatar Genshin Impact, Honkai: Star Rail & Đặc Biệt · Từ 1.500 Dream/Candy/Star',
+    description: 'Cửa tiệm sưu tầm 108 khung avatar trong suốt chia 3 tab riêng: Genshin Impact (62 khung), Honkai: Star Rail (39 khung) và Khung Đặc Biệt (7 khung). Mua vĩnh viễn bằng cả 3 loại tiền Dream, Candy & Star!',
     activities: ['Sưu tầm khung Genshin Impact', 'Sưu tầm khung Honkai: Star Rail', 'Trang bị khung avatar'],
     rewards: ['Khung Genshin Impact', 'Khung Honkai: Star Rail', 'Sở hữu vĩnh viễn'],
     accentColor: '#ede9fe',
@@ -560,7 +561,7 @@ export const SHOP_TABS: Array<{ id: ShopCategoryId; name: string; emoji: string;
   { id: 'shop-pokemon', name: 'Shop Pokemon', emoji: '⚡', desc: 'Mở khóa Pokemon vào Bách Khoa 1.025 loài' },
   { id: 'shop-spirit', name: 'Shop Linh Thú', emoji: '🐉', desc: 'Nhận nuôi Linh Thú (tối đa 60 bé) & bánh EXP' },
   { id: 'shop-accessory', name: 'Shop Phụ Kiện', emoji: '🎀', desc: 'Mũ, nơ, kính, cánh trang bị cho Linh Thú/Thú Cưng' },
-  { id: 'shop-avatar-frame', name: 'Shop Khung Avatar', emoji: '🖼️', desc: '51 Khung Avatar Genshin Impact (35) & Honkai: Star Rail (16) — Từ 1.500 Dream, Candy hoặc Star vĩnh viễn' },
+  { id: 'shop-avatar-frame', name: 'Shop Khung Avatar', emoji: '🖼️', desc: '108 Khung Avatar trong suốt: Genshin Impact (62), Honkai: Star Rail (39) & Đặc Biệt (7) — Từ 1.500 Dream, Candy hoặc Star vĩnh viễn' },
 ];
 
 export const SHOP_PRODUCTS: ShopProduct[] = [

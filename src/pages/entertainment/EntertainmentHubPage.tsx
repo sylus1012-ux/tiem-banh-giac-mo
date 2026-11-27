@@ -33,6 +33,8 @@ import { isImageAvatarSrc } from '../../utils/avatarUpload';
 import { Pokedex1025View } from './Pokedex1025View';
 import { HouseDecoratorView } from './HouseDecoratorView';
 import { ActivityLocationView } from './ActivityLocationView';
+import { MilkTeaShopView } from './MilkTeaShopView';
+import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
 import { LeaderboardModal } from './LeaderboardModal';
 import { LevelRoadmapModal } from './LevelRoadmapModal';
 import { GiftBoxModal } from './GiftBoxModal';
@@ -249,6 +251,14 @@ export const EntertainmentHubPage: React.FC = () => {
         return (
           <ShopsView
             initialShop="shop-avatar-frame"
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      }
+      if (loc.mode === 'milk-tea-shop') {
+        return (
+          <MilkTeaShopView
+            location={loc}
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
@@ -967,12 +977,22 @@ export const EntertainmentHubPage: React.FC = () => {
                       </button>
                     );
                   }
+                  const milkTeaDrink = MILK_TEA_DRINKS_BY_ID.get(it.id);
                   return (
                     <div
                       key={it.id}
                       className="p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 flex items-center gap-3"
                     >
-                      <span className="text-2xl">{it.emoji}</span>
+                      {milkTeaDrink ? (
+                        <img
+                          src={milkTeaDrink.image}
+                          alt={milkTeaDrink.name}
+                          referrerPolicy="no-referrer"
+                          className="w-10 h-10 object-contain shrink-0 drop-shadow-xs"
+                        />
+                      ) : (
+                        <span className="text-2xl">{it.emoji}</span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold truncate">
                           {it.name} ×{it.quantity}
