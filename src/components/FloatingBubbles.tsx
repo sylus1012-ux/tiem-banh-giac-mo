@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -59,6 +59,9 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     isAdmin,
     currentTrackId,
     isPlayingMusic,
+    autoPlayMusic,
+    setAutoPlayMusic,
+    musicAwaitingInteraction,
     musicVolume,
     setMusicVolume,
     playTrack,
@@ -173,6 +176,40 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       entertainment.musicTracks[0]
     );
   }, [entertainment.musicTracks, currentTrackId]);
+
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const sendYoutubeCommand = useCallback((func: string, args: unknown[] = []) => {
+    try {
+      ytIframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        '*'
+      );
+    } catch {
+      // Ignore cross-origin postMessage failures
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isPlayingMusic || !currentTrack?.youtubeId) return;
+    sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
+  }, [isPlayingMusic, currentTrack?.youtubeId, musicVolume, sendYoutubeCommand]);
+
+  useEffect(() => {
+    if (!isPlayingMusic || !currentTrack?.youtubeId) return;
+    const onGestureUnlock = () => {
+      sendYoutubeCommand('unMute');
+      sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
+      sendYoutubeCommand('playVideo');
+    };
+    window.addEventListener('tbgm-audio-gesture-unlock', onGestureUnlock);
+    return () => {
+      window.removeEventListener('tbgm-audio-gesture-unlock', onGestureUnlock);
+    };
+  }, [isPlayingMusic, currentTrack?.youtubeId, musicVolume, sendYoutubeCommand]);
+
+  const youtubeEmbedSrc = currentTrack?.youtubeId
+    ? `https://www.youtube.com/embed/${currentTrack.youtubeId}?autoplay=1&playsinline=1&enablejsapi=1&loop=1&playlist=${currentTrack.youtubeId}`
+    : '';
 
   const playlists = useMemo(() => {
     const set = new Set<string>(['Tất cả', 'Yêu thích']);
@@ -672,6 +709,40 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               )}
 
+              {/* Auto-play on website entry toggle */}
+              <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/80 dark:border-pink-800/70 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
+                    ✨ Tự động phát khi vào web
+                  </div>
+                  <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+                    {autoPlayMusic
+                      ? musicAwaitingInteraction && isPlayingMusic
+                        ? 'Chạm bất kỳ đâu để mở âm thanh ngay'
+                        : 'Đang bật tự động chạy nhạc nền'
+                      : 'Đang tắt — chỉ phát khi bấm Play'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoPlayMusic}
+                  aria-label="Bật hoặc tắt tự động phát nhạc khi vào web"
+                  onClick={() => setAutoPlayMusic(!autoPlayMusic)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    autoPlayMusic
+                      ? 'bg-[var(--tbgm-primary)]'
+                      : 'bg-pink-200 dark:bg-rose-900/80'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      autoPlayMusic ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
               {/* Admin-only Permanent Delete Mode Banner (Preset & Custom Tracks) */}
               {isAdmin && deleteMusicMode && (
                 <div className="mt-2.5 p-3 rounded-2xl bg-red-50/95 dark:bg-red-950/75 border border-red-300 dark:border-red-700/80 space-y-2 backdrop-blur-xs">
@@ -823,11 +894,16 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   {currentTrack.youtubeId && isPlayingMusic && (
                     <div className="mt-2 rounded-xl overflow-hidden border border-pink-200 dark:border-pink-800 aspect-video bg-black">
                       <iframe
-                        src={`https://www.youtube.com/embed/${currentTrack.youtubeId}?autoplay=1`}
+                        ref={ytIframeRef}
+                        src={youtubeEmbedSrc}
                         title={currentTrack.title}
                         className="w-full h-full"
                         allow="autoplay; encrypted-media"
                         allowFullScreen
+                        onLoad={() => {
+                          sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
+                          sendYoutubeCommand('playVideo');
+                        }}
                       />
                     </div>
                   )}
@@ -976,10 +1052,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
           {/* Hidden persistent YouTube audio frame when collapsed & playing YouTube track */}
           {!musicOpen && isPlayingMusic && currentTrack?.youtubeId && (
             <iframe
-              src={`https://www.youtube.com/embed/${currentTrack.youtubeId}?autoplay=1`}
+              ref={ytIframeRef}
+              src={youtubeEmbedSrc}
               title={currentTrack.title}
               className="w-0 h-0 opacity-0 pointer-events-none absolute"
               allow="autoplay; encrypted-media"
+              onLoad={() => {
+                sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
+                sendYoutubeCommand('playVideo');
+              }}
             />
           )}
 
@@ -999,12 +1080,19 @@ export const FloatingBubbles: React.FC = React.memo(() => {
             className="flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bakery-card music-player-bg border border-pink-300 dark:border-pink-600 shadow-md hover:scale-105 transition-transform cursor-pointer"
             aria-label="Mở bong bóng Máy Nghe Nhạc"
           >
-            <span className="text-sm sm:text-base" aria-hidden="true">
+            <span
+              className={`text-sm sm:text-base ${isPlayingMusic && !musicAwaitingInteraction ? 'animate-pulse' : ''}`}
+              aria-hidden="true"
+            >
               🎵
             </span>
-            <div className="text-left leading-tight max-w-[125px]">
+            <div className="text-left leading-tight max-w-[135px]">
               <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
-                {isPlayingMusic ? 'Đang phát' : 'Máy Nghe Nhạc'}
+                {isPlayingMusic
+                  ? musicAwaitingInteraction
+                    ? 'Chạm để phát'
+                    : 'Đang phát'
+                  : 'Máy Nghe Nhạc'}
               </div>
               <div className="hidden sm:block text-[10px] text-[var(--tbgm-text)]/75 truncate">
                 {currentTrack?.title || 'Nhạc nền tiệm bánh'}

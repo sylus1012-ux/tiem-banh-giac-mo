@@ -206,6 +206,9 @@ interface BakeryContextValue {
   // Máy Nghe Nhạc shared state (unlocked listening for guests; add/delete strictly Admin-only)
   currentTrackId: string;
   isPlayingMusic: boolean;
+  autoPlayMusic: boolean;
+  setAutoPlayMusic: (enabled: boolean) => void;
+  musicAwaitingInteraction: boolean;
   musicVolume: number;
   setMusicVolume: (v: number) => void;
   playTrack: (trackId?: string) => void;
@@ -319,10 +322,39 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return headers;
   }, []);
 
-  // Music state
+  // Music state — automatically plays on site entry when autoPlayMusic is enabled (default: true)
+  const [autoPlayMusic, setAutoPlayMusicState] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('tbgm_music_autoplay');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const autoPlayMusicRef = useRef(autoPlayMusic);
+  autoPlayMusicRef.current = autoPlayMusic;
+  const userPausedMusicRef = useRef(false);
   const [currentTrackId, setCurrentTrackId] = useState<string>('track-1');
-  const [isPlayingMusic, setIsPlayingMusic] = useState(false);
+  const [isPlayingMusic, setIsPlayingMusic] = useState<boolean>(() => autoPlayMusic);
+  const [musicAwaitingInteraction, setMusicAwaitingInteraction] = useState<boolean>(() => autoPlayMusic);
   const [musicVolume, setMusicVolumeState] = useState(0.45);
+
+  const setAutoPlayMusic = useCallback((enabled: boolean) => {
+    setAutoPlayMusicState(enabled);
+    autoPlayMusicRef.current = enabled;
+    try {
+      window.localStorage.setItem('tbgm_music_autoplay', String(enabled));
+    } catch {
+      // Ignore storage errors in restricted WebViews
+    }
+    if (enabled && entertainmentRef.current.musicTracks.length > 0) {
+      userPausedMusicRef.current = false;
+      setIsPlayingMusic(true);
+      void bakeryAudio.unlock().then((unlocked) => {
+        if (unlocked) setMusicAwaitingInteraction(false);
+      });
+    }
+  }, []);
 
   // Quick search & isolated toast actions (toasts state no longer re-renders BakeryContext tree)
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
@@ -497,7 +529,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setCurrentTrackId((prevId) => {
         if (serverTracks.length === 0) {
           setIsPlayingMusic(false);
+          setMusicAwaitingInteraction(false);
           return '';
+        }
+        if (autoPlayMusicRef.current && !userPausedMusicRef.current) {
+          setIsPlayingMusic(true);
         }
         if (prevId && serverTracks.some((t) => t.id === prevId)) {
           return prevId;
@@ -875,19 +911,89 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Music synth playback sync (for built-in tracks without YouTube ID)
+  // Sync volume smoothly without interrupting or restarting the active track
   useEffect(() => {
-    const track = entertainment.musicTracks.find((t) => t.id === currentTrackId);
     bakeryAudio.setVolume(musicVolume);
-    if (isPlayingMusic && track && !track.youtubeId) {
-      bakeryAudio.start(track.melodyPreset || 'musicbox');
-    } else {
+  }, [musicVolume]);
+
+  // Music synth playback sync & automatic startup when entering the web
+  useEffect(() => {
+    const track =
+      entertainment.musicTracks.find((t) => t.id === currentTrackId) ||
+      entertainment.musicTracks[0];
+
+    if (!isPlayingMusic || !track) {
       bakeryAudio.stop();
+      setMusicAwaitingInteraction(false);
+      return;
     }
+
+    if (!track.youtubeId) {
+      bakeryAudio.setVolume(musicVolume);
+      bakeryAudio.start(track.melodyPreset || 'musicbox');
+      let cancelled = false;
+      void bakeryAudio.unlock().then((unlocked) => {
+        if (!cancelled) {
+          setMusicAwaitingInteraction(!unlocked);
+        }
+      });
+      const unsub = bakeryAudio.onUnlockChange((unlocked) => {
+        if (!cancelled && unlocked) {
+          setMusicAwaitingInteraction(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+        unsub();
+      };
+    }
+
+    // YouTube track active: stop synth engine cleanly
+    bakeryAudio.stop();
+    return undefined;
+  }, [isPlayingMusic, currentTrackId, entertainment.musicTracks]);
+
+  // Stop synth cleanly only when provider unmounts
+  useEffect(() => {
     return () => {
       bakeryAudio.stop();
     };
-  }, [isPlayingMusic, currentTrackId, musicVolume, entertainment.musicTracks]);
+  }, []);
+
+  // Unlock browser autoplay policy seamlessly on the very first tap/click/key anywhere on the page
+  useEffect(() => {
+    if (!isPlayingMusic || !musicAwaitingInteraction) return;
+
+    const unlockOnGesture = () => {
+      if (userPausedMusicRef.current) return;
+      void bakeryAudio.unlock().then((unlocked) => {
+        if (unlocked) {
+          setMusicAwaitingInteraction(false);
+        }
+      });
+      window.dispatchEvent(new Event('tbgm-audio-gesture-unlock'));
+      // Clear pending indicator after first gesture even for YouTube tracks
+      const activeTrack =
+        entertainmentRef.current.musicTracks.find((t) => t.id === currentTrackId) ||
+        entertainmentRef.current.musicTracks[0];
+      if (activeTrack?.youtubeId) {
+        setMusicAwaitingInteraction(false);
+      }
+    };
+
+    const opts: AddEventListenerOptions = { capture: true, passive: true };
+    window.addEventListener('pointerdown', unlockOnGesture, opts);
+    window.addEventListener('touchstart', unlockOnGesture, opts);
+    window.addEventListener('click', unlockOnGesture, opts);
+    window.addEventListener('keydown', unlockOnGesture, opts);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture, { capture: true });
+      window.removeEventListener('touchstart', unlockOnGesture, { capture: true });
+      window.removeEventListener('click', unlockOnGesture, { capture: true });
+      window.removeEventListener('keydown', unlockOnGesture, { capture: true });
+    };
+  }, [isPlayingMusic, musicAwaitingInteraction, currentTrackId]);
 
   const isAdmin = adminStatus.authenticated;
 
@@ -2919,12 +3025,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setIsPlayingMusic(false);
         return;
       }
+      userPausedMusicRef.current = false;
       if (trackId && list.some((t) => t.id === trackId)) {
         setCurrentTrackId(trackId);
       } else if (!currentTrackId || !list.some((t) => t.id === currentTrackId)) {
         setCurrentTrackId(list[0].id);
       }
       setIsPlayingMusic(true);
+      setMusicAwaitingInteraction(false);
+      void bakeryAudio.unlock();
     },
     [entertainment.musicTracks, currentTrackId]
   );
@@ -2938,25 +3047,42 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!currentTrackId || !list.some((t) => t.id === currentTrackId)) {
       setCurrentTrackId(list[0].id);
     }
-    setIsPlayingMusic((v) => !v);
+    setIsPlayingMusic((prev) => {
+      const next = !prev;
+      userPausedMusicRef.current = !next;
+      if (next) {
+        setMusicAwaitingInteraction(false);
+        void bakeryAudio.unlock();
+      } else {
+        setMusicAwaitingInteraction(false);
+        bakeryAudio.stop();
+      }
+      return next;
+    });
   }, [entertainment.musicTracks, currentTrackId]);
 
   const nextTrack = useCallback(() => {
     const list = entertainment.musicTracks;
     if (list.length === 0) return;
+    userPausedMusicRef.current = false;
     const idx = list.findIndex((t) => t.id === currentTrackId);
     const next = list[(idx + 1) % list.length];
     setCurrentTrackId(next.id);
     setIsPlayingMusic(true);
+    setMusicAwaitingInteraction(false);
+    void bakeryAudio.unlock();
   }, [entertainment.musicTracks, currentTrackId]);
 
   const prevTrack = useCallback(() => {
     const list = entertainment.musicTracks;
     if (list.length === 0) return;
+    userPausedMusicRef.current = false;
     const idx = list.findIndex((t) => t.id === currentTrackId);
     const prev = list[(idx - 1 + list.length) % list.length];
     setCurrentTrackId(prev.id);
     setIsPlayingMusic(true);
+    setMusicAwaitingInteraction(false);
+    void bakeryAudio.unlock();
   }, [entertainment.musicTracks, currentTrackId]);
 
   const toggleFavoriteTrack = useCallback(
@@ -3408,6 +3534,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       adoptSpirit,
       currentTrackId,
       isPlayingMusic,
+      autoPlayMusic,
+      setAutoPlayMusic,
+      musicAwaitingInteraction,
       musicVolume,
       setMusicVolume: setMusicVolumeState,
       playTrack,
@@ -3498,6 +3627,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       adoptSpirit,
       currentTrackId,
       isPlayingMusic,
+      autoPlayMusic,
+      setAutoPlayMusic,
+      musicAwaitingInteraction,
       musicVolume,
       playTrack,
       togglePlayMusic,

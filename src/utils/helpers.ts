@@ -456,6 +456,9 @@ class BakerySynthEngine {
   private timer: number | null = null;
   private step = 0;
   private volume = 0.25;
+  private playing = false;
+  private currentPreset = 'musicbox';
+  private unlockListeners = new Set<(unlocked: boolean) => void>();
 
   private presets: Record<string, number[]> = {
     musicbox: [523.25, 659.25, 783.99, 1046.5, 880, 783.99, 659.25, 587.33],
@@ -464,47 +467,144 @@ class BakerySynthEngine {
     lullaby: [392, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 440],
   };
 
+  private notifyUnlock(unlocked: boolean) {
+    this.unlockListeners.forEach((fn) => {
+      try {
+        fn(unlocked);
+      } catch {
+        // Ignore listener errors
+      }
+    });
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        this.ctx.onstatechange = () => {
+          this.notifyUnlock(this.ctx?.state === 'running');
+        };
+      }
+      return this.ctx;
+    } catch {
+      return null;
+    }
+  }
+
+  isUnlocked(): boolean {
+    return Boolean(this.ctx && this.ctx.state === 'running');
+  }
+
+  onUnlockChange(listener: (unlocked: boolean) => void): () => void {
+    this.unlockListeners.add(listener);
+    return () => {
+      this.unlockListeners.delete(listener);
+    };
+  }
+
+  async unlock(): Promise<boolean> {
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'running') {
+      this.notifyUnlock(true);
+      return true;
+    }
+    try {
+      await ctx.resume();
+    } catch {
+      // Browser autoplay policy still awaiting user gesture
+    }
+    const unlocked = this.isUnlocked();
+    this.notifyUnlock(unlocked);
+    if (unlocked && this.playing) {
+      this.playNextScheduledNote();
+    }
+    return unlocked;
+  }
+
   setVolume(v: number) {
     this.volume = Math.max(0, Math.min(1, v));
   }
 
+  private playToneNow(ctx: AudioContext, freq: number) {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.08 * this.volume + 0.005, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.5);
+  }
+
   playChime(freq = 880) {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!this.ctx) this.ctx = new AudioCtx();
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-      gain.gain.setValueAtTime(0.001, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.08 * this.volume + 0.01, this.ctx.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.45);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.48);
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'running') {
+        this.playToneNow(ctx, freq);
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              this.playToneNow(ctx, freq);
+            }
+          })
+          .catch(() => {
+            // AudioContext blocked until interaction
+          });
+      }
     } catch {
       // AudioContext blocked until interaction
     }
   }
 
+  private playNextScheduledNote() {
+    if (!this.playing) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const notes = this.presets[this.currentPreset] || this.presets.musicbox;
+    const freq = notes[this.step % notes.length];
+    this.playToneNow(ctx, freq);
+    this.step++;
+  }
+
   start(preset = 'musicbox') {
+    const normalizedPreset = this.presets[preset] ? preset : 'musicbox';
+    if (this.playing && this.currentPreset === normalizedPreset && this.timer !== null) {
+      void this.unlock();
+      return;
+    }
     this.stop();
-    const notes = this.presets[preset] || this.presets.musicbox;
+    this.playing = true;
+    this.currentPreset = normalizedPreset;
     this.step = 0;
-    const tick = () => {
-      const freq = notes[this.step % notes.length];
-      this.playChime(freq);
-      this.step++;
-    };
-    tick();
-    this.timer = window.setInterval(tick, 680);
+
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      this.playNextScheduledNote();
+    } else {
+      void this.unlock();
+    }
+
+    this.timer = window.setInterval(() => {
+      this.playNextScheduledNote();
+    }, 680);
   }
 
   stop() {
+    this.playing = false;
     if (this.timer !== null) {
       window.clearInterval(this.timer);
       this.timer = null;
