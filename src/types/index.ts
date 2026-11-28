@@ -423,6 +423,7 @@ export interface AppSettings {
   fontSize: 'sm' | 'md' | 'lg';
   density: 'compact' | 'comfortable' | 'spacious';
   animationsEnabled: boolean;
+  ambientHorrorAudioEnabled?: boolean;
   layout: ViewLayout;
   avatarSize: 'sm' | 'md' | 'lg';
   cardSize: 'sm' | 'md' | 'lg';

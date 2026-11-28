@@ -24,6 +24,7 @@ import {
   characterHasTag,
   downloadJsonFile,
   formatDateTimeVi,
+  getCharacterModeBadgeLabel,
   getVisibleGgaiSlotsForCharacter,
   sanitizeExternalHttpUrl,
   slugifyFilename,
@@ -856,11 +857,8 @@ export const CharacterDetailPage: React.FC = () => {
 
           <div className="p-5 space-y-4">
             <div>
-              <div className="text-xs font-bold text-[var(--tbgm-primary)]">
-                {char.charMode === 'open_world' ? '🌍 Open World' : '🧁 Char lẻ'} · {char.genre} · {char.status}
-              </div>
               <h1
-                className={`font-display font-bold mt-0.5 ${
+                className={`font-display font-bold ${
                   (char.name || '').trim().length > 52
                     ? 'text-sm sm:text-base leading-snug'
                     : (char.name || '').trim().length > 28
@@ -880,9 +878,14 @@ export const CharacterDetailPage: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-center justify-between text-xs border-y border-[var(--tbgm-border)] py-2.5">
-              <span className="font-semibold text-[var(--tbgm-muted)]">Độ ngọt</span>
-              <span className="inline-flex items-center gap-0.5">
+            <div className="flex items-center justify-between gap-2 text-xs border-y border-[var(--tbgm-border)] py-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg border border-[var(--tbgm-border)] bg-white/90 text-[11px] font-bold leading-tight tbgm-permanent-black shrink-0">
+                  {getCharacterModeBadgeLabel(char)}
+                </span>
+                <span className="font-semibold text-[var(--tbgm-muted)]">Độ ngọt</span>
+              </div>
+              <span className="inline-flex items-center gap-0.5 shrink-0">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Star
                     key={i}

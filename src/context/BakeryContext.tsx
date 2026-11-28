@@ -3487,6 +3487,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [requireAdmin, syncPermanentProgressToServer]
   );
 
+  useEffect(() => {
+    bakeryAudio.setAmbientHorror(Boolean(settings.ambientHorrorAudioEnabled));
+  }, [settings.ambientHorrorAudioEnabled]);
+
   const getExportPayload = useCallback(
     (): ExportPayload => ({
       exportVersion: '1.0.0',

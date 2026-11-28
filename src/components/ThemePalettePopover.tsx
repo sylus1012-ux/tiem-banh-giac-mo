@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  CloudSnow,
   Dices,
   Moon,
   Palette,
@@ -8,6 +9,7 @@ import {
   RotateCcw,
   Sun,
   Type,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
@@ -19,9 +21,22 @@ import {
   normalizeHex,
   randomHexColor,
 } from '../utils/colorTheme';
+import { bakeryAudio } from '../utils/helpers';
+import {
+  MAGIC_WEATHER_LIST,
+  useMagicWeather,
+  type MagicWeatherId,
+  type MagicWeatherIntensity,
+} from '../utils/magicWeather';
 import type { AccentPresetKey } from '../types';
 
-type PaletteTab = 'interface' | 'text';
+type PaletteTab = 'interface' | 'text' | 'weather';
+
+const WEATHER_INTENSITY_OPTIONS: Array<{ id: MagicWeatherIntensity; label: string }> = [
+  { id: 'gentle', label: 'Nhẹ nhàng' },
+  { id: 'balanced', label: 'Vừa phải' },
+  { id: 'lush', label: 'Lung linh' },
+];
 
 const DEFAULT_CUSTOM_TEXT = {
   enabled: false,
@@ -32,6 +47,13 @@ const DEFAULT_CUSTOM_TEXT = {
 
 export const ThemePalettePopover: React.FC = () => {
   const { settings, updateSettings, pushToast } = useBakery();
+  const {
+    prefs: weatherPrefs,
+    updatePrefs: updateWeatherPrefs,
+    clockLabel,
+    realTimeWeatherId,
+    activeWeather,
+  } = useMagicWeather();
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PaletteTab>('interface');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -288,6 +310,37 @@ export const ThemePalettePopover: React.FC = () => {
     pushToast(`Đã đổi font chữ toàn web sang ${chosen.name}! 🔤`, 'sparkle');
   };
 
+  // ---- Tab 3: Magic Weather Actions ----
+  const handleToggleWeatherEnabled = () => {
+    const nextEnabled = !weatherPrefs.enabled;
+    updateWeatherPrefs((prev) => ({ ...prev, enabled: nextEnabled }));
+    bakeryAudio.playChime(nextEnabled ? 1046.5 : 659.25);
+    pushToast(
+      nextEnabled
+        ? `Đã bật Thời Tiết Phép Thuật (${activeWeather.name}) ${activeWeather.emoji}`
+        : 'Đã tạm tắt hiệu ứng Thời Tiết Phép Thuật',
+      'info'
+    );
+  };
+
+  const handleSelectWeatherMode = (mode: 'auto' | MagicWeatherId) => {
+    updateWeatherPrefs((prev) => ({ ...prev, enabled: true, mode }));
+    bakeryAudio.playChime(1174.66);
+    if (mode === 'auto') {
+      pushToast('Thời Tiết Phép Thuật đang tự động thay đổi theo giờ thực tế ✨', 'sparkle');
+    } else {
+      const chosen = MAGIC_WEATHER_LIST.find((w) => w.id === mode);
+      if (chosen) {
+        pushToast(`Đang hiển thị hiệu ứng ${chosen.name} ${chosen.emoji}`, 'sparkle');
+      }
+    }
+  };
+
+  const handleSelectWeatherIntensity = (intensity: MagicWeatherIntensity) => {
+    updateWeatherPrefs((prev) => ({ ...prev, enabled: true, intensity }));
+    bakeryAudio.playChime(880);
+  };
+
   return (
     <div ref={containerRef} className="relative">
       {/* Compact Light/Dark Mode Icon Button (opens unlimited Interface & Text/Font palette) */}
@@ -369,39 +422,53 @@ export const ThemePalettePopover: React.FC = () => {
             </button>
           </div>
 
-          {/* TWO COMPLETELY SEPARATE TABS: (1) Màu Giao Diện | (2) Màu Chữ & Font */}
+          {/* THREE TABS: (1) Giao Diện | (2) Chữ & Font | (3) Thời Tiết */}
           <div
             role="tablist"
-            aria-label="Phân mục tùy biến giao diện"
-            className="grid grid-cols-2 gap-1 p-0.5 rounded-xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-blue-50/85"
+            aria-label="Phân mục tùy biến giao diện và thời tiết phép thuật"
+            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-blue-50/85"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'interface'}
               onClick={() => setActiveTab('interface')}
-              className={`h-7 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+              className={`h-7 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
                 activeTab === 'interface'
                   ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
                   : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
               }`}
             >
               <Palette className="w-3 h-3 shrink-0" />
-              <span>Màu Giao Diện</span>
+              <span>Giao Diện</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'text'}
               onClick={() => setActiveTab('text')}
-              className={`h-7 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+              className={`h-7 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
                 activeTab === 'text'
                   ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
                   : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
               }`}
             >
               <Type className="w-3 h-3 shrink-0" />
-              <span>Màu Chữ & Font</span>
+              <span>Chữ & Font</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'weather'}
+              onClick={() => setActiveTab('weather')}
+              className={`h-7 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                activeTab === 'weather'
+                  ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
+                  : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
+              }`}
+            >
+              <CloudSnow className="w-3 h-3 shrink-0" />
+              <span>Thời Tiết</span>
             </button>
           </div>
 
@@ -644,7 +711,7 @@ export const ThemePalettePopover: React.FC = () => {
                 </div>
               </div>
             </div>
-          ) : (
+          ) : activeTab === 'text' ? (
             <div role="tabpanel" className="space-y-2.5">
               <div className="rounded-xl px-2.5 py-2 border border-[var(--tbgm-border)] bg-white/85 dark:bg-blue-50/90 space-y-0.5">
                 <div className="flex items-center justify-between text-[9px] font-bold opacity-75">
@@ -912,6 +979,109 @@ export const ThemePalettePopover: React.FC = () => {
                             <span className="w-2 h-2 rounded-full bg-[var(--tbgm-primary)]" />
                           )}
                         </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div role="tabpanel" className="space-y-2.5 pt-1 border-t border-[var(--tbgm-border)]">
+              <div className="flex items-center justify-between gap-2 rounded-xl p-2.5 border border-[var(--tbgm-border)] bg-white/85 dark:bg-blue-50/90">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-extrabold text-[var(--tbgm-text)] flex items-center gap-1 truncate">
+                    <Wand2 className="w-3 h-3 text-[var(--tbgm-primary)] shrink-0" />
+                    <span>{activeWeather.emoji} {activeWeather.name}</span>
+                  </div>
+                  <div className="text-[10px] text-[var(--tbgm-muted)] tabular-nums mt-0.5">
+                    {clockLabel} · {weatherPrefs.mode === 'auto' ? 'Tự động theo giờ' : 'Tùy chọn'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleWeatherEnabled}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                    weatherPrefs.enabled
+                      ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                      : 'bg-white/80 dark:bg-black/25 text-[var(--tbgm-muted)] border-[var(--tbgm-border)] hover:text-[var(--tbgm-text)]'
+                  }`}
+                >
+                  {weatherPrefs.enabled ? 'Đang bật' : 'Đang tắt'}
+                </button>
+              </div>
+
+              <p className="text-[10px] text-[var(--tbgm-muted)] leading-snug px-0.5">
+                {activeWeather.poeticHint}
+              </p>
+
+              <div className="space-y-1.5 pt-1.5 border-t border-[var(--tbgm-border)]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold">Hiệu ứng toàn tiệm</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectWeatherMode('auto')}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                      weatherPrefs.mode === 'auto' && weatherPrefs.enabled
+                        ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                        : 'bg-white/75 dark:bg-black/20 text-[var(--tbgm-text)] border-[var(--tbgm-border)] hover:border-rose-300'
+                    }`}
+                  >
+                    Tự động theo giờ
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MAGIC_WEATHER_LIST.map((item) => {
+                    const isSelected = weatherPrefs.enabled && weatherPrefs.mode === item.id;
+                    const isAutoActive =
+                      weatherPrefs.enabled &&
+                      weatherPrefs.mode === 'auto' &&
+                      realTimeWeatherId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectWeatherMode(item.id)}
+                        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-left border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-[var(--tbgm-primary)] bg-rose-50/90 dark:bg-rose-950/40 text-[var(--tbgm-text)]'
+                            : isAutoActive
+                              ? 'border-amber-300/90 bg-amber-50/70 dark:bg-amber-950/30 text-[var(--tbgm-text)]'
+                              : 'border-[var(--tbgm-border)] bg-white/70 dark:bg-black/20 text-[var(--tbgm-text)] hover:border-rose-300'
+                        }`}
+                      >
+                        <span className="text-sm leading-none shrink-0">{item.emoji}</span>
+                        <span className="min-w-0">
+                          <span className="block text-[11px] font-bold leading-tight truncate">
+                            {item.shortName}
+                          </span>
+                          <span className="block text-[9px] text-[var(--tbgm-muted)] tabular-nums mt-0.5">
+                            {item.timeRangeLabel}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1 pt-1.5 border-t border-[var(--tbgm-border)]">
+                <span className="block text-[11px] font-bold">Mật độ hạt lung linh</span>
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--tbgm-border)] bg-black/[0.03] dark:bg-blue-50/75">
+                  {WEATHER_INTENSITY_OPTIONS.map((opt) => {
+                    const active = weatherPrefs.intensity === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectWeatherIntensity(opt.id)}
+                        className={`h-6.5 px-1.5 rounded-lg text-[10px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
+                            : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
+                        }`}
+                      >
+                        {opt.label}
                       </button>
                     );
                   })}

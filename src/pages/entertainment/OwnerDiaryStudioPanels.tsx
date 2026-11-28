@@ -1,0 +1,1771 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Clock,
+  Image as ImageIcon,
+  Lightbulb,
+  Loader2,
+  Palette,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Trash2,
+  Upload,
+  Wand2,
+  Check,
+} from 'lucide-react';
+import { bakeryAudio } from '../../utils/helpers';
+import { useBakery } from '../../context/BakeryContext';
+import type { Character } from '../../types';
+
+// ============================================================================
+// 1. UNLIMITED CUSTOM COLOR PALETTE TYPES & STORAGE
+// ============================================================================
+export interface DiaryUnlimitedPaletteConfig {
+  enabled: boolean;
+  shellBgHex: string;
+  shellBgSecondaryHex: string;
+  shellBorderHex: string;
+  paperBgHex: string;
+  paperBorderHex: string;
+  accentHex: string;
+  coverPrimaryHex: string;
+  coverSecondaryHex: string;
+}
+
+export interface SavedDiaryCustomPalette {
+  id: string;
+  name: string;
+  config: Omit<DiaryUnlimitedPaletteConfig, 'enabled'>;
+  createdAt: number;
+}
+
+const UNLIMITED_PALETTE_CONFIG_KEY = 'tbgm_owner_diary_unlimited_palette_v1';
+const SAVED_CUSTOM_PALETTES_KEY = 'tbgm_owner_diary_saved_palettes_v1';
+
+export const DEFAULT_UNLIMITED_PALETTE: DiaryUnlimitedPaletteConfig = {
+  enabled: false,
+  shellBgHex: '#fdf2f8',
+  shellBgSecondaryHex: '#f3e8ff',
+  shellBorderHex: '#e879f9',
+  paperBgHex: '#fff5f9',
+  paperBorderHex: '#f472b6',
+  accentHex: '#a21caf',
+  coverPrimaryHex: '#4a044e',
+  coverSecondaryHex: '#831843',
+};
+
+const PRESET_SAVED_PALETTES: SavedDiaryCustomPalette[] = [
+  {
+    id: 'preset-cotton-candy',
+    name: 'Kẹo Bông Gòn Tím Hồng',
+    config: {
+      shellBgHex: '#fdf2f8',
+      shellBgSecondaryHex: '#f3e8ff',
+      shellBorderHex: '#e879f9',
+      paperBgHex: '#fff7fb',
+      paperBorderHex: '#f472b6',
+      accentHex: '#a21caf',
+      coverPrimaryHex: '#581c87',
+      coverSecondaryHex: '#9d174d',
+    },
+    createdAt: 1700000000000,
+  },
+  {
+    id: 'preset-moonlit-aurora',
+    name: 'Cực Quang Đêm Trăng',
+    config: {
+      shellBgHex: '#eff6ff',
+      shellBgSecondaryHex: '#f5f3ff',
+      shellBorderHex: '#818cf8',
+      paperBgHex: '#f8fafc',
+      paperBorderHex: '#93c5fd',
+      accentHex: '#3730a3',
+      coverPrimaryHex: '#1e1b4b',
+      coverSecondaryHex: '#312e81',
+    },
+    createdAt: 1700000001000,
+  },
+  {
+    id: 'preset-honey-macaron',
+    name: 'Macaron Mật Ong Kem Dâu',
+    config: {
+      shellBgHex: '#fffbeb',
+      shellBgSecondaryHex: '#fff1f2',
+      shellBorderHex: '#fb7185',
+      paperBgHex: '#fffdf5',
+      paperBorderHex: '#fcd34d',
+      accentHex: '#be123c',
+      coverPrimaryHex: '#78350f',
+      coverSecondaryHex: '#9f1239',
+    },
+    createdAt: 1700000002000,
+  },
+];
+
+export function loadUnlimitedPaletteConfig(): DiaryUnlimitedPaletteConfig {
+  try {
+    const raw = window.localStorage.getItem(UNLIMITED_PALETTE_CONFIG_KEY);
+    if (!raw) return DEFAULT_UNLIMITED_PALETTE;
+    const parsed = JSON.parse(raw);
+    return { ...DEFAULT_UNLIMITED_PALETTE, ...parsed };
+  } catch {
+    return DEFAULT_UNLIMITED_PALETTE;
+  }
+}
+
+export function loadSavedCustomPalettes(): SavedDiaryCustomPalette[] {
+  try {
+    const raw = window.localStorage.getItem(SAVED_CUSTOM_PALETTES_KEY);
+    if (!raw) return PRESET_SAVED_PALETTES;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : PRESET_SAVED_PALETTES;
+  } catch {
+    return PRESET_SAVED_PALETTES;
+  }
+}
+
+// ============================================================================
+// 2. BACKGROUND IMAGE COLLECTION TYPES & STORAGE
+// ============================================================================
+export interface DiaryBackgroundItem {
+  id: string;
+  name: string;
+  imageUrl: string;
+  isCustom?: boolean;
+  createdAt: number;
+}
+
+export type DiaryBgTarget = 'none' | 'shell' | 'paper' | 'both';
+
+export interface DiaryBackgroundConfig {
+  selectedBgId: string;
+  target: DiaryBgTarget;
+  shellOverlayOpacity: number; // 15..92
+  paperOverlayOpacity: number; // 20..95
+}
+
+const BG_COLLECTION_STORAGE_KEY = 'tbgm_owner_diary_bg_collection_v1';
+const BG_CONFIG_STORAGE_KEY = 'tbgm_owner_diary_bg_config_v1';
+
+function createSvgWallpaperDataUrl(svgString: string): string {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svgString.trim())}`;
+}
+
+export const BUILTIN_DIARY_BACKGROUNDS: DiaryBackgroundItem[] = [
+  {
+    id: 'bg-sakura-dream',
+    name: 'Mưa Cánh Hoa Anh Đào',
+    createdAt: 1700000000000,
+    imageUrl: createSvgWallpaperDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffe4ef"/>
+            <stop offset="50%" stop-color="#fce7f3"/>
+            <stop offset="100%" stop-color="#f3e8ff"/>
+          </linearGradient>
+        </defs>
+        <rect width="420" height="420" fill="url(#g)"/>
+        <g fill="#f472b6" fill-opacity="0.28">
+          <ellipse cx="70" cy="65" rx="18" ry="10" transform="rotate(-25 70 65)"/>
+          <ellipse cx="320" cy="95" rx="16" ry="9" transform="rotate(35 320 95)"/>
+          <ellipse cx="195" cy="175" rx="20" ry="10" transform="rotate(-15 195 175)"/>
+          <ellipse cx="95" cy="310" rx="17" ry="9" transform="rotate(20 95 310)"/>
+          <ellipse cx="345" cy="295" rx="22" ry="11" transform="rotate(-35 345 295)"/>
+          <circle cx="140" cy="95" r="4"/>
+          <circle cx="275" cy="235" r="5"/>
+          <circle cx="215" cy="355" r="4"/>
+        </g>
+        <g fill="#ffffff" fill-opacity="0.55">
+          <circle cx="50" cy="180" r="22"/>
+          <circle cx="370" cy="190" r="28"/>
+          <circle cx="240" cy="60" r="18"/>
+        </g>
+      </svg>
+    `),
+  },
+  {
+    id: 'bg-starlight-nebula',
+    name: 'Bầu Trời Sao Phép Thuật',
+    createdAt: 1700000001000,
+    imageUrl: createSvgWallpaperDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420">
+        <defs>
+          <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e0e7ff"/>
+            <stop offset="50%" stop-color="#f3e8ff"/>
+            <stop offset="100%" stop-color="#fae8ff"/>
+          </linearGradient>
+        </defs>
+        <rect width="420" height="420" fill="url(#g2)"/>
+        <g stroke="#a855f7" stroke-opacity="0.22" stroke-width="1.2" fill="none">
+          <circle cx="210" cy="210" r="130" stroke-dasharray="6 6"/>
+          <circle cx="210" cy="210" r="90"/>
+          <path d="M55 90 L145 130 L235 75 L345 140"/>
+          <path d="M85 320 L185 275 L295 335 L365 265"/>
+        </g>
+        <g fill="#9333ea" fill-opacity="0.32">
+          <polygon points="210,55 215,70 230,75 215,80 210,95 205,80 190,75 205,70"/>
+          <polygon points="85,155 88,165 98,168 88,171 85,181 82,171 72,168 82,165"/>
+          <polygon points="335,235 339,246 350,250 339,254 335,265 331,254 320,250 331,246"/>
+        </g>
+      </svg>
+    `),
+  },
+  {
+    id: 'bg-strawberry-check',
+    name: 'Picnic Dâu Tây Kem Ngọt',
+    createdAt: 1700000002000,
+    imageUrl: createSvgWallpaperDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+        <rect width="160" height="160" fill="#fff1f2"/>
+        <rect x="0" y="0" width="80" height="80" fill="#ffe4e6" fill-opacity="0.7"/>
+        <rect x="80" y="80" width="80" height="80" fill="#ffe4e6" fill-opacity="0.7"/>
+        <rect x="0" y="80" width="160" height="40" fill="#fecdd3" fill-opacity="0.3"/>
+        <rect x="80" y="0" width="40" height="160" fill="#fecdd3" fill-opacity="0.3"/>
+        <circle cx="40" cy="40" r="8" fill="#fb7185" fill-opacity="0.35"/>
+        <circle cx="120" cy="120" r="8" fill="#fb7185" fill-opacity="0.35"/>
+      </svg>
+    `),
+  },
+  {
+    id: 'bg-royal-lace',
+    name: 'Thư Tay Hoàng Gia Cổ Điển',
+    createdAt: 1700000003000,
+    imageUrl: createSvgWallpaperDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+        <defs>
+          <radialGradient id="rg" cx="50%" cy="50%" r="70%">
+            <stop offset="0%" stop-color="#fffdf7"/>
+            <stop offset="100%" stop-color="#fef3c7"/>
+          </radialGradient>
+        </defs>
+        <rect width="360" height="360" fill="url(#rg)"/>
+        <rect x="18" y="18" width="324" height="324" rx="22" fill="none" stroke="#d97706" stroke-opacity="0.3" stroke-width="2" stroke-dasharray="8 5"/>
+        <rect x="28" y="28" width="304" height="304" rx="16" fill="none" stroke="#f59e0b" stroke-opacity="0.22" stroke-width="1"/>
+        <circle cx="180" cy="180" r="75" fill="none" stroke="#d97706" stroke-opacity="0.16" stroke-width="1.5"/>
+      </svg>
+    `),
+  },
+  {
+    id: 'bg-crystal-clouds',
+    name: 'Mây Pha Lê Xứ Kẹo',
+    createdAt: 1700000004000,
+    imageUrl: createSvgWallpaperDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+        <defs>
+          <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="55%" stop-color="#f5f3ff"/>
+            <stop offset="100%" stop-color="#fce7f3"/>
+          </linearGradient>
+        </defs>
+        <rect width="400" height="400" fill="url(#cg)"/>
+        <g fill="#ffffff" fill-opacity="0.65">
+          <circle cx="90" cy="120" r="38"/>
+          <circle cx="130" cy="115" r="46"/>
+          <circle cx="170" cy="125" r="34"/>
+          <circle cx="270" cy="280" r="42"/>
+          <circle cx="315" cy="272" r="50"/>
+          <circle cx="355" cy="285" r="35"/>
+        </g>
+      </svg>
+    `),
+  },
+  {
+    id: 'bg-matcha-garden',
+    name: 'Khu Vườn Bạc Hà Đom Đóm',
+    createdAt: 1700000005000,
+    imageUrl: createSvgWallpaperDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="380" height="380" viewBox="0 0 380 380">
+        <defs>
+          <linearGradient id="mg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ecfdf5"/>
+            <stop offset="60%" stop-color="#d1fae5"/>
+            <stop offset="100%" stop-color="#fef9c3"/>
+          </linearGradient>
+        </defs>
+        <rect width="380" height="380" fill="url(#mg)"/>
+        <g fill="#facc15" fill-opacity="0.45">
+          <circle cx="80" cy="95" r="6"/>
+          <circle cx="285" cy="120" r="8"/>
+          <circle cx="190" cy="230" r="7"/>
+          <circle cx="115" cy="310" r="5"/>
+          <circle cx="310" cy="295" r="7"/>
+        </g>
+        <g fill="#10b981" fill-opacity="0.18">
+          <circle cx="50" cy="340" r="65"/>
+          <circle cx="340" cy="50" r="55"/>
+        </g>
+      </svg>
+    `),
+  },
+];
+
+export function loadDiaryBackgroundCollection(): DiaryBackgroundItem[] {
+  try {
+    const raw = window.localStorage.getItem(BG_COLLECTION_STORAGE_KEY);
+    if (!raw) return BUILTIN_DIARY_BACKGROUNDS;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return BUILTIN_DIARY_BACKGROUNDS;
+    const customOnly = parsed.filter((x: DiaryBackgroundItem) => x && x.isCustom);
+    return [...customOnly, ...BUILTIN_DIARY_BACKGROUNDS];
+  } catch {
+    return BUILTIN_DIARY_BACKGROUNDS;
+  }
+}
+
+export function loadDiaryBackgroundConfig(): DiaryBackgroundConfig {
+  try {
+    const raw = window.localStorage.getItem(BG_CONFIG_STORAGE_KEY);
+    if (!raw) {
+      return {
+        selectedBgId: 'bg-sakura-dream',
+        target: 'none',
+        shellOverlayOpacity: 68,
+        paperOverlayOpacity: 78,
+      };
+    }
+    const parsed = JSON.parse(raw);
+    return {
+      selectedBgId: parsed.selectedBgId || 'bg-sakura-dream',
+      target: parsed.target || 'none',
+      shellOverlayOpacity:
+        typeof parsed.shellOverlayOpacity === 'number' ? parsed.shellOverlayOpacity : 68,
+      paperOverlayOpacity:
+        typeof parsed.paperOverlayOpacity === 'number' ? parsed.paperOverlayOpacity : 78,
+    };
+  } catch {
+    return {
+      selectedBgId: 'bg-sakura-dream',
+      target: 'none',
+      shellOverlayOpacity: 68,
+      paperOverlayOpacity: 78,
+    };
+  }
+}
+
+// Helper to compress uploaded image file so localStorage never overflows
+async function compressImageFileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 960;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('Không thể đọc file ảnh'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Không thể tải file ảnh'));
+    reader.readAsDataURL(file);
+  });
+}
+
+// ============================================================================
+// 3. WRITING IDEA BANK & TIMED SUGGESTION TYPES & STORAGE
+// ============================================================================
+export interface DiaryWritingIdea {
+  id: string;
+  text: string;
+  category: string;
+  characterId?: string;
+  createdAt: number;
+}
+
+const DIARY_IDEA_BANK_KEY = 'tbgm_owner_diary_idea_bank_v1';
+const DIARY_IDEA_TIMER_SECONDS_KEY = 'tbgm_owner_diary_idea_timer_sec_v1';
+
+export const IDEA_CATEGORIES = [
+  '💜 Kỷ niệm ngọt',
+  '✨ Cốt truyện / Lore',
+  '🍓 Hẹn hò lãng mạn',
+  '🌙 Tâm sự đêm khuya',
+  '👑 Idea riêng của anh',
+];
+
+export const TIMER_INTERVAL_OPTIONS: Array<{ label: string; seconds: number }> = [
+  { label: 'Tắt hẹn giờ tự động', seconds: 0 },
+  { label: 'Mỗi 15 giây (Test nhanh)', seconds: 15 },
+  { label: 'Mỗi 30 giây', seconds: 30 },
+  { label: 'Mỗi 1 phút', seconds: 60 },
+  { label: 'Mỗi 3 phút', seconds: 180 },
+  { label: 'Mỗi 5 phút', seconds: 300 },
+  { label: 'Mỗi 15 phút', seconds: 900 },
+  { label: 'Mỗi 30 phút', seconds: 1800 },
+  { label: 'Mỗi 1 giờ', seconds: 3600 },
+];
+
+const DEFAULT_DIARY_IDEAS: DiaryWritingIdea[] = [
+  {
+    id: 'idea-seed-1',
+    text: 'Đêm mưa ở Tiệm Bánh Giấc Mơ, khi tiệm đã đóng cửa và chỉ còn hai người bên lò bánh ấm áp cùng tách cacao nóng.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000000000,
+  },
+  {
+    id: 'idea-seed-2',
+    text: 'Khoảnh khắc nhân vật bất ngờ ghen nhẹ cực đáng yêu rồi lén để lại một tờ giấy nhắn kẹp trong cuốn sổ công thức của anh.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000001000,
+  },
+  {
+    id: 'idea-seed-3',
+    text: 'Một buổi hẹn hò bí mật dưới bầu trời sao băng phép thuật, nơi nhân vật tiết lộ ước nguyện chỉ dành riêng cho anh.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000002000,
+  },
+  {
+    id: 'idea-seed-4',
+    text: 'Ghi lại bước ngoặt cốt truyện mới: một bí mật trong quá khứ của nhân vật vừa được hé lộ qua cuộc trò chuyện tối nay.',
+    category: '✨ Cốt truyện / Lore',
+    createdAt: 1700000003000,
+  },
+  {
+    id: 'idea-seed-5',
+    text: 'Bữa tiệc trà chiều riêng tư trên ban công lâu đài kẹo ngọt, nhân vật tự tay đút cho anh chiếc bánh macaron mới nướng.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000004000,
+  },
+];
+
+export function loadDiaryIdeaBank(): DiaryWritingIdea[] {
+  try {
+    const raw = window.localStorage.getItem(DIARY_IDEA_BANK_KEY);
+    if (!raw) return DEFAULT_DIARY_IDEAS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_DIARY_IDEAS;
+  } catch {
+    return DEFAULT_DIARY_IDEAS;
+  }
+}
+
+function formatCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+// ============================================================================
+// MAIN STUDIO COMPONENT: DECOR + IDEA VAULT WITH TIMER + AI DIARY WRITER
+// ============================================================================
+export interface OwnerDiaryExtraStudiosProps {
+  characters: Character[];
+  selectedCharId: string;
+  setSelectedCharId: (id: string) => void;
+  moodLabel: string;
+  currentDraftTitle: string;
+  currentDraftContent: string;
+  currentDraftQuote: string;
+  unlimitedPalette: DiaryUnlimitedPaletteConfig;
+  setUnlimitedPalette: React.Dispatch<React.SetStateAction<DiaryUnlimitedPaletteConfig>>;
+  bgCollection: DiaryBackgroundItem[];
+  setBgCollection: React.Dispatch<React.SetStateAction<DiaryBackgroundItem[]>>;
+  bgConfig: DiaryBackgroundConfig;
+  setBgConfig: React.Dispatch<React.SetStateAction<DiaryBackgroundConfig>>;
+  accentHex: string;
+  shellBorderHex: string;
+  onApplyIdeaToForm: (ideaText: string, charId?: string) => void;
+  onApplyAiDraftToForm: (result: {
+    title: string;
+    content: string;
+    chatQuote: string;
+    saveImmediately?: boolean;
+  }) => void;
+  pushToast: (msg: string, type?: 'info' | 'sparkle' | 'error') => void;
+}
+
+export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
+  characters,
+  selectedCharId,
+  setSelectedCharId,
+  moodLabel,
+  currentDraftTitle,
+  currentDraftContent,
+  currentDraftQuote,
+  unlimitedPalette,
+  setUnlimitedPalette,
+  bgCollection,
+  setBgCollection,
+  bgConfig,
+  setBgConfig,
+  accentHex,
+  shellBorderHex,
+  onApplyIdeaToForm,
+  onApplyAiDraftToForm,
+  pushToast,
+}) => {
+  const { settings, updateSettings } = useBakery();
+  const [activeStudioTab, setActiveStudioTab] = useState<
+    'unlimited-color' | 'bg-collection' | 'idea-timer' | 'ai-writer'
+  >('unlimited-color');
+
+  // --- Saved Custom Palettes ---
+  const [savedPalettes, setSavedPalettes] =
+    useState<SavedDiaryCustomPalette[]>(loadSavedCustomPalettes);
+  const [newPaletteName, setNewPaletteName] = useState('');
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        UNLIMITED_PALETTE_CONFIG_KEY,
+        JSON.stringify(unlimitedPalette)
+      );
+    } catch {
+      // Ignore
+    }
+  }, [unlimitedPalette]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SAVED_CUSTOM_PALETTES_KEY, JSON.stringify(savedPalettes));
+    } catch {
+      // Ignore
+    }
+  }, [savedPalettes]);
+
+  // --- Background Collection ---
+  const [newBgName, setNewBgName] = useState('');
+  const [newBgUrl, setNewBgUrl] = useState('');
+  const [isUploadingBg, setIsUploadingBg] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const customOnly = bgCollection.filter((x) => x.isCustom);
+      window.localStorage.setItem(BG_COLLECTION_STORAGE_KEY, JSON.stringify(customOnly));
+    } catch {
+      // Ignore
+    }
+  }, [bgCollection]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(BG_CONFIG_STORAGE_KEY, JSON.stringify(bgConfig));
+    } catch {
+      // Ignore
+    }
+  }, [bgConfig]);
+
+  // --- Writing Idea Bank & Timed Auto-Suggestion ---
+  const [ideas, setIdeas] = useState<DiaryWritingIdea[]>(loadDiaryIdeaBank);
+  const [newIdeaText, setNewIdeaText] = useState('');
+  const [newIdeaCategory, setNewIdeaCategory] = useState(IDEA_CATEGORIES[4]);
+  const [newIdeaCharId, setNewIdeaCharId] = useState<string>('');
+  const [timerIntervalSec, setTimerIntervalSec] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(DIARY_IDEA_TIMER_SECONDS_KEY) || 0);
+      return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [countdownSec, setCountdownSec] = useState<number>(0);
+  const [isTimerPaused, setIsTimerPaused] = useState<boolean>(false);
+  const [spotlightIdea, setSpotlightIdea] = useState<DiaryWritingIdea | null>(() => {
+    const initial = loadDiaryIdeaBank();
+    return initial[0] || null;
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DIARY_IDEA_BANK_KEY, JSON.stringify(ideas));
+    } catch {
+      // Ignore
+    }
+  }, [ideas]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DIARY_IDEA_TIMER_SECONDS_KEY, String(timerIntervalSec));
+    } catch {
+      // Ignore
+    }
+    setCountdownSec(timerIntervalSec);
+  }, [timerIntervalSec]);
+
+  const pickNextIdea = (notifyToast = true) => {
+    if (ideas.length === 0) {
+      pushToast('Kho Idea đang trống, anh hãy nhét thêm vài ý tưởng viết nhật ký vào nhé 💜', 'info');
+      return;
+    }
+    const pool =
+      ideas.length > 1 && spotlightIdea
+        ? ideas.filter((item) => item.id !== spotlightIdea.id)
+        : ideas;
+    const picked = pool[Math.floor(Math.random() * pool.length)] || ideas[0];
+    setSpotlightIdea(picked);
+    setAiSeedIdea(picked.text);
+    if (notifyToast) {
+      bakeryAudio.playSparkleMagicChime();
+      pushToast(
+        `💡 Đến giờ gợi ý Idea viết nhật ký: “${picked.text.slice(0, 68)}${
+          picked.text.length > 68 ? '…' : ''
+        }”`,
+        'sparkle'
+      );
+    }
+  };
+
+  const pickNextIdeaRef = useRef(pickNextIdea);
+  pickNextIdeaRef.current = pickNextIdea;
+
+  useEffect(() => {
+    if (timerIntervalSec <= 0 || isTimerPaused || ideas.length === 0) return;
+
+    const id = window.setInterval(() => {
+      setCountdownSec((prev) => {
+        if (prev <= 1) {
+          window.setTimeout(() => {
+            pickNextIdeaRef.current(true);
+          }, 0);
+          return timerIntervalSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(id);
+  }, [timerIntervalSec, isTimerPaused, ideas.length]);
+
+  // --- AI Diary Co-Writer State ---
+  const [aiStyle, setAiStyle] = useState<
+    | 'sweet-memory'
+    | 'expand-idea'
+    | 'char-perspective'
+    | 'late-night-confession'
+    | 'gothic-mystery'
+    | 'continue-draft'
+  >('sweet-memory');
+  const [aiSeedIdea, setAiSeedIdea] = useState<string>('');
+  const [isAiGenerating, setIsAiGenerating] = useState<boolean>(false);
+  const [aiGeneratedResult, setAiGeneratedResult] = useState<{
+    title: string;
+    content: string;
+    chatQuote: string;
+  } | null>(null);
+
+  const selectedChar = useMemo(
+    () => characters.find((c) => c.id === selectedCharId) || null,
+    [characters, selectedCharId]
+  );
+
+  // Handlers for Unlimited Color Palette
+  const handleSaveCustomPalette = () => {
+    const cleanName =
+      newPaletteName.trim() || `Bảng màu của anh #${savedPalettes.length + 1}`;
+    const { enabled: _enabled, ...colorsOnly } = unlimitedPalette;
+    const item: SavedDiaryCustomPalette = {
+      id: `pal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      config: colorsOnly,
+      createdAt: Date.now(),
+    };
+    setSavedPalettes((prev) => [item, ...prev]);
+    setNewPaletteName('');
+    setUnlimitedPalette((prev) => ({ ...prev, enabled: true }));
+    bakeryAudio.playSparkleMagicChime();
+    pushToast(`🎨 Đã lưu bảng màu "${cleanName}" vào bộ sưu tập!`, 'sparkle');
+  };
+
+  const handleApplySavedPalette = (pal: SavedDiaryCustomPalette) => {
+    setUnlimitedPalette({
+      enabled: true,
+      ...pal.config,
+    });
+    bakeryAudio.playSparkleMagicChime();
+    pushToast(`✨ Đã áp dụng bảng màu "${pal.name}"!`, 'sparkle');
+  };
+
+  const handleDeleteSavedPalette = (id: string) => {
+    setSavedPalettes((prev) => prev.filter((p) => p.id !== id));
+    pushToast('Đã xóa bảng màu khỏi bộ sưu tập.', 'info');
+  };
+
+  // Handlers for Background Image Collection
+  const handleUploadBgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingBg(true);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      const cleanName =
+        newBgName.trim() || file.name.replace(/\.[^/.]+$/, '').slice(0, 40) || 'Ảnh nền của anh';
+      const created: DiaryBackgroundItem = {
+        id: `bg-custom-${Date.now()}`,
+        name: cleanName,
+        imageUrl: dataUrl,
+        isCustom: true,
+        createdAt: Date.now(),
+      };
+      setBgCollection((prev) => [created, ...prev]);
+      setBgConfig((prev) => ({
+        ...prev,
+        selectedBgId: created.id,
+        target: prev.target === 'none' ? 'both' : prev.target,
+      }));
+      setNewBgName('');
+      bakeryAudio.playSparkleMagicChime();
+      pushToast(`🖼️ Đã thêm ảnh nền "${cleanName}" vào Bộ Sưu Tập và áp dụng ngay!`, 'sparkle');
+    } catch {
+      pushToast('Không thể tải ảnh này lên, anh thử ảnh khác nhé!', 'error');
+    } finally {
+      setIsUploadingBg(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleAddBgByUrl = () => {
+    const url = newBgUrl.trim();
+    if (!url) {
+      pushToast('Anh hãy dán link URL ảnh nền hoặc tải ảnh từ máy lên nhé!', 'info');
+      return;
+    }
+    const cleanName = newBgName.trim() || `Ảnh nền sưu tầm #${bgCollection.length + 1}`;
+    const created: DiaryBackgroundItem = {
+      id: `bg-url-${Date.now()}`,
+      name: cleanName,
+      imageUrl: url,
+      isCustom: true,
+      createdAt: Date.now(),
+    };
+    setBgCollection((prev) => [created, ...prev]);
+    setBgConfig((prev) => ({
+      ...prev,
+      selectedBgId: created.id,
+      target: prev.target === 'none' ? 'both' : prev.target,
+    }));
+    setNewBgName('');
+    setNewBgUrl('');
+    bakeryAudio.playSparkleMagicChime();
+    pushToast(`🖼️ Đã lưu ảnh nền "${cleanName}" vào Bộ Sưu Tập!`, 'sparkle');
+  };
+
+  const handleDeleteCustomBg = (id: string) => {
+    setBgCollection((prev) => prev.filter((item) => item.id !== id));
+    if (bgConfig.selectedBgId === id) {
+      setBgConfig((prev) => ({
+        ...prev,
+        selectedBgId: BUILTIN_DIARY_BACKGROUNDS[0].id,
+      }));
+    }
+    pushToast('Đã xóa ảnh khỏi bộ sưu tập ảnh nền.', 'info');
+  };
+
+  // Handlers for Writing Idea Vault
+  const handleAddIdea = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newIdeaText.trim();
+    if (!clean) {
+      pushToast('Anh hãy nhập ý tưởng viết nhật ký trước khi lưu vào kho nhé 💜', 'info');
+      return;
+    }
+    const created: DiaryWritingIdea = {
+      id: `idea-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: clean,
+      category: newIdeaCategory,
+      characterId: newIdeaCharId || undefined,
+      createdAt: Date.now(),
+    };
+    setIdeas((prev) => [created, ...prev]);
+    setSpotlightIdea(created);
+    setAiSeedIdea(created.text);
+    setNewIdeaText('');
+    bakeryAudio.playSparkleMagicChime();
+    pushToast('💡 Đã nhét Idea mới của anh vào Kho Ý Tưởng Nhật Ký!', 'sparkle');
+  };
+
+  const handleDeleteIdea = (id: string) => {
+    setIdeas((prev) => prev.filter((item) => item.id !== id));
+    if (spotlightIdea?.id === id) {
+      const remaining = ideas.filter((item) => item.id !== id);
+      setSpotlightIdea(remaining[0] || null);
+    }
+    pushToast('Đã xóa ý tưởng khỏi kho.', 'info');
+  };
+
+  // Handler for AI Diary Writer
+  const handleGenerateDiaryWithAi = async (overrideIdea?: string, overrideCharId?: string) => {
+    if (isAiGenerating) return;
+    const effectiveCharId = overrideCharId !== undefined ? overrideCharId : selectedCharId;
+    if (overrideCharId !== undefined && overrideCharId !== selectedCharId) {
+      setSelectedCharId(overrideCharId);
+    }
+    const targetChar = characters.find((c) => c.id === effectiveCharId) || null;
+    const seed = (overrideIdea !== undefined ? overrideIdea : aiSeedIdea).trim();
+
+    setIsAiGenerating(true);
+    try {
+      const charContextParts: string[] = [];
+      if (targetChar) {
+        if (targetChar.slogan) charContextParts.push(`Slogan: ${targetChar.slogan}`);
+        if (targetChar.description) {
+          charContextParts.push(`Mô tả: ${targetChar.description.slice(0, 500)}`);
+        }
+        if (targetChar.genre) charContextParts.push(`Thể loại: ${targetChar.genre}`);
+        if (Array.isArray(targetChar.tags) && targetChar.tags.length > 0) {
+          charContextParts.push(`Tags: ${targetChar.tags.slice(0, 15).join(', ')}`);
+        }
+        if (targetChar.personality?.summary) {
+          charContextParts.push(`Tính cách: ${targetChar.personality.summary.slice(0, 700)}`);
+        }
+      }
+
+      const response = await fetch('/api/diary/ai-write', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          characterName: targetChar ? targetChar.name : '',
+          characterContext: charContextParts.join('\n'),
+          moodLabel,
+          aiStyle: overrideIdea ? 'expand-idea' : aiStyle,
+          seedIdea: seed || (spotlightIdea ? spotlightIdea.text : ''),
+          currentDraftTitle,
+          currentDraftContent,
+          currentDraftQuote,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || 'Không thể kết nối tới AI viết nhật ký.');
+      }
+
+      const result = {
+        title: String(data.title || 'Trang Nhật Ký Ngọt Ngào'),
+        content: String(data.content || ''),
+        chatQuote: String(data.chatQuote || ''),
+      };
+      setAiGeneratedResult(result);
+      bakeryAudio.playSparkleMagicChime();
+      pushToast('🪄 Trợ lý AI đã dệt xong trang nhật ký ngọt ngào cho anh!', 'sparkle');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối AI viết nhật ký.';
+      pushToast(msg, 'error');
+    } finally {
+      setIsAiGenerating(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 pt-3 border-t border-black/10">
+      {/* Sub-Studio Navigation Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto flex-nowrap tbgm-no-scrollbar pb-1">
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('unlimited-color')}
+          className={`shrink-0 h-9 px-3.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer transition-all tbgm-permanent-black ${
+            activeStudioTab === 'unlimited-color'
+              ? 'bg-white shadow-sm scale-[1.02]'
+              : 'bg-white/70 opacity-85 hover:opacity-100'
+          }`}
+          style={{
+            borderColor:
+              activeStudioTab === 'unlimited-color' ? accentHex : shellBorderHex,
+          }}
+        >
+          <Palette className="w-3.5 h-3.5" style={{ color: accentHex }} />
+          <span>🌈 Bảng Màu Không Giới Hạn</span>
+          {unlimitedPalette.enabled && (
+            <span className="px-1.5 py-0.2 rounded-full bg-emerald-200 text-[10px] font-extrabold">
+              Đang bật
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('bg-collection')}
+          className={`shrink-0 h-9 px-3.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer transition-all tbgm-permanent-black ${
+            activeStudioTab === 'bg-collection'
+              ? 'bg-white shadow-sm scale-[1.02]'
+              : 'bg-white/70 opacity-85 hover:opacity-100'
+          }`}
+          style={{
+            borderColor:
+              activeStudioTab === 'bg-collection' ? accentHex : shellBorderHex,
+          }}
+        >
+          <ImageIcon className="w-3.5 h-3.5" style={{ color: accentHex }} />
+          <span>🖼️ Bộ Sưu Tập Ảnh Nền ({bgCollection.length})</span>
+          {bgConfig.target !== 'none' && (
+            <span className="px-1.5 py-0.2 rounded-full bg-purple-200 text-[10px] font-extrabold">
+              Đang dùng
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('idea-timer')}
+          className={`shrink-0 h-9 px-3.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer transition-all tbgm-permanent-black ${
+            activeStudioTab === 'idea-timer'
+              ? 'bg-white shadow-sm scale-[1.02]'
+              : 'bg-white/70 opacity-85 hover:opacity-100'
+          }`}
+          style={{
+            borderColor: activeStudioTab === 'idea-timer' ? accentHex : shellBorderHex,
+          }}
+        >
+          <Lightbulb className="w-3.5 h-3.5" style={{ color: accentHex }} />
+          <span>💡 Kho Idea &amp; Hẹn Giờ ({ideas.length})</span>
+          {timerIntervalSec > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full bg-amber-200 text-[10px] font-mono-num font-extrabold">
+              ⏱️ {formatCountdown(countdownSec)}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('ai-writer')}
+          className={`shrink-0 h-9 px-3.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer transition-all tbgm-permanent-black ${
+            activeStudioTab === 'ai-writer'
+              ? 'bg-white shadow-sm scale-[1.02]'
+              : 'bg-white/70 opacity-85 hover:opacity-100'
+          }`}
+          style={{
+            borderColor: activeStudioTab === 'ai-writer' ? accentHex : shellBorderHex,
+          }}
+        >
+          <Wand2 className="w-3.5 h-3.5" style={{ color: accentHex }} />
+          <span>🪄 AI Viết Nhật Ký</span>
+        </button>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* TAB 1: BẢNG MÀU KHÔNG GIỚI HẠN (UNLIMITED COLOR PALETTE PICKER)      */}
+      {/* ==================================================================== */}
+      {activeStudioTab === 'unlimited-color' && (
+        <div
+          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
+          style={{ borderColor: shellBorderHex }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                <Palette className="w-4 h-4" style={{ color: accentHex }} />
+                <span>Bảng Màu Không Giới Hạn — Tự Pha Màu Sổ Tay Theo Ý Anh</span>
+              </h4>
+              <p className="text-xs opacity-75 mt-0.5">
+                Chọn bất kỳ mã màu HEX nào cho khung sổ, viền sổ, giấy viết và bìa 3D, hoặc lưu thành các bảng màu riêng của anh.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !unlimitedPalette.enabled;
+                  setUnlimitedPalette((prev) => ({ ...prev, enabled: next }));
+                  bakeryAudio.playChime(next ? 987.77 : 783.99);
+                  pushToast(
+                    next
+                      ? '🌈 Đã bật Bảng Màu Tùy Chỉnh Không Giới Hạn!'
+                      : 'Đã chuyển về màu của Chủ đề mặc định.',
+                    'sparkle'
+                  );
+                }}
+                className={`h-9 px-4 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all ${
+                  unlimitedPalette.enabled
+                    ? 'bg-purple-600 text-white border-purple-700 shadow-xs'
+                    : 'bg-white text-black tbgm-permanent-black border-black/20 hover:bg-purple-50'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>
+                  {unlimitedPalette.enabled
+                    ? 'Đang Bật Màu Tùy Chỉnh Không Giới Hạn'
+                    : 'Bật Bảng Màu Không Giới Hạn'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const accentToSync = unlimitedPalette.accentHex || '#a21caf';
+                  const bgToSync = unlimitedPalette.shellBgHex || '#fdf2f8';
+                  updateSettings((prev) => {
+                    const prevSaved = Array.isArray(prev.customTheme?.savedColors)
+                      ? prev.customTheme.savedColors
+                      : [];
+                    const nextSaved = prevSaved.includes(accentToSync)
+                      ? prevSaved
+                      : [accentToSync, ...prevSaved].slice(0, 24);
+                    return {
+                      ...prev,
+                      customTheme: {
+                        ...prev.customTheme,
+                        enabled: true,
+                        primaryHex: accentToSync,
+                        customBgHex: bgToSync,
+                        savedColors: nextSaved,
+                      },
+                    };
+                  });
+                  bakeryAudio.playSparkleMagicChime();
+                  pushToast(
+                    `🎨 Đã đồng bộ màu Accent (${accentToSync.toUpperCase()}) ra toàn bộ giao diện Tiệm Bánh!`,
+                    'sparkle'
+                  );
+                }}
+                className="h-9 px-4 rounded-full text-xs font-extrabold bg-gradient-to-r from-pink-500 to-purple-600 text-white border border-white/40 inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                title="Áp dụng màu điểm nhấn & màu nền này làm màu Accent cho toàn bộ giao diện ứng dụng"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Đồng Bộ Màu Accent Toàn Giao Diện ({settings.customTheme?.enabled ? settings.customTheme.primaryHex : 'Mặc định'})</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 8 Custom Color Pickers */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {[
+              {
+                key: 'shellBgHex' as const,
+                label: 'Nền khung sổ (Màu 1)',
+              },
+              {
+                key: 'shellBgSecondaryHex' as const,
+                label: 'Nền khung sổ (Màu 2)',
+              },
+              {
+                key: 'shellBorderHex' as const,
+                label: 'Viền khung sổ & thẻ',
+              },
+              {
+                key: 'accentHex' as const,
+                label: 'Màu điểm nhấn / Icon',
+              },
+              {
+                key: 'paperBgHex' as const,
+                label: 'Màu giấy trang sổ',
+              },
+              {
+                key: 'paperBorderHex' as const,
+                label: 'Viền trang giấy',
+              },
+              {
+                key: 'coverPrimaryHex' as const,
+                label: 'Bìa sổ 3D (Màu 1)',
+              },
+              {
+                key: 'coverSecondaryHex' as const,
+                label: 'Bìa sổ 3D (Màu 2)',
+              },
+            ].map((item) => (
+              <label
+                key={item.key}
+                className="p-2.5 rounded-2xl bg-white border border-black/15 flex items-center gap-2.5 cursor-pointer hover:border-purple-400 transition-colors"
+              >
+                <input
+                  type="color"
+                  value={unlimitedPalette[item.key]}
+                  onChange={(e) =>
+                    setUnlimitedPalette((prev) => ({
+                      ...prev,
+                      enabled: true,
+                      [item.key]: e.target.value,
+                    }))
+                  }
+                  className="w-8 h-8 rounded-lg border border-black/20 cursor-pointer shrink-0 bg-transparent"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-extrabold truncate">{item.label}</div>
+                  <div className="text-[10px] font-mono-num opacity-75 uppercase">
+                    {unlimitedPalette[item.key]}
+                  </div>
+                </div>
+              </label>
+            ))}
+          </div>
+
+          {/* Save Current Custom Palette & Saved List */}
+          <div className="pt-2 border-t border-black/10 space-y-2.5">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                value={newPaletteName}
+                onChange={(e) => setNewPaletteName(e.target.value)}
+                placeholder="Đặt tên bảng màu của anh (VD: Tím Ngân Hà, Hồng Trà Sữa...)"
+                maxLength={50}
+                className="flex-1 h-9 px-3.5 rounded-full border border-black/15 bg-white text-xs font-semibold focus:outline-none focus:border-purple-500"
+              />
+              <button
+                type="button"
+                onClick={handleSaveCustomPalette}
+                className="h-9 px-4 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Lưu Vào Bộ Sưu Tập Màu</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {savedPalettes.map((pal) => (
+                <div
+                  key={pal.id}
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-black/15 shadow-2xs text-xs font-bold"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleApplySavedPalette(pal)}
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span className="inline-flex items-center -space-x-1">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-white"
+                        style={{ backgroundColor: pal.config.shellBgHex }}
+                      />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-white"
+                        style={{ backgroundColor: pal.config.paperBgHex }}
+                      />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-white"
+                        style={{ backgroundColor: pal.config.accentHex }}
+                      />
+                    </span>
+                    <span>{pal.name}</span>
+                  </button>
+                  {!pal.id.startsWith('preset-') && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSavedPalette(pal.id)}
+                      className="w-5 h-5 rounded-full hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center cursor-pointer"
+                      title="Xóa bảng màu này"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 2: BỘ SƯU TẬP ẢNH NỀN (BACKGROUND IMAGE COLLECTION)              */}
+      {/* ==================================================================== */}
+      {activeStudioTab === 'bg-collection' && (
+        <div
+          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
+          style={{ borderColor: shellBorderHex }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                <ImageIcon className="w-4 h-4" style={{ color: accentHex }} />
+                <span>Bộ Sưu Tập Ảnh Nền Trang Trí Sổ Tay &amp; Trang Giấy</span>
+              </h4>
+              <p className="text-xs opacity-75 mt-0.5">
+                Tải ảnh từ máy của anh lên hoặc dán link ảnh để làm hình nền cho khung sổ tay và từng trang giấy nhật ký.
+              </p>
+            </div>
+
+            {/* Target selector */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'none', label: 'Tắt ảnh nền' },
+                  { id: 'shell', label: 'Nền Khung Sổ' },
+                  { id: 'paper', label: 'Nền Trang Giấy' },
+                  { id: 'both', label: '✨ Cả Khung & Giấy' },
+                ] as Array<{ id: DiaryBgTarget; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setBgConfig((prev) => ({ ...prev, target: opt.id }));
+                    bakeryAudio.playChime(932.33);
+                  }}
+                  className={`h-8 px-3 rounded-full text-xs font-extrabold border cursor-pointer transition-all ${
+                    bgConfig.target === opt.id
+                      ? 'bg-purple-600 text-white border-purple-700 shadow-2xs'
+                      : 'bg-white text-black tbgm-permanent-black border-black/15 hover:bg-purple-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Add new image from device or URL */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 p-3 rounded-2xl bg-white/90 border border-black/10">
+            <input
+              type="text"
+              value={newBgName}
+              onChange={(e) => setNewBgName(e.target.value)}
+              placeholder="Tên ảnh nền (VD: Bầu trời đêm, Ảnh đôi với Char...)"
+              maxLength={45}
+              className="md:col-span-4 h-9 px-3 rounded-full border border-black/15 bg-white text-xs font-semibold focus:outline-none"
+            />
+            <input
+              type="url"
+              value={newBgUrl}
+              onChange={(e) => setNewBgUrl(e.target.value)}
+              placeholder="Dán link URL ảnh nền (https://...)"
+              className="md:col-span-4 h-9 px-3 rounded-full border border-black/15 bg-white text-xs focus:outline-none"
+            />
+            <div className="md:col-span-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAddBgByUrl}
+                className="flex-1 h-9 px-3 rounded-full text-xs font-extrabold bg-purple-100 hover:bg-purple-200 border border-purple-300 inline-flex items-center justify-center gap-1 cursor-pointer tbgm-permanent-black"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Lưu Link Ảnh</span>
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadBgFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isUploadingBg}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex-1 h-9 px-3 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{isUploadingBg ? 'Đang tải...' : 'Tải Ảnh Từ Máy'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Gallery Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {bgCollection.map((bg) => {
+              const isSelected = bg.id === bgConfig.selectedBgId;
+              return (
+                <div
+                  key={bg.id}
+                  onClick={() => {
+                    setBgConfig((prev) => ({
+                      ...prev,
+                      selectedBgId: bg.id,
+                      target: prev.target === 'none' ? 'both' : prev.target,
+                    }));
+                    bakeryAudio.playChime(987.77);
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setBgConfig((prev) => ({
+                        ...prev,
+                        selectedBgId: bg.id,
+                        target: prev.target === 'none' ? 'both' : prev.target,
+                      }));
+                    }
+                  }}
+                  className={`group relative rounded-2xl overflow-hidden border-2 cursor-pointer transition-all ${
+                    isSelected ? 'ring-2 ring-purple-600 scale-[1.02] shadow-md' : 'opacity-90 hover:opacity-100'
+                  }`}
+                  style={{
+                    borderColor: isSelected ? accentHex : shellBorderHex,
+                  }}
+                >
+                  <div
+                    className="h-20 w-full bg-cover bg-center"
+                    style={{ backgroundImage: `url("${bg.imageUrl}")` }}
+                  />
+                  <div className="p-2 bg-white/95 flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-extrabold truncate">{bg.name}</span>
+                    {bg.isCustom && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteCustomBg(bg.id);
+                        }}
+                        className="w-5 h-5 rounded-full hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                        title="Xóa ảnh này"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Opacity Sliders so diary text stays crystal-clear */}
+          {bgConfig.target !== 'none' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-black/10 text-xs">
+              <label className="flex items-center justify-between gap-3 bg-white/80 px-3.5 py-2 rounded-2xl border border-black/10">
+                <span className="font-bold">
+                  Độ rõ lớp màu phủ Khung Sổ ({bgConfig.shellOverlayOpacity}%):
+                </span>
+                <input
+                  type="range"
+                  min={15}
+                  max={92}
+                  value={bgConfig.shellOverlayOpacity}
+                  onChange={(e) =>
+                    setBgConfig((prev) => ({
+                      ...prev,
+                      shellOverlayOpacity: Number(e.target.value),
+                    }))
+                  }
+                  className="w-28 accent-purple-600 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-white/80 px-3.5 py-2 rounded-2xl border border-black/10">
+                <span className="font-bold">
+                  Độ rõ lớp màu giấy đọc chữ ({bgConfig.paperOverlayOpacity}%):
+                </span>
+                <input
+                  type="range"
+                  min={20}
+                  max={95}
+                  value={bgConfig.paperOverlayOpacity}
+                  onChange={(e) =>
+                    setBgConfig((prev) => ({
+                      ...prev,
+                      paperOverlayOpacity: Number(e.target.value),
+                    }))
+                  }
+                  className="w-28 accent-purple-600 cursor-pointer"
+                />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 3: KHO IDEA VIẾT NHẬT KÝ & HẸN GIỜ ĐỀ XUẤT Ý TƯỞNG               */}
+      {/* ==================================================================== */}
+      {activeStudioTab === 'idea-timer' && (
+        <div
+          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
+          style={{ borderColor: shellBorderHex }}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                <Lightbulb className="w-4 h-4" style={{ color: accentHex }} />
+                <span>Kho Idea Viết Nhật Ký Của Anh &amp; Hẹn Giờ Tự Động Đề Xuất</span>
+              </h4>
+              <p className="text-xs opacity-75 mt-0.5">
+                Nơi anh nhét mọi ý tưởng kịch bản, kỷ niệm hoặc tình huống roleplay vào kho và cài thời gian để hệ thống tự động nảy gợi ý cho anh viết.
+              </p>
+            </div>
+
+            {/* Timer Interval Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-xs font-extrabold">
+                <Clock className="w-3.5 h-3.5 text-amber-700" />
+                <span>Hẹn giờ đề xuất:</span>
+                <select
+                  value={timerIntervalSec}
+                  onChange={(e) => {
+                    const sec = Number(e.target.value);
+                    setTimerIntervalSec(sec);
+                    setIsTimerPaused(false);
+                    if (sec > 0) {
+                      bakeryAudio.playSparkleMagicChime();
+                      pushToast(
+                        `⏱️ Đã bật hẹn giờ tự động đề xuất Idea viết nhật ký!`,
+                        'sparkle'
+                      );
+                    }
+                  }}
+                  className="bg-transparent font-extrabold focus:outline-none cursor-pointer"
+                >
+                  {TIMER_INTERVAL_OPTIONS.map((opt) => (
+                    <option key={opt.seconds} value={opt.seconds}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {timerIntervalSec > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsTimerPaused((v) => !v)}
+                  className="h-8 px-3 rounded-full bg-white border border-black/15 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {isTimerPaused ? (
+                    <>
+                      <Play className="w-3 h-3 text-emerald-600" />
+                      <span>Tiếp tục ({formatCountdown(countdownSec)})</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-3 h-3 text-amber-600" />
+                      <span>Đếm ngược: {formatCountdown(countdownSec)}</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => pickNextIdea(true)}
+                className="h-8 px-3.5 rounded-full bakery-btn-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>🎲 Đề Xuất Idea Ngay</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Spotlight Suggested Idea Banner */}
+          {spotlightIdea && (
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 via-pink-50 to-purple-50 border-2 border-amber-300 space-y-2.5 shadow-2xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-200 text-[11px] font-extrabold">
+                  <Sparkles className="w-3 h-3 text-purple-700" />
+                  <span>IDEA ĐANG ĐƯỢC ĐỀ XUẤT CHO ANH</span>
+                </span>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-black/10">
+                  {spotlightIdea.category}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm font-bold leading-relaxed">
+                “{spotlightIdea.text}”
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApplyIdeaToForm(spotlightIdea.text, spotlightIdea.characterId);
+                    bakeryAudio.playChime(987.77);
+                  }}
+                  className="h-8 px-3.5 rounded-full bg-white hover:bg-purple-50 border border-purple-400 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>✍️ Đưa Idea Vào Khung Viết</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiSeedIdea(spotlightIdea.text);
+                    setActiveStudioTab('ai-writer');
+                    void handleGenerateDiaryWithAi(
+                      spotlightIdea.text,
+                      spotlightIdea.characterId
+                    );
+                  }}
+                  className="h-8 px-3.5 rounded-full bakery-btn-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>🪄 Nhờ AI Viết Nhật Ký Từ Idea Này</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Form for Owner to stuff their own writing ideas into the vault */}
+          <form
+            onSubmit={handleAddIdea}
+            className="p-3.5 rounded-2xl bg-white/90 border border-black/15 space-y-2.5"
+          >
+            <div className="text-xs font-extrabold">
+              ➕ Nhét Idea viết nhật ký mới của anh vào kho:
+            </div>
+            <textarea
+              value={newIdeaText}
+              onChange={(e) => setNewIdeaText(e.target.value)}
+              rows={2}
+              placeholder="Nhập bất kỳ ý tưởng, bối cảnh hẹn hò, cốt truyện hoặc kỷ niệm anh muốn lưu để viết dần..."
+              className="w-full rounded-xl border border-black/15 bg-white px-3 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={newIdeaCategory}
+                  onChange={(e) => setNewIdeaCategory(e.target.value)}
+                  className="h-8 px-3 rounded-full border border-black/15 bg-white text-xs font-bold"
+                >
+                  {IDEA_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={newIdeaCharId}
+                  onChange={(e) => setNewIdeaCharId(e.target.value)}
+                  className="h-8 px-3 rounded-full border border-black/15 bg-white text-xs font-bold max-w-[190px] truncate"
+                >
+                  <option value="">Mọi nhân vật / Chung</option>
+                  {characters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name.length > 20 ? `${c.name.slice(0, 20)}…` : c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                className="h-8 px-4 rounded-full bakery-btn-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Cất Idea Vào Kho</span>
+              </button>
+            </div>
+          </form>
+
+          {/* List of Owner's Saved Ideas */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {ideas.map((item) => {
+              const linkedChar = item.characterId
+                ? characters.find((c) => c.id === item.characterId)
+                : null;
+              return (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-2xl bg-white border border-black/15 flex flex-col justify-between gap-2 hover:border-purple-400 transition-colors"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full bg-purple-100 text-[10px] font-extrabold">
+                        {item.category}
+                      </span>
+                      {linkedChar && (
+                        <span className="text-[10px] font-bold opacity-75 truncate">
+                          Char: {linkedChar.name}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs leading-relaxed">{item.text}</p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-black/10">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onApplyIdeaToForm(item.text, item.characterId)}
+                        className="px-2.5 py-1 rounded-full bg-purple-50 hover:bg-purple-100 border border-purple-200 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        ✍️ Dùng viết
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAiSeedIdea(item.text);
+                          setActiveStudioTab('ai-writer');
+                          void handleGenerateDiaryWithAi(item.text, item.characterId);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-pink-50 hover:bg-pink-100 border border-pink-200 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        🪄 AI viết
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteIdea(item.id)}
+                      className="w-6 h-6 rounded-full hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center cursor-pointer"
+                      title="Xóa idea này"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 4: TRỢ LÝ AI VIẾT NHẬT KÝ (AI DIARY CO-WRITER)                   */}
+      {/* ==================================================================== */}
+      {activeStudioTab === 'ai-writer' && (
+        <div
+          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
+          style={{ borderColor: shellBorderHex }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                <Wand2 className="w-4 h-4" style={{ color: accentHex }} />
+                <span>Trợ Lý Bút Phép AI Viết Nhật Ký (Văn Phong Tiểu Thuyết Chi Tiết &amp; Hoa Mỹ)</span>
+              </h4>
+              <p className="text-xs opacity-75 mt-0.5">
+                AI đọc sâu hồ sơ nhân vật ({selectedChar ? selectedChar.name : 'Ghi chú Chủ Tiệm'}) và ý tưởng của anh để chấp bút trang nhật ký văn học 3–4 đoạn dài, trau chuốt, hoa mỹ và cuốn hút kèm câu thoại đáng nhớ.
+              </p>
+            </div>
+          </div>
+
+          {/* Choose AI Writing Mode */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                {
+                  id: 'sweet-memory',
+                  label: '💜 Kỷ niệm ngọt ngào & hoa mỹ',
+                },
+                {
+                  id: 'expand-idea',
+                  label: '💡 Triển khai chi tiết từ Idea của anh',
+                },
+                {
+                  id: 'char-perspective',
+                  label: '💌 Lưu bút từ góc nhìn của Char gửi anh',
+                },
+                {
+                  id: 'late-night-confession',
+                  label: '🌙 Tâm sự đêm khuya sâu lắng',
+                },
+                {
+                  id: 'gothic-mystery',
+                  label: '🕯️ Hồi ký Gothic / Bí ẩn ma mị',
+                },
+                {
+                  id: 'continue-draft',
+                  label: '✍️ Viết tiếp & nâng tầm hoa mỹ bản nháp',
+                },
+              ] as const
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setAiStyle(mode.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer transition-all ${
+                  aiStyle === mode.id
+                    ? 'bg-purple-600 text-white border-purple-700 shadow-2xs'
+                    : 'bg-white text-black tbgm-permanent-black border-black/15 hover:bg-purple-50'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Seed Idea Input + Quick Pick from Idea Bank */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-xs font-extrabold">
+                Ý tưởng / Bối cảnh muốn AI đưa vào trang nhật ký (Tùy chọn):
+              </label>
+              {ideas.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const picked =
+                      ideas[Math.floor(Math.random() * ideas.length)] || ideas[0];
+                    setAiSeedIdea(picked.text);
+                    bakeryAudio.playChime(932.33);
+                  }}
+                  className="text-[11px] font-extrabold text-purple-700 underline cursor-pointer"
+                >
+                  🎲 Lấy ngẫu nhiên 1 Idea từ kho của anh
+                </button>
+              )}
+            </div>
+
+            <textarea
+              value={aiSeedIdea}
+              onChange={(e) => setAiSeedIdea(e.target.value)}
+              rows={2}
+              placeholder="VD: Buổi tối cùng nhân vật nướng bánh dâu tây, nhân vật lén quệt kem lên má anh rồi cười..."
+              className="w-full rounded-2xl border border-black/15 bg-white px-3.5 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={isAiGenerating}
+              onClick={() => void handleGenerateDiaryWithAi()}
+              className="h-10 px-5 rounded-full bakery-btn-primary text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-60"
+            >
+              {isAiGenerating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Bút phép AI đang dệt trang nhật ký...</span>
+                </>
+              ) : (
+                <>
+                  <Wand2 className="w-4 h-4" />
+                  <span>🪄 AI Viết Trang Nhật Ký Ngay</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* AI Generated Output Preview Card */}
+          {aiGeneratedResult && (
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50 via-pink-50 to-amber-50 border-2 border-purple-300 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-200 text-[11px] font-extrabold">
+                  <Sparkles className="w-3 h-3 text-purple-700" />
+                  <span>BẢN THẢO AI VỪA DỆT CHO ANH</span>
+                </span>
+                <span className="text-xs font-extrabold">{aiGeneratedResult.title}</span>
+              </div>
+
+              <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-line bg-white/80 p-3 rounded-xl border border-black/10">
+                {aiGeneratedResult.content}
+              </p>
+
+              {aiGeneratedResult.chatQuote && (
+                <div className="p-2.5 rounded-xl bg-white/90 border border-pink-300 text-xs italic">
+                  <strong className="not-italic">💬 Câu thoại đáng nhớ:</strong> “
+                  {aiGeneratedResult.chatQuote}”
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onApplyAiDraftToForm({ ...aiGeneratedResult, saveImmediately: false })}
+                  className="h-9 px-4 rounded-full bg-white hover:bg-purple-50 border-2 border-purple-500 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>✨ Điền Vào Trang Giấy Đang Viết</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onApplyAiDraftToForm({ ...aiGeneratedResult, saveImmediately: true })}
+                  className="h-9 px-4 rounded-full bakery-btn-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>📖 Cất Luôn Vào Nhật Ký Chủ Tiệm</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

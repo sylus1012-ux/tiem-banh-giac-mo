@@ -305,7 +305,7 @@ export const SettingsBackupPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold mb-1.5">Hiệu ứng chuyển động & Sparkle</label>
+              <label className="block text-xs font-bold mb-1.5">Hiệu ứng chuyển động &amp; Sparkle</label>
               <button
                 type="button"
                 onClick={() =>
@@ -318,6 +318,85 @@ export const SettingsBackupPage: React.FC = () => {
                 }`}
               >
                 {settings.animationsEnabled ? 'Đang bật hiệu ứng mềm mại ✨' : 'Đang tắt hiệu ứng'}
+              </button>
+            </div>
+          </div>
+
+          {/* Ambient Horror Audio Setting (for Góc Kinh Dị / Trinh Thám) */}
+          <div className="p-4 sm:p-5 rounded-2xl border-2 border-rose-300 bg-rose-50/90 tbgm-permanent-black text-black space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="font-display font-bold text-sm sm:text-base flex items-center gap-2 tbgm-permanent-black text-black">
+                  <span>🕯️ Âm Thanh Rùng Rợn Nền (Ambient Horror Audio)</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-200 border border-rose-400">
+                    {settings.ambientHorrorAudioEnabled ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold leading-relaxed tbgm-permanent-black text-black">
+                  Phát âm thanh không gian rùng rợn tinh tế (tiếng gió đêm hú qua khe cửa cổ, tiếng ván sàn gỗ cót két trong hành lang tối, nhịp tim &amp; chuông đồng hồ âm giới) hoàn hảo khi trải nghiệm <strong>Góc Kinh Dị / Trinh Thám</strong>.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !settings.ambientHorrorAudioEnabled;
+                  updateSettings((p) => ({ ...p, ambientHorrorAudioEnabled: nextVal }));
+                  pushToast(
+                    nextVal
+                      ? '🕯️ Đã BẬT Âm Thanh Rùng Rợn Nền (Gió hú & Sàn gỗ cót két)!'
+                      : '🕯️ Đã TẮT Âm Thanh Rùng Rợn Nền.',
+                    'sparkle'
+                  );
+                }}
+                className={`h-10 px-4 rounded-full text-xs font-extrabold border-2 cursor-pointer shrink-0 tbgm-permanent-black text-black transition-all ${
+                  settings.ambientHorrorAudioEnabled
+                    ? 'bg-rose-300 border-rose-600 shadow-xs'
+                    : 'bg-white border-rose-300 hover:bg-rose-100'
+                }`}
+              >
+                {settings.ambientHorrorAudioEnabled
+                  ? '🕯️ Đang BẬT Âm Thanh Kinh Dị Nền'
+                  : '🔇 Bật Âm Thanh Kinh Dị Nền'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-extrabold tbgm-permanent-black text-black">
+                🎧 Nghe thử hiệu ứng ngay:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  import('../utils/helpers').then(({ bakeryAudio }) => {
+                    bakeryAudio.playHorrorSampleOnce('wind');
+                  });
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-white border border-rose-300 hover:bg-rose-100 cursor-pointer tbgm-permanent-black text-black"
+              >
+                🌬️ Tiếng Gió Hú Đêm Khuya
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  import('../utils/helpers').then(({ bakeryAudio }) => {
+                    bakeryAudio.playHorrorSampleOnce('creak');
+                  });
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-white border border-rose-300 hover:bg-rose-100 cursor-pointer tbgm-permanent-black text-black"
+              >
+                🪵 Tiếng Sàn Gỗ Cót Két
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  import('../utils/helpers').then(({ bakeryAudio }) => {
+                    bakeryAudio.playHorrorSampleOnce('heartbeat');
+                  });
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-white border border-rose-300 hover:bg-rose-100 cursor-pointer tbgm-permanent-black text-black"
+              >
+                🫀 Nhịp Tim &amp; Chuông Âm Giới
               </button>
             </div>
           </div>

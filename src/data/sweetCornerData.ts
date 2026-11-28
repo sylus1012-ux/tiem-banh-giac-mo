@@ -15,11 +15,29 @@ export type SweetCornerFeatureId =
   | 'dem-sao-bang-uoc-nguyen'
   | 'quay-trung-gacha-keo'
   | 'pha-tra-hoa-chua-lanh'
-  | 'goc-tho-ngay-va-om-ap';
+  | 'goc-tho-ngay-va-om-ap'
+  | 'thu-vien-qua-tang-phep-thuat'
+  | 'nhat-ky-chu-tiem';
 
+export const SWEET_DIARY_DISTRICT = 'Nhật Ký Kẹo Ngọt' as const;
 export const SWEET_CORNER_DISTRICT = 'Xứ Sở Kẹo Que' as const;
 
 export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
+  {
+    id: 'nhat-ky-chu-tiem',
+    name: 'Nhật Ký Kẹo Ngọt — Sổ Tay Chủ Tiệm 🔒',
+    district: SWEET_DIARY_DISTRICT,
+    emoji: '📖',
+    tagline: 'Thư mục sổ tay phép thuật khóa riêng tư chỉ mình Chủ Tiệm thấy — viết ghi chú & lưu kỷ niệm ngọt ngào với các nhân vật Chatbot',
+    description: 'Thư mục tính năng khóa bảo mật riêng tư 100% dành riêng cho Chủ Tiệm để mở sổ tay phép thuật 3D, viết nhật ký, ghi lại ý tưởng cốt truyện và lưu giữ những đoạn hội thoại ngọt ngào nhất cùng dàn nhân vật Chatbot.',
+    activities: ['Hiệu ứng mở/đóng sổ tay phép thuật 3D', 'Viết nhật ký & lưu lời thoại từng Char', 'Khóa bảo mật chỉ mình Chủ Tiệm thấy'],
+    rewards: ['Dream', 'Candy', 'Star', 'Ký Ức Kẹo Ngọt'],
+    accentColor: '#ede9fe',
+    mode: 'sweet-corner',
+    baseCoins: 420,
+    baseExp: 28,
+    dropPool: [],
+  },
   {
     id: 'banh-quy-may-man',
     name: 'Lò Bánh Quy May Mắn',
@@ -243,6 +261,21 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
     mode: 'sweet-corner',
     baseCoins: 380,
     baseExp: 22,
+    dropPool: [],
+  },
+  {
+    id: 'thu-vien-qua-tang-phep-thuat',
+    name: 'Thư Viện Quà Tặng Phép Thuật',
+    district: SWEET_CORNER_DISTRICT,
+    emoji: '🎁',
+    tagline: 'Lưu trữ lịch sử những món quà đã tặng bạn bè kèm hiệu ứng ảnh động & lời nhắn ngọt ngào',
+    description: 'Không gian trưng bày kỷ niệm toàn bộ những món quà phép thuật bạn đã trao tặng bạn bè, phát sáng cùng hiệu ứng ảnh động lấp lánh và lời chúc ấm áp.',
+    activities: ['Gói quà phép thuật động', 'Xem hiệu ứng ảnh động 4 mùa', 'Lưu lịch sử lời nhắn ngọt ngào'],
+    rewards: ['Dream', 'Candy', 'Star', 'Kỷ Vật Tình Bạn'],
+    accentColor: '#fce7f3',
+    mode: 'sweet-corner',
+    baseCoins: 410,
+    baseExp: 26,
     dropPool: [],
   },
 ];

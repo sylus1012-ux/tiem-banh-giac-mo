@@ -301,6 +301,16 @@ h4,
   color: #000000 !important;
 }
 
+.tbgm-permanent-black input::placeholder,
+.tbgm-permanent-black textarea::placeholder,
+.dark .tbgm-permanent-black input::placeholder,
+.dark .tbgm-permanent-black textarea::placeholder,
+.custom-text-active .tbgm-permanent-black input::placeholder,
+.custom-text-active .tbgm-permanent-black textarea::placeholder {
+  color: rgba(0, 0, 0, 0.65) !important;
+  opacity: 1 !important;
+}
+
 .tbgm-permanent-white,
 .tbgm-permanent-white *,
 .dark .tbgm-permanent-white,
@@ -1807,3 +1817,117 @@ h4,
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(217, 59, 104, 0.5);
 }
+
+/* Horizontal swipe no-scrollbar helper */
+.tbgm-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.tbgm-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* =========================================================
+   MAGICAL OWNER DIARY — 3D NOTEBOOK OPEN & CLOSE ANIMATIONS
+   ========================================================= */
+@keyframes tbgm-magic-diary-open {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(-18deg) rotateX(6deg) scale(0.94) translateY(10px);
+    filter: drop-shadow(0 0 0 rgba(168, 85, 247, 0));
+  }
+  55% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(2.5deg) rotateX(-1deg) scale(1.01) translateY(-2px);
+    filter: drop-shadow(0 18px 34px rgba(168, 85, 247, 0.25));
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) rotateX(0deg) scale(1) translateY(0);
+    filter: drop-shadow(0 10px 24px rgba(168, 85, 247, 0.14));
+  }
+}
+
+@keyframes tbgm-magic-diary-close {
+  0% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) rotateX(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(16deg) rotateX(6deg) scale(0.93) translateY(8px);
+  }
+}
+
+@keyframes tbgm-magic-cover-open-sweep {
+  0% {
+    opacity: 0.95;
+    transform: perspective(1200px) rotateY(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(-105deg);
+  }
+}
+
+@keyframes tbgm-magic-grimoire-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(-0.5deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(0.5deg);
+  }
+}
+
+@keyframes tbgm-magic-page-turn-open {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(-22deg) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes tbgm-magic-page-turn-close {
+  0% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(18deg) scale(0.93);
+  }
+}
+
+.tbgm-magic-diary-open {
+  transform-origin: left center;
+  animation: tbgm-magic-diary-open 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tbgm-magic-diary-close {
+  transform-origin: left center;
+  animation: tbgm-magic-diary-close 0.34s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+.tbgm-magic-cover-sweep {
+  transform-origin: left center;
+  animation: tbgm-magic-cover-open-sweep 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tbgm-magic-grimoire-cover {
+  animation: tbgm-magic-grimoire-float 4.2s ease-in-out infinite;
+}
+
+.tbgm-magic-page-open {
+  transform-origin: left center;
+  animation: tbgm-magic-page-turn-open 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tbgm-magic-page-close {
+  transform-origin: left center;
+  animation: tbgm-magic-page-turn-close 0.24s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+

@@ -15,7 +15,12 @@ import { useBakery } from '../context/BakeryContext';
 import { HERO_BAKERY_IMAGE } from '../data/presets';
 import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { getCharacterModeBadgeLabel } from '../utils/helpers';
 import type { Character } from '../types';
+
+type RecentCharTab = 'CHAR LẺ: NP' | 'CHAR LẺ' | 'OPEN WORLD';
+
+const RECENT_CHAR_TABS: RecentCharTab[] = ['CHAR LẺ: NP', 'CHAR LẺ', 'OPEN WORLD'];
 
 export const HomePage: React.FC = () => {
   const {
@@ -32,15 +37,36 @@ export const HomePage: React.FC = () => {
   } = useBakery();
 
   const [deletingChar, setDeletingChar] = useState<Character | null>(null);
+  const [selectedRecentTab, setSelectedRecentTab] = useState<RecentCharTab | null>(null);
 
   const visibleChars = useMemo(
     () => (isAdmin ? characters : characters.filter((c) => c.visibility === 'public')),
     [characters, isAdmin]
   );
 
+  const recentCharsByTab = useMemo(() => {
+    const sorted = [...visibleChars].sort((a, b) => b.createdAt - a.createdAt);
+    const groups: Record<RecentCharTab, Character[]> = {
+      'CHAR LẺ: NP': [],
+      'CHAR LẺ': [],
+      'OPEN WORLD': [],
+    };
+    sorted.forEach((c) => {
+      const label = getCharacterModeBadgeLabel(c);
+      groups[label].push(c);
+    });
+    return groups;
+  }, [visibleChars]);
+
+  const activeRecentTab: RecentCharTab = useMemo(() => {
+    if (selectedRecentTab) return selectedRecentTab;
+    const firstNonEmpty = RECENT_CHAR_TABS.find((t) => recentCharsByTab[t].length > 0);
+    return firstNonEmpty || 'CHAR LẺ: NP';
+  }, [selectedRecentTab, recentCharsByTab]);
+
   const recentChars = useMemo(
-    () => [...visibleChars].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8),
-    [visibleChars]
+    () => recentCharsByTab[activeRecentTab].slice(0, 8),
+    [recentCharsByTab, activeRecentTab]
   );
 
   const favoriteChars = useMemo(
@@ -260,36 +286,76 @@ export const HomePage: React.FC = () => {
         )}
       </section>
 
-      {/* BÁNH VỪA RA LÒ */}
-      <section>
-        <div className="flex items-center justify-between gap-3 mb-4">
+      {/* BÁNH VỪA RA LÒ — 3 TAB RIÊNG BIỆT: CHAR LẺ: NP | CHAR LẺ | OPEN WORLD */}
+      <section className="space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="font-display font-bold text-2xl flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)]" />
               Bánh vừa ra lò
             </h2>
             <p className="text-xs sm:text-sm text-[var(--tbgm-muted)]">
-              Những nhân vật mới nhất vừa được cất lên tủ kính Tiệm Bánh Giấc Mơ.
+              Những nhân vật mới nhất được phân loại gọn gàng theo 3 kệ riêng biệt.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setRoute('vault')}
-            className="text-sm font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-          >
-            <span>Xem tất cả</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 max-w-full">
+            <div
+              role="tablist"
+              aria-label="Phân loại bánh vừa ra lò"
+              className="flex flex-nowrap items-center gap-1.5 p-1 rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 overflow-x-auto max-w-full tbgm-no-scrollbar snap-x"
+            >
+              {RECENT_CHAR_TABS.map((tab) => {
+                const active = activeRecentTab === tab;
+                const count = recentCharsByTab[tab].length;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedRecentTab(tab)}
+                    className={`shrink-0 whitespace-nowrap snap-start px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                      active
+                        ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
+                        : 'bg-white/90 text-black tbgm-permanent-black hover:border-rose-300 border border-transparent'
+                    }`}
+                  >
+                    <span>{tab}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono-num leading-none ${
+                        active
+                          ? 'bg-white/25 text-white'
+                          : 'bg-rose-100/90 tbgm-permanent-black'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setRoute('vault')}
+              className="text-sm font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ml-1 self-start sm:self-auto"
+            >
+              <span>Xem tất cả</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {recentChars.length === 0 ? (
           <div className="bakery-card char-feature-card rounded-3xl p-10 text-center">
             <div className="text-4xl mb-2">🧁</div>
-            <h3 className="font-display font-bold text-lg">Kệ bánh vẫn còn trống...</h3>
+            <h3 className="font-display font-bold text-lg">
+              Kệ {activeRecentTab} vẫn còn trống...
+            </h3>
             <p className="text-sm text-[var(--tbgm-muted)] mt-1">
               {isAdmin
-                ? 'Hay là chúng ta nướng một nhân vật mới nhỉ?'
-                : 'Chủ tiệm đang chuẩn bị thêm những chiếc bánh nhân vật mới ♡'}
+                ? `Hay là chúng ta nướng một hồ sơ ${activeRecentTab} mới nhỉ?`
+                : `Chủ tiệm đang chuẩn bị thêm những chiếc bánh ${activeRecentTab} mới ♡`}
             </p>
             {isAdmin && (
               <button
@@ -297,19 +363,23 @@ export const HomePage: React.FC = () => {
                 onClick={() => openCharacterEditor(null)}
                 className="mt-4 h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary cursor-pointer"
               >
-                + Tạo nhân vật đầu tiên
+                + Tạo {activeRecentTab} mới
               </button>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="flex flex-nowrap overflow-x-auto gap-4 pb-2 snap-x snap-mandatory tbgm-no-scrollbar sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-5 sm:overflow-visible sm:pb-0">
             {recentChars.map((char) => (
-              <CharacterCard
+              <div
                 key={char.id}
-                character={char}
-                layout="grid-lg"
-                onRequestDelete={(c) => setDeletingChar(c)}
-              />
+                className="w-[275px] max-w-[82vw] shrink-0 snap-center sm:w-auto sm:max-w-none"
+              >
+                <CharacterCard
+                  character={char}
+                  layout="grid-lg"
+                  onRequestDelete={(c) => setDeletingChar(c)}
+                />
+              </div>
             ))}
           </div>
         )}

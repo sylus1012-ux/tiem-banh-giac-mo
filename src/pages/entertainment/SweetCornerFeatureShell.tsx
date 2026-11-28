@@ -52,6 +52,12 @@ const FloralTeaAtelierView = lazy(() =>
 const CozyHugBreathingView = lazy(() =>
   import('./SweetCornerViewsC').then((m) => ({ default: m.CozyHugBreathingView }))
 );
+const MagicGiftLibraryView = lazy(() =>
+  import('./MagicGiftLibraryView').then((m) => ({ default: m.MagicGiftLibraryView }))
+);
+const OwnerDiaryView = lazy(() =>
+  import('./OwnerDiaryView').then((m) => ({ default: m.OwnerDiaryView }))
+);
 
 interface SweetCornerFeatureShellProps {
   location: EntertainmentLocation;
@@ -71,7 +77,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
   onBack,
   onSelectLocation,
 }) => {
-  const { rewardActivity } = useBakery();
+  const { rewardActivity, isAdmin } = useBakery();
   const { data, updateData } = useSweetCornerStore();
 
   const handleReward = useCallback(
@@ -124,6 +130,10 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <FloralTeaAtelierView {...viewProps} />;
       case 'goc-tho-ngay-va-om-ap':
         return <CozyHugBreathingView {...viewProps} />;
+      case 'thu-vien-qua-tang-phep-thuat':
+        return <MagicGiftLibraryView {...viewProps} />;
+      case 'nhat-ky-chu-tiem':
+        return <OwnerDiaryView {...viewProps} />;
       default:
         return <FortuneCookieView {...viewProps} />;
     }
@@ -149,7 +159,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
 
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--tbgm-primary)] bg-white/80 dark:bg-black/30 px-3 py-1.5 rounded-xl border border-rose-200/80 whitespace-nowrap shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
-            Xứ Sở Kẹo Que
+            {location.district}
           </span>
         </div>
 
@@ -170,30 +180,40 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
           </div>
         </div>
 
-        <div className="pt-1 border-t border-[var(--tbgm-border)]/70">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin">
-            {SWEET_CORNER_LOCATIONS.map((item, idx) => {
-              const active = item.id === location.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectLocation(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
-                    active
-                      ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-sm'
-                      : 'bg-white/80 dark:bg-black/25 text-[var(--tbgm-text)] border-[var(--tbgm-border)] hover:border-rose-300'
-                  }`}
-                >
-                  <span>{item.emoji}</span>
-                  <span>
-                    {idx + 1}. {item.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {(() => {
+          const siblingLocations = SWEET_CORNER_LOCATIONS.filter(
+            (item) =>
+              item.district === location.district &&
+              (isAdmin || item.id !== 'nhat-ky-chu-tiem')
+          );
+          if (siblingLocations.length <= 1) return null;
+          return (
+            <div className="pt-1 border-t border-[var(--tbgm-border)]/70">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin">
+                {siblingLocations.map((item, idx) => {
+                  const active = item.id === location.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectLocation(item.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                        active
+                          ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-sm'
+                          : 'bg-white/80 dark:bg-black/25 text-[var(--tbgm-text)] border-[var(--tbgm-border)] hover:border-rose-300'
+                      }`}
+                    >
+                      <span>{item.emoji}</span>
+                      <span>
+                        {idx + 1}. {item.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       <div className="min-h-[420px]">

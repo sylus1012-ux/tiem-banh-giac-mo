@@ -28,6 +28,7 @@ import { TarotCardVisual } from '../../components/TarotCardVisual';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
 import { PlushieTownView } from './PlushieTownView';
 import { FoodStreetView } from './FoodStreetView';
+import { HorrorDetectiveCornerView } from './HorrorDetectiveCornerView';
 import {
   CandyIcon,
   DREAM_TIERS,
@@ -1255,93 +1256,32 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   }
 
   // ============================================================================
-  // 3. GÓC KINH DỊ / TRINH THÁM
+  // 3. GÓC KINH DỊ / TRINH THÁM (TRỌN BỘ 18 TÍNH NĂNG KINH DỊ & TRINH THÁM)
   // ============================================================================
   if (location.mode === 'mystery') {
-    const currentCase = MYSTERY_CASES[activeCaseIdx % MYSTERY_CASES.length];
-    const alreadySolved = entertainment.solvedCases.includes(currentCase.id);
-
-    const handleAnswer = (optIdx: number) => {
-      if (optIdx === currentCase.correctIndex) {
-        if (!alreadySolved) {
-          updateEntertainment((prev) => ({
-            ...prev,
-            solvedCases: [...prev.solvedCases, currentCase.id],
-          }));
-        }
-        const res = rewardActivity({
-          locationId: location.id,
-          coins: 450,
-          exp: 40,
-          badge: '🕯️ Thám Tử Ánh Nến',
-          toastText: 'Phá án chính xác! 🔍',
-        });
-        setMysteryMsg(
-          `Chính xác! Bạn đã phá giải thành công vụ án (+${res.dreamTotal} Dream, +${res.candyTotal} Candy & +${res.starTotal} Star).`
-        );
-      } else {
-        setMysteryMsg('Chưa đúng lắm... hãy đọc kỹ lại 3 manh mối ở hiện trường nhé!');
-      }
-    };
-
     return (
-      <div className="space-y-6 pb-16">
-        {HeaderBar}
-        <div className="flex flex-wrap gap-2">
-          {MYSTERY_CASES.map((cs, i) => (
-            <button
-              key={cs.id}
-              type="button"
-              onClick={() => {
-                setActiveCaseIdx(i);
-                setMysteryMsg('');
-              }}
-              className={`px-4 py-2 rounded-full text-xs font-bold border cursor-pointer ${
-                activeCaseIdx === i
-                  ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
-                  : 'border-[var(--tbgm-border)] bakery-card'
-              }`}
-            >
-              {entertainment.solvedCases.includes(cs.id) ? '✓ ' : ''}
-              Chương {i + 1}
-            </button>
-          ))}
-        </div>
-
-        <div className="bakery-card rounded-3xl p-6 space-y-4 max-w-2xl">
-          <h2 className="font-display font-bold text-xl">{currentCase.title}</h2>
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-[var(--tbgm-primary)]">Manh mối thu thập được:</div>
-            {currentCase.clues.map((clue, idx) => (
-              <div
-                key={idx}
-                className="p-3 rounded-2xl bg-rose-50/80 dark:bg-rose-950/35 border border-[var(--tbgm-border)] text-sm"
-              >
-                🕯️ Manh mối {idx + 1}: {clue}
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-2 space-y-2">
-            <div className="font-bold text-sm">{currentCase.question}</div>
-            <div className="grid grid-cols-1 gap-2">
-              {currentCase.options.map((opt, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleAnswer(idx)}
-                  className="p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-rose-400 text-left text-sm font-semibold cursor-pointer"
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
-            {mysteryMsg && (
-              <p className="text-xs font-bold text-[var(--tbgm-primary)] pt-1">{mysteryMsg}</p>
-            )}
-          </div>
-        </div>
-      </div>
+      <HorrorDetectiveCornerView
+        HeaderBar={HeaderBar}
+        locationId={location.id}
+        solvedCases={entertainment.solvedCases}
+        onMarkCaseSolved={(caseId) => {
+          if (!entertainment.solvedCases.includes(caseId)) {
+            updateEntertainment((prev) => ({
+              ...prev,
+              solvedCases: [...prev.solvedCases, caseId],
+            }));
+          }
+        }}
+        onRewardHorror={({ coins, exp, badge, toastText }) =>
+          rewardActivity({
+            locationId: location.id,
+            coins,
+            exp,
+            badge,
+            toastText,
+          })
+        }
+      />
     );
   }
 

@@ -15,6 +15,7 @@ import type { Character, GgaiRoleLinks, ViewLayout } from '../types';
 import { useBakery } from '../context/BakeryContext';
 import {
   formatDateVi,
+  getCharacterModeBadgeLabel,
   getVisibleGgaiSlotsForCharacter,
   resolveImageOverlayTextColor,
   sanitizeExternalHttpUrl,
@@ -51,6 +52,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   const configuredCount = visibleGgaiSlots.filter((slot) =>
     Boolean(sanitizeExternalHttpUrl(character.ggaiLinks?.[slot.key]))
   ).length;
+  const modeLabel = getCharacterModeBadgeLabel(character);
 
   const openInlineLinkEditor = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -294,8 +296,18 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
                 <Lock className="w-3.5 h-3.5 text-[var(--tbgm-muted)]" />
               )}
             </div>
-            <div className="text-xs text-[var(--tbgm-muted)] mt-0.5 truncate">
-              {character.genre} · {character.status} · {formatDateVi(character.createdAt)}
+            <div className="text-xs text-[var(--tbgm-muted)] mt-1 flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-lg border border-[var(--tbgm-border)] bg-white/90 text-[11px] font-bold leading-tight tbgm-permanent-black shrink-0">
+                {modeLabel}
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-amber-500 shrink-0 font-mono-num">
+                {Array.from({ length: character.sweetness }).map((_, i) => (
+                  <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-400" />
+                ))}
+              </span>
+              <span className="truncate">
+                {character.status} · {formatDateVi(character.createdAt)}
+              </span>
             </div>
             {character.tags.length > 0 && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1">
@@ -409,10 +421,6 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
           }`}
         >
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold truncate">
-              {character.emoji} {character.genre}
-              {character.isDemo ? ' · Demo' : ''}
-            </div>
             <h3
               className={`font-display font-bold ${cardOverlayTitleSizeClass}`}
               title={character.name}
@@ -440,11 +448,9 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
 
       {/* Body */}
       <div className={`${isCompact ? 'p-3.5' : 'p-4'} flex-1 flex flex-col`}>
-        <div className="flex items-center justify-between gap-2 text-xs text-[var(--tbgm-muted)]">
-          <span className="truncate">
-            {character.charMode === 'open_world'
-              ? character.openWorldData?.worldScale || ''
-              : character.aliases || character.nickname || ''}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-lg border border-[var(--tbgm-border)] bg-white/90 text-[11px] font-bold leading-tight tbgm-permanent-black shrink-0">
+            {modeLabel}
           </span>
           <span className="inline-flex items-center gap-0.5 text-amber-500 shrink-0 font-mono-num">
             {Array.from({ length: character.sweetness }).map((_, i) => (

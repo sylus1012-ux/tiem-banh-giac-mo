@@ -186,6 +186,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: 'md',
   density: 'comfortable',
   animationsEnabled: true,
+  ambientHorrorAudioEnabled: false,
   layout: 'grid-lg',
   avatarSize: 'md',
   cardSize: 'md',

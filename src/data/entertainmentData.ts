@@ -17,12 +17,17 @@ import type {
   SpiritPet,
 } from '../types';
 
-import { SWEET_CORNER_DISTRICT, SWEET_CORNER_LOCATIONS } from './sweetCornerData';
+import {
+  SWEET_CORNER_DISTRICT,
+  SWEET_CORNER_LOCATIONS,
+  SWEET_DIARY_DISTRICT,
+} from './sweetCornerData';
 
 export interface EntertainmentLocation {
   id: string;
   name: string;
   district:
+    | typeof SWEET_DIARY_DISTRICT
     | typeof SWEET_CORNER_DISTRICT
     | 'Khu Nhà & Sáng Tạo'
     | 'Pokemon World'
@@ -497,10 +502,10 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'Góc Kinh Dị / Trinh Thám',
     district: 'Khu Minigame May Mắn & Trí Tuệ',
     emoji: '🕯️',
-    tagline: 'Điều tra hiện trường, giải mật mã & phá kỳ án',
-    description: 'Thu thập manh mối và giải mã các vụ án bí ẩn theo chương để nhận thưởng lớn.',
-    activities: ['Khám nghiệm manh mối', 'Giải mật mã', 'Phá án theo chương'],
-    rewards: ['Dream', 'Candy', 'Star', 'Huy hiệu Thám Tử', 'Vé nhiệm vụ'],
+    tagline: '18 ô khung điều tra riêng lẻ · 16 ý tưởng kỳ án rùng rợn · AI kiến tạo hồ sơ án mạng & kết cục đa nhánh',
+    description: 'Khám nghiệm hiện trường qua 18 ô khung tính năng độc lập (Đèn UV, Radio 66.6 MHz, Bàn Giải Phẫu Búp Bê, Gương Máu, VHS 03:33, Chỉ Đỏ, Thẩm Vấn, Phòng Số 13...) cùng 16 ô khung ý tưởng kinh dị trinh thám.',
+    activities: ['18 khung điều tra riêng lẻ', '16 ý tưởng kỳ án rùng rợn', 'AI kiến tạo kỳ án & đa kết cục'],
+    rewards: ['Dream', 'Candy', 'Star', '8 Tang Vật Nguyền Rủa', 'Huy hiệu Thám Tử'],
     accentColor: '#f5dbe4',
     mode: 'mystery',
     baseCoins: 480,

@@ -358,6 +358,27 @@ export function characterHasTag(tags: string[] | undefined, targetTag: string): 
   return tags.some((t) => typeof t === 'string' && t.trim().toLowerCase() === normalizedTarget);
 }
 
+export function getCharacterModeBadgeLabel(
+  char: Pick<Character, 'charMode' | 'genre' | 'tags'>
+): 'OPEN WORLD' | 'CHAR LẺ: NP' | 'CHAR LẺ' {
+  const tags = Array.isArray(char.tags) ? char.tags : [];
+  const genreNorm = (char.genre || '').trim().toLowerCase();
+
+  const isOpenWorld =
+    char.charMode === 'open_world' ||
+    genreNorm === 'open world' ||
+    tags.some((t) => typeof t === 'string' && t.trim().toLowerCase() === 'open world');
+  if (isOpenWorld) return 'OPEN WORLD';
+
+  const isNp =
+    genreNorm === 'np' ||
+    characterHasTag(tags, 'NP') ||
+    tags.some((t) => typeof t === 'string' && /^np(?:\s*\/?\s*audio)?$/i.test(t.trim()));
+  if (isNp) return 'CHAR LẺ: NP';
+
+  return 'CHAR LẺ';
+}
+
 const EXPLICIT_ONLY_ROUTE_MATCHERS: Array<{ key: keyof GgaiRoleLinks; pattern: RegExp }> = [
   { key: 'bl', pattern: /^(?:only[\s-]*bl|bl[\s-]*only)$/i },
   { key: 'bg', pattern: /^(?:only[\s-]*bg|bg[\s-]*only)$/i },
@@ -855,6 +876,209 @@ class BakerySynthEngine {
     this.sealTimer = window.setInterval(() => {
       this.playNextSealBgmStep();
     }, 450);
+  }
+
+  private ambientHorrorPlaying = false;
+  private ambientHorrorTimer: number | null = null;
+  private ambientHorrorStep = 0;
+
+  isAmbientHorrorPlaying(): boolean {
+    return this.ambientHorrorPlaying;
+  }
+
+  /** Howling midnight wind through old Gothic manor cracks (filtered pink/white noise swell) */
+  private playHorrorWindGustNow(ctx: AudioContext, durationSec = 2.8) {
+    try {
+      const now = ctx.currentTime;
+      const sampleRate = ctx.sampleRate;
+      const frameCount = Math.floor(sampleRate * durationSec);
+      const buffer = ctx.createBuffer(1, frameCount, sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < frameCount; i++) {
+        const white = Math.random() * 2 - 1;
+        // Soft brown/pink-ish low rumble noise
+        data[i] = (lastOut + 0.045 * white) / 1.045;
+        lastOut = data[i];
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(4.2, now);
+      filter.frequency.setValueAtTime(190, now);
+      filter.frequency.exponentialRampToValueAtTime(390, now + durationSec * 0.48);
+      filter.frequency.exponentialRampToValueAtTime(165, now + durationSec);
+
+      const gain = ctx.createGain();
+      const peak = Math.max(0.025, 0.14 * (0.4 + this.volume * 0.9));
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(peak, now + durationSec * 0.42);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + durationSec + 0.05);
+    } catch {
+      // Ignore WebAudio buffer errors
+    }
+  }
+
+  /** Creaking wooden floorboards in an old hallway (low slip-stick wooden resonance pulses) */
+  private playHorrorFloorCreakNow(ctx: AudioContext) {
+    try {
+      const pulses = [0, 0.09, 0.19, 0.31, 0.44, 0.58];
+      pulses.forEach((offset, idx) => {
+        const start = ctx.currentTime + offset;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc.type = 'sawtooth';
+        const baseFreq = 128 - idx * 8;
+        osc.frequency.setValueAtTime(baseFreq, start);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(52, baseFreq - 26), start + 0.075);
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(280 - idx * 15, start);
+        filter.Q.setValueAtTime(3.2, start);
+
+        const peak = Math.max(0.012, 0.048 * (0.4 + this.volume * 0.9));
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(peak, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.082);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.09);
+      });
+    } catch {
+      // Ignore WebAudio errors
+    }
+  }
+
+  /** Distant muffled heartbeat & eerie minor-second grandfather clock chime */
+  private playHorrorHeartbeatAndGhostChimeNow(ctx: AudioContext) {
+    try {
+      const now = ctx.currentTime;
+      // Double heartbeat lub-dub
+      [0, 0.24].forEach((offset, idx) => {
+        const start = now + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(idx === 0 ? 64 : 54, start);
+        osc.frequency.exponentialRampToValueAtTime(32, start + 0.18);
+        const peak = Math.max(0.025, 0.095 * (0.4 + this.volume * 0.9));
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(peak, start + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.21);
+      });
+
+      // Faint eerie music-box ghost harmonic
+      this.playBellPartial(ctx, 622.25, 0.45, 0.024, 1.35, 'sine'); // D#5
+      this.playBellPartial(ctx, 659.25, 0.65, 0.018, 1.45, 'triangle'); // E5 dissonant whisper
+    } catch {
+      // Ignore WebAudio errors
+    }
+  }
+
+  playHorrorSampleOnce(kind: 'wind' | 'creak' | 'heartbeat') {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const trigger = () => {
+        if (kind === 'wind') {
+          this.playHorrorWindGustNow(ctx, 2.5);
+        } else if (kind === 'creak') {
+          this.playHorrorFloorCreakNow(ctx);
+        } else {
+          this.playHorrorHeartbeatAndGhostChimeNow(ctx);
+        }
+      };
+      if (ctx.state === 'running') {
+        trigger();
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              trigger();
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  private playNextAmbientHorrorStep() {
+    if (!this.ambientHorrorPlaying) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const cycle = this.ambientHorrorStep % 3;
+    if (cycle === 0) {
+      this.playHorrorWindGustNow(ctx, 3.0);
+    } else if (cycle === 1) {
+      this.playHorrorFloorCreakNow(ctx);
+    } else {
+      this.playHorrorHeartbeatAndGhostChimeNow(ctx);
+    }
+    this.ambientHorrorStep++;
+  }
+
+  startAmbientHorror() {
+    if (this.ambientHorrorPlaying && this.ambientHorrorTimer !== null) {
+      void this.unlock();
+      return;
+    }
+    this.stopAmbientHorror();
+    this.ambientHorrorPlaying = true;
+    this.ambientHorrorStep = 0;
+
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      this.playNextAmbientHorrorStep();
+    } else {
+      void this.unlock().then((ok) => {
+        if (ok && this.ambientHorrorPlaying) {
+          this.playNextAmbientHorrorStep();
+        }
+      });
+    }
+
+    this.ambientHorrorTimer = window.setInterval(() => {
+      this.playNextAmbientHorrorStep();
+    }, 3600);
+  }
+
+  stopAmbientHorror() {
+    this.ambientHorrorPlaying = false;
+    if (this.ambientHorrorTimer !== null) {
+      window.clearInterval(this.ambientHorrorTimer);
+      this.ambientHorrorTimer = null;
+    }
+  }
+
+  setAmbientHorror(enabled: boolean) {
+    if (enabled) {
+      this.startAmbientHorror();
+    } else {
+      this.stopAmbientHorror();
+    }
   }
 
   stopSealBgm() {

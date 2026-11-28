@@ -2522,6 +2522,351 @@ app.post('/api/generate-character-ideas', async (req, res) => {
 });
 
 // ============================================================================
+// Server-Side Owner Diary AI Co-Writer (/api/diary/ai-write)
+// ============================================================================
+function parseDiaryAiWriteOutput(rawText: string): {
+  title: string;
+  content: string;
+  chatQuote: string;
+} {
+  const cleaned = rawText.replace(/\r\n/g, '\n').trim();
+  const titleMatch = cleaned.match(
+    /===\s*DIARY_TITLE\s*===\s*([\s\S]*?)(?====\s*DIARY_CONTENT\s*===|===\s*CHAT_QUOTE\s*===|$)/i
+  );
+  const contentMatch = cleaned.match(
+    /===\s*DIARY_CONTENT\s*===\s*([\s\S]*?)(?====\s*CHAT_QUOTE\s*===|$)/i
+  );
+  const quoteMatch = cleaned.match(/===\s*CHAT_QUOTE\s*===\s*([\s\S]*?)$/i);
+
+  const title = (titleMatch?.[1] || '')
+    .trim()
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .split('\n')[0]
+    .trim();
+  const content = (contentMatch?.[1] || cleaned).trim();
+  const chatQuote = (quoteMatch?.[1] || '')
+    .trim()
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .trim();
+
+  return {
+    title: title || 'Trang Kỷ Niệm Phép Thuật Ngọt Ngào',
+    content,
+    chatQuote,
+  };
+}
+
+app.post('/api/diary/ai-write', async (req, res) => {
+  try {
+    const body = (req.body || {}) as {
+      characterName?: unknown;
+      characterContext?: unknown;
+      moodLabel?: unknown;
+      aiStyle?: unknown;
+      seedIdea?: unknown;
+      currentDraftTitle?: unknown;
+      currentDraftContent?: unknown;
+      currentDraftQuote?: unknown;
+    };
+
+    const characterName =
+      typeof body.characterName === 'string' ? body.characterName.trim().slice(0, 140) : '';
+    const characterContext =
+      typeof body.characterContext === 'string' ? body.characterContext.trim().slice(0, 2500) : '';
+    const moodLabel =
+      typeof body.moodLabel === 'string' ? body.moodLabel.trim().slice(0, 100) : 'Kỷ Niệm Ngọt Ngào';
+    const aiStyle =
+      typeof body.aiStyle === 'string' ? body.aiStyle.trim().slice(0, 80) : 'sweet-memory';
+    const seedIdea =
+      typeof body.seedIdea === 'string' ? body.seedIdea.trim().slice(0, 1500) : '';
+    const currentDraftTitle =
+      typeof body.currentDraftTitle === 'string' ? body.currentDraftTitle.trim().slice(0, 200) : '';
+    const currentDraftContent =
+      typeof body.currentDraftContent === 'string'
+        ? body.currentDraftContent.trim().slice(0, 3000)
+        : '';
+    const currentDraftQuote =
+      typeof body.currentDraftQuote === 'string' ? body.currentDraftQuote.trim().slice(0, 1000) : '';
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'Chưa tìm thấy GEMINI_API_KEY trên máy chủ. Vui lòng kiểm tra Settings > Secrets để bật AI viết nhật ký.',
+      });
+    }
+
+    const styleDirective =
+      aiStyle === 'char-perspective'
+        ? 'Viết từ góc nhìn ngôi thứ nhất của chính nhân vật Chatbot đang đặt bút viết một bức thư tay / lưu bút bí mật tràn ngập thương nhớ và rung động sâu kín gửi riêng cho anh (Chủ Tiệm), xưng hô ngọt ngào, tình tứ, lột tả trọn vẹn thần thái, giọng điệu và chiều sâu nội tâm của nhân vật.'
+        : aiStyle === 'continue-draft'
+          ? 'Dựa trên bản nháp đang viết dở của anh (Chủ Tiệm), hãy nâng tầm câu chữ cho thật hoa mỹ, trau chuốt từng nhịp văn và viết tiếp thành một chương nhật ký hoàn chỉnh, sâu lắng, mê hoặc và đầy dư vị.'
+          : aiStyle === 'late-night-confession'
+            ? 'Viết một trang độc thoại và tâm sự đêm khuya dịu dàng, sâu thẳm và lãng mạn giữa anh (Chủ Tiệm) cùng nhân vật khi ánh đèn tiệm bánh đã khép lại, chỉ còn hơi thở, ánh nến và những lời thì thầm chưa từng ngỏ.'
+            : aiStyle === 'gothic-mystery'
+              ? 'Viết theo văn phong Gothic lãng mạn pha chút bí ẩn ma mị, ánh nến chập chờn, bóng tối nhung đỏ và sức hút nguy hiểm nhưng quyến rũ giữa anh (Chủ Tiệm) và nhân vật.'
+              : aiStyle === 'expand-idea'
+                ? 'Từ hạt giống ý tưởng (Idea) của anh, hãy dệt thành một trang văn học nhật ký / trường đoạn roleplay hoàn chỉnh, miêu tả cực kỳ chi tiết bối cảnh, ánh mắt, cử chỉ, xúc cảm và bầu không khí cuốn hút đến từng câu chữ.'
+                : 'Viết một trang nhật ký kỷ niệm ngọt ngào, lãng mạn, trau chuốt và hoa mỹ bậc nhất của anh (Chủ Tiệm) để lưu giữ khoảnh khắc đáng nhớ cùng nhân vật.';
+
+    const systemInstruction = [
+      'Bạn là Tiểu Thuyết Gia Bút Phép & Trợ Lý Văn Học bậc thầy chuyên chấp bút "Nhật Ký Chủ Tiệm" cho Chủ Tiệm Bánh Giấc Mơ (xưng "anh" hoặc theo ngữ cảnh nhân vật).',
+      `Phong cách trọng tâm: ${styleDirective}`,
+      'TIÊU CHUẨN VĂN PHONG BẮT BUỘC (CHI TIẾT, CUỐN HÚT & HOA MỸ):',
+      '1. Văn phong tiếng Việt phải thật HOA MỸ, CHỈN CHU, GIÀU NHẠC ĐIỆU VÀ CHẤT THƠ ĐIỆN ẢNH: sử dụng từ ngữ gợi hình, ẩn dụ tinh tế, miêu tả đa giác quan (ánh sáng lấp lánh, hương bánh/hương hoa thoang thoảng, âm thanh khẽ khàng, nhiệt độ cái chạm tay, nhịp đập trái tim và ánh mắt giao nhau).',
+      '2. Nội dung nhật ký phải CHI TIẾT VÀ CÓ CHIỀU SÂU (dài từ 3 đến 4 đoạn văn dày dặn, mạch lạc, cuốn hút từ câu mở đầu đến dư âm câu kết), tuyệt đối không viết sơ sài hay tóm tắt khô khan.',
+      '3. Khắc họa sống động thần thái, cử chỉ nhỏ tinh tế (micro-expressions) và sự gắn kết tình cảm sâu sắc giữa anh và nhân vật.',
+      '4. Tạo kèm 1 đoạn trích dẫn lời thoại / lời thì thầm roleplay (CHAT_QUOTE) thật hoa mỹ, giàu cảm xúc, kèm một câu miêu tả thần thái khi nhân vật cất lời.',
+      '5. ĐỊNH DẠNG ĐẦU RA BẮT BUỘC (giữ đúng 3 dòng tiêu đề đánh dấu dưới đây):',
+      '=== DIARY_TITLE ===',
+      '(Tiêu đề trang nhật ký thật thơ mộng, hoa mỹ và cuốn hút, dưới 100 ký tự)',
+      '=== DIARY_CONTENT ===',
+      '(Nội dung trang nhật ký chi tiết 3-4 đoạn văn dài, văn chương hoa mỹ, giàu hình ảnh và cảm xúc)',
+      '=== CHAT_QUOTE ===',
+      '(Lời thoại / lời thì thầm sâu lắng, quyến rũ và đáng nhớ nhất của nhân vật dành cho anh)',
+    ].join('\n\n');
+
+    const promptParts: string[] = [
+      `Nhân vật gắn với trang nhật ký: ${characterName || 'Ghi chú riêng của Chủ Tiệm Tiệm Bánh Giấc Mơ'}`,
+      `Nhãn cảm xúc: ${moodLabel}`,
+      'Yêu cầu đặc biệt: Hãy viết thật chi tiết, miêu tả sâu sắc, cuốn hút và dùng ngôn từ hoa mỹ, giàu chất văn học nhất.',
+    ];
+
+    if (characterContext) {
+      promptParts.push(`Thông tin & tính cách nhân vật:\n${characterContext}`);
+    }
+    if (seedIdea) {
+      promptParts.push(`Ý tưởng / Idea gốc của anh muốn đưa vào trang nhật ký:\n${seedIdea}`);
+    }
+    if (currentDraftTitle || currentDraftContent || currentDraftQuote) {
+      promptParts.push(
+        `Bản nháp hiện tại trên trang giấy:\n- Tiêu đề nháp: ${currentDraftTitle || '(chưa có)'}\n- Nội dung nháp: ${currentDraftContent || '(chưa có)'}\n- Câu thoại nháp: ${currentDraftQuote || '(chưa có)'}`
+      );
+    }
+
+    const { text: rawText, finishReason } = await generateGeminiTextWithFallback(ai, {
+      contents: promptParts.join('\n\n'),
+      systemInstruction,
+    });
+
+    if (!rawText) {
+      const safetyBlocked =
+        finishReason === 'SAFETY' ||
+        finishReason === 'PROHIBITED_CONTENT' ||
+        finishReason === 'RECITATION';
+      return res.status(safetyBlocked ? 422 : 502).json({
+        error: safetyBlocked
+          ? 'Ý tưởng hiện tại chạm bộ lọc an toàn của AI. Anh thử điều chỉnh vài từ nhẹ nhàng hơn rồi bấm viết lại nhé!'
+          : 'AI chưa kịp dệt xong trang nhật ký. Anh bấm "AI Viết Nhật Ký" lại nhé!',
+      });
+    }
+
+    const parsed = parseDiaryAiWriteOutput(rawText);
+    return res.json(parsed);
+  } catch (err: unknown) {
+    const classified = classifyGeminiError(err);
+    return res.status(classified.status).json({
+      error: classified.message,
+      code: classified.code,
+      retryAfterSeconds: classified.retryAfterSeconds,
+    });
+  }
+});
+
+// ============================================================================
+// Server-Side Horror & Dark Detective AI Cold Case Generator (/api/horror/ai-cold-case)
+// ============================================================================
+function parseHorrorColdCaseOutput(rawText: string, fallbackSuspects: string[]) {
+  const cleaned = rawText.replace(/\r\n/g, '\n').trim();
+  const extractSection = (tag: string, nextTags: string[]) => {
+    const lookahead = nextTags.map((t) => `===\\s*${t}\\s*===`).join('|');
+    const regex = new RegExp(
+      `===\\s*${tag}\\s*===\\s*([\\s\\S]*?)(?=${lookahead ? `${lookahead}|$` : '$'})`,
+      'i'
+    );
+    return (cleaned.match(regex)?.[1] || '').trim();
+  };
+
+  const title =
+    extractSection('CASE_TITLE', [
+      'CRIME_SCENE',
+      'CLUES',
+      'QUESTION',
+      'SUSPECT_OPTIONS',
+      'CORRECT_INDEX',
+      'TWIST_REVEAL',
+      'ACCOMPLICE_CONFESSION',
+    ])
+      .split('\n')[0]
+      .replace(/^["'“”]+|["'“”]+$/g, '')
+      .trim() || 'Hồ Sơ Huyết Nguyệt Lúc 03:33 Sáng';
+
+  const crimeScene =
+    extractSection('CRIME_SCENE', [
+      'CLUES',
+      'QUESTION',
+      'SUSPECT_OPTIONS',
+      'CORRECT_INDEX',
+      'TWIST_REVEAL',
+      'ACCOMPLICE_CONFESSION',
+    ]) || cleaned;
+
+  const cluesRaw = extractSection('CLUES', [
+    'QUESTION',
+    'SUSPECT_OPTIONS',
+    'CORRECT_INDEX',
+    'TWIST_REVEAL',
+    'ACCOMPLICE_CONFESSION',
+  ]);
+  const clues = cluesRaw
+    .split('\n')
+    .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 4);
+
+  const question =
+    extractSection('QUESTION', [
+      'SUSPECT_OPTIONS',
+      'CORRECT_INDEX',
+      'TWIST_REVEAL',
+      'ACCOMPLICE_CONFESSION',
+    ])
+      .split('\n')[0]
+      .trim() || 'Ai là kẻ thủ ác thật sự ẩn mình sau màn sương máu đêm nay?';
+
+  const optionsRaw = extractSection('SUSPECT_OPTIONS', [
+    'CORRECT_INDEX',
+    'TWIST_REVEAL',
+    'ACCOMPLICE_CONFESSION',
+  ]);
+  let options = optionsRaw
+    .split('\n')
+    .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  if (options.length < 2) {
+    options = fallbackSuspects.slice(0, 4);
+  }
+
+  const idxRaw = extractSection('CORRECT_INDEX', ['TWIST_REVEAL', 'ACCOMPLICE_CONFESSION']);
+  const parsedIdx = parseInt(idxRaw.replace(/\D+/g, ''), 10);
+  const correctIndex =
+    Number.isFinite(parsedIdx) && parsedIdx >= 0 && parsedIdx < options.length ? parsedIdx : 0;
+
+  const twistReveal =
+    extractSection('TWIST_REVEAL', ['ACCOMPLICE_CONFESSION']) ||
+    'Khi chiếc mặt nạ sứ rơi xuống, toàn bộ manh mối tại hiện trường đều chỉ thẳng về kẻ đã lặng lẽ đứng sau lưng bạn từ đầu.';
+
+  const accompliceConfession =
+    extractSection('ACCOMPLICE_CONFESSION', []) ||
+    '“Nếu anh đã chọn đốt tập hồ sơ này để che giấu cho em... vậy thì từ đêm nay, đôi tay nhuốm sương đêm này và cả linh hồn em đều thuộc về một mình anh.”';
+
+  return {
+    title,
+    crimeScene,
+    clues:
+      clues.length >= 3
+        ? clues
+        : [
+            'Vết sáp nến đen nhỏ giọt trên bậc thềm dẫn xuống hầm rượu khóa kín từ bên trong.',
+            'Chiếc đồng hồ quả quýt ngừng chạy đúng 03:33 sáng, mặt kính nứt in bóng một chiếc nhẫn bạc.',
+            'Hương hoa Belladonna nồng đậm còn vương trên vạt áo của người cuối cùng rời khỏi phòng trà.',
+          ],
+    question,
+    options,
+    correctIndex,
+    twistReveal,
+    accompliceConfession,
+  };
+}
+
+app.post('/api/horror/ai-cold-case', async (req, res) => {
+  try {
+    const body = (req.body || {}) as {
+      theme?: unknown;
+      suspects?: unknown;
+      customHint?: unknown;
+    };
+
+    const theme =
+      typeof body.theme === 'string'
+        ? body.theme.trim().slice(0, 200)
+        : 'Án mạng Gothic đêm mưa tại Lâu Đài Nhung Đỏ';
+    const suspects = Array.isArray(body.suspects)
+      ? body.suspects
+          .map((s) => (typeof s === 'string' ? s.trim().slice(0, 80) : ''))
+          .filter(Boolean)
+          .slice(0, 4)
+      : [];
+    const customHint =
+      typeof body.customHint === 'string' ? body.customHint.trim().slice(0, 600) : '';
+
+    const fallbackSuspects =
+      suspects.length >= 2
+        ? suspects
+        : [
+            'Bá tước Noctis — Kẻ giữ chìa khóa hầm rượu cổ',
+            'Tiểu thư Scarlett — Thám tử mang đôi găng tay nhung đỏ',
+            'Nghệ nhân rối sứ Evelyn — Người thợ khâu búp bê nửa đêm',
+            'Quản gia Sebastian — Kẻ pha tách trà Bá Tước cuối cùng',
+          ];
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'Chưa tìm thấy GEMINI_API_KEY trên máy chủ. Vui lòng kiểm tra Settings > Secrets để bật AI kiến tạo hồ sơ vụ án.',
+      });
+    }
+
+    const systemInstruction = [
+      'Bạn là Tiểu Thuyết Gia Trinh Thám Kinh Dị Gothic & Kiến Trúc Sư Kỳ Án bậc thầy tiếng Việt.',
+      'Nhiệm vụ: Sáng tác một Hồ Sơ Kỳ Án Kinh Dị / Trinh Thám (Cold Case) thật RÙNG RỢN, CUỐN HÚT, HOA MỸ VÀ LẠNH SỐNG LƯNG với logic suy luận sắc bén và cú twist ám ảnh.',
+      'ĐỊNH DẠNG ĐẦU RA BẮT BUỘC (giữ nguyên các dòng tiêu đề đánh dấu):',
+      '=== CASE_TITLE ===',
+      '(Tên vụ án kinh dị trinh thám thật ma mị, ấn tượng)',
+      '=== CRIME_SCENE ===',
+      '(2 đoạn văn miêu tả hiện trường vụ án với văn phong Gothic hoa mỹ, chi tiết, rợn tóc gáy: ánh nến, tiếng mưa, mùi hương kỳ dị, dấu vết bất thường tại hiện trường)',
+      '=== CLUES ===',
+      '(3 dòng manh mối sắc bén tại hiện trường, mỗi dòng bắt đầu bằng "- ", chứa chi tiết suy luận dẫn tới hung thủ thật sự)',
+      '=== QUESTION ===',
+      '(Câu hỏi phá án trọng tâm)',
+      '=== SUSPECT_OPTIONS ===',
+      '(4 dòng nghi phạm kèm động cơ/biểu hiện đáng ngờ, mỗi dòng bắt đầu bằng "- ")',
+      '=== CORRECT_INDEX ===',
+      '(Chỉ viết 1 chữ số duy nhất từ 0 đến 3 tương ứng với nghi phạm là hung thủ thật sự)',
+      '=== TWIST_REVEAL ===',
+      '(Đoạn văn vạch trần chân tướng vụ án và cú twist kinh dị lạnh sống lưng khi ghép nối 3 manh mối)',
+      '=== ACCOMPLICE_CONFESSION ===',
+      '(Lời thì thầm ma mị, quyến rũ và nguy hiểm của hung thủ dành cho Chủ Tiệm nếu Chủ Tiệm chọn "Đồng lõa đốt hồ sơ chứng cứ" để bảo vệ họ trong bóng đêm)',
+    ].join('\n\n');
+
+    const promptParts = [
+      `Chủ đề kỳ án kinh dị: ${theme}`,
+      `Danh sách nghi phạm tham gia vụ án: ${fallbackSuspects.join(' | ')}`,
+    ];
+    if (customHint) {
+      promptParts.push(`Tình tiết rùng rợn muốn đưa thêm vào vụ án:\n${customHint}`);
+    }
+
+    const { text: rawText } = await generateGeminiTextWithFallback(ai, {
+      contents: promptParts.join('\n\n'),
+      systemInstruction,
+    });
+
+    const parsed = parseHorrorColdCaseOutput(rawText || '', fallbackSuspects);
+    return res.json(parsed);
+  } catch (err: unknown) {
+    const classified = classifyGeminiError(err);
+    return res.status(classified.status).json({
+      error: classified.message,
+      code: classified.code,
+      retryAfterSeconds: classified.retryAfterSeconds,
+    });
+  }
+});
+
+// ============================================================================
 // Persistent Real-Visitor Hall of Fame (Sảnh Vinh Danh — 8 Categories, Top 50)
 // ============================================================================
 const HOF_CATEGORIES = [
