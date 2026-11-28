@@ -1,0 +1,34 @@
+{
+  "tracks": [
+    {
+      "id": "track-1795793247865-556d1c",
+      "title": "Quẻ Bói",
+      "artist": "Thôi Tử Cách",
+      "youtubeUrl": "https://www.youtube.com/watch?v=1ZkpLF8QJQk",
+      "youtubeId": "1ZkpLF8QJQk",
+      "zone": "Toàn Tiệm",
+      "playlist": "kho nhạc của Yuumi",
+      "genre": "Nhạc Trung",
+      "addedByAdmin": true,
+      "isPreset": false
+    },
+    {
+      "id": "track-1795793497506-eb2741",
+      "title": "Gặp Người Đúng Lúc",
+      "artist": "Luân Tang",
+      "youtubeUrl": "https://www.youtube.com/watch?v=BzP5yE2K8ko",
+      "youtubeId": "BzP5yE2K8ko",
+      "zone": "Toàn Tiệm",
+      "playlist": "kho nhạc của Yuumi",
+      "genre": "Nhạc Trung",
+      "addedByAdmin": true,
+      "isPreset": false
+    }
+  ],
+  "deletedPresetIds": [
+    "track-1",
+    "track-2",
+    "track-3",
+    "track-4"
+  ]
+}

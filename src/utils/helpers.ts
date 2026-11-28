@@ -458,7 +458,11 @@ class BakerySynthEngine {
   private volume = 0.25;
   private playing = false;
   private currentPreset = 'musicbox';
+  private onTrackEnd: (() => void) | null = null;
   private unlockListeners = new Set<(unlocked: boolean) => void>();
+  private sealPlaying = false;
+  private sealTimer: number | null = null;
+  private sealStep = 0;
 
   private presets: Record<string, number[]> = {
     musicbox: [523.25, 659.25, 783.99, 1046.5, 880, 783.99, 659.25, 587.33],
@@ -521,7 +525,9 @@ class BakerySynthEngine {
     }
     const unlocked = this.isUnlocked();
     this.notifyUnlock(unlocked);
-    if (unlocked && this.playing) {
+    if (unlocked && this.sealPlaying) {
+      this.playNextSealBgmStep();
+    } else if (unlocked && this.playing) {
       this.playNextScheduledNote();
     }
     return unlocked;
@@ -544,6 +550,88 @@ class BakerySynthEngine {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.5);
+  }
+
+  private playBellPartial(
+    ctx: AudioContext,
+    freq: number,
+    delaySec: number,
+    peakGain: number,
+    durationSec: number,
+    type: OscillatorType = 'sine'
+  ) {
+    const start = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(0.008, peakGain * (0.4 + this.volume * 0.9)),
+      start + 0.012
+    );
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + durationSec + 0.03);
+  }
+
+  private playBakeryBellNow(
+    ctx: AudioContext,
+    variant: 'gate' | 'mission' | 'special' = 'gate'
+  ) {
+    if (variant === 'gate') {
+      // Cute bakery entrance door bell: crisp double brass/crystal ting-ting + fairy shimmer
+      this.playBellPartial(ctx, 1318.51, 0, 0.11, 0.55, 'triangle'); // E6
+      this.playBellPartial(ctx, 2637.02, 0, 0.055, 0.42, 'sine'); // E7 bell partial
+      this.playBellPartial(ctx, 1975.53, 0.015, 0.045, 0.48, 'sine'); // B6 shimmer
+      this.playBellPartial(ctx, 1661.22, 0.135, 0.115, 0.7, 'triangle'); // G#6
+      this.playBellPartial(ctx, 3322.44, 0.135, 0.05, 0.48, 'sine'); // G#7 sparkle
+      this.playBellPartial(ctx, 2637.02, 0.25, 0.038, 0.45, 'sine'); // delicate echo
+      return;
+    }
+
+    if (variant === 'special') {
+      // Royal celebratory double-bell arpeggio for Holiday / Surprise quests
+      const notes = [1174.66, 1479.98, 1760, 2349.32]; // D6 F#6 A6 D7
+      notes.forEach((f, idx) => {
+        this.playBellPartial(ctx, f, idx * 0.085, 0.095, 0.65, 'triangle');
+        this.playBellPartial(ctx, f * 2, idx * 0.085 + 0.008, 0.035, 0.4, 'sine');
+      });
+      return;
+    }
+
+    // 'mission': Cheerful bakery counter bell + sweet star chime
+    const missionNotes = [1046.5, 1318.51, 1567.98, 2093.0]; // C6 E6 G6 C7
+    missionNotes.forEach((f, idx) => {
+      this.playBellPartial(ctx, f, idx * 0.075, 0.1, 0.55, 'triangle');
+      this.playBellPartial(ctx, f * 2, idx * 0.075 + 0.005, 0.038, 0.36, 'sine');
+    });
+  }
+
+  playBakeryBell(variant: 'gate' | 'mission' | 'special' = 'gate') {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'running') {
+        this.playBakeryBellNow(ctx, variant);
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              this.playBakeryBellNow(ctx, variant);
+            }
+          })
+          .catch(() => {
+            // AudioContext awaiting user gesture
+          });
+      }
+    } catch {
+      // Ignore AudioContext restriction errors
+    }
   }
 
   playChime(freq = 880) {
@@ -570,18 +658,95 @@ class BakerySynthEngine {
     }
   }
 
+  private playSparkleNotesNow(ctx: AudioContext, notes: number[], spacing = 0.058) {
+    notes.forEach((freq, idx) => {
+      this.playBellPartial(ctx, freq, idx * spacing, 0.075, 0.45, 'sine');
+      this.playBellPartial(ctx, freq * 2, idx * spacing + 0.012, 0.028, 0.34, 'triangle');
+    });
+  }
+
+  /** Crystalline harp-celesta shimmer chime for Phép Thuật Lấp Lánh */
+  playSparkleMagicChime() {
+    const chords = [
+      [1046.5, 1318.51, 1567.98, 1975.53, 2093.0, 2637.02], // Cmaj9 crystalline
+      [1174.66, 1479.98, 1760.0, 2217.46, 2349.32, 2959.96], // Dmaj9 sunny sweet
+      [1396.91, 1760.0, 2093.0, 2489.02, 2793.83, 3520.0], // F Lydian dreamy
+      [1244.51, 1567.98, 1864.66, 2349.32, 2489.02, 3135.96], // Ebmaj9 sugar fairy
+    ];
+    const notes = chords[Math.floor(Math.random() * chords.length)];
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'running') {
+        this.playSparkleNotesNow(ctx, notes, 0.052);
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              this.playSparkleNotesNow(ctx, notes, 0.052);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // AudioContext blocked until interaction
+    }
+  }
+
+  /** Festive surprise reveal chime for Tiệm Quà May Mắn */
+  playLuckyBoxRevealChime(isRare = false) {
+    const notes = isRare
+      ? [783.99, 987.77, 1174.66, 1567.98, 1975.53, 2349.32]
+      : [880.0, 1108.73, 1318.51, 1760.0];
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'running') {
+        this.playSparkleNotesNow(ctx, notes, 0.068);
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              this.playSparkleNotesNow(ctx, notes, 0.068);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // AudioContext blocked until interaction
+    }
+  }
+
   private playNextScheduledNote() {
     if (!this.playing) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
     const notes = this.presets[this.currentPreset] || this.presets.musicbox;
+    const stepsPerTrack = Math.max(32, notes.length * 6);
+    if (this.step > 0 && this.step >= stepsPerTrack) {
+      this.step = 0;
+      const endCb = this.onTrackEnd;
+      if (endCb) {
+        try {
+          endCb();
+        } catch {
+          // Ignore callback errors
+        }
+        return;
+      }
+    }
     const freq = notes[this.step % notes.length];
     this.playToneNow(ctx, freq);
     this.step++;
   }
 
-  start(preset = 'musicbox') {
+  start(preset = 'musicbox', onTrackEnd?: () => void) {
     const normalizedPreset = this.presets[preset] ? preset : 'musicbox';
+    this.onTrackEnd = onTrackEnd || null;
     if (this.playing && this.currentPreset === normalizedPreset && this.timer !== null) {
       void this.unlock();
       return;
@@ -589,6 +754,7 @@ class BakerySynthEngine {
     this.stop();
     this.playing = true;
     this.currentPreset = normalizedPreset;
+    this.onTrackEnd = onTrackEnd || null;
     this.step = 0;
 
     const ctx = this.ensureContext();
@@ -605,14 +771,148 @@ class BakerySynthEngine {
 
   stop() {
     this.playing = false;
+    this.onTrackEnd = null;
     if (this.timer !== null) {
       window.clearInterval(this.timer);
       this.timer = null;
     }
   }
+
+  private playSealPadChord(ctx: AudioContext, freqs: number[], durationSec = 2.6) {
+    const now = ctx.currentTime;
+    const padGainScale = Math.max(0.012, 0.032 * (0.4 + this.volume * 0.9));
+    freqs.forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(padGainScale, now + 0.45);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.05);
+    });
+  }
+
+  private playNextSealBgmStep() {
+    if (!this.sealPlaying) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    // Ethereal Dmaj7 -> Bm7 -> Gmaj7 -> A6sus4 starry celesta & crystal harp progression
+    const sealMelodyHz = [
+      587.33, 739.99, 880.0, 1108.73, 1174.66, 880.0, // Dmaj7 (D5 F#5 A5 C#6 D6 A5)
+      493.88, 587.33, 739.99, 987.77, 880.0, 739.99, // Bm7 (B4 D5 F#5 B5 A5 F#5)
+      392.0, 493.88, 739.99, 987.77, 783.99, 739.99, // Gmaj7 (G4 B4 F#5 B5 G5 F#5)
+      440.0, 554.37, 659.25, 880.0, 739.99, 659.25, // A6 (A4 C#5 E5 A5 F#5 E5)
+    ];
+    const barChords: number[][] = [
+      [146.83, 220.0, 277.18], // D3 A3 C#4
+      [123.47, 185.0, 220.0], // B2 F#3 A3
+      [98.0, 146.83, 185.0], // G2 D3 F#3
+      [110.0, 164.81, 220.0], // A2 E3 A3
+    ];
+
+    const stepIdx = this.sealStep % sealMelodyHz.length;
+    const noteHz = sealMelodyHz[stepIdx];
+
+    if (stepIdx % 6 === 0) {
+      const chordIdx = Math.floor(stepIdx / 6) % barChords.length;
+      this.playSealPadChord(ctx, barChords[chordIdx], 2.75);
+    }
+
+    // Soft crystal celesta pluck
+    this.playBellPartial(ctx, noteHz, 0, 0.055, 0.95, 'sine');
+    this.playBellPartial(ctx, noteHz * 1.5, 0.015, 0.014, 0.55, 'triangle');
+
+    // Delicate starry octave shimmer on dreamy beats
+    if (stepIdx % 3 === 0) {
+      this.playBellPartial(ctx, noteHz * 2, 0.04, 0.016, 0.85, 'sine');
+    }
+
+    this.sealStep++;
+  }
+
+  startSealBgm() {
+    if (this.sealPlaying && this.sealTimer !== null) {
+      void this.unlock();
+      return;
+    }
+    this.stop();
+    this.stopSealBgm();
+    this.sealPlaying = true;
+    this.sealStep = 0;
+
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      this.playNextSealBgmStep();
+    } else {
+      void this.unlock();
+    }
+
+    this.sealTimer = window.setInterval(() => {
+      this.playNextSealBgmStep();
+    }, 450);
+  }
+
+  stopSealBgm() {
+    this.sealPlaying = false;
+    if (this.sealTimer !== null) {
+      window.clearInterval(this.sealTimer);
+      this.sealTimer = null;
+    }
+  }
 }
 
 export const bakeryAudio = new BakerySynthEngine();
+
+/** Quiet hours window: from offHour:offMinute (inclusive) until onHour:onMinute (exclusive, default 21:00 -> 06:00). */
+export function isMusicQuietHours(
+  date: Date = new Date(),
+  offHour = 21,
+  offMinute = 0,
+  onHour = 6,
+  onMinute = 0
+): boolean {
+  const nowMins = date.getHours() * 60 + date.getMinutes();
+  const offMins = offHour * 60 + offMinute;
+  const onMins = onHour * 60 + onMinute;
+  if (offMins === onMins) return false;
+  if (offMins > onMins) {
+    return nowMins >= offMins || nowMins < onMins;
+  }
+  return nowMins >= offMins && nowMins < onMins;
+}
+
+/** Exact timestamp (ms) of the next local morning reopen time (default 06:00:00.000). */
+export function getNextMorningOpenTimestamp(
+  from: Date = new Date(),
+  onHour = 6,
+  onMinute = 0
+): number {
+  const target = new Date(from);
+  target.setHours(onHour, onMinute, 0, 0);
+  if (from.getTime() >= target.getTime()) {
+    target.setDate(target.getDate() + 1);
+  }
+  return target.getTime();
+}
+
+/** Exact timestamp (ms) of the next local daily off-time (default 21:00:00.000). */
+export function getNextDailyOffTimestamp(
+  from: Date = new Date(),
+  offHour = 21,
+  offMinute = 0
+): number {
+  const target = new Date(from);
+  target.setHours(offHour, offMinute, 0, 0);
+  if (from.getTime() >= target.getTime()) {
+    target.setDate(target.getDate() + 1);
+  }
+  return target.getTime();
+}
 
 const imageToneCache = new Map<string, 'white' | 'black'>();
 

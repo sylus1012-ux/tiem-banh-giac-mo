@@ -8,12 +8,18 @@ import type {
   ChatSession,
   CollectionItem,
   CustomCharImage,
+  DailyQuest,
+  DeviceUserAccount,
+  DeviceUserAccountStore,
   EntertainmentState,
   ExportPayload,
   GiftBoxOpenHistoryEntry,
   GiftBoxOpenResult,
   InventoryItem,
+  LuckyGiftDropResult,
+  LuckyGiftHistoryEntry,
   MechanicsDetailGenRequest,
+  MusicGenre,
   MusicTrack,
   OpeningSceneGenRequest,
   PromptItem,
@@ -23,7 +29,6 @@ import type {
 } from '../types';
 import {
   ACCENT_PRESETS,
-  DEFAULT_COLLECTIONS,
   DEFAULT_DEMO_CHARACTERS,
   DEFAULT_SETTINGS,
   DEFAULT_TAGS,
@@ -33,6 +38,7 @@ import {
 import {
   createDefaultEntertainmentState,
   createFreshDailyQuests,
+  createRandomSpecialQuest,
   getCheckInMonthKey,
   getDaysInMonth,
   getLocalDateKey,
@@ -43,14 +49,39 @@ import {
   rollQuestCandyCount,
   rollQuestStarCount,
   rollRandomDreamRewards,
+  rollSpecialQuestCandyCount,
+  rollSpecialQuestDreamRewards,
+  rollSpecialQuestStarCount,
+  SPECIAL_QUEST_INTERVAL_MS,
+  SPECIAL_QUEST_PROBABILITY,
   sumDreamDrops,
 } from '../data/entertainmentData';
-import { dbService, mergeAndDedupeTags, normalizeEntertainmentState } from '../services/db';
-import { bakeryAudio, extractSafeYoutubeId } from '../utils/helpers';
+import {
+  dbService,
+  filterDeletedCollections,
+  mergeAndDedupeTags,
+  normalizeEntertainmentState,
+  type PermanentProgressVault,
+  readPermanentProgressVault,
+  sanitizeDeletedCollectionIds,
+  writePermanentProgressVault,
+} from '../services/db';
+import {
+  bakeryAudio,
+  extractSafeYoutubeId,
+  getNextDailyOffTimestamp,
+  getNextMorningOpenTimestamp,
+  isMusicQuietHours,
+} from '../utils/helpers';
 import { deriveCustomThemeVars, normalizeHex } from '../utils/colorTheme';
 import { getWebFontById } from '../data/fonts';
 import { ensureLeaderboardBaseline } from '../utils/leaderboard';
-import { triggerSweetMissionEffect } from '../utils/confetti';
+import {
+  triggerSealMagicEffect,
+  triggerSparkleMagicBurst,
+  triggerSweetMissionEffect,
+} from '../utils/confetti';
+import { generateDailyLuckyGiftDrop } from '../data/luckyGiftShopData';
 import {
   getLevelFromExp,
   getLevelRewardSpec,
@@ -77,6 +108,7 @@ import { normalizeLockedPrompts } from '../utils/promptOrder';
 import { evaluateMemoryBadges, type MemoryBadgeDef } from '../data/memoryBadgesData';
 
 import { ToastMessage, useToastActions } from './ToastContext';
+import { resolveKuromiSafeAvatar } from '../components/KuromiFaceLogo';
 import { CurrencyVisualContext, type CurrencyVisualContextValue } from './CurrencyVisualContext';
 
 export type { ToastMessage };
@@ -114,6 +146,27 @@ interface BakeryContextValue {
   loginAdminPasscode: (email: string, passcode: string) => Promise<{ ok: boolean; message: string }>;
   logoutAdmin: () => Promise<void>;
   requireAdmin: (actionLabel?: string) => boolean;
+
+  // Passwordless Device User Account (IndexedDB-only, zero backend, zero localStorage, zero quota)
+  userAccountStore: DeviceUserAccountStore;
+  activeUserAccount: DeviceUserAccount | null;
+  userAccountModalOpen: boolean;
+  setUserAccountModalOpen: (v: boolean) => void;
+  loginOrCreateDeviceAccount: (payload: {
+    displayName: string;
+    nickname?: string;
+    avatarUrl?: string;
+    frameId?: string;
+    sealMotto?: string;
+  }) => DeviceUserAccount | null;
+  updateActiveDeviceAccount: (
+    patch: Partial<
+      Pick<DeviceUserAccount, 'displayName' | 'nickname' | 'avatarUrl' | 'frameId' | 'sealMotto'>
+    >
+  ) => void;
+  switchDeviceAccount: (accountId: string) => void;
+  logoutDeviceAccount: () => void;
+  deleteDeviceAccount: (accountId: string) => void;
 
   // Data Entities
   characters: Character[];
@@ -194,7 +247,18 @@ interface BakeryContextValue {
   claimDailyQuest: (questId: string) => boolean;
   claimLevelReward: (level: number) => boolean;
   claimAllUnlockedLevelRewards: () => number;
+  luckyGiftModalOpen: boolean;
+  setLuckyGiftModalOpen: (v: boolean) => void;
+  hasUnclaimedDailyLuckyGift: boolean;
+  claimDailyLuckyGift: (boxIndex?: number) => LuckyGiftDropResult | null;
+  toggleSparkleMagic: (next?: boolean) => void;
+  castSparkleMagicBurst: (origin?: { x: number; y: number }, label?: string) => void;
   suggestNewDailyQuest: (questId?: string) => boolean;
+  spawnRandomDailyQuest: () => boolean;
+  checkHourlySpecialQuestSpawn: (opts?: {
+    forceSpawn?: boolean;
+    forcedCategory?: 'holiday' | 'surprise';
+  }) => DailyQuest | null;
   markDailyQuestsSeen: (questId?: string) => void;
   interactWithSpirit: (
     spiritId: string,
@@ -206,8 +270,18 @@ interface BakeryContextValue {
   // Máy Nghe Nhạc shared state (unlocked listening for guests; add/delete strictly Admin-only)
   currentTrackId: string;
   isPlayingMusic: boolean;
+  sealBgmEnabled: boolean;
+  setSealBgmEnabled: (enabled: boolean) => void;
+  sealBgmActive: boolean;
   autoPlayMusic: boolean;
   setAutoPlayMusic: (enabled: boolean) => void;
+  musicAutoScheduleEnabled: boolean;
+  setMusicAutoScheduleEnabled: (enabled: boolean) => void;
+  musicOffTime: { hour: number; minute: number };
+  setMusicOffTime: (hour: number, minute: number) => void;
+  musicSleepUntilTs: number;
+  setMusicSleepUntil6am: (enabled: boolean) => void;
+  isMusicQuietWindow: boolean;
   musicAwaitingInteraction: boolean;
   musicVolume: number;
   setMusicVolume: (v: number) => void;
@@ -223,7 +297,9 @@ interface BakeryContextValue {
     youtubeUrl?: string;
     zone: string;
     playlist: string;
+    genre?: MusicGenre;
   }) => Promise<{ ok: boolean; message: string }>;
+  updateAdminMusicTrackGenre: (trackId: string, genre: MusicGenre) => Promise<boolean>;
   deleteAdminMusicTrack: (trackId: string) => Promise<boolean>;
   deleteAllPresetMusicTracks: () => Promise<boolean>;
 
@@ -253,6 +329,168 @@ interface BakeryContextValue {
 
 const BakeryContext = createContext<BakeryContextValue | null>(null);
 
+const MUSIC_VAULT_STORAGE_KEY = 'tbgm_shared_music_vault_v1';
+const PRESET_MUSIC_TRACK_ID_SET = new Set(['track-1', 'track-2', 'track-3', 'track-4']);
+
+interface LocalMusicVault {
+  tracks: MusicTrack[];
+  deletedPresetIds: string[];
+  deletedTrackIds: string[];
+}
+
+function readMusicVault(): LocalMusicVault {
+  try {
+    const raw = window.localStorage.getItem(MUSIC_VAULT_STORAGE_KEY);
+    if (!raw) return { tracks: [], deletedPresetIds: [], deletedTrackIds: [] };
+    const parsed = JSON.parse(raw) as Partial<LocalMusicVault>;
+    const tracks = Array.isArray(parsed.tracks)
+      ? parsed.tracks.filter(
+          (t): t is MusicTrack =>
+            Boolean(t && typeof t.id === 'string' && typeof t.title === 'string')
+        )
+      : [];
+    const deletedPresetIds = Array.isArray(parsed.deletedPresetIds)
+      ? Array.from(new Set(parsed.deletedPresetIds.map((id) => String(id).trim()).filter(Boolean)))
+      : [];
+    const deletedTrackIds = Array.isArray(parsed.deletedTrackIds)
+      ? Array.from(new Set(parsed.deletedTrackIds.map((id) => String(id).trim()).filter(Boolean)))
+      : [];
+    return { tracks, deletedPresetIds, deletedTrackIds };
+  } catch {
+    return { tracks: [], deletedPresetIds: [], deletedTrackIds: [] };
+  }
+}
+
+function writeMusicVault(
+  tracks: MusicTrack[],
+  deletedPresetIds: string[],
+  deletedTrackIds: string[]
+): void {
+  try {
+    const payload: LocalMusicVault = {
+      tracks: tracks.slice(0, 300),
+      deletedPresetIds: Array.from(new Set(deletedPresetIds)),
+      deletedTrackIds: Array.from(new Set(deletedTrackIds)),
+    };
+    window.localStorage.setItem(MUSIC_VAULT_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors in restricted WebViews
+  }
+}
+
+function isCustomMusicTrack(track: MusicTrack): boolean {
+  return !track.isPreset && !PRESET_MUSIC_TRACK_ID_SET.has(track.id);
+}
+
+function getClientTrackTimestamp(track: MusicTrack, fallbackIndex: number): number {
+  const tsMatch = /^track-(\d{10,})-/.exec(track.id);
+  if (tsMatch) {
+    const parsed = Number(tsMatch[1]);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const presetMatch = /^track-(\d+)$/.exec(track.id);
+  if (presetMatch) {
+    return Number(presetMatch[1]);
+  }
+  return Number.MAX_SAFE_INTEGER - 100000 + fallbackIndex;
+}
+
+function sortMusicTracksChronologically(tracks: MusicTrack[]): MusicTrack[] {
+  return tracks
+    .map((track, idx) => ({ track, idx, ts: getClientTrackTimestamp(track, idx) }))
+    .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx))
+    .map((entry) => entry.track);
+}
+
+function mergeMusicStates(params: {
+  serverTracks?: MusicTrack[];
+  localTracks?: MusicTrack[];
+  vaultTracks?: MusicTrack[];
+  deletedPresetIdsLists: Array<string[] | undefined>;
+  deletedTrackIdsLists: Array<string[] | undefined>;
+}): {
+  tracks: MusicTrack[];
+  deletedPresetIds: string[];
+  deletedTrackIds: string[];
+  serverMissingCustomTracks: MusicTrack[];
+} {
+  const deletedPresetIds = Array.from(
+    new Set(
+      params.deletedPresetIdsLists
+        .flatMap((list) => (Array.isArray(list) ? list : []))
+        .map((id) => String(id).trim())
+        .filter((id) => PRESET_MUSIC_TRACK_ID_SET.has(id))
+    )
+  );
+  const deletedTrackIds = Array.from(
+    new Set(
+      params.deletedTrackIdsLists
+        .flatMap((list) => (Array.isArray(list) ? list : []))
+        .map((id) => String(id).trim())
+        .filter(Boolean)
+    )
+  );
+  const deletedSet = new Set([...deletedPresetIds, ...deletedTrackIds]);
+
+  const serverList = Array.isArray(params.serverTracks) ? params.serverTracks : [];
+  const serverIdSet = new Set(serverList.map((t) => t.id));
+
+  // Collect custom tracks present locally or in vault that the server does NOT have
+  // (e.g. after a preview container restart) while strictly honoring explicit deletions.
+  const missingCustomById = new Map<string, MusicTrack>();
+  const localAndVault = [
+    ...(Array.isArray(params.localTracks) ? params.localTracks : []),
+    ...(Array.isArray(params.vaultTracks) ? params.vaultTracks : []),
+  ];
+  for (const t of localAndVault) {
+    if (!t || typeof t.id !== 'string' || typeof t.title !== 'string') continue;
+    if (deletedSet.has(t.id)) continue;
+    if (!isCustomMusicTrack(t)) continue;
+    if (!serverIdSet.has(t.id) && !missingCustomById.has(t.id)) {
+      missingCustomById.set(t.id, t);
+    }
+  }
+  const serverMissingCustomTracks = Array.from(missingCustomById.values());
+
+  const mergedById = new Map<string, MusicTrack>();
+  const ordered: MusicTrack[] = [];
+
+  // Keep missing custom tracks first (newest-first), then server tracks, then remaining non-deleted local presets if server list was empty
+  for (const t of serverMissingCustomTracks) {
+    if (!mergedById.has(t.id)) {
+      mergedById.set(t.id, t);
+      ordered.push(t);
+    }
+  }
+
+  for (const t of serverList) {
+    if (!t || typeof t.id !== 'string' || deletedSet.has(t.id)) continue;
+    if (!mergedById.has(t.id)) {
+      mergedById.set(t.id, t);
+      ordered.push(t);
+    }
+  }
+
+  if (serverList.length === 0) {
+    for (const t of localAndVault) {
+      if (!t || typeof t.id !== 'string' || deletedSet.has(t.id)) continue;
+      if (!mergedById.has(t.id)) {
+        mergedById.set(t.id, t);
+        ordered.push(t);
+      }
+    }
+  }
+
+  const orderedSorted = sortMusicTracksChronologically(ordered);
+
+  return {
+    tracks: orderedSorted,
+    deletedPresetIds,
+    deletedTrackIds,
+    serverMissingCustomTracks,
+  };
+}
+
 export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Start ready immediately so guests get instant 0ms first paint while storage & server sync in background
   const [loading, setLoading] = useState(false);
@@ -264,7 +502,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeEntertainmentLocation, setActiveEntertainmentLocation] = useState<string | null>(null);
 
   const [characters, setCharacters] = useState<Character[]>(DEFAULT_DEMO_CHARACTERS);
-  const [collections, setCollections] = useState<CollectionItem[]>(DEFAULT_COLLECTIONS);
+  const [collections, setCollections] = useState<CollectionItem[]>([]);
+  const [deletedCollectionIds, setDeletedCollectionIds] = useState<string[]>(() =>
+    dbService.readSyncDeletedCollectionIds()
+  );
   const [worlds, setWorlds] = useState<WorldItem[]>(DEFAULT_WORLDS);
   const [tags, setTags] = useState<TagItem[]>(DEFAULT_TAGS);
   const [deletedTagNames, setDeletedTagNames] = useState<string[]>([]);
@@ -279,17 +520,24 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const serverMusicTracksRef = useRef<{
     tracks: MusicTrack[];
     deletedPresetIds: string[];
+    deletedTrackIds: string[];
   } | null>(null);
+  const serverPermanentProgressRef = useRef<PermanentProgressVault | null>(null);
+  const musicSyncInFlightRef = useRef(false);
   const publishTimerRef = useRef<number | null>(null);
   const catalogRetryTimerRef = useRef<number | null>(null);
   const charactersRef = useRef(characters);
   charactersRef.current = characters;
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
+  const deletedTagNamesRef = useRef(deletedTagNames);
+  deletedTagNamesRef.current = deletedTagNames;
   const entertainmentRef = useRef(entertainment);
   entertainmentRef.current = entertainment;
   const collectionsRef = useRef(collections);
   collectionsRef.current = collections;
+  const deletedCollectionIdsRef = useRef(deletedCollectionIds);
+  deletedCollectionIdsRef.current = deletedCollectionIds;
   const worldsRef = useRef(worlds);
   worldsRef.current = worlds;
   const templatesRef = useRef(templates);
@@ -311,6 +559,25 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   isAdminRef.current = adminStatus.authenticated;
   const [adminModalOpen, setAdminModalOpen] = useState(false);
 
+  // Passwordless Device User Account (auto-saved strictly in IndexedDB on this device)
+  const [userAccountStore, setUserAccountStore] = useState<DeviceUserAccountStore>({
+    activeAccountId: null,
+    accounts: [],
+  });
+  const userAccountStoreRef = useRef(userAccountStore);
+  userAccountStoreRef.current = userAccountStore;
+  const [userAccountModalOpen, setUserAccountModalOpen] = useState(false);
+  const [luckyGiftModalOpen, setLuckyGiftModalOpen] = useState(false);
+  const hasPromptedUserGateRef = useRef(false);
+  const hasAutoPromptedLuckyGiftTodayRef = useRef<string | null>(null);
+
+  const activeUserAccount = useMemo(() => {
+    if (!userAccountStore.activeAccountId) return null;
+    return (
+      userAccountStore.accounts.find((a) => a.id === userAccountStore.activeAccountId) || null
+    );
+  }, [userAccountStore]);
+
   const getAdminRequestHeaders = useCallback((extra?: Record<string, string>): HeadersInit => {
     const headers: Record<string, string> = {
       'X-Requested-With': 'TBGM-Admin',
@@ -322,7 +589,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return headers;
   }, []);
 
-  // Music state — automatically plays on site entry when autoPlayMusic is enabled (default: true)
+  // Music state — automatically plays on site entry when autoPlayMusic is enabled (default: true),
+  // while respecting both the instant Sleep-Until-06:00 mode and customizable Daily Off / 06:00 On schedule.
   const [autoPlayMusic, setAutoPlayMusicState] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('tbgm_music_autoplay');
@@ -333,11 +601,117 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const autoPlayMusicRef = useRef(autoPlayMusic);
   autoPlayMusicRef.current = autoPlayMusic;
+
+  const [musicOffTime, setMusicOffTimeState] = useState<{ hour: number; minute: number }>(() => {
+    try {
+      const saved = window.localStorage.getItem('tbgm_music_off_time');
+      if (saved && /^\d{1,2}:\d{1,2}$/.test(saved)) {
+        const [h, m] = saved.split(':').map(Number);
+        if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+          return { hour: h, minute: m };
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return { hour: 21, minute: 0 };
+  });
+  const musicOffTimeRef = useRef(musicOffTime);
+  musicOffTimeRef.current = musicOffTime;
+
+  const [musicAutoScheduleEnabled, setMusicAutoScheduleEnabledState] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('tbgm_music_auto_schedule');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const musicAutoScheduleRef = useRef(musicAutoScheduleEnabled);
+  musicAutoScheduleRef.current = musicAutoScheduleEnabled;
+
+  const [musicSleepUntilTs, setMusicSleepUntilTsState] = useState<number>(() => {
+    try {
+      const raw = Number(window.localStorage.getItem('tbgm_music_sleep_until_ts') || 0);
+      if (Number.isFinite(raw) && raw > Date.now()) {
+        return raw;
+      }
+      if (raw > 0) {
+        window.localStorage.removeItem('tbgm_music_sleep_until_ts');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 0;
+  });
+  const musicSleepUntilRef = useRef(musicSleepUntilTs);
+  musicSleepUntilRef.current = musicSleepUntilTs;
+
+  const initialQuiet = isMusicQuietHours(
+    new Date(),
+    musicOffTime.hour,
+    musicOffTime.minute,
+    6,
+    0
+  );
+  const [isMusicQuietWindow, setIsMusicQuietWindow] = useState<boolean>(initialQuiet);
+  const lastSchedulePeriodRef = useRef<'quiet' | 'open'>(initialQuiet ? 'quiet' : 'open');
+  const autoMutedByNightScheduleRef = useRef<boolean>(initialQuiet);
+
   const userPausedMusicRef = useRef(false);
   const [currentTrackId, setCurrentTrackId] = useState<string>('track-1');
-  const [isPlayingMusic, setIsPlayingMusic] = useState<boolean>(() => autoPlayMusic);
-  const [musicAwaitingInteraction, setMusicAwaitingInteraction] = useState<boolean>(() => autoPlayMusic);
+  const [isPlayingMusic, setIsPlayingMusic] = useState<boolean>(() => {
+    if (musicSleepUntilTs > Date.now()) return false;
+    try {
+      const autoSaved = window.localStorage.getItem('tbgm_music_autoplay');
+      const autoOn = autoSaved === null ? true : autoSaved === 'true';
+      const schedSaved = window.localStorage.getItem('tbgm_music_auto_schedule');
+      const schedOn = schedSaved === null ? true : schedSaved === 'true';
+      return autoOn && !(schedOn && initialQuiet);
+    } catch {
+      return !initialQuiet;
+    }
+  });
+  const [musicAwaitingInteraction, setMusicAwaitingInteraction] = useState<boolean>(() => {
+    if (musicSleepUntilTs > Date.now()) return false;
+    try {
+      const autoSaved = window.localStorage.getItem('tbgm_music_autoplay');
+      const autoOn = autoSaved === null ? true : autoSaved === 'true';
+      const schedSaved = window.localStorage.getItem('tbgm_music_auto_schedule');
+      const schedOn = schedSaved === null ? true : schedSaved === 'true';
+      return autoOn && !(schedOn && initialQuiet);
+    } catch {
+      return !initialQuiet;
+    }
+  });
   const [musicVolume, setMusicVolumeState] = useState(0.45);
+  const [sealBgmEnabled, setSealBgmEnabledState] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('tbgm_seal_bgm_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const setSealBgmEnabled = useCallback((enabled: boolean) => {
+    setSealBgmEnabledState(enabled);
+    try {
+      window.localStorage.setItem('tbgm_seal_bgm_enabled', String(enabled));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+  const sealBgmActive = userAccountModalOpen && sealBgmEnabled;
+
+  const clearMusicSleepHold = useCallback(() => {
+    setMusicSleepUntilTsState(0);
+    musicSleepUntilRef.current = 0;
+    try {
+      window.localStorage.removeItem('tbgm_music_sleep_until_ts');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const setAutoPlayMusic = useCallback((enabled: boolean) => {
     setAutoPlayMusicState(enabled);
@@ -348,6 +722,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Ignore storage errors in restricted WebViews
     }
     if (enabled && entertainmentRef.current.musicTracks.length > 0) {
+      if (musicSleepUntilRef.current > Date.now()) {
+        return;
+      }
+      const quietNow = isMusicQuietHours(
+        new Date(),
+        musicOffTimeRef.current.hour,
+        musicOffTimeRef.current.minute,
+        6,
+        0
+      );
+      if (musicAutoScheduleRef.current && quietNow) {
+        return;
+      }
       userPausedMusicRef.current = false;
       setIsPlayingMusic(true);
       void bakeryAudio.unlock().then((unlocked) => {
@@ -359,6 +746,98 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Quick search & isolated toast actions (toasts state no longer re-renders BakeryContext tree)
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const { pushToast, dismissToast } = useToastActions();
+
+  const setMusicSleepUntil6am = useCallback(
+    (enabled: boolean) => {
+      if (enabled) {
+        const now = new Date();
+        const targetTs = getNextMorningOpenTimestamp(now, 6, 0);
+        setMusicSleepUntilTsState(targetTs);
+        musicSleepUntilRef.current = targetTs;
+        try {
+          window.localStorage.setItem('tbgm_music_sleep_until_ts', String(targetTs));
+        } catch {
+          // Ignore storage errors
+        }
+        userPausedMusicRef.current = false;
+        autoMutedByNightScheduleRef.current = true;
+        setIsPlayingMusic(false);
+        setMusicAwaitingInteraction(false);
+        bakeryAudio.stop();
+        const isBefore6Today = now.getHours() < 6;
+        pushToast(
+          `🌙 Đã tự động tắt nhạc! Đúng 06:00 sáng ${isBefore6Today ? 'hôm nay' : 'ngày mai'} sẽ tự mở lại 🎵`,
+          'info'
+        );
+      } else {
+        clearMusicSleepHold();
+        autoMutedByNightScheduleRef.current = false;
+        pushToast('🎵 Đã tắt chế độ ngủ chờ 06:00 sáng.', 'info');
+      }
+    },
+    [clearMusicSleepHold, pushToast]
+  );
+
+  const setMusicOffTime = useCallback(
+    (hour: number, minute: number) => {
+      const h = Math.max(0, Math.min(23, Math.floor(hour)));
+      const m = Math.max(0, Math.min(59, Math.floor(minute)));
+      setMusicOffTimeState({ hour: h, minute: m });
+      musicOffTimeRef.current = { hour: h, minute: m };
+      const label = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      try {
+        window.localStorage.setItem('tbgm_music_off_time', label);
+      } catch {
+        // Ignore storage errors
+      }
+      const quiet = isMusicQuietHours(new Date(), h, m, 6, 0);
+      setIsMusicQuietWindow(quiet);
+      lastSchedulePeriodRef.current = quiet ? 'quiet' : 'open';
+      if (musicAutoScheduleRef.current && quiet) {
+        autoMutedByNightScheduleRef.current = true;
+        setIsPlayingMusic(false);
+        setMusicAwaitingInteraction(false);
+        bakeryAudio.stop();
+        pushToast(`⏰ Đã đặt giờ tự tắt nhạc lúc ${label} · Đúng 06:00 mở lại (đang trong giờ nghỉ).`, 'info');
+      } else {
+        pushToast(`⏰ Đã đặt lịch hằng ngày: tự tắt lúc ${label} · mở lại đúng 06:00 sáng!`, 'sparkle');
+      }
+    },
+    [pushToast]
+  );
+
+  const setMusicAutoScheduleEnabled = useCallback(
+    (enabled: boolean) => {
+      setMusicAutoScheduleEnabledState(enabled);
+      musicAutoScheduleRef.current = enabled;
+      try {
+        window.localStorage.setItem('tbgm_music_auto_schedule', String(enabled));
+      } catch {
+        // Ignore storage errors in restricted WebViews
+      }
+      const { hour, minute } = musicOffTimeRef.current;
+      const offLabel = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+      const quiet = isMusicQuietHours(new Date(), hour, minute, 6, 0);
+      setIsMusicQuietWindow(quiet);
+      lastSchedulePeriodRef.current = quiet ? 'quiet' : 'open';
+      if (enabled && quiet) {
+        autoMutedByNightScheduleRef.current = true;
+        setIsPlayingMusic(false);
+        setMusicAwaitingInteraction(false);
+        bakeryAudio.stop();
+        pushToast(
+          `⏰ Đã bật lịch tự động (tắt ${offLabel} · mở đúng 06:00). Hiện đang là giờ nghỉ!`,
+          'info'
+        );
+      } else if (enabled) {
+        pushToast(`⏰ Đã bật lịch tự động: tự tắt ${offLabel}, mở lại đúng 06:00 sáng!`, 'sparkle');
+      } else {
+        autoMutedByNightScheduleRef.current = false;
+        pushToast('⏰ Đã tắt lịch tự động hằng ngày cho nhạc nền.', 'info');
+      }
+    },
+    [pushToast]
+  );
 
   // Dynamic Random Background Color Engine
   const [bgIndex, setBgIndex] = useState(0);
@@ -417,6 +896,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updatedAt?: number;
         characters?: Character[];
         collections?: CollectionItem[];
+        deletedCollectionIds?: string[];
         worlds?: WorldItem[];
         tags?: TagItem[];
         deletedTagNames?: string[];
@@ -449,11 +929,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           void dbService.saveCharacters(mergedChars);
         }
       }
-      if (Array.isArray(data.collections) && data.collections.length > 0) {
-        setCollections(data.collections);
-        if (!isAdminSession) {
-          void dbService.saveCollections(data.collections);
-        }
+      const mergedDeletedColIds = sanitizeDeletedCollectionIds([
+        ...deletedCollectionIdsRef.current,
+        ...(Array.isArray(data.deletedCollectionIds) ? data.deletedCollectionIds : []),
+      ]);
+      deletedCollectionIdsRef.current = mergedDeletedColIds;
+      setDeletedCollectionIds(mergedDeletedColIds);
+      void dbService.saveDeletedCollectionIds(mergedDeletedColIds);
+
+      if (Array.isArray(data.collections)) {
+        const cleanedCollections = filterDeletedCollections(data.collections, mergedDeletedColIds);
+        collectionsRef.current = cleanedCollections;
+        setCollections(cleanedCollections);
+        void dbService.saveCollections(cleanedCollections);
       }
       if (Array.isArray(data.worlds) && data.worlds.length > 0) {
         setWorlds(data.worlds);
@@ -490,36 +978,115 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  const syncMissingMusicToServer = useCallback(
+    async (
+      tracks: MusicTrack[],
+      deletedPresetIds: string[],
+      deletedTrackIds: string[]
+    ) => {
+      if (!isAdminRef.current || musicSyncInFlightRef.current) return;
+      musicSyncInFlightRef.current = true;
+      try {
+        const res = await fetch('/api/music/tracks/sync', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ tracks, deletedPresetIds, deletedTrackIds }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          tracks?: MusicTrack[];
+          deletedPresetIds?: string[];
+          deletedTrackIds?: string[];
+        };
+        if (Array.isArray(data.tracks)) {
+          const nextDeletedPresets = Array.isArray(data.deletedPresetIds)
+            ? data.deletedPresetIds
+            : deletedPresetIds;
+          const nextDeletedTracks = Array.isArray(data.deletedTrackIds)
+            ? data.deletedTrackIds
+            : deletedTrackIds;
+          serverMusicTracksRef.current = {
+            tracks: data.tracks,
+            deletedPresetIds: nextDeletedPresets,
+            deletedTrackIds: nextDeletedTracks,
+          };
+          writeMusicVault(data.tracks, nextDeletedPresets, nextDeletedTracks);
+        }
+      } catch {
+        // Keep local vault safe; will retry automatically next time
+      } finally {
+        musicSyncInFlightRef.current = false;
+      }
+    },
+    [getAdminRequestHeaders]
+  );
+
   const refreshSharedMusicTracks = useCallback(async () => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
-      const res = await fetch('/api/music/tracks', { signal: controller.signal });
+      const res = await fetch('/api/music/tracks', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       if (!res.ok) return;
       const data = (await res.json()) as {
         tracks?: MusicTrack[];
         deletedPresetIds?: string[];
+        deletedTrackIds?: string[];
       };
       if (!Array.isArray(data.tracks)) return;
       const serverTracks = data.tracks;
-      const deletedPresetIds = Array.isArray(data.deletedPresetIds)
+      const serverDeletedPresetIds = Array.isArray(data.deletedPresetIds)
         ? data.deletedPresetIds
         : [];
-      serverMusicTracksRef.current = { tracks: serverTracks, deletedPresetIds };
+      const serverDeletedTrackIds = Array.isArray(data.deletedTrackIds)
+        ? data.deletedTrackIds
+        : [];
 
       const prevEnt = entertainmentRef.current;
-      const prevTrackSig = prevEnt.musicTracks.map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}`).join('|');
-      const nextTrackSig = serverTracks.map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}`).join('|');
-      const prevDelSig = (prevEnt.deletedPresetTrackIds || []).join('|');
-      const nextDelSig = deletedPresetIds.join('|');
+      const vault = readMusicVault();
+      const merged = mergeMusicStates({
+        serverTracks,
+        localTracks: prevEnt.musicTracks,
+        vaultTracks: vault.tracks,
+        deletedPresetIdsLists: [
+          serverDeletedPresetIds,
+          prevEnt.deletedPresetTrackIds,
+          vault.deletedPresetIds,
+        ],
+        deletedTrackIdsLists: [
+          serverDeletedTrackIds,
+          prevEnt.deletedTrackIds,
+          vault.deletedTrackIds,
+        ],
+      });
+
+      serverMusicTracksRef.current = {
+        tracks: merged.tracks,
+        deletedPresetIds: merged.deletedPresetIds,
+        deletedTrackIds: merged.deletedTrackIds,
+      };
+      writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
+
+      const prevTrackSig = prevEnt.musicTracks
+        .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
+        .join('|');
+      const nextTrackSig = merged.tracks
+        .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
+        .join('|');
+      const prevDelSig = `${(prevEnt.deletedPresetTrackIds || []).join('|')}#${(prevEnt.deletedTrackIds || []).join('|')}`;
+      const nextDelSig = `${merged.deletedPresetIds.join('|')}#${merged.deletedTrackIds.join('|')}`;
 
       if (prevTrackSig !== nextTrackSig || prevDelSig !== nextDelSig) {
         const nextEnt: EntertainmentState = {
           ...prevEnt,
-          musicTracks: serverTracks,
-          deletedPresetTrackIds: deletedPresetIds,
+          musicTracks: merged.tracks,
+          deletedPresetTrackIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
           favoriteTrackIds: prevEnt.favoriteTrackIds.filter((id) =>
-            serverTracks.some((t) => t.id === id)
+            merged.tracks.some((t) => t.id === id)
           ),
         };
         setEntertainment(nextEnt);
@@ -527,7 +1094,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       setCurrentTrackId((prevId) => {
-        if (serverTracks.length === 0) {
+        if (merged.tracks.length === 0) {
           setIsPlayingMusic(false);
           setMusicAwaitingInteraction(false);
           return '';
@@ -535,46 +1102,254 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (autoPlayMusicRef.current && !userPausedMusicRef.current) {
           setIsPlayingMusic(true);
         }
-        if (prevId && serverTracks.some((t) => t.id === prevId)) {
+        if (prevId && merged.tracks.some((t) => t.id === prevId)) {
           return prevId;
         }
-        return serverTracks[0].id;
+        return merged.tracks[0].id;
       });
+
+      // Automatically heal the server store if it restarted and lost Admin-added tracks or tombstones
+      const serverMissingTombstones =
+        merged.deletedPresetIds.length > serverDeletedPresetIds.length ||
+        merged.deletedTrackIds.length > serverDeletedTrackIds.length;
+      if (
+        isAdminRef.current &&
+        (merged.serverMissingCustomTracks.length > 0 || serverMissingTombstones)
+      ) {
+        void syncMissingMusicToServer(
+          merged.tracks,
+          merged.deletedPresetIds,
+          merged.deletedTrackIds
+        );
+      }
     } catch {
       // Keep cached local tracks when offline
     } finally {
       window.clearTimeout(timer);
     }
-  }, []);
+  }, [syncMissingMusicToServer]);
+
+  const syncPermanentProgressToServer = useCallback(
+    async (
+      ent: EntertainmentState,
+      opts?: { explicitEquip?: boolean; useKeepalive?: boolean }
+    ) => {
+      try {
+        const res = await fetch('/api/permanent-progress', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: opts?.useKeepalive ?? true,
+          body: JSON.stringify({
+            ownedAvatarFrames: ent.ownedAvatarFrames || [],
+            equippedAvatarFrameId: ent.equippedAvatarFrameId ?? null,
+            checkedDaysByMonth: ent.checkedDaysByMonth || {},
+            checkInStreak: ent.checkInStreak || 0,
+            explicitEquip: opts?.explicitEquip === true,
+          }),
+        });
+        if (!res.ok) return;
+        const serverSaved = (await res.json()) as PermanentProgressVault;
+        if (serverSaved && typeof serverSaved === 'object') {
+          serverPermanentProgressRef.current = serverSaved;
+          writePermanentProgressVault(serverSaved, {
+            explicitEquip: opts?.explicitEquip === true,
+          });
+        }
+      } catch {
+        // Local micro-vault + IndexedDB already saved cleanly; will auto-heal next sync
+      }
+    },
+    []
+  );
+
+  const refreshPermanentProgress = useCallback(async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    try {
+      const res = await fetch('/api/permanent-progress', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!res.ok) return;
+      const serverData = (await res.json()) as Partial<PermanentProgressVault>;
+      const serverFrames = Array.isArray(serverData.ownedAvatarFrames)
+        ? serverData.ownedAvatarFrames
+        : [];
+      const serverCheckedByMonth =
+        serverData.checkedDaysByMonth && typeof serverData.checkedDaysByMonth === 'object'
+          ? serverData.checkedDaysByMonth
+          : {};
+      const serverStreak =
+        typeof serverData.checkInStreak === 'number' && Number.isFinite(serverData.checkInStreak)
+          ? Math.floor(serverData.checkInStreak)
+          : 0;
+      const serverEquipped =
+        typeof serverData.equippedAvatarFrameId === 'string'
+          ? serverData.equippedAvatarFrameId
+          : null;
+
+      const normalizedServer: PermanentProgressVault = {
+        ownedAvatarFrames: serverFrames,
+        equippedAvatarFrameId: serverEquipped,
+        checkedDaysByMonth: serverCheckedByMonth,
+        checkInStreak: serverStreak,
+        updatedAt:
+          typeof serverData.updatedAt === 'number' ? serverData.updatedAt : Date.now(),
+      };
+      serverPermanentProgressRef.current = normalizedServer;
+
+      if (!dbHydratedRef.current) {
+        return;
+      }
+
+      const prevEnt = entertainmentRef.current;
+      const localVault = readPermanentProgressVault();
+      const mergedEnt = normalizeEntertainmentState(prevEnt, {
+        fallbackOwnedFrames: [
+          ...serverFrames,
+          ...(localVault?.ownedAvatarFrames || []),
+        ],
+        fallbackEquippedFrameId:
+          prevEnt.equippedAvatarFrameId ??
+          localVault?.equippedAvatarFrameId ??
+          serverEquipped,
+        extraCheckedDaysByMonth: {
+          ...serverCheckedByMonth,
+          ...(localVault?.checkedDaysByMonth || {}),
+        },
+        extraCheckInStreak: Math.max(serverStreak, localVault?.checkInStreak ?? 0),
+      });
+
+      const prevFrameSig = (prevEnt.ownedAvatarFrames || []).join('|');
+      const nextFrameSig = (mergedEnt.ownedAvatarFrames || []).join('|');
+      const prevCheckedSig = JSON.stringify(prevEnt.checkedDaysByMonth || {});
+      const nextCheckedSig = JSON.stringify(mergedEnt.checkedDaysByMonth || {});
+      const equipRestored =
+        !prevEnt.equippedAvatarFrameId && Boolean(mergedEnt.equippedAvatarFrameId);
+
+      if (
+        prevFrameSig !== nextFrameSig ||
+        prevCheckedSig !== nextCheckedSig ||
+        mergedEnt.checkInStreak !== prevEnt.checkInStreak ||
+        equipRestored
+      ) {
+        entertainmentRef.current = mergedEnt;
+        setEntertainment(mergedEnt);
+        writePermanentProgressVault(mergedEnt);
+        void dbService.saveEntertainment(mergedEnt);
+      }
+
+      // Self-heal server disk if local storage has frames or check-in days server doesn't have yet
+      const serverFrameSet = new Set(serverFrames);
+      const localHasMoreFrames = (mergedEnt.ownedAvatarFrames || []).some(
+        (id) => !serverFrameSet.has(id)
+      );
+      const localHasMoreCheckedDays = Object.entries(
+        mergedEnt.checkedDaysByMonth || {}
+      ).some(([mKey, days]) => {
+        const srvSet = new Set(serverCheckedByMonth[mKey] || []);
+        return days.some((d) => !srvSet.has(d));
+      });
+      const localHasEquipMissingOnServer =
+        Boolean(mergedEnt.equippedAvatarFrameId) && !serverEquipped;
+
+      if (
+        localHasMoreFrames ||
+        localHasMoreCheckedDays ||
+        localHasEquipMissingOnServer ||
+        mergedEnt.checkInStreak > serverStreak
+      ) {
+        void syncPermanentProgressToServer(mergedEnt);
+      }
+    } catch {
+      // Keep cached local vault & IDB cleanly when offline
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }, [syncPermanentProgressToServer]);
 
   const loadDatabase = useCallback(async () => {
     setDbError(null);
-    // Start public catalog & shared music fetches immediately in parallel (never wait on IDB or Auth)
+    // Start public catalog, shared music & permanent progress fetches immediately in parallel
     const remoteSyncPromise = Promise.allSettled([
       refreshPublicCatalog(true),
       refreshSharedMusicTracks(),
+      refreshPermanentProgress(),
     ]);
 
     try {
-      const data = await dbService.loadAll();
-      const normalizedEnt = normalizeEntertainmentState(data.entertainment);
-      const deletedPresetSet = new Set(normalizedEnt.deletedPresetTrackIds || []);
-      const cleanedTracks = normalizedEnt.musicTracks.filter(
-        (t) => !deletedPresetSet.has(t.id)
-      );
+      const [data, savedUserAccounts] = await Promise.all([
+        dbService.loadAll(),
+        dbService.loadDeviceUserAccounts(),
+      ]);
+      const validActiveId =
+        savedUserAccounts.activeAccountId &&
+        savedUserAccounts.accounts.some((a) => a.id === savedUserAccounts.activeAccountId)
+          ? savedUserAccounts.activeAccountId
+          : savedUserAccounts.accounts[0]?.id || null;
+      const hydratedAccountStore: DeviceUserAccountStore = {
+        activeAccountId: validActiveId,
+        accounts: savedUserAccounts.accounts,
+      };
+      userAccountStoreRef.current = hydratedAccountStore;
+      setUserAccountStore(hydratedAccountStore);
+      if (!validActiveId && !hasPromptedUserGateRef.current) {
+        hasPromptedUserGateRef.current = true;
+        setUserAccountModalOpen(true);
+      }
+      const remotePermanent = serverPermanentProgressRef.current;
+      const localPermanentVault = readPermanentProgressVault();
+      const normalizedEnt = normalizeEntertainmentState(data.entertainment, {
+        fallbackOwnedFrames: [
+          ...(remotePermanent?.ownedAvatarFrames || []),
+          ...(localPermanentVault?.ownedAvatarFrames || []),
+        ],
+        fallbackEquippedFrameId:
+          data.entertainment.equippedAvatarFrameId ??
+          localPermanentVault?.equippedAvatarFrameId ??
+          remotePermanent?.equippedAvatarFrameId,
+        accountFrameIds: savedUserAccounts.accounts.map((a) => a.frameId),
+        extraCheckedDaysByMonth: {
+          ...(remotePermanent?.checkedDaysByMonth || {}),
+          ...(localPermanentVault?.checkedDaysByMonth || {}),
+        },
+        extraCheckInStreak: Math.max(
+          remotePermanent?.checkInStreak ?? 0,
+          localPermanentVault?.checkInStreak ?? 0
+        ),
+      });
       const todayKey = getLocalDateKey();
       const storedQuestDate = normalizedEnt.dailyQuestsDate;
       const shouldResetQuests = Boolean(storedQuestDate && storedQuestDate !== todayKey);
       const needsQuestDateInit = !storedQuestDate;
       const remoteMusic = serverMusicTracksRef.current;
-      const effectiveTracks = remoteMusic ? remoteMusic.tracks : cleanedTracks;
-      const effectiveDeletedPresetIds = remoteMusic
-        ? remoteMusic.deletedPresetIds
-        : normalizedEnt.deletedPresetTrackIds;
+      const vault = readMusicVault();
+
+      const mergedMusic = mergeMusicStates({
+        serverTracks: remoteMusic?.tracks,
+        localTracks: normalizedEnt.musicTracks,
+        vaultTracks: vault.tracks,
+        deletedPresetIdsLists: [
+          remoteMusic?.deletedPresetIds,
+          normalizedEnt.deletedPresetTrackIds,
+          vault.deletedPresetIds,
+        ],
+        deletedTrackIdsLists: [
+          remoteMusic?.deletedTrackIds,
+          normalizedEnt.deletedTrackIds,
+          vault.deletedTrackIds,
+        ],
+      });
+      const effectiveTracks = mergedMusic.tracks;
+      const effectiveDeletedPresetIds = mergedMusic.deletedPresetIds;
+      const effectiveDeletedTrackIds = mergedMusic.deletedTrackIds;
+      writeMusicVault(effectiveTracks, effectiveDeletedPresetIds, effectiveDeletedTrackIds);
+
       const cleanedEntertainment: EntertainmentState = {
         ...normalizedEnt,
         musicTracks: effectiveTracks,
         deletedPresetTrackIds: effectiveDeletedPresetIds,
+        deletedTrackIds: effectiveDeletedTrackIds,
         favoriteTrackIds: normalizedEnt.favoriteTrackIds.filter((id) =>
           effectiveTracks.some((t) => t.id === id)
         ),
@@ -585,11 +1360,65 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? normalizedEnt.dailyQuests
             : createFreshDailyQuests(),
       };
-      if (shouldResetQuests || needsQuestDateInit || remoteMusic) {
+      const permanentRecoveredFromVaultOrServer =
+        (normalizedEnt.ownedAvatarFrames?.length ?? 0) >
+          (data.entertainment.ownedAvatarFrames?.length ?? 0) ||
+        JSON.stringify(normalizedEnt.checkedDaysByMonth || {}) !==
+          JSON.stringify(data.entertainment.checkedDaysByMonth || {}) ||
+        normalizedEnt.checkInStreak !== data.entertainment.checkInStreak ||
+        normalizedEnt.equippedAvatarFrameId !== data.entertainment.equippedAvatarFrameId;
+
+      if (
+        shouldResetQuests ||
+        needsQuestDateInit ||
+        remoteMusic ||
+        mergedMusic.serverMissingCustomTracks.length > 0 ||
+        permanentRecoveredFromVaultOrServer
+      ) {
         void dbService.saveEntertainment(cleanedEntertainment);
       }
+      writePermanentProgressVault(cleanedEntertainment);
 
-      // If remote public catalog already hydrated faster than IDB, only merge local favorite flags
+      if (isAdminRef.current && mergedMusic.serverMissingCustomTracks.length > 0) {
+        void syncMissingMusicToServer(
+          effectiveTracks,
+          effectiveDeletedPresetIds,
+          effectiveDeletedTrackIds
+        );
+      }
+
+      if (remotePermanent) {
+        const srvFrameSet = new Set(remotePermanent.ownedAvatarFrames || []);
+        const localHasMoreFrames = (cleanedEntertainment.ownedAvatarFrames || []).some(
+          (id) => !srvFrameSet.has(id)
+        );
+        const localHasMoreChecked = Object.entries(
+          cleanedEntertainment.checkedDaysByMonth || {}
+        ).some(([mKey, days]) => {
+          const srvSet = new Set(remotePermanent.checkedDaysByMonth?.[mKey] || []);
+          return days.some((d) => !srvSet.has(d));
+        });
+        const localHasEquipMissing =
+          Boolean(cleanedEntertainment.equippedAvatarFrameId) &&
+          !remotePermanent.equippedAvatarFrameId;
+        if (
+          localHasMoreFrames ||
+          localHasMoreChecked ||
+          localHasEquipMissing ||
+          cleanedEntertainment.checkInStreak > remotePermanent.checkInStreak
+        ) {
+          void syncPermanentProgressToServer(cleanedEntertainment);
+        }
+      }
+
+      // If remote public catalog already hydrated faster than IDB, only merge local favorite flags and collection tombstones
+      const mergedLocalDeletedCols = sanitizeDeletedCollectionIds([
+        ...deletedCollectionIdsRef.current,
+        ...data.deletedCollectionIds,
+      ]);
+      deletedCollectionIdsRef.current = mergedLocalDeletedCols;
+      setDeletedCollectionIds(mergedLocalDeletedCols);
+
       if (serverCatalogInitializedRef.current) {
         const localFavIds = new Set(data.characters.filter((c) => c.favorite).map((c) => c.id));
         if (localFavIds.size > 0) {
@@ -597,9 +1426,24 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             prev.map((c) => (localFavIds.has(c.id) ? { ...c, favorite: true } : c))
           );
         }
+        if (mergedLocalDeletedCols.length > 0) {
+          setCollections((prev) => {
+            const cleaned = filterDeletedCollections(prev, mergedLocalDeletedCols);
+            if (cleaned.length !== prev.length) {
+              collectionsRef.current = cleaned;
+              void dbService.saveCollections(cleaned);
+            }
+            return cleaned;
+          });
+        }
       } else {
+        const cleanedCollections = filterDeletedCollections(
+          data.collections,
+          mergedLocalDeletedCols
+        );
         setCharacters(data.characters);
-        setCollections(data.collections);
+        collectionsRef.current = cleanedCollections;
+        setCollections(cleanedCollections);
         setWorlds(data.worlds);
         setTags(data.tags);
         setDeletedTagNames(data.deletedTagNames);
@@ -608,11 +1452,25 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setTemplates(data.templates);
       setChats(data.chats);
       setSettings(data.settings);
+      entertainmentRef.current = cleanedEntertainment;
       setEntertainment(cleanedEntertainment);
       ensureLeaderboardBaseline(cleanedEntertainment);
       setBackups(data.backups);
-      setCurrentTrackId((prev) => prev || cleanedTracks[0]?.id || '');
+      setCurrentTrackId((prev) => prev || effectiveTracks[0]?.id || '');
       dbHydratedRef.current = true;
+
+      if (validActiveId) {
+        const claimedMap = cleanedEntertainment.luckyGiftClaimedAccountDates || {};
+        if (
+          claimedMap[validActiveId] !== todayKey &&
+          hasAutoPromptedLuckyGiftTodayRef.current !== `${validActiveId}:${todayKey}`
+        ) {
+          hasAutoPromptedLuckyGiftTodayRef.current = `${validActiveId}:${todayKey}`;
+          window.setTimeout(() => {
+            setLuckyGiftModalOpen(true);
+          }, 420);
+        }
+      }
     } catch {
       // Never lock guests out if browser storage is restricted; keep defaults cleanly
       dbHydratedRef.current = true;
@@ -621,7 +1479,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     await remoteSyncPromise;
-  }, [refreshPublicCatalog, refreshSharedMusicTracks]);
+  }, [
+    refreshPublicCatalog,
+    refreshSharedMusicTracks,
+    refreshPermanentProgress,
+    syncMissingMusicToServer,
+    syncPermanentProgressToServer,
+  ]);
 
   // Automatically reset Daily Mission & unlock today's Check-In every day at 00:00 local midnight (for both Admin & Guests)
   useEffect(() => {
@@ -724,7 +1588,62 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
 
-  // Flush any debounced entertainment or settings save before tab closes
+  // Whenever Admin logs in / restores session, reconcile & self-heal any local tracks missing from server
+  useEffect(() => {
+    if (adminStatus.authenticated) {
+      void refreshSharedMusicTracks();
+    }
+  }, [adminStatus.authenticated, refreshSharedMusicTracks]);
+
+  const publishCatalogNow = useCallback(
+    (overrides?: {
+      characters?: Character[];
+      collections?: CollectionItem[];
+      deletedCollectionIds?: string[];
+      worlds?: WorldItem[];
+      tags?: TagItem[];
+      deletedTagNames?: string[];
+      useKeepalive?: boolean;
+    }) => {
+      if (!isAdminRef.current) return;
+      const bodyStr = JSON.stringify({
+        characters: overrides?.characters ?? charactersRef.current,
+        collections: overrides?.collections ?? collectionsRef.current,
+        deletedCollectionIds: overrides?.deletedCollectionIds ?? deletedCollectionIdsRef.current,
+        worlds: overrides?.worlds ?? worldsRef.current,
+        tags: overrides?.tags ?? tagsRef.current,
+        deletedTagNames: overrides?.deletedTagNames ?? deletedTagNamesRef.current,
+      });
+      // Browser fetch keepalive caps payload around 64KB; use it when safe so instant reloads never drop the request
+      const allowKeepalive = Boolean(overrides?.useKeepalive) && bodyStr.length < 60000;
+      void fetch('/api/public/catalog', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        keepalive: allowKeepalive,
+        headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+        body: bodyStr,
+      })
+        .then(async (r) => {
+          if (r.ok) {
+            serverCatalogInitializedRef.current = true;
+            try {
+              const resData = (await r.json()) as { updatedAt?: number };
+              if (typeof resData.updatedAt === 'number') {
+                serverCatalogUpdatedAtRef.current = resData.updatedAt;
+              }
+            } catch {
+              // Ignore body parse errors
+            }
+          }
+        })
+        .catch(() => {
+          // Ignore transient network errors
+        });
+    },
+    [getAdminRequestHeaders]
+  );
+
+  // Flush any debounced entertainment, settings, or catalog save before tab closes
   useEffect(() => {
     const flushPendingSaves = () => {
       if (entSaveTimerRef.current) {
@@ -737,6 +1656,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         settingsSaveTimerRef.current = null;
         void dbService.saveSettings(settingsRef.current);
       }
+      if (publishTimerRef.current !== null && isAdminRef.current && dbHydratedRef.current) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+        publishCatalogNow({ useKeepalive: true });
+      }
     };
     window.addEventListener('pagehide', flushPendingSaves);
     window.addEventListener('beforeunload', flushPendingSaves);
@@ -745,7 +1669,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.removeEventListener('beforeunload', flushPendingSaves);
       flushPendingSaves();
     };
-  }, []);
+  }, [publishCatalogNow]);
 
   // Automatically publish Chủ Tiệm's catalog changes to server so ALL guest emails see them
   useEffect(() => {
@@ -754,32 +1678,24 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.clearTimeout(publishTimerRef.current);
     }
     publishTimerRef.current = window.setTimeout(() => {
-      if (!isAdminRef.current) return;
-      void fetch('/api/public/catalog', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          characters,
-          collections,
-          worlds,
-          tags,
-          deletedTagNames,
-        }),
-      })
-        .then((r) => {
-          if (r.ok) serverCatalogInitializedRef.current = true;
-        })
-        .catch(() => {
-          // Ignore transient network errors
-        });
+      publishTimerRef.current = null;
+      publishCatalogNow();
     }, 500);
     return () => {
       if (publishTimerRef.current) {
         window.clearTimeout(publishTimerRef.current);
       }
     };
-  }, [adminStatus.authenticated, characters, collections, worlds, tags, deletedTagNames, getAdminRequestHeaders]);
+  }, [
+    adminStatus.authenticated,
+    characters,
+    collections,
+    deletedCollectionIds,
+    worlds,
+    tags,
+    deletedTagNames,
+    publishCatalogNow,
+  ]);
 
   // Apply theme, preset accent, or unlimited custom color theme CSS variables immediately
   useEffect(() => {
@@ -917,20 +1833,39 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [musicVolume]);
 
   // Music synth playback sync & automatic startup when entering the web
-  useEffect(() => {
-    const track =
+  const activeTrackForPlayback = useMemo(
+    () =>
       entertainment.musicTracks.find((t) => t.id === currentTrackId) ||
-      entertainment.musicTracks[0];
+      entertainment.musicTracks[0],
+    [entertainment.musicTracks, currentTrackId]
+  );
+  const activeTrackId = activeTrackForPlayback?.id || '';
+  const activeTrackYoutubeId = activeTrackForPlayback?.youtubeId || '';
+  const activeTrackPreset = activeTrackForPlayback?.melodyPreset || 'musicbox';
 
-    if (!isPlayingMusic || !track) {
+  useEffect(() => {
+    if (sealBgmActive) {
+      bakeryAudio.stop();
+      return;
+    }
+    if (!isPlayingMusic || !activeTrackId) {
       bakeryAudio.stop();
       setMusicAwaitingInteraction(false);
       return;
     }
 
-    if (!track.youtubeId) {
+    if (!activeTrackYoutubeId) {
       bakeryAudio.setVolume(musicVolume);
-      bakeryAudio.start(track.melodyPreset || 'musicbox');
+      bakeryAudio.start(activeTrackPreset, () => {
+        if (userPausedMusicRef.current) return;
+        const list = entertainmentRef.current.musicTracks;
+        if (list.length <= 1) return;
+        setCurrentTrackId((prevId) => {
+          const idx = list.findIndex((t) => t.id === prevId);
+          return list[(idx + 1) % list.length].id;
+        });
+        setIsPlayingMusic(true);
+      });
       let cancelled = false;
       void bakeryAudio.unlock().then((unlocked) => {
         if (!cancelled) {
@@ -951,7 +1886,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // YouTube track active: stop synth engine cleanly
     bakeryAudio.stop();
     return undefined;
-  }, [isPlayingMusic, currentTrackId, entertainment.musicTracks]);
+  }, [sealBgmActive, isPlayingMusic, activeTrackId, activeTrackYoutubeId, activeTrackPreset]);
 
   // Stop synth cleanly only when provider unmounts
   useEffect(() => {
@@ -959,6 +1894,135 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       bakeryAudio.stop();
     };
   }, []);
+
+  // Exact Sleep-Until-06:00 AM & Daily Off-Time / 06:00 AM Background Music Scheduler
+  useEffect(() => {
+    let exactTimeoutId: number | null = null;
+
+    const scheduleExactBoundaryTimer = () => {
+      if (exactTimeoutId !== null) {
+        window.clearTimeout(exactTimeoutId);
+        exactTimeoutId = null;
+      }
+      const now = new Date();
+      const nowMs = now.getTime();
+      const candidates: number[] = [];
+
+      if (musicSleepUntilRef.current > nowMs) {
+        candidates.push(musicSleepUntilRef.current);
+      }
+      if (musicAutoScheduleEnabled) {
+        candidates.push(getNextMorningOpenTimestamp(now, 6, 0));
+        candidates.push(
+          getNextDailyOffTimestamp(now, musicOffTime.hour, musicOffTime.minute)
+        );
+      }
+
+      if (candidates.length > 0) {
+        const nextTs = Math.min(...candidates);
+        const delayMs = Math.max(250, nextTs - nowMs + 80);
+        exactTimeoutId = window.setTimeout(() => {
+          evaluateMusicSchedule();
+        }, delayMs);
+      }
+    };
+
+    const evaluateMusicSchedule = () => {
+      const now = new Date();
+      const nowMs = now.getTime();
+
+      // 1) Check one-shot "Tắt nhạc chờ đúng 06:00 sáng" hold
+      if (musicSleepUntilRef.current > 0 && nowMs >= musicSleepUntilRef.current) {
+        clearMusicSleepHold();
+        autoMutedByNightScheduleRef.current = false;
+        userPausedMusicRef.current = false;
+        lastSchedulePeriodRef.current = 'open';
+        setIsMusicQuietWindow(
+          isMusicQuietHours(now, musicOffTime.hour, musicOffTime.minute, 6, 0)
+        );
+        if (entertainmentRef.current.musicTracks.length > 0) {
+          setIsPlayingMusic(true);
+          void bakeryAudio.unlock().then((unlocked) => {
+            setMusicAwaitingInteraction(!unlocked);
+          });
+          bakeryAudio.playBakeryBell('gate');
+          pushToast(
+            '☀️ Đúng 06:00 sáng! Đã tự động mở lại nhạc nền Tiệm Bánh Giấc Mơ 🎵',
+            'sparkle'
+          );
+        }
+        scheduleExactBoundaryTimer();
+        return;
+      }
+
+      // 2) Check recurring daily schedule (offHour:offMinute -> 06:00 AM)
+      const quiet = isMusicQuietHours(now, musicOffTime.hour, musicOffTime.minute, 6, 0);
+      setIsMusicQuietWindow(quiet);
+      const nextPeriod: 'quiet' | 'open' = quiet ? 'quiet' : 'open';
+      const prevPeriod = lastSchedulePeriodRef.current;
+
+      if (musicAutoScheduleEnabled && prevPeriod !== nextPeriod) {
+        lastSchedulePeriodRef.current = nextPeriod;
+        if (nextPeriod === 'quiet') {
+          autoMutedByNightScheduleRef.current = true;
+          setIsPlayingMusic(false);
+          setMusicAwaitingInteraction(false);
+          bakeryAudio.stop();
+          const offLabel = `${String(musicOffTime.hour).padStart(2, '0')}:${String(
+            musicOffTime.minute
+          ).padStart(2, '0')}`;
+          pushToast(
+            `🌙 Đã tới ${offLabel} — tự động tắt nhạc nền, đúng 06:00 sáng sẽ mở lại nhé!`,
+            'info'
+          );
+        } else if (musicSleepUntilRef.current === 0) {
+          const shouldAutoResume =
+            autoPlayMusicRef.current || autoMutedByNightScheduleRef.current;
+          autoMutedByNightScheduleRef.current = false;
+          if (shouldAutoResume && entertainmentRef.current.musicTracks.length > 0) {
+            userPausedMusicRef.current = false;
+            setIsPlayingMusic(true);
+            void bakeryAudio.unlock().then((unlocked) => {
+              setMusicAwaitingInteraction(!unlocked);
+            });
+            bakeryAudio.playBakeryBell('gate');
+            pushToast(
+              '☀️ Đúng 06:00 sáng! Tự động mở lại nhạc nền Tiệm Bánh Giấc Mơ 🎵',
+              'sparkle'
+            );
+          }
+        }
+      } else {
+        lastSchedulePeriodRef.current = nextPeriod;
+      }
+
+      scheduleExactBoundaryTimer();
+    };
+
+    evaluateMusicSchedule();
+    const intervalId = window.setInterval(evaluateMusicSchedule, 10_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        evaluateMusicSchedule();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', evaluateMusicSchedule);
+
+    return () => {
+      if (exactTimeoutId !== null) window.clearTimeout(exactTimeoutId);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', evaluateMusicSchedule);
+    };
+  }, [
+    musicAutoScheduleEnabled,
+    musicOffTime.hour,
+    musicOffTime.minute,
+    musicSleepUntilTs,
+    clearMusicSleepHold,
+    pushToast,
+  ]);
 
   // Unlock browser autoplay policy seamlessly on the very first tap/click/key anywhere on the page
   useEffect(() => {
@@ -1392,12 +2456,29 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const saveCollection = useCallback(
     (col: CollectionItem) => {
       if (!requireAdmin('quản lý bộ sưu tập')) return false;
-      setCollections((prev) => {
-        const exists = prev.some((c) => c.id === col.id);
-        const next = exists ? prev.map((c) => (c.id === col.id ? col : c)) : [col, ...prev];
-        void dbService.saveCollections(next);
-        return next;
+      const nextDeleted = deletedCollectionIdsRef.current.filter((deletedId) => deletedId !== col.id);
+      if (nextDeleted.length !== deletedCollectionIdsRef.current.length) {
+        deletedCollectionIdsRef.current = nextDeleted;
+        setDeletedCollectionIds(nextDeleted);
+        void dbService.saveDeletedCollectionIds(nextDeleted);
+      }
+      const prevCols = collectionsRef.current;
+      const exists = prevCols.some((c) => c.id === col.id);
+      const nextCols = exists ? prevCols.map((c) => (c.id === col.id ? col : c)) : [col, ...prevCols];
+      collectionsRef.current = nextCols;
+      setCollections(nextCols);
+      void dbService.saveCollections(nextCols);
+
+      if (publishTimerRef.current !== null) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+      }
+      publishCatalogNow({
+        collections: nextCols,
+        deletedCollectionIds: nextDeleted,
+        useKeepalive: true,
       });
+
       const starReward = rollRandomStarRewards(rollQuestStarCount());
       setEntertainment((prev) => {
         const nextEnt = {
@@ -1410,21 +2491,60 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast(`Đã lưu bộ sưu tập hộp bánh! (+${starReward.totalCount} Star ⭐) ♡`, 'sparkle');
       return true;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const deleteCollection = useCallback(
     (id: string) => {
       if (!requireAdmin('xóa bộ sưu tập')) return false;
-      setCollections((prev) => {
-        const next = prev.filter((c) => c.id !== id);
-        void dbService.saveCollections(next);
-        return next;
+      const cleanId = id.trim();
+      if (!cleanId) return false;
+
+      const nextDeleted = sanitizeDeletedCollectionIds([
+        ...deletedCollectionIdsRef.current,
+        cleanId,
+      ]);
+      deletedCollectionIdsRef.current = nextDeleted;
+      setDeletedCollectionIds(nextDeleted);
+      void dbService.saveDeletedCollectionIds(nextDeleted);
+
+      const nextCols = collectionsRef.current.filter((c) => c.id !== cleanId);
+      collectionsRef.current = nextCols;
+      setCollections(nextCols);
+      void dbService.saveCollections(nextCols);
+
+      // Remove stale collection reference from characters as well
+      const hasCharRef = charactersRef.current.some(
+        (ch) => Array.isArray(ch.collections) && ch.collections.includes(cleanId)
+      );
+      let nextChars = charactersRef.current;
+      if (hasCharRef) {
+        nextChars = charactersRef.current.map((ch) =>
+          Array.isArray(ch.collections) && ch.collections.includes(cleanId)
+            ? { ...ch, collections: ch.collections.filter((cid) => cid !== cleanId) }
+            : ch
+        );
+        charactersRef.current = nextChars;
+        setCharacters(nextChars);
+        void dbService.saveCharacters(nextChars);
+      }
+
+      // Immediately sync deletion to server (no 500ms delay before reload)
+      if (publishTimerRef.current !== null) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+      }
+      publishCatalogNow({
+        characters: nextChars,
+        collections: nextCols,
+        deletedCollectionIds: nextDeleted,
+        useKeepalive: true,
       });
-      pushToast('Đã xóa bộ sưu tập.', 'info');
+
+      pushToast('Đã xóa vĩnh viễn hộp bánh bộ sưu tập!', 'info');
       return true;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const assignCharacterToCollection = useCallback(
@@ -1660,6 +2780,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       worlds: worldsRef.current,
       templates: templatesRef.current,
       settings: settingsRef.current,
+      entertainment: entertainmentRef.current,
     }),
     []
   );
@@ -1713,6 +2834,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       if (Array.isArray(payload.collections)) {
+        const restoredIds = new Set(payload.collections.map((c) => c.id));
+        const nextDeletedCols = deletedCollectionIdsRef.current.filter(
+          (id) => !restoredIds.has(id)
+        );
+        deletedCollectionIdsRef.current = nextDeletedCols;
+        setDeletedCollectionIds(nextDeletedCols);
+        void dbService.saveDeletedCollectionIds(nextDeletedCols);
+
+        collectionsRef.current = payload.collections;
         setCollections(payload.collections);
         void dbService.saveCollections(payload.collections);
       }
@@ -1733,11 +2863,25 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSettings(payload.settings);
         void dbService.saveSettings(payload.settings);
       }
+      if (payload.entertainment && typeof payload.entertainment === 'object') {
+        const currentEnt = entertainmentRef.current;
+        const normalizedEnt = normalizeEntertainmentState(payload.entertainment, {
+          fallbackOwnedFrames: currentEnt.ownedAvatarFrames,
+          fallbackEquippedFrameId: currentEnt.equippedAvatarFrameId,
+          extraCheckedDaysByMonth: currentEnt.checkedDaysByMonth,
+          extraCheckInStreak: currentEnt.checkInStreak,
+        });
+        entertainmentRef.current = normalizedEnt;
+        setEntertainment(normalizedEnt);
+        writePermanentProgressVault(normalizedEnt);
+        void dbService.saveEntertainment(normalizedEnt);
+        void syncPermanentProgressToServer(normalizedEnt, { useKeepalive: true });
+      }
 
       pushToast(`Đã khôi phục dữ liệu thành công (${importedCount} nhân vật)! ♡`, 'sparkle');
       return { importedCount };
     },
-    [requireAdmin, pushToast, deletedTagNames]
+    [requireAdmin, pushToast, deletedTagNames, syncPermanentProgressToServer]
   );
 
   const clearAllData = useCallback(async () => {
@@ -1756,34 +2900,113 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateEntertainment = useCallback(
     (updater: (prev: EntertainmentState) => EntertainmentState) => {
       let unlockedBadgesToastQueue: MemoryBadgeDef[] = [];
+      let permanentDelta: { next: EntertainmentState; explicitEquip: boolean } | null = null;
       setEntertainment((prev) => {
         const updatedRaw = updater(prev);
         const evaluated = evaluateMemoryBadges(updatedRaw);
         if (evaluated.newlyUnlocked.length > 0) {
           unlockedBadgesToastQueue = evaluated.newlyUnlocked;
         }
+        // Protect permanent ownedAvatarFrames & checkedDaysByMonth monotonically against accidental shrink
+        const safeOwnedFrames = Array.from(
+          new Set([
+            ...(prev.ownedAvatarFrames || []),
+            ...(updatedRaw.ownedAvatarFrames || []),
+          ])
+        );
+        const prevCheckedByMonth =
+          prev.checkedDaysByMonth ||
+          (prev.checkInMonth ? { [prev.checkInMonth]: prev.checkedDays || [] } : {});
+        const updatedCheckedByMonth =
+          updatedRaw.checkedDaysByMonth ||
+          (updatedRaw.checkInMonth
+            ? { [updatedRaw.checkInMonth]: updatedRaw.checkedDays || [] }
+            : {});
+        const mergedCheckedByMonth: Record<string, number[]> = {};
+        const allCheckedKeys = new Set([
+          ...Object.keys(prevCheckedByMonth),
+          ...Object.keys(updatedCheckedByMonth),
+        ]);
+        for (const mKey of allCheckedKeys) {
+          mergedCheckedByMonth[mKey] = Array.from(
+            new Set([
+              ...(prevCheckedByMonth[mKey] || []),
+              ...(updatedCheckedByMonth[mKey] || []),
+            ])
+          ).sort((a, b) => a - b);
+        }
+        const totalCheckedCount = Object.values(mergedCheckedByMonth).reduce(
+          (sum, arr) => sum + arr.length,
+          0
+        );
+        const safeCheckInStreak = Math.max(
+          totalCheckedCount,
+          prev.checkInStreak || 0,
+          updatedRaw.checkInStreak || 0
+        );
+        const activeMonthKey = updatedRaw.checkInMonth || prev.checkInMonth;
+        const safeCurrentCheckedDays =
+          mergedCheckedByMonth[activeMonthKey] || updatedRaw.checkedDays || [];
+
         const next: EntertainmentState =
           evaluated.newlyUnlocked.length > 0
             ? {
                 ...updatedRaw,
+                ownedAvatarFrames: safeOwnedFrames,
+                checkedDays: safeCurrentCheckedDays,
+                checkedDaysByMonth: mergedCheckedByMonth,
+                checkInStreak: safeCheckInStreak,
                 memoryBadges: evaluated.nextMemoryBadges,
                 badges: evaluated.nextBadges,
               }
             : {
                 ...updatedRaw,
+                ownedAvatarFrames: safeOwnedFrames,
+                checkedDays: safeCurrentCheckedDays,
+                checkedDaysByMonth: mergedCheckedByMonth,
+                checkInStreak: safeCheckInStreak,
                 memoryBadges:
                   updatedRaw.memoryBadges || evaluated.nextMemoryBadges,
               };
+
+        const framesChanged =
+          (prev.ownedAvatarFrames || []).join('|') !==
+          (next.ownedAvatarFrames || []).join('|');
+        const equipChanged =
+          (prev.equippedAvatarFrameId || null) !== (next.equippedAvatarFrameId || null);
+        const checkInChanged =
+          prev.checkInStreak !== next.checkInStreak ||
+          JSON.stringify(prevCheckedByMonth) !== JSON.stringify(mergedCheckedByMonth);
+
         entertainmentRef.current = next;
-        if (entSaveTimerRef.current) {
-          window.clearTimeout(entSaveTimerRef.current);
+        if (framesChanged || equipChanged || checkInChanged) {
+          permanentDelta = { next, explicitEquip: equipChanged };
+          if (entSaveTimerRef.current) {
+            window.clearTimeout(entSaveTimerRef.current);
+            entSaveTimerRef.current = null;
+          }
+        } else {
+          if (entSaveTimerRef.current) {
+            window.clearTimeout(entSaveTimerRef.current);
+          }
+          entSaveTimerRef.current = window.setTimeout(() => {
+            entSaveTimerRef.current = null;
+            void dbService.saveEntertainment(entertainmentRef.current);
+          }, 600);
         }
-        entSaveTimerRef.current = window.setTimeout(() => {
-          entSaveTimerRef.current = null;
-          void dbService.saveEntertainment(entertainmentRef.current);
-        }, 600);
         return next;
       });
+      if (permanentDelta) {
+        const delta = permanentDelta as { next: EntertainmentState; explicitEquip: boolean };
+        writePermanentProgressVault(delta.next, {
+          explicitEquip: delta.explicitEquip,
+        });
+        void dbService.saveEntertainment(delta.next);
+        void syncPermanentProgressToServer(delta.next, {
+          explicitEquip: delta.explicitEquip,
+          useKeepalive: true,
+        });
+      }
       if (unlockedBadgesToastQueue.length > 0) {
         const badgeList = unlockedBadgesToastQueue;
         window.setTimeout(() => {
@@ -1962,6 +3185,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const starTotal = rollQuestStarCount();
       const starReward = rollRandomStarRewards(starTotal);
 
+      let newlyCompletedQuestTitle: string | null = null;
       updateEntertainment((prev) => {
         const nextExp = prev.exp + exp;
         const nextLevel = getLevelFromExp(nextExp);
@@ -1993,7 +3217,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               )) ||
             (q.id === 'dq-5' && ['trang-trai', 'ho-cau-ca'].includes(locationId))
           ) {
-            return { ...q, progress: Math.min(q.target, q.progress + 1), isNew: false };
+            const nextProgress = Math.min(q.target, q.progress + 1);
+            if (!q.claimed && q.progress < q.target && nextProgress >= q.target && !newlyCompletedQuestTitle) {
+              newlyCompletedQuestTitle = q.title;
+            }
+            return { ...q, progress: nextProgress, isNew: false };
           }
           return q;
         });
@@ -2054,7 +3282,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
 
-      bakeryAudio.playChime(1046.5);
+      if (newlyCompletedQuestTitle) {
+        triggerSealMagicEffect(newlyCompletedQuestTitle);
+        bakeryAudio.playBakeryBell('mission');
+      } else {
+        bakeryAudio.playChime(1046.5);
+      }
       pushToast(
         toastText
           ? `${toastText} (+${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐)`
@@ -2508,6 +3741,186 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [updateEntertainment, pushToast]
   );
 
+  const currentLuckyGiftAccountKey = activeUserAccount?.id || 'guest';
+
+  const hasUnclaimedDailyLuckyGift = useMemo(() => {
+    const todayKey = getLocalDateKey();
+    const map = entertainment.luckyGiftClaimedAccountDates || {};
+    return map[currentLuckyGiftAccountKey] !== todayKey;
+  }, [
+    entertainment.luckyGiftClaimedAccountDates,
+    entertainment.dailyQuestsDate,
+    currentLuckyGiftAccountKey,
+  ]);
+
+  const claimDailyLuckyGift = useCallback(
+    (boxIndex = 0): LuckyGiftDropResult | null => {
+      const now = new Date();
+      const todayKey = getLocalDateKey(now);
+      const accountKey = userAccountStoreRef.current.activeAccountId || 'guest';
+      const activeAcc =
+        userAccountStoreRef.current.accounts.find((a) => a.id === accountKey) || null;
+      const curEnt = entertainmentRef.current;
+
+      if (curEnt.luckyGiftClaimedAccountDates?.[accountKey] === todayKey) {
+        pushToast('Bạn đã nhận quà Tiệm Quà May Mắn hôm nay rồi, hẹn 00:00 ngày mai nhé! 🎁', 'info');
+        return null;
+      }
+
+      const result = generateDailyLuckyGiftDrop({
+        boxIndex,
+        accountName: activeAcc?.displayName,
+        now,
+      });
+
+      updateEntertainment((prev) => {
+        if (prev.luckyGiftClaimedAccountDates?.[accountKey] === todayKey) {
+          return prev;
+        }
+
+        const nextInv = [...(prev.inventory || [])];
+        if (result.rewardType === 'magic_item' && result.magicItem) {
+          const item = result.magicItem;
+          const fullName = `${item.code} ${item.name}`;
+          const existingIdx = nextInv.findIndex((i) => i.id === item.id);
+          if (existingIdx >= 0) {
+            nextInv[existingIdx] = {
+              ...nextInv[existingIdx],
+              quantity: nextInv[existingIdx].quantity + 1,
+            };
+          } else {
+            nextInv.unshift({
+              id: item.id,
+              name: fullName,
+              emoji: '🪄',
+              category: 'magic',
+              quantity: 1,
+              description: item.magicEffect,
+              rarity: item.rarity,
+            });
+          }
+        }
+
+        const nextDreamBalances =
+          result.dreamDrops && result.dreamTotal > 0
+            ? mergeDreamDrops(
+                prev.dreamBalances,
+                prev.coins,
+                prev.konpeitoS,
+                prev.konpeitoSPlus,
+                result.dreamDrops
+              )
+            : null;
+        const nextCandyBalances =
+          result.candyDrops && result.candyTotal > 0
+            ? mergeCandyDrops(
+                prev.candyBalances,
+                prev.secondaryHeartCoins,
+                result.candyDrops
+              )
+            : null;
+        const nextStarBalances =
+          result.starDrops && result.starTotal > 0
+            ? mergeStarDrops(prev.starBalances, result.starDrops)
+            : null;
+
+        const nextExp = prev.exp + result.expGained;
+
+        const summary =
+          result.rewardType === 'magic_item' && result.magicItem
+            ? `1 × ${result.magicItem.code} ${result.magicItem.name}`
+            : result.rewardType === 'star'
+              ? `+${result.starTotal.toLocaleString('vi-VN')} Star`
+              : result.rewardType === 'candy'
+                ? `+${result.candyTotal.toLocaleString('vi-VN')} Candy`
+                : `+${result.dreamTotal.toLocaleString('vi-VN')} Dream`;
+
+        const historyEntry: LuckyGiftHistoryEntry = {
+          id: result.id,
+          rewardType: result.rewardType,
+          title: result.title,
+          summary,
+          rarity: result.rarity,
+          boxName: result.boxName,
+          claimedDate: result.claimedDate,
+          claimedAt: result.claimedAt,
+          accountName: result.accountName,
+        };
+
+        return {
+          ...prev,
+          ...(nextDreamBalances
+            ? {
+                coins: nextDreamBalances.A,
+                konpeitoS: nextDreamBalances.S,
+                konpeitoSPlus: nextDreamBalances['S+'],
+                dreamBalances: nextDreamBalances,
+              }
+            : {}),
+          ...(nextCandyBalances
+            ? {
+                secondaryHeartCoins: nextCandyBalances.F,
+                candyBalances: nextCandyBalances,
+              }
+            : {}),
+          ...(nextStarBalances ? { starBalances: nextStarBalances } : {}),
+          exp: nextExp,
+          level: getLevelFromExp(nextExp),
+          inventory: nextInv,
+          luckyGiftDate: todayKey,
+          luckyGiftClaimedAccountDates: {
+            ...(prev.luckyGiftClaimedAccountDates || {}),
+            [accountKey]: todayKey,
+          },
+          luckyGiftLastReward: result,
+          luckyGiftHistory: [historyEntry, ...(prev.luckyGiftHistory || [])].slice(0, 30),
+        };
+      });
+
+      const isRare = result.rewardType === 'magic_item' || result.rewardType === 'star';
+      void bakeryAudio.unlock();
+      bakeryAudio.playLuckyBoxRevealChime(isRare);
+      triggerSparkleMagicBurst({
+        intensity: isRare ? 'grand' : 'normal',
+        label: result.title,
+      });
+
+      pushToast(
+        `🎁 Tiệm Quà May Mắn: Nhận được ${result.title} (+${result.expGained} EXP) · Phép thuật lấp lánh đã khai mở ✨`,
+        'sparkle'
+      );
+      return result;
+    },
+    [updateEntertainment, pushToast]
+  );
+
+  const toggleSparkleMagic = useCallback(
+    (next?: boolean) => {
+      updateEntertainment((prev) => {
+        const current = prev.sparkleMagicEnabled !== false;
+        const resolved = typeof next === 'boolean' ? next : !current;
+        return {
+          ...prev,
+          sparkleMagicEnabled: resolved,
+        };
+      });
+    },
+    [updateEntertainment]
+  );
+
+  const castSparkleMagicBurst = useCallback(
+    (origin?: { x: number; y: number }, label?: string) => {
+      void bakeryAudio.unlock();
+      bakeryAudio.playSparkleMagicChime();
+      triggerSparkleMagicBurst({
+        origin: origin || { x: 0.5, y: 0.42 },
+        intensity: 'grand',
+        label: label || 'Phép Thuật Lấp Lánh ✨',
+      });
+    },
+    []
+  );
+
   const claimDailyQuest = useCallback(
     (questId: string): boolean => {
       const curEnt = entertainmentRef.current;
@@ -2524,10 +3937,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const quest = curEnt.dailyQuests.find((q) => q.id === questId);
       if (!quest || quest.claimed || quest.progress < quest.target) return false;
 
+      const isSpecial = quest.questCategory === 'holiday' || quest.questCategory === 'surprise';
+      const minDream = isSpecial ? 900 : 350;
+      const maxDream = isSpecial ? 1600 : 500;
+      const minSub = isSpecial ? 350 : 150;
+      const maxSub = isSpecial ? 550 : 200;
+
       const existingDrops = quest.rewardDreamDrops;
       const existingSum = existingDrops ? sumDreamDrops(existingDrops) : 0;
       const dreamRoll =
-        existingDrops && existingSum >= 350 && existingSum <= 500
+        existingDrops && existingSum >= minDream && existingSum <= maxDream
           ? {
               drops: existingDrops,
               totalCount: existingSum,
@@ -2535,22 +3954,28 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 .map((t) => `+${existingDrops[t]} Dream ${t}`)
                 .join(' · '),
             }
-          : rollRandomDreamRewards();
+          : isSpecial
+            ? rollSpecialQuestDreamRewards()
+            : rollRandomDreamRewards();
 
       const candyTotal =
         typeof quest.rewardCandyCount === 'number' &&
-        quest.rewardCandyCount >= 150 &&
-        quest.rewardCandyCount <= 200
+        quest.rewardCandyCount >= minSub &&
+        quest.rewardCandyCount <= maxSub
           ? quest.rewardCandyCount
-          : rollQuestCandyCount();
+          : isSpecial
+            ? rollSpecialQuestCandyCount()
+            : rollQuestCandyCount();
       const candyReward = rollRandomCandyRewards(candyTotal);
 
       const starTotal =
         typeof quest.rewardStarCount === 'number' &&
-        quest.rewardStarCount >= 150 &&
-        quest.rewardStarCount <= 200
+        quest.rewardStarCount >= minSub &&
+        quest.rewardStarCount <= maxSub
           ? quest.rewardStarCount
-          : rollQuestStarCount();
+          : isSpecial
+            ? rollSpecialQuestStarCount()
+            : rollQuestStarCount();
       const starReward = rollRandomStarRewards(starTotal);
 
       updateEntertainment((prev) => {
@@ -2568,6 +3993,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         );
         const nextStarBalances = mergeStarDrops(prev.starBalances, starReward.drops);
         const nextExp = prev.exp + quest.rewardExp;
+        const nextInventory = [...prev.inventory];
+        if (quest.specialBonusItem) {
+          const existingIdx = nextInventory.findIndex(
+            (it) => it.id === quest.specialBonusItem?.id
+          );
+          if (existingIdx >= 0) {
+            nextInventory[existingIdx] = {
+              ...nextInventory[existingIdx],
+              quantity: nextInventory[existingIdx].quantity + 1,
+            };
+          } else {
+            nextInventory.unshift({ ...quest.specialBonusItem, quantity: 1 });
+          }
+        }
         return {
           ...prev,
           coins: nextDreamBalances.A,
@@ -2579,6 +4018,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           starBalances: nextStarBalances,
           exp: nextExp,
           level: getLevelFromExp(nextExp),
+          inventory: nextInventory,
           dailyQuestsDate: todayKey,
           dailyQuests: prev.dailyQuests.map((q) =>
             q.id === questId ? { ...q, claimed: true, isNew: false } : q
@@ -2599,13 +4039,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           curEnt.starTierColors?.F || '#f472b6',
         ],
       });
+      bakeryAudio.playBakeryBell(isSpecial ? 'special' : 'mission');
       const notes = chosenTheme?.chimeNotes ?? [880, 1046.5, 1318.51];
       notes.forEach((freq, idx) => {
-        if (idx === 0) {
-          bakeryAudio.playChime(freq);
-        } else {
-          window.setTimeout(() => bakeryAudio.playChime(freq), idx * 95);
-        }
+        window.setTimeout(() => bakeryAudio.playChime(freq), 260 + idx * 95);
       });
       pushToast(
         `Hoàn thành Daily Mission! +${dreamRoll.totalCount} Dream (${dreamRoll.label}), +${candyTotal} Candy (${candyReward.label}), +${starTotal} Star (${starReward.label}) & +${quest.rewardExp} EXP 🎉`,
@@ -2851,6 +4288,196 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [updateEntertainment, pushToast]
   );
 
+  // Live 5-second random mission spawner: grows list up to 9 quests, then rotates
+  // claimed or untouched (progress === 0) missions without ever touching in-progress or unclaimed rewards.
+  const spawnRandomDailyQuest = useCallback((): boolean => {
+    const MAX_LIVE_QUESTS = 9;
+    const curEnt = entertainmentRef.current;
+    const todayKey = getLocalDateKey();
+    const isNewDay = Boolean(curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey);
+    const baseList = isNewDay ? createFreshDailyQuests() : curEnt.dailyQuests;
+
+    if (baseList.length < MAX_LIVE_QUESTS) {
+      const freshQuest = pickRandomDailyQuestFromDb(baseList);
+      updateEntertainment((prev) => {
+        const list =
+          prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
+            ? createFreshDailyQuests()
+            : prev.dailyQuests;
+        if (list.length >= MAX_LIVE_QUESTS) return prev;
+        return {
+          ...prev,
+          dailyQuestsDate: todayKey,
+          dailyQuests: [freshQuest, ...list],
+        };
+      });
+      return true;
+    }
+
+    // Prefer replacing the oldest already-claimed normal quest first (protect special quests)
+    let replaceIndex = -1;
+    for (let i = baseList.length - 1; i >= 0; i -= 1) {
+      const q = baseList[i];
+      const isSpecial = q.questCategory === 'holiday' || q.questCategory === 'surprise';
+      if (q.claimed && (!isSpecial || (q.expiresAt && q.expiresAt <= Date.now()))) {
+        replaceIndex = i;
+        break;
+      }
+    }
+    // Otherwise replace the oldest untouched normal quest (progress === 0)
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        const isSpecial = q.questCategory === 'holiday' || q.questCategory === 'surprise';
+        if (!isSpecial && !q.claimed && q.progress === 0) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+
+    // All slots are actively in-progress or waiting to be claimed — protect them!
+    if (replaceIndex < 0) {
+      return false;
+    }
+
+    const replacingQuest = baseList[replaceIndex];
+    const freshQuest = pickRandomDailyQuestFromDb(baseList, replacingQuest.id);
+    updateEntertainment((prev) => {
+      const list = prev.dailyQuests;
+      const idx = list.findIndex((q) => q.id === replacingQuest.id);
+      if (idx < 0) return prev;
+      // Re-check safety in case user made progress right before state update
+      if (!list[idx].claimed && list[idx].progress > 0) return prev;
+      const remaining = list.filter((q) => q.id !== replacingQuest.id);
+      return {
+        ...prev,
+        dailyQuestsDate: todayKey,
+        dailyQuests: [freshQuest, ...remaining],
+      };
+    });
+    return true;
+  }, [updateEntertainment]);
+
+  const checkHourlySpecialQuestSpawn = useCallback(
+    (opts?: {
+      forceSpawn?: boolean;
+      forcedCategory?: 'holiday' | 'surprise';
+    }): DailyQuest | null => {
+      const forceSpawn = Boolean(opts?.forceSpawn);
+      const curEnt = entertainmentRef.current;
+      const now = Date.now();
+      const todayKey = getLocalDateKey();
+      const lastCheck = curEnt.lastSpecialQuestCheckAt || 0;
+
+      // Prune expired unclaimed special quests silently
+      const activeSpecialExists = curEnt.dailyQuests.some(
+        (q) =>
+          (q.questCategory === 'holiday' || q.questCategory === 'surprise') &&
+          !q.claimed &&
+          (!q.expiresAt || q.expiresAt > now)
+      );
+
+      if (!forceSpawn) {
+        // Initialize timer anchor on first visit without immediate spam
+        if (!curEnt.lastSpecialQuestCheckAt) {
+          updateEntertainment((prev) =>
+            prev.lastSpecialQuestCheckAt ? prev : { ...prev, lastSpecialQuestCheckAt: now }
+          );
+          return null;
+        }
+        if (now - lastCheck < SPECIAL_QUEST_INTERVAL_MS) {
+          return null;
+        }
+      }
+
+      const rollSucceeded = forceSpawn || (!activeSpecialExists && Math.random() < SPECIAL_QUEST_PROBABILITY);
+      if (!rollSucceeded) {
+        updateEntertainment((prev) => ({
+          ...prev,
+          lastSpecialQuestCheckAt: now,
+          dailyQuests: prev.dailyQuests.filter(
+            (q) =>
+              !(
+                (q.questCategory === 'holiday' || q.questCategory === 'surprise') &&
+                !q.claimed &&
+                q.progress === 0 &&
+                q.expiresAt &&
+                q.expiresAt <= now
+              )
+          ),
+        }));
+        return null;
+      }
+
+      const specialQuest = createRandomSpecialQuest(curEnt.dailyQuests, opts?.forcedCategory);
+      updateEntertainment((prev) => {
+        const isNewDay = Boolean(prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey);
+        const baseList = isNewDay ? createFreshDailyQuests() : prev.dailyQuests;
+        const cleaned = baseList.filter(
+          (q) =>
+            !(
+              (q.questCategory === 'holiday' || q.questCategory === 'surprise') &&
+              !q.claimed &&
+              q.progress === 0 &&
+              q.expiresAt &&
+              q.expiresAt <= now
+            )
+        );
+        // Keep max 10 quests: drop oldest claimed or untouched normal quest if full
+        let trimmed = [...cleaned];
+        if (trimmed.length >= 10) {
+          const dropIdx = [...trimmed]
+            .reverse()
+            .findIndex(
+              (q) =>
+                q.questCategory !== 'holiday' &&
+                q.questCategory !== 'surprise' &&
+                (q.claimed || q.progress === 0)
+            );
+          if (dropIdx >= 0) {
+            const actualIdx = trimmed.length - 1 - dropIdx;
+            trimmed = trimmed.filter((_, idx) => idx !== actualIdx);
+          }
+        }
+        return {
+          ...prev,
+          dailyQuestsDate: todayKey,
+          lastSpecialQuestCheckAt: now,
+          lastSpecialQuestSpawnAt: now,
+          dailyQuests: [specialQuest, ...trimmed],
+        };
+      });
+
+      triggerSealMagicEffect(specialQuest.title);
+      bakeryAudio.playBakeryBell('special');
+      pushToast(
+        specialQuest.questCategory === 'holiday'
+          ? `🎊 Nhiệm vụ Ngày Lễ hiếm vừa xuất hiện: "${specialQuest.specialEventName || specialQuest.title}"!`
+          : `🪄 Nhiệm vụ Bất Ngờ vừa ghé thăm: "${specialQuest.specialEventName || specialQuest.title}"!`,
+        'sparkle'
+      );
+      return specialQuest;
+    },
+    [updateEntertainment, pushToast]
+  );
+
+  useEffect(() => {
+    if (loading) return;
+    const initTimer = window.setTimeout(() => {
+      checkHourlySpecialQuestSpawn();
+    }, 1800);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkHourlySpecialQuestSpawn();
+      }
+    }, 60_000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [loading, checkHourlySpecialQuestSpawn]);
+
   const markDailyQuestsSeen = useCallback(
     (questId?: string) => {
       const curEnt = entertainmentRef.current;
@@ -3025,6 +4652,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setIsPlayingMusic(false);
         return;
       }
+      if (musicSleepUntilRef.current > 0) {
+        clearMusicSleepHold();
+      }
       userPausedMusicRef.current = false;
       if (trackId && list.some((t) => t.id === trackId)) {
         setCurrentTrackId(trackId);
@@ -3035,7 +4665,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setMusicAwaitingInteraction(false);
       void bakeryAudio.unlock();
     },
-    [entertainment.musicTracks, currentTrackId]
+    [entertainment.musicTracks, currentTrackId, clearMusicSleepHold]
   );
 
   const togglePlayMusic = useCallback(() => {
@@ -3051,6 +4681,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const next = !prev;
       userPausedMusicRef.current = !next;
       if (next) {
+        if (musicSleepUntilRef.current > 0) {
+          clearMusicSleepHold();
+        }
         setMusicAwaitingInteraction(false);
         void bakeryAudio.unlock();
       } else {
@@ -3059,31 +4692,41 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return next;
     });
-  }, [entertainment.musicTracks, currentTrackId]);
+  }, [entertainment.musicTracks, currentTrackId, clearMusicSleepHold]);
 
   const nextTrack = useCallback(() => {
-    const list = entertainment.musicTracks;
+    const list = entertainmentRef.current.musicTracks;
     if (list.length === 0) return;
+    if (musicSleepUntilRef.current > 0) {
+      clearMusicSleepHold();
+    }
     userPausedMusicRef.current = false;
-    const idx = list.findIndex((t) => t.id === currentTrackId);
-    const next = list[(idx + 1) % list.length];
-    setCurrentTrackId(next.id);
+    setCurrentTrackId((prevId) => {
+      const idx = list.findIndex((t) => t.id === prevId);
+      const next = list[(idx + 1) % list.length];
+      return next.id;
+    });
     setIsPlayingMusic(true);
     setMusicAwaitingInteraction(false);
     void bakeryAudio.unlock();
-  }, [entertainment.musicTracks, currentTrackId]);
+  }, [clearMusicSleepHold]);
 
   const prevTrack = useCallback(() => {
-    const list = entertainment.musicTracks;
+    const list = entertainmentRef.current.musicTracks;
     if (list.length === 0) return;
+    if (musicSleepUntilRef.current > 0) {
+      clearMusicSleepHold();
+    }
     userPausedMusicRef.current = false;
-    const idx = list.findIndex((t) => t.id === currentTrackId);
-    const prev = list[(idx - 1 + list.length) % list.length];
-    setCurrentTrackId(prev.id);
+    setCurrentTrackId((prevId) => {
+      const idx = list.findIndex((t) => t.id === prevId);
+      const prev = list[(idx - 1 + list.length) % list.length];
+      return prev.id;
+    });
     setIsPlayingMusic(true);
     setMusicAwaitingInteraction(false);
     void bakeryAudio.unlock();
-  }, [entertainment.musicTracks, currentTrackId]);
+  }, [clearMusicSleepHold]);
 
   const toggleFavoriteTrack = useCallback(
     (trackId: string) => {
@@ -3115,6 +4758,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       youtubeUrl?: string;
       zone: string;
       playlist: string;
+      genre?: MusicGenre;
     }): Promise<{ ok: boolean; message: string }> => {
       if (!requireAdmin('thêm nhạc vào Máy Nghe Nhạc')) {
         return { ok: false, message: 'Chỉ Chủ Tiệm mới được thêm nhạc!' };
@@ -3143,6 +4787,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             youtubeUrl: track.youtubeUrl?.trim() || '',
             zone: track.zone.trim() || 'Toàn Tiệm',
             playlist: track.playlist.trim() || 'Playlist Chủ Tiệm',
+            genre: track.genre || 'Other Music',
           }),
         });
         const data = (await res.json()) as {
@@ -3150,6 +4795,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           track?: MusicTrack;
           tracks?: MusicTrack[];
           deletedPresetIds?: string[];
+          deletedTrackIds?: string[];
           error?: string;
         };
 
@@ -3169,20 +4815,124 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           };
         }
 
-        const updatedTracks = data.tracks;
-        const deletedPresetIds = Array.isArray(data.deletedPresetIds)
-          ? data.deletedPresetIds
-          : [];
+        const prevEnt = entertainmentRef.current;
+        const vault = readMusicVault();
+        const merged = mergeMusicStates({
+          serverTracks: data.tracks,
+          localTracks: prevEnt.musicTracks,
+          vaultTracks: vault.tracks,
+          deletedPresetIdsLists: [
+            data.deletedPresetIds,
+            prevEnt.deletedPresetTrackIds,
+            vault.deletedPresetIds,
+          ],
+          deletedTrackIdsLists: [
+            data.deletedTrackIds,
+            prevEnt.deletedTrackIds,
+            vault.deletedTrackIds,
+          ],
+        });
+
+        serverMusicTracksRef.current = {
+          tracks: merged.tracks,
+          deletedPresetIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
+        };
+        writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
         updateEntertainment((prev) => ({
           ...prev,
-          musicTracks: updatedTracks,
-          deletedPresetTrackIds: deletedPresetIds,
+          musicTracks: merged.tracks,
+          deletedPresetTrackIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
         }));
-        setCurrentTrackId(data.track.id);
+        setCurrentTrackId((prevId) => {
+          if (prevId && merged.tracks.some((t) => t.id === prevId)) {
+            return prevId;
+          }
+          return data.track!.id;
+        });
+        if (merged.serverMissingCustomTracks.length > 0) {
+          void syncMissingMusicToServer(
+            merged.tracks,
+            merged.deletedPresetIds,
+            merged.deletedTrackIds
+          );
+        }
         pushToast(`Đã thêm bài "${data.track.title}" chia sẻ cho toàn tiệm! 🎵`, 'sparkle');
         return { ok: true, message: 'Đã thêm nhạc thành công!' };
       } catch {
         return { ok: false, message: 'Lỗi kết nối máy chủ khi thêm nhạc.' };
+      }
+    },
+    [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast, syncMissingMusicToServer]
+  );
+
+  const updateAdminMusicTrackGenre = useCallback(
+    async (trackId: string, genre: MusicGenre): Promise<boolean> => {
+      if (!requireAdmin('phân loại thể loại nhạc')) return false;
+
+      try {
+        const res = await fetch(`/api/music/tracks/${encodeURIComponent(trackId)}`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ genre }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          track?: MusicTrack;
+          tracks?: MusicTrack[];
+          deletedPresetIds?: string[];
+          deletedTrackIds?: string[];
+          error?: string;
+        };
+
+        if (res.status === 401) {
+          adminTokenRef.current = null;
+          setAdminStatus((prev) => ({ ...prev, authenticated: false }));
+          setAdminModalOpen(true);
+          pushToast(data.error || 'Phiên đăng nhập Chủ Tiệm đã hết hạn.', 'error');
+          return false;
+        }
+        if (!res.ok || !Array.isArray(data.tracks)) {
+          pushToast(data.error || 'Không thể cập nhật thể loại bài hát.', 'error');
+          return false;
+        }
+
+        const prevEnt = entertainmentRef.current;
+        const vault = readMusicVault();
+        const merged = mergeMusicStates({
+          serverTracks: data.tracks,
+          localTracks: prevEnt.musicTracks,
+          vaultTracks: vault.tracks,
+          deletedPresetIdsLists: [
+            data.deletedPresetIds,
+            prevEnt.deletedPresetTrackIds,
+            vault.deletedPresetIds,
+          ],
+          deletedTrackIdsLists: [
+            data.deletedTrackIds,
+            prevEnt.deletedTrackIds,
+            vault.deletedTrackIds,
+          ],
+        });
+        serverMusicTracksRef.current = {
+          tracks: merged.tracks,
+          deletedPresetIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
+        };
+        writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
+        updateEntertainment((prev) => ({
+          ...prev,
+          musicTracks: merged.tracks,
+          deletedPresetTrackIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
+        }));
+        pushToast(`Đã chuyển thể loại sang "${genre}"! 🎵`, 'success');
+        return true;
+      } catch {
+        pushToast('Lỗi kết nối máy chủ khi cập nhật thể loại nhạc.', 'error');
+        return false;
       }
     },
     [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast]
@@ -3202,6 +4952,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ok?: boolean;
           tracks?: MusicTrack[];
           deletedPresetIds?: string[];
+          deletedTrackIds?: string[];
           error?: string;
         };
 
@@ -3217,23 +4968,46 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return false;
         }
 
-        const updatedTracks = data.tracks;
-        const deletedPresetIds = Array.isArray(data.deletedPresetIds)
-          ? data.deletedPresetIds
-          : [];
+        const prevEnt = entertainmentRef.current;
+        const vault = readMusicVault();
+        const isPreset = PRESET_MUSIC_TRACK_ID_SET.has(trackId);
+        const merged = mergeMusicStates({
+          serverTracks: data.tracks,
+          localTracks: prevEnt.musicTracks,
+          vaultTracks: vault.tracks,
+          deletedPresetIdsLists: [
+            data.deletedPresetIds,
+            prevEnt.deletedPresetTrackIds,
+            vault.deletedPresetIds,
+            isPreset ? [trackId] : [],
+          ],
+          deletedTrackIdsLists: [
+            data.deletedTrackIds,
+            prevEnt.deletedTrackIds,
+            vault.deletedTrackIds,
+            !isPreset ? [trackId] : [],
+          ],
+        });
+        serverMusicTracksRef.current = {
+          tracks: merged.tracks,
+          deletedPresetIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
+        };
+        writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
         updateEntertainment((prev) => ({
           ...prev,
-          musicTracks: updatedTracks,
-          deletedPresetTrackIds: deletedPresetIds,
+          musicTracks: merged.tracks,
+          deletedPresetTrackIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
           favoriteTrackIds: prev.favoriteTrackIds.filter((id) => id !== trackId),
         }));
         setCurrentTrackId((prevId) => {
-          if (updatedTracks.length === 0) {
+          if (merged.tracks.length === 0) {
             setIsPlayingMusic(false);
             return '';
           }
-          if (prevId === trackId || !updatedTracks.some((t) => t.id === prevId)) {
-            return updatedTracks[0].id;
+          if (prevId === trackId || !merged.tracks.some((t) => t.id === prevId)) {
+            return merged.tracks[0].id;
           }
           return prevId;
         });
@@ -3260,6 +5034,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ok?: boolean;
         tracks?: MusicTrack[];
         deletedPresetIds?: string[];
+        deletedTrackIds?: string[];
         error?: string;
       };
 
@@ -3275,25 +5050,46 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
 
-      const updatedTracks = data.tracks;
-      const deletedPresetIds = Array.isArray(data.deletedPresetIds)
-        ? data.deletedPresetIds
-        : [];
+      const prevEnt = entertainmentRef.current;
+      const vault = readMusicVault();
+      const merged = mergeMusicStates({
+        serverTracks: data.tracks,
+        localTracks: prevEnt.musicTracks,
+        vaultTracks: vault.tracks,
+        deletedPresetIdsLists: [
+          data.deletedPresetIds,
+          Array.from(PRESET_MUSIC_TRACK_ID_SET),
+          prevEnt.deletedPresetTrackIds,
+          vault.deletedPresetIds,
+        ],
+        deletedTrackIdsLists: [
+          data.deletedTrackIds,
+          prevEnt.deletedTrackIds,
+          vault.deletedTrackIds,
+        ],
+      });
+      serverMusicTracksRef.current = {
+        tracks: merged.tracks,
+        deletedPresetIds: merged.deletedPresetIds,
+        deletedTrackIds: merged.deletedTrackIds,
+      };
+      writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
       updateEntertainment((prev) => ({
         ...prev,
-        musicTracks: updatedTracks,
-        deletedPresetTrackIds: deletedPresetIds,
+        musicTracks: merged.tracks,
+        deletedPresetTrackIds: merged.deletedPresetIds,
+        deletedTrackIds: merged.deletedTrackIds,
         favoriteTrackIds: prev.favoriteTrackIds.filter((id) =>
-          updatedTracks.some((t) => t.id === id)
+          merged.tracks.some((t) => t.id === id)
         ),
       }));
       setCurrentTrackId((prevId) => {
-        if (updatedTracks.length === 0) {
+        if (merged.tracks.length === 0) {
           setIsPlayingMusic(false);
           return '';
         }
-        if (!updatedTracks.some((t) => t.id === prevId)) {
-          return updatedTracks[0].id;
+        if (!merged.tracks.some((t) => t.id === prevId)) {
+          return merged.tracks[0].id;
         }
         return prevId;
       });
@@ -3463,6 +5259,202 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [requireAdmin, getAdminRequestHeaders]
   );
 
+  const syncAccountToProfile = useCallback(
+    (account: DeviceUserAccount | null) => {
+      if (!account) return;
+      setSettings((prev) => {
+        const next: AppSettings = {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            displayName: account.displayName,
+            avatar: resolveKuromiSafeAvatar(account.avatarUrl),
+          },
+        };
+        settingsRef.current = next;
+        void dbService.saveSettings(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const persistUserAccountStore = useCallback((nextStore: DeviceUserAccountStore) => {
+    userAccountStoreRef.current = nextStore;
+    setUserAccountStore(nextStore);
+    void dbService.saveDeviceUserAccounts(nextStore);
+  }, []);
+
+  const loginOrCreateDeviceAccount = useCallback(
+    (payload: {
+      displayName: string;
+      nickname?: string;
+      avatarUrl?: string;
+      frameId?: string;
+      sealMotto?: string;
+    }): DeviceUserAccount | null => {
+      const cleanName = payload.displayName.trim().slice(0, 40);
+      if (!cleanName) {
+        pushToast('Vui lòng nhập tên hiển thị của bạn trước nhé!', 'error');
+        return null;
+      }
+      const cleanNickname = (payload.nickname ?? '').trim().slice(0, 40);
+      const cleanAvatar = resolveKuromiSafeAvatar(payload.avatarUrl);
+      const cleanFrame = (payload.frameId ?? '').trim() || 'heart-aoi-mystic';
+      const cleanMotto =
+        (payload.sealMotto ?? '').trim().slice(0, 46) || 'GHÉ TIỆM MUA BÁNH';
+      const now = Date.now();
+      const cur = userAccountStoreRef.current;
+
+      // Check if an account with the same display name already exists on this device (case-insensitive)
+      const existing = cur.accounts.find(
+        (a) => a.displayName.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (existing) {
+        const updated: DeviceUserAccount = {
+          ...existing,
+          displayName: cleanName,
+          nickname: cleanNickname || existing.nickname,
+          avatarUrl: cleanAvatar,
+          frameId: cleanFrame,
+          sealMotto: cleanMotto,
+          lastLoginAt: now,
+        };
+        const nextStore: DeviceUserAccountStore = {
+          activeAccountId: updated.id,
+          accounts: cur.accounts.map((a) => (a.id === updated.id ? updated : a)),
+        };
+        persistUserAccountStore(nextStore);
+        syncAccountToProfile(updated);
+        pushToast(`Chào mừng ${updated.displayName} quay trở lại! Tài khoản đã tự động lưu trên thiết bị ✨`, 'sparkle');
+        const todayKey = getLocalDateKey();
+        if (entertainmentRef.current.luckyGiftClaimedAccountDates?.[updated.id] !== todayKey) {
+          hasAutoPromptedLuckyGiftTodayRef.current = `${updated.id}:${todayKey}`;
+          window.setTimeout(() => setLuckyGiftModalOpen(true), 320);
+        }
+        return updated;
+      }
+
+      const created: DeviceUserAccount = {
+        id: `user-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        displayName: cleanName,
+        nickname: cleanNickname,
+        avatarUrl: cleanAvatar,
+        frameId: cleanFrame,
+        sealMotto: cleanMotto,
+        createdAt: now,
+        lastLoginAt: now,
+      };
+      const nextStore: DeviceUserAccountStore = {
+        activeAccountId: created.id,
+        accounts: [created, ...cur.accounts].slice(0, 20),
+      };
+      persistUserAccountStore(nextStore);
+      syncAccountToProfile(created);
+      pushToast(`Đã đăng nhập ${created.displayName} & tự động lưu trên thiết bị! 💙💜`, 'sparkle');
+      const todayKey = getLocalDateKey();
+      if (entertainmentRef.current.luckyGiftClaimedAccountDates?.[created.id] !== todayKey) {
+        hasAutoPromptedLuckyGiftTodayRef.current = `${created.id}:${todayKey}`;
+        window.setTimeout(() => setLuckyGiftModalOpen(true), 320);
+      }
+      return created;
+    },
+    [persistUserAccountStore, syncAccountToProfile, pushToast]
+  );
+
+  const updateActiveDeviceAccount = useCallback(
+    (
+      patch: Partial<
+        Pick<DeviceUserAccount, 'displayName' | 'nickname' | 'avatarUrl' | 'frameId' | 'sealMotto'>
+      >
+    ) => {
+      const cur = userAccountStoreRef.current;
+      if (!cur.activeAccountId) return;
+      const existing = cur.accounts.find((a) => a.id === cur.activeAccountId);
+      if (!existing) return;
+
+      const updated: DeviceUserAccount = {
+        ...existing,
+        displayName:
+          typeof patch.displayName === 'string' && patch.displayName.trim()
+            ? patch.displayName.trim().slice(0, 40)
+            : existing.displayName,
+        nickname:
+          typeof patch.nickname === 'string'
+            ? patch.nickname.trim().slice(0, 40)
+            : existing.nickname,
+        avatarUrl:
+          typeof patch.avatarUrl === 'string'
+            ? resolveKuromiSafeAvatar(patch.avatarUrl)
+            : resolveKuromiSafeAvatar(existing.avatarUrl),
+        frameId:
+          typeof patch.frameId === 'string' && patch.frameId.trim()
+            ? patch.frameId.trim()
+            : existing.frameId,
+        sealMotto:
+          typeof patch.sealMotto === 'string'
+            ? patch.sealMotto.trim().slice(0, 46) || 'GHÉ TIỆM MUA BÁNH'
+            : existing.sealMotto,
+        lastLoginAt: Date.now(),
+      };
+      const nextStore: DeviceUserAccountStore = {
+        activeAccountId: updated.id,
+        accounts: cur.accounts.map((a) => (a.id === updated.id ? updated : a)),
+      };
+      persistUserAccountStore(nextStore);
+      syncAccountToProfile(updated);
+    },
+    [persistUserAccountStore, syncAccountToProfile]
+  );
+
+  const switchDeviceAccount = useCallback(
+    (accountId: string) => {
+      const cur = userAccountStoreRef.current;
+      const target = cur.accounts.find((a) => a.id === accountId);
+      if (!target) return;
+      const updated = { ...target, lastLoginAt: Date.now() };
+      const nextStore: DeviceUserAccountStore = {
+        activeAccountId: updated.id,
+        accounts: cur.accounts.map((a) => (a.id === updated.id ? updated : a)),
+      };
+      persistUserAccountStore(nextStore);
+      syncAccountToProfile(updated);
+      pushToast(`Đã chuyển sang tài khoản ${updated.displayName} ✨`, 'sparkle');
+      const todayKey = getLocalDateKey();
+      if (entertainmentRef.current.luckyGiftClaimedAccountDates?.[updated.id] !== todayKey) {
+        hasAutoPromptedLuckyGiftTodayRef.current = `${updated.id}:${todayKey}`;
+        window.setTimeout(() => setLuckyGiftModalOpen(true), 320);
+      }
+    },
+    [persistUserAccountStore, syncAccountToProfile, pushToast]
+  );
+
+  const logoutDeviceAccount = useCallback(() => {
+    const cur = userAccountStoreRef.current;
+    persistUserAccountStore({
+      ...cur,
+      activeAccountId: null,
+    });
+    pushToast('Đã đăng xuất tạm thời. Hồ sơ vẫn được giữ trên thiết bị để bấm vào lại ngay!', 'info');
+  }, [persistUserAccountStore, pushToast]);
+
+  const deleteDeviceAccount = useCallback(
+    (accountId: string) => {
+      const cur = userAccountStoreRef.current;
+      const remaining = cur.accounts.filter((a) => a.id !== accountId);
+      const nextActiveId =
+        cur.activeAccountId === accountId ? remaining[0]?.id || null : cur.activeAccountId;
+      persistUserAccountStore({
+        activeAccountId: nextActiveId,
+        accounts: remaining,
+      });
+      const nextActive = remaining.find((a) => a.id === nextActiveId) || null;
+      syncAccountToProfile(nextActive);
+      pushToast('Đã gỡ tài khoản khỏi thiết bị này.', 'info');
+    },
+    [persistUserAccountStore, syncAccountToProfile, pushToast]
+  );
+
   const value = useMemo<BakeryContextValue>(
     () => ({
       loading,
@@ -3486,6 +5478,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       loginAdminPasscode,
       logoutAdmin,
       requireAdmin,
+      userAccountStore,
+      activeUserAccount,
+      userAccountModalOpen,
+      setUserAccountModalOpen,
+      loginOrCreateDeviceAccount,
+      updateActiveDeviceAccount,
+      switchDeviceAccount,
+      logoutDeviceAccount,
+      deleteDeviceAccount,
       characters,
       collections,
       worlds,
@@ -3528,14 +5529,32 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       claimDailyQuest,
       claimLevelReward,
       claimAllUnlockedLevelRewards,
+      luckyGiftModalOpen,
+      setLuckyGiftModalOpen,
+      hasUnclaimedDailyLuckyGift,
+      claimDailyLuckyGift,
+      toggleSparkleMagic,
+      castSparkleMagicBurst,
       suggestNewDailyQuest,
+      spawnRandomDailyQuest,
+      checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,
       adoptSpirit,
       currentTrackId,
       isPlayingMusic,
+      sealBgmEnabled,
+      setSealBgmEnabled,
+      sealBgmActive,
       autoPlayMusic,
       setAutoPlayMusic,
+      musicAutoScheduleEnabled,
+      setMusicAutoScheduleEnabled,
+      musicOffTime,
+      setMusicOffTime,
+      musicSleepUntilTs,
+      setMusicSleepUntil6am,
+      isMusicQuietWindow,
       musicAwaitingInteraction,
       musicVolume,
       setMusicVolume: setMusicVolumeState,
@@ -3546,6 +5565,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       toggleFavoriteTrack,
       refreshSharedMusicTracks,
       addAdminMusicTrack,
+      updateAdminMusicTrackGenre,
       deleteAdminMusicTrack,
       deleteAllPresetMusicTracks,
       savePromptItem,
@@ -3579,6 +5599,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       loginAdminPasscode,
       logoutAdmin,
       requireAdmin,
+      userAccountStore,
+      activeUserAccount,
+      userAccountModalOpen,
+      loginOrCreateDeviceAccount,
+      updateActiveDeviceAccount,
+      switchDeviceAccount,
+      logoutDeviceAccount,
+      deleteDeviceAccount,
       characters,
       collections,
       worlds,
@@ -3621,14 +5649,31 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       claimDailyQuest,
       claimLevelReward,
       claimAllUnlockedLevelRewards,
+      luckyGiftModalOpen,
+      hasUnclaimedDailyLuckyGift,
+      claimDailyLuckyGift,
+      toggleSparkleMagic,
+      castSparkleMagicBurst,
       suggestNewDailyQuest,
+      spawnRandomDailyQuest,
+      checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,
       adoptSpirit,
       currentTrackId,
       isPlayingMusic,
+      sealBgmEnabled,
+      setSealBgmEnabled,
+      sealBgmActive,
       autoPlayMusic,
       setAutoPlayMusic,
+      musicAutoScheduleEnabled,
+      setMusicAutoScheduleEnabled,
+      musicOffTime,
+      setMusicOffTime,
+      musicSleepUntilTs,
+      setMusicSleepUntil6am,
+      isMusicQuietWindow,
       musicAwaitingInteraction,
       musicVolume,
       playTrack,
@@ -3638,6 +5683,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       toggleFavoriteTrack,
       refreshSharedMusicTracks,
       addAdminMusicTrack,
+      updateAdminMusicTrackGenre,
       deleteAdminMusicTrack,
       deleteAllPresetMusicTracks,
       savePromptItem,

@@ -1,10 +1,11 @@
-import type { InventoryItem } from '../types';
+import type { CustomMilkTeaDesign, InventoryItem, SweetEffectInfo } from '../types';
 
 export type MilkTeaCollectionId =
   | 'celestial'
   | 'pastel-garden'
   | 'penguin-arctic'
-  | 'genshin-elements';
+  | 'genshin-elements'
+  | 'custom';
 
 export interface MilkTeaDrink {
   id: string;
@@ -28,6 +29,12 @@ export interface MilkTeaDrink {
   pairingTip: string;
   baseCoins: number;
   baseExp: number;
+  isCustom?: boolean;
+  creatorName?: string;
+  createdAt?: number;
+  customDesign?: CustomMilkTeaDesign;
+  sweetEffect?: SweetEffectInfo;
+  combinedIngredients?: Array<{ id: string; name: string; emoji: string }>;
 }
 
 export const MILK_TEA_COLLECTIONS: Array<{
@@ -37,7 +44,7 @@ export const MILK_TEA_COLLECTIONS: Array<{
 }> = [
   {
     id: 'all',
-    label: 'Tất cả 22 ly',
+    label: 'Tất cả',
     shortDesc: 'Toàn bộ thực đơn trà sữa nghệ thuật đặc trưng của Tiệm Trà Sữa Ánh Trăng',
   },
   {
@@ -59,6 +66,11 @@ export const MILK_TEA_COLLECTIONS: Array<{
     id: 'genshin-elements',
     label: 'Lục Nguyên Tố',
     shortDesc: 'Sáu ly trà sữa mang dấu ấn Phong, Nham, Lôi, Thủy, Hỏa và Băng',
+  },
+  {
+    id: 'custom',
+    label: 'Tự Thiết Kế',
+    shortDesc: 'Các ly trà sữa sáng tạo riêng do Chủ Tiệm và khách tự nghiên cứu, nấu trà và trang trí ly',
   },
 ];
 

@@ -348,24 +348,39 @@ export const HomePage: React.FC = () => {
             </button>
           </div>
           <div className="space-y-2.5">
-            {collections.slice(0, 3).map((col) => (
-              <button
-                key={col.id}
-                type="button"
-                onClick={() => setRoute('collections')}
-                className="w-full p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/20 hover:border-rose-400 flex items-center justify-between gap-3 text-left cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="font-bold text-sm truncate">{col.name}</div>
-                  <div className="text-xs text-[var(--tbgm-muted)] truncate mt-0.5">
-                    {col.description}
-                  </div>
+            {collections.length === 0 ? (
+              <div className="p-5 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/50 dark:bg-black/15 text-center space-y-2">
+                <div className="text-xs font-semibold text-[var(--tbgm-muted)]">
+                  Hiện chưa có hộp bánh bộ sưu tập nào.
                 </div>
-                <span className="font-mono-num text-xs font-bold text-[var(--tbgm-primary)] shrink-0">
-                  {col.characterIds.length} bánh
-                </span>
-              </button>
-            ))}
+                <button
+                  type="button"
+                  onClick={() => setRoute('collections')}
+                  className="text-xs font-bold text-[var(--tbgm-primary)] hover:underline cursor-pointer"
+                >
+                  {isAdmin ? 'Mở trang Bộ Sưu Tập để tạo mới →' : 'Mở trang Bộ Sưu Tập →'}
+                </button>
+              </div>
+            ) : (
+              collections.slice(0, 3).map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={() => setRoute('collections')}
+                  className="w-full p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/20 hover:border-rose-400 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm truncate">{col.name}</div>
+                    <div className="text-xs text-[var(--tbgm-muted)] truncate mt-0.5">
+                      {col.description}
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[var(--tbgm-primary)] shrink-0">
+                    {col.characterIds.length} bánh
+                  </span>
+                </button>
+              ))
+            )}
           </div>
         </div>
       </section>

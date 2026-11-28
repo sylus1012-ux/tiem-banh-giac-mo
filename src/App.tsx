@@ -7,7 +7,7 @@ import { Sidebar } from './components/Sidebar';
 import { FloatingBubbles } from './components/FloatingBubbles';
 import { ToastContainer } from './components/ToastContainer';
 import { SweetMissionCelebration } from './components/SweetMissionCelebration';
-import { LevelUpCelebration } from './components/LevelUpCelebration';
+import { SparkleMagicOverlay } from './components/SparkleMagicOverlay';
 import { HomePage } from './pages/HomePage';
 import type { AppRoute } from './types';
 
@@ -116,11 +116,22 @@ const EntertainmentHubPage = lazyWithRetry(() =>
     default: m.EntertainmentHubPage,
   }))
 );
+const HallOfFamePage = lazyWithRetry(() =>
+  import('./pages/entertainment/LeaderboardModal').then((m) => ({
+    default: m.HallOfFamePage,
+  }))
+);
 const AdminAuthModal = lazyWithRetry(() =>
   import('./components/AdminAuthModal').then((m) => ({ default: m.AdminAuthModal }))
 );
 const QuickSearchModal = lazyWithRetry(() =>
   import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
+);
+const UserAccountModal = lazyWithRetry(() =>
+  import('./components/UserAccountModal').then((m) => ({ default: m.UserAccountModal }))
+);
+const LuckyGiftShopModal = lazyWithRetry(() =>
+  import('./components/LuckyGiftShopModal').then((m) => ({ default: m.LuckyGiftShopModal }))
 );
 
 const CHAR_ROUTES = new Set<AppRoute>([
@@ -156,7 +167,17 @@ const BakerySkeleton: React.FC = () => (
 );
 
 const AppShell: React.FC = () => {
-  const { route, loading, dbError, reloadData, adminModalOpen, quickSearchOpen, isAdmin } = useBakery();
+  const {
+    route,
+    loading,
+    dbError,
+    reloadData,
+    adminModalOpen,
+    quickSearchOpen,
+    userAccountModalOpen,
+    luckyGiftModalOpen,
+    isAdmin,
+  } = useBakery();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const renderPage = () => {
@@ -183,6 +204,8 @@ const AppShell: React.FC = () => {
     switch (route) {
       case 'home':
         return <HomePage />;
+      case 'hall-of-fame':
+        return <HallOfFamePage />;
       case 'vault':
         return <CharacterVaultPage />;
       case 'editor':
@@ -244,9 +267,19 @@ const AppShell: React.FC = () => {
           <QuickSearchModal />
         </Suspense>
       )}
+      {userAccountModalOpen && (
+        <Suspense fallback={null}>
+          <UserAccountModal />
+        </Suspense>
+      )}
+      {luckyGiftModalOpen && (
+        <Suspense fallback={null}>
+          <LuckyGiftShopModal />
+        </Suspense>
+      )}
       <ToastContainer />
+      <SparkleMagicOverlay />
       <SweetMissionCelebration />
-      <LevelUpCelebration />
     </div>
   );
 };

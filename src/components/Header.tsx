@@ -17,6 +17,7 @@ interface HeaderProps {
 
 const TOP_LINKS: Array<{ id: AppRoute; label: string }> = [
   { id: 'home', label: 'Trang chủ' },
+  { id: 'hall-of-fame', label: 'Sảnh Vinh Danh' },
   { id: 'vault', label: 'Kho Nhân Vật' },
   { id: 'collections', label: 'Bộ Sưu Tập' },
   { id: 'entertainment', label: 'Góc Giải Trí' },
@@ -105,8 +106,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
         })}
       </nav>
 
-      {/* Right: Compact Search, Theme & Unlimited Palette icon, Owner Mode Lock */}
-      <div className="relative z-10 flex items-center gap-1.5 shrink-0 bg-transparent px-1 py-1">
+      {/* Right: Compact Search, Theme & Unlimited Palette, Owner Mode Lock */}
+      <div className="relative z-10 flex items-center gap-1 sm:gap-1.5 shrink-0 bg-transparent px-1 py-1">
         <button
           type="button"
           onClick={() => setQuickSearchOpen(true)}

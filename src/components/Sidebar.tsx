@@ -12,6 +12,7 @@ import {
   Settings,
   Tags,
   Terminal,
+  Trophy,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
@@ -45,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     count?: number;
   }> = [
     { id: 'home', label: 'Trang chủ', icon: <Home className="w-4 h-4" /> },
+    { id: 'hall-of-fame', label: 'Sảnh Vinh Danh', icon: <Trophy className="w-4 h-4" /> },
     { id: 'editor', label: 'Nướng Nhân Vật Mới', icon: <PlusCircle className="w-4 h-4" />, adminOnly: true },
     { id: 'vault', label: 'Kho Nhân Vật', icon: <LayoutGrid className="w-4 h-4" />, count: characters.length },
     { id: 'image-vault', label: 'Kho Ảnh Nhân Vật', icon: <ImageIcon className="w-4 h-4" />, adminOnly: true },

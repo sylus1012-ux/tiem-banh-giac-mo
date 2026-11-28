@@ -405,9 +405,6 @@ export const ThemePalettePopover: React.FC = () => {
             </button>
           </div>
 
-          {/* ================================================================
-              TAB 1: BẢNG MÀU GIAO DIỆN WEB KHÔNG GIỚI HẠN
-             ================================================================ */}
           {activeTab === 'interface' ? (
             <div role="tabpanel" className="space-y-2.5">
               {/* Unlimited Free Spectrum Interface Color Picker */}
@@ -425,7 +422,6 @@ export const ThemePalettePopover: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Native full color wheel + HEX input + Save button */}
                 <div className="flex items-center gap-1.5">
                   <label
                     className="relative w-8 h-7.5 rounded-lg border border-[var(--tbgm-border)] overflow-hidden shrink-0 cursor-pointer shadow-xs"
@@ -462,7 +458,6 @@ export const ThemePalettePopover: React.FC = () => {
                   </button>
                 </div>
 
-                {/* 360° Rainbow Hue Slider */}
                 <div className="space-y-1.5">
                   <div>
                     <div className="flex justify-between text-[10px] font-semibold text-[var(--tbgm-muted)] mb-0.5">
@@ -536,7 +531,6 @@ export const ThemePalettePopover: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Optional Custom Background Color */}
                 <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--tbgm-border)]">
                   <div className="text-[11px] font-bold">Màu nền web riêng</div>
                   <div className="flex items-center gap-1.5">
@@ -568,7 +562,6 @@ export const ThemePalettePopover: React.FC = () => {
                 </div>
               </div>
 
-              {/* Unlimited Saved Interface Swatches */}
               {customTheme.savedColors.length > 0 && (
                 <div className="space-y-1.5 pt-1.5 border-t border-[var(--tbgm-border)]">
                   <div className="flex items-center justify-between">
@@ -612,7 +605,6 @@ export const ThemePalettePopover: React.FC = () => {
                 </div>
               )}
 
-              {/* 8 Quick Bakery Presets + Reset */}
               <div className="space-y-1.5 pt-1.5 border-t border-[var(--tbgm-border)]">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold text-[var(--tbgm-muted)]">
@@ -653,11 +645,7 @@ export const ThemePalettePopover: React.FC = () => {
               </div>
             </div>
           ) : (
-            /* ================================================================
-               TAB 2: BẢNG MÀU CHỮ KHÔNG GIỚI HẠN RIÊNG & 18 FONT CHỮ XINH XẮN
-               ================================================================ */
             <div role="tabpanel" className="space-y-2.5">
-              {/* Compact Live Typography & Color Preview */}
               <div className="rounded-xl px-2.5 py-2 border border-[var(--tbgm-border)] bg-white/85 dark:bg-blue-50/90 space-y-0.5">
                 <div className="flex items-center justify-between text-[9px] font-bold opacity-75">
                   <span>Xem trước chữ & font</span>
@@ -685,7 +673,6 @@ export const ThemePalettePopover: React.FC = () => {
                 </div>
               </div>
 
-              {/* Unlimited Free Spectrum Text Color Picker */}
               <div className="space-y-2 pt-1.5 border-t border-[var(--tbgm-border)]">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[11px] font-bold">Màu chữ (16,7 triệu)</span>
@@ -713,7 +700,6 @@ export const ThemePalettePopover: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Native full color wheel + HEX input + Save button */}
                 <div className="flex items-center gap-1.5">
                   <label
                     className="relative w-8 h-7.5 rounded-lg border border-[var(--tbgm-border)] overflow-hidden shrink-0 cursor-pointer shadow-xs"
@@ -750,7 +736,6 @@ export const ThemePalettePopover: React.FC = () => {
                   </button>
                 </div>
 
-                {/* 360° Rainbow Hue + Saturation + Lightness Sliders for Text Color */}
                 <div className="space-y-1.5">
                   <div>
                     <div className="flex justify-between text-[10px] font-semibold text-[var(--tbgm-muted)] mb-0.5">
@@ -828,7 +813,6 @@ export const ThemePalettePopover: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Saved Custom Text Color Swatches */}
                 {customText.savedTextColors.length > 0 && (
                   <div className="space-y-1 pt-0.5">
                     <span className="text-[10px] font-bold text-[var(--tbgm-muted)]">
@@ -871,7 +855,6 @@ export const ThemePalettePopover: React.FC = () => {
                 )}
               </div>
 
-              {/* 18 Cute Vietnamese-Supported Web Fonts Radio Selector */}
               <div className="space-y-1.5 pt-1.5 border-t border-[var(--tbgm-border)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold">

@@ -108,7 +108,14 @@ export const SettingsBackupPage: React.FC = () => {
         setImportSummary(`Đã tìm thấy 1 nhân vật ("${parsed.character.name}").`);
       } else if (Array.isArray(parsed.characters)) {
         setImportFilePayload(parsed);
-        setImportSummary(`Đã tìm thấy ${parsed.characters.length} nhân vật trong tệp sao lưu.`);
+        const frameCount = Array.isArray(parsed.entertainment?.ownedAvatarFrames)
+          ? parsed.entertainment.ownedAvatarFrames.length
+          : 0;
+        setImportSummary(
+          frameCount > 0
+            ? `Đã tìm thấy ${parsed.characters.length} nhân vật và ${frameCount} khung ảnh đại diện trong tệp sao lưu.`
+            : `Đã tìm thấy ${parsed.characters.length} nhân vật trong tệp sao lưu.`
+        );
       } else {
         pushToast('Tệp JSON không đúng định dạng Tiệm Bánh Giấc Mơ.', 'error');
       }

@@ -26,6 +26,7 @@ export interface EntertainmentLocation {
     | 'Khu Rừng Kỳ Ảo'
     | 'Góc Thú Cưng / Linh Thú'
     | 'Thị Trấn Thú Nhồi Bông'
+    | 'Phố Ẩm Thực'
     | 'Góc Cửa Tiệm'
     | 'Khu Minigame May Mắn & Trí Tuệ'
     | 'Thư Giãn & Thu Hoạch';
@@ -48,6 +49,8 @@ export interface EntertainmentLocation {
     | 'cinema'
     | 'avatar-frames'
     | 'milk-tea-shop'
+    | 'magic-item-shop'
+    | 'food-street'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -294,6 +297,24 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
       { id: 'plush-piggy-doll', name: 'Búp Bê Heo Hồng Sữa Mini', emoji: '🐷', category: 'pet', rarity: 'Huyền Thoại', description: 'Thú bông heo hồng sữa mềm mịn ôm là mê.' },
     ],
   },
+  // Phố Ẩm Thực (tách rời ngay bên dưới Thị Trấn Thú Nhồi Bông)
+  {
+    id: 'pho-am-thuc',
+    name: 'Phố Ẩm Thực Giấc Mơ',
+    district: 'Phố Ẩm Thực',
+    emoji: '🍜',
+    tagline: '21 tiệm ăn & quán trà · 6 không gian mỗi tiệm & 120+ món thanh toán bằng Dream · Candy · Star',
+    description: 'Dạo bước qua 21 tiệm ẩm thực dễ thương chia rõ 6 không gian (Sảnh Chính, Tầng 2, Tầng 3, Tầng 4, Sân Thượng, Vườn Hoa), kèm tab Thực Đơn riêng lướt ngang hơn 120 món mỗi tiệm thanh toán bằng 3 loại tiền ảo Dream, Candy, Star.',
+    activities: ['Mở 21 map tiệm riêng', 'Check-in 6 không gian (Sảnh Chính → Vườn Hoa)', 'Lướt tab Thực Đơn 120+ món'],
+    rewards: ['Dream', 'Candy', 'Star', '21 Bản Đồ Tiệm', '2.500+ Món Ăn'],
+    accentColor: '#ffe8d6',
+    mode: 'food-street',
+    baseCoins: 440,
+    baseExp: 30,
+    dropPool: [
+      { id: 'food-street-ticket', name: 'Phiếu Ẩm Thực Phố Đêm', emoji: '🎟️', category: 'item', rarity: 'Hiếm', description: 'Kỷ niệm dạo bước khắp 21 tiệm ngon tại Phố Ẩm Thực.' },
+    ],
+  },
   // Góc Cửa Tiệm (6 shops)
   {
     id: 'tiem-do-gom-starlight',
@@ -351,10 +372,17 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'Tiệm Trà Sữa Ánh Trăng',
     district: 'Góc Cửa Tiệm',
     emoji: '🧋',
-    tagline: 'Thực đơn 22 ly trà sữa nghệ thuật trong suốt · Pha chế & xem công thức chi tiết',
-    description: 'Khám phá bộ sưu tập 22 ly trà sữa nghệ thuật trong suốt chia từng ô riêng kèm công thức chi tiết, pha chế nhận Dream, Candy & Star.',
-    activities: ['Lắc trà sữa dâu', 'Ghép combo topping', 'Phục vụ giờ cao điểm'],
-    rewards: ['22 Ly Trà Sữa', 'Dream', 'Candy', 'Star', 'Topping'],
+    tagline: 'Thực đơn trà sữa nghệ thuật trong suốt · Pha chế & xem công thức chi tiết',
+    description: 'Khám phá bộ sưu tập trà sữa nghệ thuật trong suốt chia từng ô riêng kèm công thức chi tiết, pha chế nhận Dream, Candy & Star.',
+    activities: [
+      'Nghiên cứu công thức',
+      'Tạo công thức',
+      'Thiết kế ly đựng trà',
+      'Nấu trà',
+      'Trang trí topping',
+      'Trang trí ly trà',
+    ],
+    rewards: ['Trà Sữa Nghệ Thuật', 'Dream', 'Candy', 'Star', 'Topping'],
     accentColor: '#f4e6ff',
     mode: 'milk-tea-shop',
     baseCoins: 420,
@@ -408,6 +436,21 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     rewards: ['Khung Genshin Impact', 'Khung Honkai: Star Rail', 'Sở hữu vĩnh viễn'],
     accentColor: '#ede9fe',
     mode: 'avatar-frames',
+    baseCoins: 450,
+    baseExp: 30,
+    dropPool: [],
+  },
+  {
+    id: 'shop-magic-item',
+    name: 'Shop Magic Item',
+    district: 'Góc Cửa Tiệm',
+    emoji: '🪄',
+    tagline: 'Kho lưu trữ item phép thuật',
+    description: 'Kho lưu trữ 22 vật phẩm phép thuật trong suốt chia 4 tab riêng (Dược Phẩm & Lọ Phép, Bảo Vật Tinh Tú, Kẹo & Thực Phẩm Phép, Bùa Túi & Đồ Chơi Phép) kèm mã số #01–#22. Giá từ 2.500 trở lên áp dụng đủ cả 3 loại tiền Dream, Candy & Star!',
+    activities: ['Sưu tầm Dược Phẩm & Bảo Vật', 'Mua Kẹo & Bùa Phép Thuật', 'Lưu vĩnh viễn vào Túi Đồ'],
+    rewards: ['Magic Item', 'Dream', 'Candy', 'Star'],
+    accentColor: '#fce7f3',
+    mode: 'magic-item-shop',
     baseCoins: 450,
     baseExp: 30,
     dropPool: [],
@@ -4136,6 +4179,7 @@ export const DEFAULT_MUSIC_TRACKS: MusicTrack[] = [
     artist: 'Dream Bakery Music Box',
     zone: 'Trang Chủ',
     playlist: 'Nhạc Nền Tiệm Bánh',
+    genre: 'Other Music',
     melodyPreset: 'musicbox',
     isFavorite: true,
     addedByAdmin: true,
@@ -4147,6 +4191,7 @@ export const DEFAULT_MUSIC_TRACKS: MusicTrack[] = [
     artist: 'Sweet Bloom Lo-fi',
     zone: 'Góc Cửa Tiệm',
     playlist: 'Nhạc Nền Tiệm Bánh',
+    genre: 'Other Music',
     melodyPreset: 'cafe',
     isFavorite: false,
     addedByAdmin: true,
@@ -4158,6 +4203,7 @@ export const DEFAULT_MUSIC_TRACKS: MusicTrack[] = [
     artist: 'Starlight Chimes',
     zone: 'Khu Rừng Kỳ Ảo',
     playlist: 'Playlist Sự Kiện',
+    genre: 'Other Music',
     melodyPreset: 'starlight',
     isFavorite: false,
     addedByAdmin: true,
@@ -4169,6 +4215,7 @@ export const DEFAULT_MUSIC_TRACKS: MusicTrack[] = [
     artist: 'Cloudcream Lullaby',
     zone: 'Công Viên Linh Thú',
     playlist: 'Thư Giãn Đêm Muộn',
+    genre: 'Other Music',
     melodyPreset: 'lullaby',
     isFavorite: false,
     addedByAdmin: true,
@@ -4208,32 +4255,140 @@ export const DEFAULT_DAILY_QUESTS: DailyQuest[] = [
 ];
 
 export const DAILY_QUEST_DATABASE: DailyQuest[] = [
-  { id: 'db-don-nha', title: 'Dọn dẹp nhà cửa 1 lần tại Dọn Nhà', locationId: 'don-nha', target: 1, progress: 0, rewardCoins: 380, rewardCandyCount: 160, rewardExp: 30, claimed: false },
-  { id: 'db-trang-tri-nha', title: 'Sắp xếp hoặc lưu bố cục tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 170, rewardExp: 35, claimed: false },
-  { id: 'db-pokedex', title: 'Tra cứu hoặc sưu tầm tại Bách Khoa Pokemon', locationId: 'bach-khoa-pokemon', target: 1, progress: 0, rewardCoins: 460, rewardCandyCount: 185, rewardExp: 40, claimed: false },
-  { id: 'db-rung-nam', title: 'Hái nấm sáng tại Rừng Nấm Thần Tiên 2 lần', locationId: 'rung-nam-than-tien', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 195, rewardExp: 40, claimed: false },
-  { id: 'db-rung-keo', title: 'Thám hiểm Khu Rừng Kẹo Dẻo 1 lần', locationId: 'khu-rung-keo-deo', target: 1, progress: 0, rewardCoins: 415, rewardCandyCount: 165, rewardExp: 35, claimed: false },
-  { id: 'db-thac-sua-dau', title: 'Ghé thăm Thác Nước Sữa Dâu 1 lần', locationId: 'thac-nuoc-sua-dau', target: 1, progress: 0, rewardCoins: 420, rewardCandyCount: 170, rewardExp: 35, claimed: false },
-  { id: 'db-ho-uoc-nguyen', title: 'Ước nguyện hoặc tìm ngọc tại Hồ Ước Nguyện', locationId: 'ho-uoc-nguyen', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 190, rewardExp: 40, claimed: false },
-  { id: 'db-vuon-thu-cung', title: 'Chơi đùa cùng các bé tại Vườn Thú Cưng', locationId: 'vuon-thu-cung', target: 1, progress: 0, rewardCoins: 390, rewardCandyCount: 160, rewardExp: 35, claimed: false },
-  { id: 'db-san-choi-thu-cung', title: 'Tham gia hoạt động ở Sân Chơi Thú Cưng', locationId: 'san-choi-thu-cung', target: 1, progress: 0, rewardCoins: 405, rewardCandyCount: 165, rewardExp: 35, claimed: false },
-  { id: 'db-hoc-vien-linh-thu', title: 'Huấn luyện Linh Thú tại Học Viện Linh Thú', locationId: 'hoc-vien-linh-thu', target: 1, progress: 0, rewardCoins: 445, rewardCandyCount: 180, rewardExp: 45, claimed: false },
-  { id: 'db-vuong-quoc-linh-thu', title: 'Tuần tra Vương Quốc Linh Thú 1 lần', locationId: 'vuong-quoc-linh-thu', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 185, rewardExp: 40, claimed: false },
-  { id: 'db-cong-vien-linh-thu', title: 'Dạo chơi ở Công Viên Linh Thú 1 lần', locationId: 'cong-vien-linh-thu', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 170, rewardExp: 35, claimed: false },
-  { id: 'db-thi-tran-gau-bong', title: 'Ghé thăm Thị Trấn Thú Nhồi Bông 1 lần', locationId: 'thi-tran-thu-nhoi-bong', target: 1, progress: 0, rewardCoins: 400, rewardCandyCount: 165, rewardExp: 35, claimed: false },
-  { id: 'db-tiem-gom', title: 'Nặn gốm thủ công ở Tiệm Đồ Gốm Starlight', locationId: 'tiem-do-gom-starlight', target: 1, progress: 0, rewardCoins: 440, rewardCandyCount: 180, rewardExp: 40, claimed: false },
-  { id: 'db-tiem-keo', title: 'Chế biến kẹo ở Tiệm Kẹo Ngọt 1 lần', locationId: 'tiem-keo-ngot', target: 1, progress: 0, rewardCoins: 385, rewardCandyCount: 155, rewardExp: 30, claimed: false },
-  { id: 'db-tiem-banh', title: 'Nướng bánh thơm tại Tiệm Bánh Hạnh Phúc', locationId: 'tiem-banh-hanh-phuc', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 175, rewardExp: 35, claimed: false },
-  { id: 'db-tra-sua', title: 'Pha trà sữa tại Tiệm Trà Sữa Ánh Trăng', locationId: 'tiem-tra-sua-anh-trang', target: 1, progress: 0, rewardCoins: 425, rewardCandyCount: 170, rewardExp: 35, claimed: false },
-  { id: 'db-tiem-kem', title: 'Làm kem mát lạnh tại Tiệm Kem Thỏ Ngọc', locationId: 'tiem-kem-tho-ngoc', target: 1, progress: 0, rewardCoins: 415, rewardCandyCount: 168, rewardExp: 35, claimed: false },
-  { id: 'db-cafe-ho-diep', title: 'Phục vụ khách ở Tiệm Cafe Thú Cưng Hồ Điệp', locationId: 'tiem-cafe-thu-cung-ho-diep', target: 1, progress: 0, rewardCoins: 450, rewardCandyCount: 185, rewardExp: 40, claimed: false },
-  { id: 'db-song-bac', title: 'Thử vận may 1 lượt tại Sòng Bạc May Mắn', locationId: 'song-bac', target: 1, progress: 0, rewardCoins: 470, rewardCandyCount: 190, rewardExp: 35, claimed: false },
-  { id: 'db-sap-tarot', title: 'Rút 1 lá bài tại Sạp Bói Tarot', locationId: 'sap-boi-tarot', target: 1, progress: 0, rewardCoins: 395, rewardCandyCount: 160, rewardExp: 35, claimed: false },
-  { id: 'db-trinh-tham', title: 'Phá 1 vụ án ở Góc Kinh Dị / Trinh Thám', locationId: 'goc-kinh-di-trinh-tham', target: 1, progress: 0, rewardCoins: 500, rewardCandyCount: 200, rewardExp: 50, claimed: false },
-  { id: 'db-do-vui', title: 'Trả lời đúng 1 câu tại Góc Đố Vui', locationId: 'goc-do-vui', target: 1, progress: 0, rewardCoins: 365, rewardCandyCount: 155, rewardExp: 35, claimed: false },
-  { id: 'db-trang-trai', title: 'Chăm cây hoặc thu hoạch tại Trang Trại', locationId: 'trang-trai', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 175, rewardExp: 35, claimed: false },
-  { id: 'db-ho-cau-ca', title: 'Thả cần câu cá 1 lần tại Hồ Câu Cá', locationId: 'ho-cau-ca', target: 1, progress: 0, rewardCoins: 435, rewardCandyCount: 178, rewardExp: 35, claimed: false },
-  { id: 'db-rap-chieu-phim', title: 'Thưởng thức 1 bộ phim tại Rạp Chiếu Phim', locationId: 'rap-chieu-phim', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 188, rewardExp: 40, claimed: false },
+  // Dọn Nhà
+  { id: 'db-don-nha-1', title: 'Quét dọn bụi bánh ngọt 1 lần tại Dọn Nhà', locationId: 'don-nha', target: 1, progress: 0, rewardCoins: 380, rewardCandyCount: 160, rewardExp: 30, claimed: false },
+  { id: 'db-don-nha-2', title: 'Lau sáng góc bếp & kệ bánh 2 lần tại Dọn Nhà', locationId: 'don-nha', target: 2, progress: 0, rewardCoins: 445, rewardCandyCount: 180, rewardExp: 38, claimed: false },
+  { id: 'db-don-nha-3', title: 'Tổng vệ sinh tiệm bánh gọn gàng 1 lượt tại Dọn Nhà', locationId: 'don-nha', target: 1, progress: 0, rewardCoins: 405, rewardCandyCount: 168, rewardExp: 34, claimed: false },
+
+  // Trang Trí Nhà
+  { id: 'db-trang-tri-nha-1', title: 'Sắp xếp nội thất pastel tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 170, rewardExp: 35, claimed: false },
+  { id: 'db-trang-tri-nha-2', title: 'Đổi phong cách căn phòng mơ ước tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 435, rewardCandyCount: 178, rewardExp: 36, claimed: false },
+  { id: 'db-trang-tri-nha-3', title: 'Lưu 1 bản thiết kế góc chill mới tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 184, rewardExp: 40, claimed: false },
+
+  // Bách Khoa Pokemon
+  { id: 'db-pokedex-1', title: 'Tra cứu dữ liệu Pokemon tại Bách Khoa Pokemon', locationId: 'bach-khoa-pokemon', target: 1, progress: 0, rewardCoins: 460, rewardCandyCount: 185, rewardExp: 40, claimed: false },
+  { id: 'db-pokedex-2', title: 'Săn tìm & sưu tầm 1 loài mới ở Bách Khoa Pokemon', locationId: 'bach-khoa-pokemon', target: 1, progress: 0, rewardCoins: 485, rewardCandyCount: 192, rewardExp: 44, claimed: false },
+  { id: 'db-pokedex-3', title: 'Khám phá hồ sơ hệ nguyên tố tại Bách Khoa Pokemon', locationId: 'bach-khoa-pokemon', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 196, rewardExp: 46, claimed: false },
+
+  // Rừng Nấm Thần Tiên
+  { id: 'db-rung-nam-1', title: 'Hái nấm phát sáng tại Rừng Nấm Thần Tiên 1 lần', locationId: 'rung-nam-than-tien', target: 1, progress: 0, rewardCoins: 425, rewardCandyCount: 172, rewardExp: 36, claimed: false },
+  { id: 'db-rung-nam-2', title: 'Tìm bào tử ánh trăng ở Rừng Nấm Thần Tiên 2 lần', locationId: 'rung-nam-than-tien', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 195, rewardExp: 42, claimed: false },
+  { id: 'db-rung-nam-3', title: 'Dạo bước qua tán nấm cổ tích tại Rừng Nấm Thần Tiên', locationId: 'rung-nam-than-tien', target: 1, progress: 0, rewardCoins: 440, rewardCandyCount: 178, rewardExp: 38, claimed: false },
+
+  // Khu Rừng Kẹo Dẻo
+  { id: 'db-rung-keo-1', title: 'Thám hiểm Khu Rừng Kẹo Dẻo 1 lần', locationId: 'khu-rung-keo-deo', target: 1, progress: 0, rewardCoins: 415, rewardCandyCount: 165, rewardExp: 35, claimed: false },
+  { id: 'db-rung-keo-2', title: 'Thu thập kẹo dẻo ngũ sắc ở Khu Rừng Kẹo Dẻo 2 lần', locationId: 'khu-rung-keo-deo', target: 2, progress: 0, rewardCoins: 475, rewardCandyCount: 190, rewardExp: 42, claimed: false },
+  { id: 'db-rung-keo-3', title: 'Tìm mật trái cây ngọt tại Khu Rừng Kẹo Dẻo', locationId: 'khu-rung-keo-deo', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 174, rewardExp: 36, claimed: false },
+
+  // Thác Nước Sữa Dâu
+  { id: 'db-thac-sua-dau-1', title: 'Ghé thăm Thác Nước Sữa Dâu 1 lần', locationId: 'thac-nuoc-sua-dau', target: 1, progress: 0, rewardCoins: 420, rewardCandyCount: 170, rewardExp: 35, claimed: false },
+  { id: 'db-thac-sua-dau-2', title: 'Hứng giọt kem dâu mát lành tại Thác Nước Sữa Dâu', locationId: 'thac-nuoc-sua-dau', target: 1, progress: 0, rewardCoins: 445, rewardCandyCount: 180, rewardExp: 38, claimed: false },
+  { id: 'db-thac-sua-dau-3', title: 'Ngắm cầu vồng hồng ở Thác Nước Sữa Dâu 2 lần', locationId: 'thac-nuoc-sua-dau', target: 2, progress: 0, rewardCoins: 480, rewardCandyCount: 192, rewardExp: 42, claimed: false },
+
+  // Hồ Ước Nguyện
+  { id: 'db-ho-uoc-nguyen-1', title: 'Thả điều ước lấp lánh tại Hồ Ước Nguyện', locationId: 'ho-uoc-nguyen', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 190, rewardExp: 40, claimed: false },
+  { id: 'db-ho-uoc-nguyen-2', title: 'Tìm mảnh sao rơi dưới đáy Hồ Ước Nguyện', locationId: 'ho-uoc-nguyen', target: 1, progress: 0, rewardCoins: 475, rewardCandyCount: 192, rewardExp: 42, claimed: false },
+  { id: 'db-ho-uoc-nguyen-3', title: 'Cầu nguyện bình yên 2 lần tại Hồ Ước Nguyện', locationId: 'ho-uoc-nguyen', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 198, rewardExp: 45, claimed: false },
+
+  // Vườn Thú Cưng
+  { id: 'db-vuon-thu-cung-1', title: 'Chơi đùa cùng các bé tại Vườn Thú Cưng', locationId: 'vuon-thu-cung', target: 1, progress: 0, rewardCoins: 390, rewardCandyCount: 160, rewardExp: 35, claimed: false },
+  { id: 'db-vuon-thu-cung-2', title: 'Cho thú cưng ăn bánh thưởng ở Vườn Thú Cưng', locationId: 'vuon-thu-cung', target: 1, progress: 0, rewardCoins: 425, rewardCandyCount: 172, rewardExp: 36, claimed: false },
+  { id: 'db-vuon-thu-cung-3', title: 'Vuốt ve & chải lông các bé 2 lần tại Vườn Thú Cưng', locationId: 'vuon-thu-cung', target: 2, progress: 0, rewardCoins: 460, rewardCandyCount: 185, rewardExp: 40, claimed: false },
+
+  // Sân Chơi Thú Cưng
+  { id: 'db-san-choi-thu-cung-1', title: 'Tham gia trò chơi vận động ở Sân Chơi Thú Cưng', locationId: 'san-choi-thu-cung', target: 1, progress: 0, rewardCoins: 405, rewardCandyCount: 165, rewardExp: 35, claimed: false },
+  { id: 'db-san-choi-thu-cung-2', title: 'Ném bóng bắt thưởng tại Sân Chơi Thú Cưng', locationId: 'san-choi-thu-cung', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 175, rewardExp: 38, claimed: false },
+  { id: 'db-san-choi-thu-cung-3', title: 'Thi chạy vượt rào mini ở Sân Chơi Thú Cưng 2 lần', locationId: 'san-choi-thu-cung', target: 2, progress: 0, rewardCoins: 470, rewardCandyCount: 188, rewardExp: 42, claimed: false },
+
+  // Học Viện Linh Thú
+  { id: 'db-hoc-vien-linh-thu-1', title: 'Huấn luyện kỹ năng tại Học Viện Linh Thú', locationId: 'hoc-vien-linh-thu', target: 1, progress: 0, rewardCoins: 445, rewardCandyCount: 180, rewardExp: 45, claimed: false },
+  { id: 'db-hoc-vien-linh-thu-2', title: 'Luyện phép ánh sao cùng Linh Thú ở Học Viện Linh Thú', locationId: 'hoc-vien-linh-thu', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 186, rewardExp: 45, claimed: false },
+  { id: 'db-hoc-vien-linh-thu-3', title: 'Hoàn thành 2 tiết thực hành tại Học Viện Linh Thú', locationId: 'hoc-vien-linh-thu', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 196, rewardExp: 48, claimed: false },
+
+  // Vương Quốc Linh Thú
+  { id: 'db-vuong-quoc-linh-thu-1', title: 'Tuần tra Vương Quốc Linh Thú 1 lần', locationId: 'vuong-quoc-linh-thu', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 185, rewardExp: 40, claimed: false },
+  { id: 'db-vuong-quoc-linh-thu-2', title: 'Ghé quảng trường hoàng gia ở Vương Quốc Linh Thú', locationId: 'vuong-quoc-linh-thu', target: 1, progress: 0, rewardCoins: 470, rewardCandyCount: 188, rewardExp: 42, claimed: false },
+  { id: 'db-vuong-quoc-linh-thu-3', title: 'Hộ tống lễ hội ánh sáng tại Vương Quốc Linh Thú', locationId: 'vuong-quoc-linh-thu', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 195, rewardExp: 46, claimed: false },
+
+  // Công Viên Linh Thú
+  { id: 'db-cong-vien-linh-thu-1', title: 'Dạo chơi ở Công Viên Linh Thú 1 lần', locationId: 'cong-vien-linh-thu', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 170, rewardExp: 35, claimed: false },
+  { id: 'db-cong-vien-linh-thu-2', title: 'Picnic bánh ngọt dưới bóng cây tại Công Viên Linh Thú', locationId: 'cong-vien-linh-thu', target: 1, progress: 0, rewardCoins: 435, rewardCandyCount: 176, rewardExp: 38, claimed: false },
+  { id: 'db-cong-vien-linh-thu-3', title: 'Chơi đu quay hoa anh đào ở Công Viên Linh Thú 2 lần', locationId: 'cong-vien-linh-thu', target: 2, progress: 0, rewardCoins: 475, rewardCandyCount: 190, rewardExp: 42, claimed: false },
+
+  // Thị Trấn Thú Nhồi Bông
+  { id: 'db-thi-tran-gau-bong-1', title: 'Ghé thăm Thị Trấn Thú Nhồi Bông 1 lần', locationId: 'thi-tran-thu-nhoi-bong', target: 1, progress: 0, rewardCoins: 400, rewardCandyCount: 165, rewardExp: 35, claimed: false },
+  { id: 'db-thi-tran-gau-bong-2', title: 'Gắp gấu bông may mắn tại Thị Trấn Thú Nhồi Bông', locationId: 'thi-tran-thu-nhoi-bong', target: 1, progress: 0, rewardCoins: 440, rewardCandyCount: 178, rewardExp: 38, claimed: false },
+  { id: 'db-thi-tran-gau-bong-3', title: 'Khâu nơ hồng cho thú bông ở Thị Trấn Thú Nhồi Bông', locationId: 'thi-tran-thu-nhoi-bong', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 184, rewardExp: 40, claimed: false },
+
+  // Phố Ẩm Thực
+  { id: 'db-pho-am-thuc-1', title: 'Ghé thưởng thức đặc sản tại Phố Ẩm Thực 1 lần', locationId: 'pho-am-thuc', target: 1, progress: 0, rewardCoins: 450, rewardCandyCount: 182, rewardExp: 40, claimed: false },
+  { id: 'db-pho-am-thuc-2', title: 'Check-in & đặt món tại 2 tiệm ở Phố Ẩm Thực', locationId: 'pho-am-thuc', target: 2, progress: 0, rewardCoins: 490, rewardCandyCount: 195, rewardExp: 45, claimed: false },
+  { id: 'db-pho-am-thuc-3', title: 'Khám phá thực đơn tinh hoa tại Phố Ẩm Thực', locationId: 'pho-am-thuc', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 188, rewardExp: 42, claimed: false },
+
+  // Tiệm Đồ Gốm Starlight
+  { id: 'db-tiem-gom-1', title: 'Nặn gốm thủ công ở Tiệm Đồ Gốm Starlight', locationId: 'tiem-do-gom-starlight', target: 1, progress: 0, rewardCoins: 440, rewardCandyCount: 180, rewardExp: 40, claimed: false },
+  { id: 'db-tiem-gom-2', title: 'Vẽ men ánh sao lên cốc sứ tại Tiệm Đồ Gốm Starlight', locationId: 'tiem-do-gom-starlight', target: 1, progress: 0, rewardCoins: 460, rewardCandyCount: 185, rewardExp: 42, claimed: false },
+  { id: 'db-tiem-gom-3', title: 'Nung 2 tác phẩm gốm nghệ thuật tại Tiệm Đồ Gốm Starlight', locationId: 'tiem-do-gom-starlight', target: 2, progress: 0, rewardCoins: 490, rewardCandyCount: 194, rewardExp: 45, claimed: false },
+
+  // Tiệm Kẹo Ngọt
+  { id: 'db-tiem-keo-1', title: 'Chế biến kẹo ở Tiệm Kẹo Ngọt 1 lần', locationId: 'tiem-keo-ngot', target: 1, progress: 0, rewardCoins: 385, rewardCandyCount: 155, rewardExp: 30, claimed: false },
+  { id: 'db-tiem-keo-2', title: 'Kéo kẹo đường cầu vồng tại Tiệm Kẹo Ngọt', locationId: 'tiem-keo-ngot', target: 1, progress: 0, rewardCoins: 425, rewardCandyCount: 172, rewardExp: 36, claimed: false },
+  { id: 'db-tiem-keo-3', title: 'Đóng gói hộp kẹo konpeito 2 lần tại Tiệm Kẹo Ngọt', locationId: 'tiem-keo-ngot', target: 2, progress: 0, rewardCoins: 470, rewardCandyCount: 190, rewardExp: 42, claimed: false },
+
+  // Tiệm Bánh Hạnh Phúc
+  { id: 'db-tiem-banh-1', title: 'Nướng bánh thơm tại Tiệm Bánh Hạnh Phúc', locationId: 'tiem-banh-hanh-phuc', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 175, rewardExp: 35, claimed: false },
+  { id: 'db-tiem-banh-2', title: 'Trang trí bánh kem dâu ở Tiệm Bánh Hạnh Phúc', locationId: 'tiem-banh-hanh-phuc', target: 1, progress: 0, rewardCoins: 450, rewardCandyCount: 182, rewardExp: 38, claimed: false },
+  { id: 'db-tiem-banh-3', title: 'Ra lò 2 mẻ bánh bông lan tại Tiệm Bánh Hạnh Phúc', locationId: 'tiem-banh-hanh-phuc', target: 2, progress: 0, rewardCoins: 485, rewardCandyCount: 194, rewardExp: 44, claimed: false },
+
+  // Tiệm Trà Sữa Ánh Trăng
+  { id: 'db-tra-sua-1', title: 'Pha trà sữa tại Tiệm Trà Sữa Ánh Trăng', locationId: 'tiem-tra-sua-anh-trang', target: 1, progress: 0, rewardCoins: 425, rewardCandyCount: 170, rewardExp: 35, claimed: false },
+  { id: 'db-tra-sua-2', title: 'Sáng tạo 1 ly trà sữa trân châu ở Tiệm Trà Sữa Ánh Trăng', locationId: 'tiem-tra-sua-anh-trang', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 182, rewardExp: 40, claimed: false },
+  { id: 'db-tra-sua-3', title: 'Lắc 2 ly trà sữa kem cheese tại Tiệm Trà Sữa Ánh Trăng', locationId: 'tiem-tra-sua-anh-trang', target: 2, progress: 0, rewardCoins: 485, rewardCandyCount: 192, rewardExp: 44, claimed: false },
+
+  // Tiệm Kem Thỏ Ngọc
+  { id: 'db-tiem-kem-1', title: 'Làm kem mát lạnh tại Tiệm Kem Thỏ Ngọc', locationId: 'tiem-kem-tho-ngoc', target: 1, progress: 0, rewardCoins: 415, rewardCandyCount: 168, rewardExp: 35, claimed: false },
+  { id: 'db-tiem-kem-2', title: 'Múc kem viên matcha & dâu ở Tiệm Kem Thỏ Ngọc', locationId: 'tiem-kem-tho-ngoc', target: 1, progress: 0, rewardCoins: 440, rewardCandyCount: 178, rewardExp: 38, claimed: false },
+  { id: 'db-tiem-kem-3', title: 'Hoàn thiện 2 ly kem sundae tại Tiệm Kem Thỏ Ngọc', locationId: 'tiem-kem-tho-ngoc', target: 2, progress: 0, rewardCoins: 480, rewardCandyCount: 192, rewardExp: 42, claimed: false },
+
+  // Tiệm Cafe Thú Cưng Hồ Điệp
+  { id: 'db-cafe-ho-diep-1', title: 'Phục vụ khách ở Tiệm Cafe Thú Cưng Hồ Điệp', locationId: 'tiem-cafe-thu-cung-ho-diep', target: 1, progress: 0, rewardCoins: 450, rewardCandyCount: 185, rewardExp: 40, claimed: false },
+  { id: 'db-cafe-ho-diep-2', title: 'Vẽ latte art hình bướm tại Tiệm Cafe Thú Cưng Hồ Điệp', locationId: 'tiem-cafe-thu-cung-ho-diep', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 188, rewardExp: 42, claimed: false },
+  { id: 'db-cafe-ho-diep-3', title: 'Chào đón 2 lượt khách quý ở Tiệm Cafe Thú Cưng Hồ Điệp', locationId: 'tiem-cafe-thu-cung-ho-diep', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 196, rewardExp: 45, claimed: false },
+
+  // Sòng Bạc May Mắn
+  { id: 'db-song-bac-1', title: 'Thử vận may 1 lượt tại Sòng Bạc May Mắn', locationId: 'song-bac', target: 1, progress: 0, rewardCoins: 470, rewardCandyCount: 190, rewardExp: 35, claimed: false },
+  { id: 'db-song-bac-2', title: 'Quay vòng quay lộc vàng ở Sòng Bạc May Mắn', locationId: 'song-bac', target: 1, progress: 0, rewardCoins: 480, rewardCandyCount: 192, rewardExp: 38, claimed: false },
+  { id: 'db-song-bac-3', title: 'Chinh phục 2 ván cược vui tại Sòng Bạc May Mắn', locationId: 'song-bac', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 198, rewardExp: 42, claimed: false },
+
+  // Sạp Bói Tarot
+  { id: 'db-sap-tarot-1', title: 'Rút 1 lá bài tại Sạp Bói Tarot', locationId: 'sap-boi-tarot', target: 1, progress: 0, rewardCoins: 395, rewardCandyCount: 160, rewardExp: 35, claimed: false },
+  { id: 'db-sap-tarot-2', title: 'Xem thông điệp vũ trụ hôm nay ở Sạp Bói Tarot', locationId: 'sap-boi-tarot', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 175, rewardExp: 38, claimed: false },
+  { id: 'db-sap-tarot-3', title: 'Lắng nghe lời tiên tri ngọt ngào tại Sạp Bói Tarot', locationId: 'sap-boi-tarot', target: 1, progress: 0, rewardCoins: 450, rewardCandyCount: 184, rewardExp: 40, claimed: false },
+
+  // Góc Kinh Dị / Trinh Thám
+  { id: 'db-trinh-tham-1', title: 'Phá 1 vụ án ở Góc Kinh Dị / Trinh Thám', locationId: 'goc-kinh-di-trinh-tham', target: 1, progress: 0, rewardCoins: 500, rewardCandyCount: 200, rewardExp: 50, claimed: false },
+  { id: 'db-trinh-tham-2', title: 'Truy tìm manh mối bí ẩn tại Góc Kinh Dị / Trinh Thám', locationId: 'goc-kinh-di-trinh-tham', target: 1, progress: 0, rewardCoins: 485, rewardCandyCount: 195, rewardExp: 46, claimed: false },
+  { id: 'db-trinh-tham-3', title: 'Giải mã hồ sơ mật tại Góc Kinh Dị / Trinh Thám', locationId: 'goc-kinh-di-trinh-tham', target: 1, progress: 0, rewardCoins: 495, rewardCandyCount: 198, rewardExp: 48, claimed: false },
+
+  // Góc Đố Vui
+  { id: 'db-do-vui-1', title: 'Trả lời đúng 1 câu tại Góc Đố Vui', locationId: 'goc-do-vui', target: 1, progress: 0, rewardCoins: 365, rewardCandyCount: 155, rewardExp: 35, claimed: false },
+  { id: 'db-do-vui-2', title: 'Thử tài trí tuệ 2 câu hỏi ở Góc Đố Vui', locationId: 'goc-do-vui', target: 2, progress: 0, rewardCoins: 455, rewardCandyCount: 184, rewardExp: 42, claimed: false },
+  { id: 'db-do-vui-3', title: 'Chinh phục câu đố nhanh tại Góc Đố Vui', locationId: 'goc-do-vui', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 168, rewardExp: 36, claimed: false },
+
+  // Trang Trại
+  { id: 'db-trang-trai-1', title: 'Chăm cây hoặc thu hoạch tại Trang Trại', locationId: 'trang-trai', target: 1, progress: 0, rewardCoins: 430, rewardCandyCount: 175, rewardExp: 35, claimed: false },
+  { id: 'db-trang-trai-2', title: 'Gieo hạt giống mới & tưới nước ở Trang Trại', locationId: 'trang-trai', target: 1, progress: 0, rewardCoins: 445, rewardCandyCount: 180, rewardExp: 38, claimed: false },
+  { id: 'db-trang-trai-3', title: 'Thu hoạch nông sản tươi ngon 2 lần tại Trang Trại', locationId: 'trang-trai', target: 2, progress: 0, rewardCoins: 485, rewardCandyCount: 194, rewardExp: 44, claimed: false },
+
+  // Hồ Câu Cá
+  { id: 'db-ho-cau-ca-1', title: 'Thả cần câu cá 1 lần tại Hồ Câu Cá', locationId: 'ho-cau-ca', target: 1, progress: 0, rewardCoins: 435, rewardCandyCount: 178, rewardExp: 35, claimed: false },
+  { id: 'db-ho-cau-ca-2', title: 'Săn cá ánh trăng lấp lánh ở Hồ Câu Cá', locationId: 'ho-cau-ca', target: 1, progress: 0, rewardCoins: 460, rewardCandyCount: 186, rewardExp: 40, claimed: false },
+  { id: 'db-ho-cau-ca-3', title: 'Giật cần câu thành công 2 lần tại Hồ Câu Cá', locationId: 'ho-cau-ca', target: 2, progress: 0, rewardCoins: 490, rewardCandyCount: 195, rewardExp: 44, claimed: false },
+
+  // Rạp Chiếu Phim
+  { id: 'db-rap-chieu-phim-1', title: 'Thưởng thức 1 bộ phim tại Rạp Chiếu Phim', locationId: 'rap-chieu-phim', target: 1, progress: 0, rewardCoins: 465, rewardCandyCount: 188, rewardExp: 40, claimed: false },
+  { id: 'db-rap-chieu-phim-2', title: 'Mua bắp caramel & xem suất chiếu ở Rạp Chiếu Phim', locationId: 'rap-chieu-phim', target: 1, progress: 0, rewardCoins: 475, rewardCandyCount: 190, rewardExp: 42, claimed: false },
+  { id: 'db-rap-chieu-phim-3', title: 'Đặt vé ghế VIP thưởng phim tại Rạp Chiếu Phim', locationId: 'rap-chieu-phim', target: 1, progress: 0, rewardCoins: 490, rewardCandyCount: 195, rewardExp: 44, claimed: false },
 ];
 
 export const DEFAULT_PROMPTS: PromptItem[] = [
@@ -4486,10 +4641,58 @@ export function rollQuestStarCount(): number {
   return 150 + Math.floor(Math.random() * 51);
 }
 
+// Special Holiday / Surprise Quest boosted reward ranges
+export function rollSpecialQuestDreamRewards(): {
+  drops: Partial<Record<KonpeitoTier, number>>;
+  totalCount: number;
+  label: string;
+} {
+  const safeTotal = 900 + Math.floor(Math.random() * 501); // 900..1,400 Dream
+  const drops = rollDreamDropsBatch(safeTotal);
+  // Guarantee extra rare high-tier Dream drops for special quests
+  const highTiers: KonpeitoTier[] = ['S', 'S+', 'SS', 'SS+', 'SSS', 'UR'];
+  const bonusTier = highTiers[Math.floor(Math.random() * highTiers.length)];
+  drops[bonusTier] = (drops[bonusTier] || 0) + 12 + Math.floor(Math.random() * 14);
+  const actualTotal = sumDreamDrops(drops);
+  const parts = DREAM_QUEST_TIERS.filter((t) => (drops[t] || 0) > 0).map(
+    (t) => `+${drops[t]} Dream ${t}`
+  );
+  return {
+    drops,
+    totalCount: actualTotal,
+    label:
+      parts.length <= 4
+        ? parts.join(' · ')
+        : `${parts.slice(0, 3).join(' · ')} & +${parts.length - 3} rank khác`,
+  };
+}
+
+export function rollSpecialQuestCandyCount(): number {
+  return 350 + Math.floor(Math.random() * 201); // 350..550 Candy
+}
+
+export function rollSpecialQuestStarCount(): number {
+  return 350 + Math.floor(Math.random() * 201); // 350..550 Star
+}
+
 export function withRandomizedQuestRewards(
   quest: DailyQuest,
   options?: { isNew?: boolean }
 ): DailyQuest {
+  const isSpecial = quest.questCategory === 'holiday' || quest.questCategory === 'surprise';
+  if (isSpecial) {
+    const dreamRoll = rollSpecialQuestDreamRewards();
+    const candyCount = rollSpecialQuestCandyCount();
+    const starCount = rollSpecialQuestStarCount();
+    return {
+      ...quest,
+      rewardCoins: dreamRoll.totalCount,
+      rewardDreamDrops: dreamRoll.drops,
+      rewardCandyCount: candyCount,
+      rewardStarCount: starCount,
+      ...(typeof options?.isNew === 'boolean' ? { isNew: options.isNew } : {}),
+    };
+  }
   const dreamRoll = rollRandomDreamRewards();
   const candyCount = rollQuestCandyCount();
   const starCount = rollQuestStarCount();
@@ -4504,47 +4707,72 @@ export function withRandomizedQuestRewards(
 }
 
 export function normalizeDailyQuestRewards(quest: DailyQuest): DailyQuest {
+  const isSpecial = quest.questCategory === 'holiday' || quest.questCategory === 'surprise';
+  const minDream = isSpecial ? 900 : 350;
+  const maxDream = isSpecial ? 1600 : 500;
+  const minSub = isSpecial ? 350 : 150;
+  const maxSub = isSpecial ? 550 : 200;
+
   const validDreamTotal =
-    typeof quest.rewardCoins === 'number' && quest.rewardCoins >= 350 && quest.rewardCoins <= 500;
+    typeof quest.rewardCoins === 'number' &&
+    quest.rewardCoins >= minDream &&
+    quest.rewardCoins <= maxDream;
   const drops = quest.rewardDreamDrops;
   const dropsTotal = sumDreamDrops(drops);
-  const validDreamDrops = Boolean(drops) && dropsTotal >= 350 && dropsTotal <= 500;
+  const validDreamDrops =
+    Boolean(drops) && dropsTotal >= minDream && dropsTotal <= maxDream;
   const validCandy =
     typeof quest.rewardCandyCount === 'number' &&
-    quest.rewardCandyCount >= 150 &&
-    quest.rewardCandyCount <= 200;
+    quest.rewardCandyCount >= minSub &&
+    quest.rewardCandyCount <= maxSub;
   const validStar =
     typeof quest.rewardStarCount === 'number' &&
-    quest.rewardStarCount >= 150 &&
-    quest.rewardStarCount <= 200;
+    quest.rewardStarCount >= minSub &&
+    quest.rewardStarCount <= maxSub;
 
   if (validDreamTotal && validDreamDrops && validCandy && validStar) {
     return quest;
   }
 
-  const dreamRoll = validDreamDrops && drops
-    ? {
-        drops,
-        totalCount: dropsTotal,
-      }
-    : rollRandomDreamRewards(validDreamTotal ? quest.rewardCoins : undefined);
+  const dreamRoll =
+    validDreamDrops && drops
+      ? { drops, totalCount: dropsTotal }
+      : isSpecial
+        ? rollSpecialQuestDreamRewards()
+        : rollRandomDreamRewards(validDreamTotal ? quest.rewardCoins : undefined);
 
   return {
     ...quest,
     rewardCoins: dreamRoll.totalCount,
     rewardDreamDrops: dreamRoll.drops,
-    rewardCandyCount: validCandy ? quest.rewardCandyCount : rollQuestCandyCount(),
-    rewardStarCount: validStar ? quest.rewardStarCount : rollQuestStarCount(),
+    rewardCandyCount: validCandy
+      ? quest.rewardCandyCount
+      : isSpecial
+        ? rollSpecialQuestCandyCount()
+        : rollQuestCandyCount(),
+    rewardStarCount: validStar
+      ? quest.rewardStarCount
+      : isSpecial
+        ? rollSpecialQuestStarCount()
+        : rollQuestStarCount(),
   };
 }
 
-export function createFreshDailyQuests(markAsNew = true): DailyQuest[] {
-  return DEFAULT_DAILY_QUESTS.map((q) =>
-    withRandomizedQuestRewards(
-      { ...q, progress: 0, claimed: false },
-      { isNew: markAsNew }
-    )
-  );
+// Anti-repeat memory queue so random quests never cycle the same old missions back-to-back
+const RECENT_QUEST_TITLES: string[] = [];
+const RECENT_QUEST_LOCATIONS: string[] = [];
+const MAX_RECENT_QUEST_TITLES = 45;
+const MAX_RECENT_QUEST_LOCATIONS = 10;
+
+function recordPickedQuestHistory(title: string, locationId: string): void {
+  RECENT_QUEST_TITLES.push(title);
+  if (RECENT_QUEST_TITLES.length > MAX_RECENT_QUEST_TITLES) {
+    RECENT_QUEST_TITLES.shift();
+  }
+  RECENT_QUEST_LOCATIONS.push(locationId);
+  if (RECENT_QUEST_LOCATIONS.length > MAX_RECENT_QUEST_LOCATIONS) {
+    RECENT_QUEST_LOCATIONS.shift();
+  }
 }
 
 export function pickRandomDailyQuestFromDb(
@@ -4557,11 +4785,43 @@ export function pickRandomDailyQuestFromDb(
 
   const existingLocations = new Set(currentQuests.map((q) => q.locationId));
   const existingTitles = new Set(currentQuests.map((q) => q.title));
+  const recentTitleSet = new Set(RECENT_QUEST_TITLES);
+  const recentLocationSet = new Set(RECENT_QUEST_LOCATIONS);
 
+  // Tier 1: Completely fresh title & fresh location (not in current list, not in recent history)
   let candidates = DAILY_QUEST_DATABASE.filter(
-    (item) => !existingLocations.has(item.locationId) && !existingTitles.has(item.title)
+    (item) =>
+      !existingLocations.has(item.locationId) &&
+      !existingTitles.has(item.title) &&
+      !recentTitleSet.has(item.title) &&
+      !recentLocationSet.has(item.locationId)
   );
 
+  // Tier 2: Not in current list and not recently shown title
+  if (candidates.length === 0) {
+    candidates = DAILY_QUEST_DATABASE.filter(
+      (item) =>
+        !existingLocations.has(item.locationId) &&
+        !existingTitles.has(item.title) &&
+        !recentTitleSet.has(item.title)
+    );
+  }
+
+  // Tier 3: Not in current list (different location & title)
+  if (candidates.length === 0) {
+    candidates = DAILY_QUEST_DATABASE.filter(
+      (item) => !existingLocations.has(item.locationId) && !existingTitles.has(item.title)
+    );
+  }
+
+  // Tier 4: Different title from current list & recent history
+  if (candidates.length === 0) {
+    candidates = DAILY_QUEST_DATABASE.filter(
+      (item) => !existingTitles.has(item.title) && !recentTitleSet.has(item.title)
+    );
+  }
+
+  // Tier 5: Different from replaced quest
   if (candidates.length === 0 && targetQuest) {
     candidates = DAILY_QUEST_DATABASE.filter(
       (item) => item.locationId !== targetQuest.locationId && item.title !== targetQuest.title
@@ -4573,7 +4833,9 @@ export function pickRandomDailyQuestFromDb(
   }
 
   const picked = candidates[Math.floor(Math.random() * candidates.length)];
-  const uniqueSuffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  recordPickedQuestHistory(picked.title, picked.locationId);
+
+  const uniqueSuffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   return withRandomizedQuestRewards(
     {
       ...picked,
@@ -4583,6 +4845,266 @@ export function pickRandomDailyQuestFromDb(
     },
     { isNew: true }
   );
+}
+
+export const SPECIAL_QUEST_INTERVAL_MS = 60 * 60 * 1000; // Check every 1 hour
+export const SPECIAL_QUEST_PROBABILITY = 0.22; // 22% low-probability spawn per hour
+
+interface SpecialQuestTemplate {
+  category: 'holiday' | 'surprise';
+  eventName: string;
+  title: string;
+  locationId: string;
+  target: number;
+  rewardExp: number;
+  bonusItem: Omit<InventoryItem, 'quantity'>;
+}
+
+const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
+  {
+    category: 'holiday',
+    eventName: 'Lễ Hội Bánh Dâu Tây',
+    title: '🎊 Lễ Hội Bánh Dâu: Làm bánh & dạo chơi Tiệm Bánh Dâu',
+    locationId: 'tiem-banh-dau',
+    target: 2,
+    rewardExp: 280,
+    bonusItem: {
+      id: 'special-holiday-strawberry-crown',
+      name: 'Bánh Kem Dâu Lễ Hội Hoàng Gia',
+      emoji: '🎂',
+      category: 'item',
+      description: 'Món bánh giới hạn mùa Lễ Hội, tỏa hương dâu ngọt dịu.',
+      rarity: 'Sử Thi',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Đêm Hội Hoa Anh Đào',
+    title: '🌸 Đêm Hội Hoa Đào: Thưởng ngoạn Thác Nước Sữa Dâu',
+    locationId: 'thac-nuoc-sua-dau',
+    target: 2,
+    rewardExp: 290,
+    bonusItem: {
+      id: 'special-holiday-sakura-box',
+      name: 'Hộp Quà Hoa Đào Phép Thuật',
+      emoji: '🎁',
+      category: 'magic',
+      description: 'Hộp quà kỷ niệm Đêm Hội Hoa Anh Đào đầy bụi tiên lấp lánh.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Ngày Hội Linh Thú Thần Tiên',
+    title: '🐾 Ngày Hội Linh Thú: Vui chơi tại Học Viện Linh Thú',
+    locationId: 'hoc-vien-linh-thu',
+    target: 2,
+    rewardExp: 310,
+    bonusItem: {
+      id: 'special-holiday-spirit-ribbon',
+      name: 'Nơ Hoàng Gia Ngày Hội Linh Thú',
+      emoji: '🎀',
+      category: 'accessory',
+      description: 'Phụ kiện đặc biệt chỉ xuất hiện trong Ngày Hội Linh Thú.',
+      rarity: 'Sử Thi',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Lễ Hội Ánh Sao Aikatsu',
+    title: '💎 Lễ Hội Ánh Sao: Ghé Cửa Hàng Kẹo Sao & Kết nối ước mơ',
+    locationId: 'cua-hang-keo-sao',
+    target: 2,
+    rewardExp: 320,
+    bonusItem: {
+      id: 'special-holiday-aikatsu-prism',
+      name: 'Pha Lê Ánh Sao Kiriya Aoi',
+      emoji: '💎',
+      category: 'magic',
+      description: 'Viên pha lê lam tím phiên bản Lễ Hội Ánh Sao.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Đại Tiệc Trà Cổ Tích',
+    title: '🫖 Đại Tiệc Trà: Dự tiệc tại Tiệc Trà Hoàng Gia',
+    locationId: 'tiec-tra-hoang-gia',
+    target: 2,
+    rewardExp: 300,
+    bonusItem: {
+      id: 'special-holiday-tea-macaron',
+      name: 'Hộp Macaron Tiệc Trà Hoàng Gia',
+      emoji: '🧁',
+      category: 'item',
+      description: 'Set bánh macaron 7 màu thượng hạng từ Tiệc Trà.',
+      rarity: 'Sử Thi',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Lễ Hội Đèn Lồng Phố Ẩm Thực',
+    title: '🏮 Đêm Hội Đèn Lồng: Dạo Phố Ẩm Thực Đêm Khuya',
+    locationId: 'pho-am-thuc',
+    target: 2,
+    rewardExp: 295,
+    bonusItem: {
+      id: 'special-holiday-lantern-candy',
+      name: 'Kẹo Đèn Lồng May Mắn',
+      emoji: '🏮',
+      category: 'item',
+      description: 'Chiếc đèn lồng kẹo ngọt mang lại vận may rực rỡ.',
+      rarity: 'Sử Thi',
+    },
+  },
+  {
+    category: 'surprise',
+    eventName: 'Cơn Mưa Sao Băng Bất Ngờ',
+    title: '🌠 Sự Kiện Bất Ngờ: Hứng sao băng tại Hồ Ước Nguyện',
+    locationId: 'ho-uoc-nguyen',
+    target: 1,
+    rewardExp: 260,
+    bonusItem: {
+      id: 'special-surprise-wishing-star',
+      name: 'Mảnh Sao Băng Ước Nguyện',
+      emoji: '🌟',
+      category: 'magic',
+      description: 'Mảnh sao băng hiếm rơi xuống bất ngờ trong đêm.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'surprise',
+    eventName: 'Đũa Phép Thất Lạc',
+    title: '🪄 Bất Ngờ: Khám phá Rừng Nấm Thần Tiên tìm đũa phép',
+    locationId: 'rung-nam-than-tien',
+    target: 2,
+    rewardExp: 275,
+    bonusItem: {
+      id: 'special-surprise-magic-wand',
+      name: 'Đũa Phép Kẹo Bông Bí Ẩn',
+      emoji: '🪄',
+      category: 'magic',
+      description: 'Cây đũa phép bất ngờ phát sáng mỗi khi vẫy nhẹ.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'surprise',
+    eventName: 'Chú Cá Vàng Huyền Thoại Xuất Hiện',
+    title: '🐠 Bất Ngờ: Thả cần tại Hồ Câu Cá Huyền Bí',
+    locationId: 'ho-cau-ca',
+    target: 2,
+    rewardExp: 270,
+    bonusItem: {
+      id: 'special-surprise-pearl-shell',
+      name: 'Ngọc Trai Xanh Đại Dương',
+      emoji: '🫧',
+      category: 'item',
+      description: 'Viên ngọc trai lấp lánh bất ngờ mắc vào dây câu.',
+      rarity: 'Sử Thi',
+    },
+  },
+  {
+    category: 'surprise',
+    eventName: 'Gấu Bông Đi Lạc Tiệm Bánh',
+    title: '🧸 Bất Ngờ: Ghé Ngôi Nhà Ngọt Ngào đón gấu bông',
+    locationId: 'ngoi-nha-ngot-ngao',
+    target: 1,
+    rewardExp: 250,
+    bonusItem: {
+      id: 'special-surprise-teddy',
+      name: 'Gấu Bông Phiên Bản Bất Ngờ',
+      emoji: '🧸',
+      category: 'furniture',
+      description: 'Chú gấu bông mềm mịn bất ngờ ghé thăm tiệm bánh.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'surprise',
+    eventName: 'Pokemon Hiếm Ghé Thăm Đảo',
+    title: '⚡ Bất Ngờ: Ghé Đảo Pokemon tìm Pokemon bí ẩn',
+    locationId: 'dao-pokemon',
+    target: 2,
+    rewardExp: 315,
+    bonusItem: {
+      id: 'special-surprise-pokeball-rare',
+      name: 'Bóng Ánh Sao May Mắn',
+      emoji: '✨',
+      category: 'pokemon',
+      description: 'Quà tặng bất ngờ từ Đảo Pokemon dành cho nhà huấn luyện.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'surprise',
+    eventName: 'Kho Báu Kẹo Dẻo Ẩn Giấu',
+    title: '🍬 Bất Ngờ: Tìm rương kẹo tại Khu Rừng Kẹo Dẻo',
+    locationId: 'khu-rung-keo-deo',
+    target: 2,
+    rewardExp: 285,
+    bonusItem: {
+      id: 'special-surprise-rainbow-jar',
+      name: 'Hũ Kẹo Cầu Vồng Huyền Ảo',
+      emoji: '🍭',
+      category: 'item',
+      description: 'Hũ kẹo phát sáng 7 sắc ẩn giấu trong rừng kẹo dẻo.',
+      rarity: 'Sử Thi',
+    },
+  },
+];
+
+let lastSpecialTemplateTitle: string | null = null;
+
+export function createRandomSpecialQuest(
+  currentQuests: DailyQuest[],
+  forcedCategory?: 'holiday' | 'surprise'
+): DailyQuest {
+  const existingTitles = new Set(currentQuests.map((q) => q.title));
+  let pool = forcedCategory
+    ? SPECIAL_QUEST_TEMPLATES.filter((t) => t.category === forcedCategory)
+    : SPECIAL_QUEST_TEMPLATES;
+
+  const filtered = pool.filter(
+    (t) => !existingTitles.has(t.title) && t.title !== lastSpecialTemplateTitle
+  );
+  if (filtered.length > 0) {
+    pool = filtered;
+  }
+
+  const picked = pool[Math.floor(Math.random() * pool.length)] || SPECIAL_QUEST_TEMPLATES[0];
+  lastSpecialTemplateTitle = picked.title;
+  const now = Date.now();
+  const uniqueSuffix = `${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  return withRandomizedQuestRewards(
+    {
+      id: `dq-${picked.category}-${picked.locationId}-${uniqueSuffix}`,
+      title: picked.title,
+      locationId: picked.locationId,
+      target: picked.target,
+      progress: 0,
+      rewardCoins: 1000,
+      rewardExp: picked.rewardExp,
+      claimed: false,
+      isNew: true,
+      questCategory: picked.category,
+      specialEventName: picked.eventName,
+      specialBonusItem: picked.bonusItem,
+      expiresAt: now + 2 * 60 * 60 * 1000, // Available for 2 hours once discovered
+    },
+    { isNew: true }
+  );
+}
+
+export function createFreshDailyQuests(markAsNew = true, count = 5): DailyQuest[] {
+  const picked: DailyQuest[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const q = pickRandomDailyQuestFromDb(picked);
+    picked.push({ ...q, isNew: markAsNew });
+  }
+  return picked;
 }
 
 export function createDefaultEntertainmentState(): EntertainmentState {
@@ -4747,5 +5269,10 @@ export function createDefaultEntertainmentState(): EntertainmentState {
     memoryBadges: {},
     ownedAvatarFrames: [],
     equippedAvatarFrameId: null,
+    luckyGiftDate: '',
+    luckyGiftClaimedAccountDates: {},
+    luckyGiftLastReward: null,
+    luckyGiftHistory: [],
+    sparkleMagicEnabled: true,
   };
 }

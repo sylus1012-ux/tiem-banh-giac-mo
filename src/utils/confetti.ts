@@ -1,4 +1,9 @@
 import confetti from 'canvas-confetti';
+import {
+  pickRandomSparkleEffect,
+  SPARKLE_EFFECTS_BY_ID,
+  type SparkleEffectKind,
+} from './sparkleEffects';
 
 const DEFAULT_DREAM_COLORS = [
   '#9333ea',
@@ -38,9 +43,35 @@ export interface SweetCelebrationTheme {
   chimeNotes: number[];
 }
 
+export type SealMagicEffectVariant =
+  | 'strawberry-ribbon'
+  | 'starlight-wand'
+  | 'sakura-spell'
+  | 'cotton-candy-halo'
+  | 'honey-macaron-charm'
+  | 'aikatsu-prism-heart';
+
+export interface SealMagicEffectPreset {
+  id: SealMagicEffectVariant;
+  label: string;
+  sparkleText: string;
+  emojis: string[];
+  ringColor: string;
+  glowColor: string;
+  secondaryGlow: string;
+  sealAnimationClass: string;
+}
+
+export interface SealMagicBurstDetail {
+  burstId: number;
+  effect: SealMagicEffectPreset;
+  questTitle?: string;
+}
+
 export interface SweetMissionCelebrationDetail {
   burstId: number;
   theme: SweetCelebrationTheme;
+  sealMagic: SealMagicEffectPreset;
   praise: string;
   questTitle?: string;
   dreamTotal: number;
@@ -50,6 +81,70 @@ export interface SweetMissionCelebrationDetail {
 }
 
 export const SWEET_CELEBRATION_EVENT = 'tbgm:daily-mission-celebration';
+export const SEAL_MAGIC_EVENT = 'tbgm:seal-magic-burst';
+
+export const SEAL_MAGIC_EFFECTS: SealMagicEffectPreset[] = [
+  {
+    id: 'strawberry-ribbon',
+    label: 'Phép Thuật Dâu Kem Nơ Hồng',
+    sparkleText: 'Ngọt lịm tim ✨',
+    emojis: ['🍓', '🎀', '🍰', '💖', '🧁', '✨'],
+    ringColor: '#f472b6',
+    glowColor: 'rgba(244, 114, 182, 0.72)',
+    secondaryGlow: 'rgba(251, 207, 232, 0.78)',
+    sealAnimationClass: 'animate-tbgm-seal-bounce',
+  },
+  {
+    id: 'starlight-wand',
+    label: 'Đũa Phép Ánh Sao Lấp Lánh',
+    sparkleText: 'Ting ting! 🪄',
+    emojis: ['🌟', '🪄', '💫', '⭐', '💎', '✨'],
+    ringColor: '#fbbf24',
+    glowColor: 'rgba(251, 191, 36, 0.68)',
+    secondaryGlow: 'rgba(192, 132, 252, 0.76)',
+    sealAnimationClass: 'animate-tbgm-seal-twirl',
+  },
+  {
+    id: 'sakura-spell',
+    label: 'Cánh Hoa Anh Đào Mộng Mơ',
+    sparkleText: 'Hoa nở rộ 🌸',
+    emojis: ['🌸', '🦋', '🍡', '🌺', '💕', '✨'],
+    ringColor: '#f9a8d4',
+    glowColor: 'rgba(249, 168, 212, 0.75)',
+    secondaryGlow: 'rgba(221, 214, 254, 0.8)',
+    sealAnimationClass: 'animate-tbgm-seal-flutter',
+  },
+  {
+    id: 'cotton-candy-halo',
+    label: 'Mây Kẹo Bông Cầu Vồng',
+    sparkleText: 'Bồng bềnh quá~ 🍭',
+    emojis: ['🍭', '🌈', '☁️', '🫧', '🍬', '💫'],
+    ringColor: '#38bdf8',
+    glowColor: 'rgba(56, 189, 248, 0.72)',
+    secondaryGlow: 'rgba(232, 121, 249, 0.72)',
+    sealAnimationClass: 'animate-tbgm-seal-jelly',
+  },
+  {
+    id: 'honey-macaron-charm',
+    label: 'Tiệc Bánh Macaron Mật Ong',
+    sparkleText: 'Thơm lừng luôn! 🧁',
+    emojis: ['🧁', '🍩', '🍯', '🍪', '🍓', '✨'],
+    ringColor: '#fb923c',
+    glowColor: 'rgba(251, 146, 60, 0.68)',
+    secondaryGlow: 'rgba(249, 168, 212, 0.75)',
+    sealAnimationClass: 'animate-tbgm-seal-wobble',
+  },
+  {
+    id: 'aikatsu-prism-heart',
+    label: 'Pha Lê Lam Tím Huyền Ảo',
+    sparkleText: 'Aikatsu Shine! 💙',
+    emojis: ['💎', '💙', '💜', '🌟', '🪄', '✨'],
+    ringColor: '#a855f7',
+    glowColor: 'rgba(56, 189, 248, 0.74)',
+    secondaryGlow: 'rgba(168, 85, 247, 0.78)',
+    sealAnimationClass: 'animate-tbgm-seal-prism',
+  },
+];
 
 export const SWEET_CELEBRATION_THEMES: SweetCelebrationTheme[] = [
   {
@@ -192,6 +287,8 @@ export const SWEET_CELEBRATION_THEMES: SweetCelebrationTheme[] = [
 
 let shuffledQueue: SweetCelebrationTheme[] = [];
 let lastThemeId: SweetCelebrationPattern | null = null;
+let shuffledSealQueue: SealMagicEffectPreset[] = [];
+let lastSealEffectId: SealMagicEffectVariant | null = null;
 let burstCounter = 0;
 
 function pickNextSweetTheme(): SweetCelebrationTheme {
@@ -209,6 +306,23 @@ function pickNextSweetTheme(): SweetCelebrationTheme {
   }
   const chosen = shuffledQueue.shift() || SWEET_CELEBRATION_THEMES[0];
   lastThemeId = chosen.id;
+  return chosen;
+}
+
+export function pickNextSealMagicEffect(): SealMagicEffectPreset {
+  if (shuffledSealQueue.length === 0) {
+    const copy = [...SEAL_MAGIC_EFFECTS];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    if (copy.length > 1 && copy[0].id === lastSealEffectId) {
+      [copy[0], copy[copy.length - 1]] = [copy[copy.length - 1], copy[0]];
+    }
+    shuffledSealQueue = copy;
+  }
+  const chosen = shuffledSealQueue.shift() || SEAL_MAGIC_EFFECTS[0];
+  lastSealEffectId = chosen.id;
   return chosen;
 }
 
@@ -482,8 +596,31 @@ export interface SweetMissionEffectInput {
 }
 
 /**
+ * Triggers a standalone random cute sweet magical effect directly on any visible Con Dấu.
+ */
+export function triggerSealMagicEffect(questTitle?: string): SealMagicEffectPreset | null {
+  if (typeof window === 'undefined') return null;
+
+  const effect = pickNextSealMagicEffect();
+  burstCounter += 1;
+
+  try {
+    const detail: SealMagicBurstDetail = {
+      burstId: burstCounter,
+      effect,
+      questTitle,
+    };
+    window.dispatchEvent(new CustomEvent<SealMagicBurstDetail>(SEAL_MAGIC_EVENT, { detail }));
+  } catch {
+    // Safely ignore if CustomEvent dispatch fails
+  }
+
+  return effect;
+}
+
+/**
  * Triggers a cute, sweet, continuously randomized celebration effect
- * (multi-wave pastel/emoji confetti + synchronized animated UI overlay event).
+ * (multi-wave pastel/emoji confetti + synchronized animated UI overlay + Con Dấu magic).
  */
 export function triggerSweetMissionEffect(
   input: SweetMissionEffectInput
@@ -491,6 +628,7 @@ export function triggerSweetMissionEffect(
   if (typeof window === 'undefined') return null;
 
   const theme = pickNextSweetTheme();
+  const sealMagic = pickNextSealMagicEffect();
   const praise = theme.praises[Math.floor(Math.random() * theme.praises.length)] || theme.praises[0];
   burstCounter += 1;
 
@@ -504,6 +642,7 @@ export function triggerSweetMissionEffect(
     const detail: SweetMissionCelebrationDetail = {
       burstId: burstCounter,
       theme,
+      sealMagic,
       praise,
       questTitle: input.questTitle,
       dreamTotal: input.dreamTotal,
@@ -512,83 +651,6 @@ export function triggerSweetMissionEffect(
       rewardExp: input.rewardExp,
     };
     window.dispatchEvent(new CustomEvent<SweetMissionCelebrationDetail>(SWEET_CELEBRATION_EVENT, { detail }));
-  } catch {
-    // Safely ignore if CustomEvent dispatch fails
-  }
-
-  return theme;
-}
-
-export const SWEET_LEVEL_UP_EVENT = 'tbgm:level-up-celebration';
-
-export interface SweetLevelUpCelebrationDetail {
-  burstId: number;
-  theme: SweetCelebrationTheme;
-  praise: string;
-  fromLevel: number;
-  toLevel: number;
-  unlockedLevels: number[];
-  totalExp: number;
-}
-
-export interface SweetLevelUpEffectInput {
-  fromLevel: number;
-  toLevel: number;
-  totalExp: number;
-  extraColors?: string[];
-}
-
-const LEVEL_UP_SWEET_PRAISES = [
-  'Chúc mừng lên cấp mới nha! Quà ngọt ngào đã mở khoá rồi nè~',
-  'Đỉnh quá trời ơi! Cấp độ mới tinh lấp lánh kèm rương quà xinh xắn!',
-  'Ting ting~ Lên level mới siêu dễ thương, nhận thưởng thôi nào!',
-  'Ngọt lịm tim luôn! Một cột mốc cấp độ mới vừa rực sáng nè~',
-  'Giỏi hết nấc! Tiệm bánh thả mưa kẹo sao chúc mừng cậu thăng cấp!',
-  'Ôi lung linh quá đi! Phần thưởng cấp mới đã sẵn sàng để lưu kho rồi~',
-];
-
-let levelUpBurstCounter = 0;
-
-/**
- * Triggers a cute, sweet, randomized celebration effect when the user levels up
- * in the 23,750-level system (multi-wave pastel confetti + LevelUpCelebration popup).
- */
-export function triggerSweetLevelUpEffect(
-  input: SweetLevelUpEffectInput
-): SweetCelebrationTheme | null {
-  if (typeof window === 'undefined') return null;
-  if (input.toLevel <= input.fromLevel) return null;
-
-  const theme = pickNextSweetTheme();
-  const praise =
-    LEVEL_UP_SWEET_PRAISES[Math.floor(Math.random() * LEVEL_UP_SWEET_PRAISES.length)] ||
-    LEVEL_UP_SWEET_PRAISES[0];
-  levelUpBurstCounter += 1;
-
-  const unlockedLevels: number[] = [];
-  for (let lvl = input.fromLevel + 1; lvl <= input.toLevel; lvl += 1) {
-    unlockedLevels.push(lvl);
-  }
-
-  try {
-    fireThemedConfetti(theme, input.extraColors);
-  } catch {
-    // Safely ignore if canvas context is unavailable
-  }
-
-  try {
-    const detail: SweetLevelUpCelebrationDetail = {
-      burstId: levelUpBurstCounter,
-      theme,
-      praise,
-      fromLevel: input.fromLevel,
-      toLevel: input.toLevel,
-      unlockedLevels,
-      totalExp: input.totalExp,
-    };
-    window.dispatchEvent(
-      new CustomEvent<SweetLevelUpCelebrationDetail>(SWEET_LEVEL_UP_EVENT, { detail })
-    );
   } catch {
     // Safely ignore if CustomEvent dispatch fails
   }
@@ -793,4 +855,137 @@ export function triggerCheckInSweetPop(origin?: { x: number; y: number }): void 
     // Safely ignore if canvas context is unavailable
   }
 }
+
+export const SPARKLE_MAGIC_EVENT = 'tbgm:sparkle-magic-burst';
+
+export interface SparkleMagicBurstDetail {
+  burstId: number;
+  origin: { x: number; y: number };
+  intensity: 'normal' | 'grand';
+  effectId: SparkleEffectKind;
+  label?: string;
+}
+
+let lastSparkleEffectId: SparkleEffectKind | null = null;
+
+/**
+ * Triggers the Phép Thuật Lấp Lánh burst, randomly selecting among 14 cute sweet effects.
+ */
+export function triggerSparkleMagicBurst(options?: {
+  origin?: { x: number; y: number };
+  intensity?: 'normal' | 'grand';
+  label?: string;
+  effectId?: SparkleEffectKind;
+}): void {
+  if (typeof window === 'undefined') return;
+
+  const origin = options?.origin || { x: 0.5, y: 0.45 };
+  const intensity = options?.intensity || 'normal';
+  const preset = options?.effectId
+    ? SPARKLE_EFFECTS_BY_ID[options.effectId]
+    : pickRandomSparkleEffect(lastSparkleEffectId);
+  lastSparkleEffectId = preset.id;
+  burstCounter += 1;
+
+  const resolvedLabel = options?.label
+    ? `${preset.emoji} ${preset.name}`
+    : `${preset.emoji} ${preset.name}`;
+
+  try {
+    const detail: SparkleMagicBurstDetail = {
+      burstId: burstCounter,
+      origin,
+      intensity,
+      effectId: preset.id,
+      label: options?.label ? resolvedLabel : undefined,
+    };
+    window.dispatchEvent(new CustomEvent<SparkleMagicBurstDetail>(SPARKLE_MAGIC_EVENT, { detail }));
+  } catch {
+    // Safely ignore CustomEvent dispatch errors
+  }
+
+  const sparklePalette = preset.colors;
+  const emojiShapes = buildEmojiShapes(preset.confettiEmojis);
+  const shapes: confetti.Shape[] =
+    emojiShapes.length > 0 ? ['circle', ...emojiShapes] : ['circle', 'square'];
+
+  try {
+    if (preset.motion === 'fall') {
+      void confetti({
+        particleCount: intensity === 'grand' ? 48 : 28,
+        angle: 270,
+        spread: 140,
+        startVelocity: 16,
+        gravity: 0.36,
+        drift: (Math.random() - 0.5) * 0.9,
+        ticks: 210,
+        scalar: intensity === 'grand' ? 1.28 : 1.12,
+        origin: { x: 0.5, y: 0.08 },
+        colors: sparklePalette,
+        shapes,
+        disableForReducedMotion: true,
+        zIndex: 9999,
+      });
+    } else if (preset.motion === 'meteor') {
+      void confetti({
+        particleCount: intensity === 'grand' ? 42 : 24,
+        angle: 325,
+        spread: 42,
+        startVelocity: 46,
+        gravity: 0.35,
+        ticks: 160,
+        scalar: 1.18,
+        origin: { x: 0.12, y: 0.18 },
+        colors: sparklePalette,
+        shapes,
+        disableForReducedMotion: true,
+        zIndex: 9999,
+      });
+    } else {
+      void confetti({
+        particleCount: intensity === 'grand' ? 54 : 30,
+        spread: intensity === 'grand' ? 120 : 90,
+        startVelocity: intensity === 'grand' ? 36 : 26,
+        gravity: preset.motion === 'bubble' || preset.motion === 'rise' ? 0.34 : 0.52,
+        ticks: 170,
+        scalar: intensity === 'grand' ? 1.25 : 1.08,
+        origin,
+        colors: sparklePalette,
+        shapes,
+        disableForReducedMotion: true,
+        zIndex: 9999,
+      });
+    }
+
+    if (intensity === 'grand') {
+      scheduleBurst(160, () => {
+        void confetti({
+          particleCount: 24,
+          angle: 60,
+          spread: 58,
+          startVelocity: 38,
+          origin: { x: 0.16, y: 0.7 },
+          colors: sparklePalette,
+          shapes,
+          disableForReducedMotion: true,
+          zIndex: 9999,
+        });
+        void confetti({
+          particleCount: 24,
+          angle: 120,
+          spread: 58,
+          startVelocity: 38,
+          origin: { x: 0.84, y: 0.7 },
+          colors: sparklePalette,
+          shapes,
+          disableForReducedMotion: true,
+          zIndex: 9999,
+        });
+      });
+    }
+  } catch {
+    // Safely ignore canvas restriction errors
+  }
+}
+
 

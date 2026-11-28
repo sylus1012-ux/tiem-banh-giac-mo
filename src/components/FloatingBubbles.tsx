@@ -19,7 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
-import { formatDateVi } from '../utils/helpers';
+import type { MusicGenre, MusicTrack } from '../types';
+import { bakeryAudio, formatDateVi } from '../utils/helpers';
+import { resolveKuromiSafeAvatar } from './KuromiFaceLogo';
 import {
   findAdoptedSpiritBySpecies,
   getSpiritProfile,
@@ -50,17 +52,78 @@ const CATALOG_CATEGORIES: Array<'Tất cả' | SpiritCategory> = [
   'Côn Trùng & Kỳ Bí',
 ];
 
+const MUSIC_GENRE_OPTIONS: Array<{ value: MusicGenre; emoji: string }> = [
+  { value: 'Nhạc Việt', emoji: '🇻🇳' },
+  { value: 'Nhạc Trung', emoji: '🏮' },
+  { value: 'Nhạc Hàn', emoji: '🇰🇷' },
+  { value: 'Nhạc Nhật', emoji: '🌸' },
+  { value: 'Nhạc Âu Mỹ', emoji: '🎸' },
+  { value: 'Other Music', emoji: '✨' },
+];
+
+type MusicGenreTab = 'Tất cả' | 'Yêu thích' | MusicGenre;
+
+const MUSIC_GENRE_TABS: Array<{ id: MusicGenreTab; label: string; emoji: string }> = [
+  { id: 'Tất cả', label: 'Tất cả', emoji: '🎵' },
+  { id: 'Yêu thích', label: 'Yêu thích', emoji: '❤️' },
+  { id: 'Nhạc Việt', label: 'Nhạc Việt', emoji: '🇻🇳' },
+  { id: 'Nhạc Trung', label: 'Nhạc Trung', emoji: '🏮' },
+  { id: 'Nhạc Hàn', label: 'Nhạc Hàn', emoji: '🇰🇷' },
+  { id: 'Nhạc Nhật', label: 'Nhạc Nhật', emoji: '🌸' },
+  { id: 'Nhạc Âu Mỹ', label: 'Nhạc Âu Mỹ', emoji: '🎸' },
+  { id: 'Other Music', label: 'Other Music', emoji: '✨' },
+];
+
+const VALID_GENRE_SET = new Set<string>(MUSIC_GENRE_OPTIONS.map((g) => g.value));
+
+function resolveTrackGenre(track: MusicTrack): MusicGenre {
+  if (track.genre && VALID_GENRE_SET.has(track.genre)) {
+    return track.genre;
+  }
+  const combined = `${track.title} ${track.artist} ${track.playlist}`.toLowerCase();
+
+  // Preset ambient musicbox tracks default to Other Music
+  if (track.isPreset || ['track-1', 'track-2', 'track-3', 'track-4'].includes(track.id)) {
+    return 'Other Music';
+  }
+  if (/[\uAC00-\uD7AF\u1100-\u11FF]/.test(combined) || /\b(kpop|k-pop|nhạc hàn|korean|ost hàn|bts|blackpink|aespa|newjeans|twice|exo|iu|seventeen|ive|le sserafim)\b/i.test(combined)) {
+    return 'Nhạc Hàn';
+  }
+  if (/[\u3040-\u30FF]/.test(combined) || /\b(jpop|j-pop|nhạc nhật|anime|ghibli|japanese|yoasobi|kenshi|radwimps|lisa)\b/i.test(combined)) {
+    return 'Nhạc Nhật';
+  }
+  if (/[\u4E00-\u9FFF]/.test(combined) || /(cpop|c-pop|nhạc trung|nhạc hoa|douyin|cổ phong|ost trung|chinese|hoa ngữ|luân tang|thôi tử cách|quẻ bói|gặp người đúng lúc)/i.test(combined)) {
+    return 'Nhạc Trung';
+  }
+  if (/\b(us-uk|usuk|âu mỹ|english|billboard|taylor swift|ariana|billie eilish|ed sheeran|bruno mars|lana del rey|the weeknd)\b/i.test(combined)) {
+    return 'Nhạc Âu Mỹ';
+  }
+  if (/(vpop|v-pop|nhạc việt|việt nam)/i.test(combined)) {
+    return 'Nhạc Việt';
+  }
+  return 'Other Music';
+}
+
 export const FloatingBubbles: React.FC = React.memo(() => {
   const {
     entertainment,
+    settings,
     updateEntertainment,
     interactWithSpirit,
     adoptSpirit,
     isAdmin,
     currentTrackId,
     isPlayingMusic,
+    sealBgmActive,
     autoPlayMusic,
     setAutoPlayMusic,
+    musicAutoScheduleEnabled,
+    setMusicAutoScheduleEnabled,
+    musicOffTime,
+    setMusicOffTime,
+    musicSleepUntilTs,
+    setMusicSleepUntil6am,
+    isMusicQuietWindow,
     musicAwaitingInteraction,
     musicVolume,
     setMusicVolume,
@@ -73,7 +136,89 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     addAdminMusicTrack,
     deleteAdminMusicTrack,
     deleteAllPresetMusicTracks,
+    activeUserAccount,
+    setUserAccountModalOpen,
   } = useBakery();
+
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!musicSleepUntilTs || musicSleepUntilTs <= Date.now()) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [musicSleepUntilTs]);
+
+  const isMusicSleepingUntil6am = musicSleepUntilTs > nowTick;
+  const sleepRemainingLabel = useMemo(() => {
+    if (!isMusicSleepingUntil6am) return '';
+    const diffMins = Math.max(1, Math.ceil((musicSleepUntilTs - nowTick) / 60_000));
+    const hrs = Math.floor(diffMins / 60);
+    const mins = diffMins % 60;
+    return hrs > 0 ? `còn ${hrs}g ${mins}p` : `còn ${mins} phút`;
+  }, [isMusicSleepingUntil6am, musicSleepUntilTs, nowTick]);
+
+  const offTimeStr = `${String(musicOffTime.hour).padStart(2, '0')}:${String(
+    musicOffTime.minute
+  ).padStart(2, '0')}`;
+
+  // Draggable Con Dấu corner widget (defaults cleanly to bottom-right empty space)
+  const [sealOffset, setSealOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const sealDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const handleSealPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    sealDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: sealOffset.x,
+      origY: sealOffset.y,
+      moved: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture restriction
+    }
+  };
+
+  const handleSealPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = sealDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) {
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      const maxLeft = typeof window !== 'undefined' ? -(window.innerWidth - 190) : -240;
+      const maxUp = typeof window !== 'undefined' ? -(window.innerHeight - 130) : -360;
+      const nextX = Math.max(maxLeft, Math.min(8, drag.origX + dx));
+      const nextY = Math.max(maxUp, Math.min(8, drag.origY + dy));
+      setSealOffset({ x: nextX, y: nextY });
+    }
+  };
+
+  const handleSealPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = sealDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    sealDragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    if (!drag.moved) {
+      void bakeryAudio.unlock();
+      setUserAccountModalOpen(true);
+    }
+  };
 
   const [spiritOpen, setSpiritOpen] = useState(false);
   const [handbookOpen, setHandbookOpen] = useState(false);
@@ -92,8 +237,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   const [catalogCategory, setCatalogCategory] = useState<'Tất cả' | SpiritCategory>('Tất cả');
   const [adoptNames, setAdoptNames] = useState<Record<string, string>>({});
 
-  // Máy Nghe Nhạc filter, Admin Add form & Permanent Delete Mode
-  const [playlistFilter, setPlaylistFilter] = useState<string>('Tất cả');
+  // Máy Nghe Nhạc genre filter, Admin Add form & Permanent Delete Mode
+  const [genreFilter, setGenreFilter] = useState<MusicGenreTab>('Tất cả');
   const [showAddTrack, setShowAddTrack] = useState(false);
   const [deleteMusicMode, setDeleteMusicMode] = useState(false);
   const [confirmClearPresets, setConfirmClearPresets] = useState(false);
@@ -103,6 +248,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   const [newYoutubeUrl, setNewYoutubeUrl] = useState('');
   const [newZone, setNewZone] = useState('Toàn Tiệm');
   const [newPlaylist, setNewPlaylist] = useState('Playlist Chủ Tiệm');
+  const [newGenre, setNewGenre] = useState<MusicGenre>('Nhạc Việt');
   const [addError, setAddError] = useState('');
 
   const activeSpirit = useMemo(() => {
@@ -178,6 +324,9 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   }, [entertainment.musicTracks, currentTrackId]);
 
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const ytHandshakeAckRef = useRef<boolean>(false);
+  const lastAutoAdvanceAtRef = useRef<number>(0);
+
   const sendYoutubeCommand = useCallback((func: string, args: unknown[] = []) => {
     try {
       ytIframeRef.current?.contentWindow?.postMessage(
@@ -189,43 +338,236 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     }
   }, []);
 
-  useEffect(() => {
-    if (!isPlayingMusic || !currentTrack?.youtubeId) return;
-    sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
-  }, [isPlayingMusic, currentTrack?.youtubeId, musicVolume, sendYoutubeCommand]);
+  const registerYoutubeListener = useCallback(() => {
+    try {
+      const win = ytIframeRef.current?.contentWindow;
+      if (!win) return;
+      win.postMessage(
+        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+        '*'
+      );
+      win.postMessage(
+        JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
+        '*'
+      );
+    } catch {
+      // Ignore cross-origin postMessage failures
+    }
+  }, []);
+
+  const genreCounts = useMemo(() => {
+    const counts: Record<MusicGenreTab, number> = {
+      'Tất cả': entertainment.musicTracks.length,
+      'Yêu thích': 0,
+      'Nhạc Việt': 0,
+      'Nhạc Trung': 0,
+      'Nhạc Hàn': 0,
+      'Nhạc Nhật': 0,
+      'Nhạc Âu Mỹ': 0,
+      'Other Music': 0,
+    };
+    entertainment.musicTracks.forEach((t) => {
+      if (entertainment.favoriteTrackIds.includes(t.id)) {
+        counts['Yêu thích'] += 1;
+      }
+      const g = resolveTrackGenre(t);
+      counts[g] += 1;
+    });
+    return counts;
+  }, [entertainment.musicTracks, entertainment.favoriteTrackIds]);
+
+  const trackCodeMap = useMemo(() => {
+    const total = entertainment.musicTracks.length;
+    const padLen = total >= 100 ? 3 : 2;
+    const map = new Map<string, string>();
+    entertainment.musicTracks.forEach((t, idx) => {
+      map.set(t.id, `#${String(idx + 1).padStart(padLen, '0')}`);
+    });
+    return map;
+  }, [entertainment.musicTracks]);
+
+  const filteredTracks = useMemo(() => {
+    if (genreFilter === 'Tất cả') return entertainment.musicTracks;
+    if (genreFilter === 'Yêu thích') {
+      return entertainment.musicTracks.filter((t) =>
+        entertainment.favoriteTrackIds.includes(t.id)
+      );
+    }
+    return entertainment.musicTracks.filter((t) => resolveTrackGenre(t) === genreFilter);
+  }, [entertainment.musicTracks, entertainment.favoriteTrackIds, genreFilter]);
+
+  // Permanent auto-advance helper: respects active genre tab when multiple tracks match,
+  // otherwise cycles seamlessly through the full tracklist forever.
+  const autoAdvanceTrack = useCallback(() => {
+    const now = Date.now();
+    if (now - lastAutoAdvanceAtRef.current < 1500) return;
+    lastAutoAdvanceAtRef.current = now;
+
+    if (
+      genreFilter !== 'Tất cả' &&
+      filteredTracks.length > 1 &&
+      currentTrack &&
+      filteredTracks.some((t) => t.id === currentTrack.id)
+    ) {
+      const idx = filteredTracks.findIndex((t) => t.id === currentTrack.id);
+      const nextItem = filteredTracks[(idx + 1) % filteredTracks.length];
+      playTrack(nextItem.id);
+      return;
+    }
+
+    if (entertainment.musicTracks.length > 1) {
+      nextTrack();
+    } else if (currentTrack?.youtubeId) {
+      // Single track in list: replay seamlessly from the start
+      sendYoutubeCommand('seekTo', [0, true]);
+      sendYoutubeCommand('playVideo');
+    }
+  }, [
+    genreFilter,
+    filteredTracks,
+    currentTrack,
+    entertainment.musicTracks.length,
+    playTrack,
+    nextTrack,
+    sendYoutubeCommand,
+  ]);
+
+  const currentYoutubeKey = currentTrack?.youtubeId
+    ? `${currentTrack.id}-${currentTrack.youtubeId}`
+    : null;
+  const [mountedYoutubeKey, setMountedYoutubeKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isPlayingMusic || !currentTrack?.youtubeId) return;
+    if (!currentYoutubeKey) {
+      setMountedYoutubeKey(null);
+      return;
+    }
+    if (isPlayingMusic) {
+      setMountedYoutubeKey(currentYoutubeKey);
+    }
+  }, [isPlayingMusic, currentYoutubeKey]);
+
+  const shouldRenderYoutubeFrame =
+    Boolean(currentYoutubeKey) && (isPlayingMusic || mountedYoutubeKey === currentYoutubeKey);
+
+  // Sync volume smoothly on the persistent iframe without touching playback position
+  useEffect(() => {
+    if (!shouldRenderYoutubeFrame || !currentTrack?.youtubeId) return;
+    sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
+  }, [shouldRenderYoutubeFrame, currentTrack?.youtubeId, musicVolume, sendYoutubeCommand]);
+
+  // Sync play/pause on the persistent iframe without ever unmounting or resetting playback
+  useEffect(() => {
+    if (!shouldRenderYoutubeFrame || !currentTrack?.youtubeId) return;
+    sendYoutubeCommand(isPlayingMusic && !sealBgmActive ? 'playVideo' : 'pauseVideo');
+  }, [shouldRenderYoutubeFrame, isPlayingMusic, sealBgmActive, currentTrack?.youtubeId, sendYoutubeCommand]);
+
+  useEffect(() => {
+    if (!isPlayingMusic || sealBgmActive || !currentTrack?.youtubeId) return;
     const onGestureUnlock = () => {
       sendYoutubeCommand('unMute');
       sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
       sendYoutubeCommand('playVideo');
+      registerYoutubeListener();
     };
     window.addEventListener('tbgm-audio-gesture-unlock', onGestureUnlock);
     return () => {
       window.removeEventListener('tbgm-audio-gesture-unlock', onGestureUnlock);
     };
-  }, [isPlayingMusic, currentTrack?.youtubeId, musicVolume, sendYoutubeCommand]);
+  }, [
+    isPlayingMusic,
+    sealBgmActive,
+    currentTrack?.youtubeId,
+    musicVolume,
+    sendYoutubeCommand,
+    registerYoutubeListener,
+  ]);
 
+  // Permanent YouTube postMessage listener: auto-advances immediately when a song ends (playerState === 0)
+  useEffect(() => {
+    if (!shouldRenderYoutubeFrame || !currentTrack?.youtubeId) return;
+    ytHandshakeAckRef.current = false;
+
+    const handleYoutubeMessage = (event: MessageEvent) => {
+      const origin = typeof event.origin === 'string' ? event.origin : '';
+      const fromActiveFrame =
+        ytIframeRef.current?.contentWindow != null &&
+        event.source === ytIframeRef.current.contentWindow;
+      const fromYoutubeOrigin =
+        origin.includes('youtube.com') || origin.includes('youtube-nocookie.com');
+      if (!fromActiveFrame && !fromYoutubeOrigin) return;
+
+      let payload: Record<string, unknown> | null = null;
+      if (typeof event.data === 'string') {
+        try {
+          const parsed = JSON.parse(event.data);
+          if (parsed && typeof parsed === 'object') {
+            payload = parsed as Record<string, unknown>;
+          }
+        } catch {
+          return;
+        }
+      } else if (event.data && typeof event.data === 'object') {
+        payload = event.data as Record<string, unknown>;
+      }
+
+      if (!payload) return;
+      ytHandshakeAckRef.current = true;
+
+      const evName = payload.event;
+      const info = payload.info;
+      let playerState: number | null = null;
+
+      if (evName === 'onStateChange' && typeof info === 'number') {
+        playerState = info;
+      } else if (
+        evName === 'infoDelivery' &&
+        info &&
+        typeof info === 'object' &&
+        typeof (info as Record<string, unknown>).playerState === 'number'
+      ) {
+        playerState = (info as Record<string, unknown>).playerState as number;
+      }
+
+      if (playerState === 0) {
+        // YT.PlayerState.ENDED -> permanently advance to next song
+        autoAdvanceTrack();
+      }
+    };
+
+    window.addEventListener('message', handleYoutubeMessage);
+
+    // Retry YouTube JS API handshake briefly until acknowledged so ENDED is always captured
+    let attempts = 0;
+    const handshakeTimer = window.setInterval(() => {
+      if (ytHandshakeAckRef.current || attempts >= 12) {
+        window.clearInterval(handshakeTimer);
+        return;
+      }
+      attempts += 1;
+      registerYoutubeListener();
+    }, 600);
+
+    return () => {
+      window.removeEventListener('message', handleYoutubeMessage);
+      window.clearInterval(handshakeTimer);
+    };
+  }, [
+    shouldRenderYoutubeFrame,
+    currentTrack?.id,
+    currentTrack?.youtubeId,
+    autoAdvanceTrack,
+    registerYoutubeListener,
+  ]);
+
+  // Immutable URL per track so the persistent iframe never reloads or resets mid-song
+  const ytOriginParam =
+    typeof window !== 'undefined' && window.location.origin
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : '';
   const youtubeEmbedSrc = currentTrack?.youtubeId
-    ? `https://www.youtube.com/embed/${currentTrack.youtubeId}?autoplay=1&playsinline=1&enablejsapi=1&loop=1&playlist=${currentTrack.youtubeId}`
+    ? `https://www.youtube.com/embed/${currentTrack.youtubeId}?autoplay=1&playsinline=1&enablejsapi=1&rel=0${ytOriginParam}`
     : '';
-
-  const playlists = useMemo(() => {
-    const set = new Set<string>(['Tất cả', 'Yêu thích']);
-    entertainment.musicTracks.forEach((t) => set.add(t.playlist));
-    return Array.from(set);
-  }, [entertainment.musicTracks]);
-
-  const filteredTracks = useMemo(() => {
-    if (playlistFilter === 'Tất cả') return entertainment.musicTracks;
-    if (playlistFilter === 'Yêu thích') {
-      return entertainment.musicTracks.filter((t) =>
-        entertainment.favoriteTrackIds.includes(t.id)
-      );
-    }
-    return entertainment.musicTracks.filter((t) => t.playlist === playlistFilter);
-  }, [entertainment.musicTracks, entertainment.favoriteTrackIds, playlistFilter]);
 
   const presetTrackCount = useMemo(() => {
     const presetIds = new Set(['track-1', 'track-2', 'track-3', 'track-4']);
@@ -244,6 +586,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
         youtubeUrl: newYoutubeUrl,
         zone: newZone,
         playlist: newPlaylist,
+        genre: newGenre,
       });
       if (!res.ok) {
         setAddError(res.message);
@@ -283,6 +626,94 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
   return (
     <>
+      {/* Bottom-Right Empty Corner: Compact Draggable Kuromi Con Dấu Orb */}
+      <div
+        className="fixed bottom-3 right-3 z-40 flex items-center gap-1 select-none"
+        style={{
+          transform: `translate3d(${sealOffset.x}px, ${sealOffset.y}px, 0)`,
+        }}
+      >
+        {(sealOffset.x !== 0 || sealOffset.y !== 0) && (
+          <button
+            type="button"
+            onClick={() => setSealOffset({ x: 0, y: 0 })}
+            className="w-5 h-5 rounded-full bg-indigo-950/85 border border-sky-300/60 text-sky-200 text-[10px] font-bold shadow-md hover:bg-indigo-900 cursor-pointer flex items-center justify-center"
+            title="Xếp lại Con Dấu về góc dưới bên phải"
+            aria-label="Xếp lại Con Dấu về góc dưới bên phải"
+          >
+            ↺
+          </button>
+        )}
+        <button
+          type="button"
+          onPointerDown={handleSealPointerDown}
+          onPointerMove={handleSealPointerMove}
+          onPointerUp={handleSealPointerUp}
+          onPointerCancel={() => {
+            sealDragRef.current = null;
+          }}
+          className={`group relative touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white hover:scale-105 active:scale-95 transition-transform cursor-grab active:cursor-grabbing overflow-visible ${
+            settings.animationsEnabled ? 'animate-tbgm-seal-orb-bob' : ''
+          }`}
+          aria-label={
+            activeUserAccount
+              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở hoặc kéo để xếp vị trí`
+              : 'Con dấu Ghé tiệm mua bánh — chạm để mở hoặc kéo để xếp vị trí'
+          }
+          title={
+            activeUserAccount
+              ? `${activeUserAccount.displayName} · Ghé tiệm mua bánh (chạm để mở hoặc kéo xếp vị trí)`
+              : 'Ghé tiệm mua bánh (chạm để mở hoặc kéo xếp vị trí)'
+          }
+        >
+          {/* Soft Breathing Pastel Glow Halo Behind Orb */}
+          {settings.animationsEnabled && (
+            <span
+              className="animate-tbgm-seal-idle-halo pointer-events-none -inset-1.5 absolute rounded-full blur-md bg-gradient-to-tr from-sky-300/45 via-purple-300/45 to-pink-300/45"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* Slowly Rotating Dashed Magic Orbit Ring */}
+          {settings.animationsEnabled && (
+            <span
+              className="animate-tbgm-seal-idle-orbit pointer-events-none absolute -inset-1.5 rounded-full border border-dashed border-purple-300/80"
+              aria-hidden="true"
+            >
+              <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-amber-300 drop-shadow-xs">
+                ✦
+              </span>
+              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-sky-300 drop-shadow-xs">
+                ✦
+              </span>
+            </span>
+          )}
+
+          {/* Translucent Clipped Background Layer Inside Outer Circle */}
+          <span
+            className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
+            aria-hidden="true"
+          >
+            <span
+              className="absolute inset-0 bg-cover bg-no-repeat opacity-80"
+              style={{
+                backgroundImage: `url('/assets/aistudio/33afe79fa8eddff43ec9d94aaf9b9f75_7ba860a2.jpg')`,
+                backgroundPosition: 'center 34%',
+              }}
+            />
+            <span className="absolute inset-0 bg-white/15 ring-1 ring-inset ring-white/55" />
+          </span>
+
+          <span className="relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100 group-hover:scale-105 transition-transform">
+            <img
+              src={resolveKuromiSafeAvatar(activeUserAccount?.avatarUrl)}
+              alt={activeUserAccount?.displayName || 'Kuromi Con Dấu'}
+              className="w-full h-full object-cover object-[50%_58%] scale-[1.45] brightness-105"
+            />
+          </span>
+        </button>
+      </div>
+
       {/* Fixed Bottom-Left Stack: 🐉 Linh Thú directly above 🎵 Máy Nghe Nhạc */}
       <div className="fixed bottom-3 left-3 z-40 flex flex-col items-start gap-1.5 sm:gap-2">
         {/* TOP BUBBLE: 🐉 LINH THÚ */}
@@ -637,8 +1068,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
         {/* BOTTOM BUBBLE DIRECTLY BELOW LINH THÚ: 🎵 MÁY NGHE NHẠC */}
         <div className="relative">
-          {musicOpen && (
-            <div className="mb-2 w-[355px] max-w-[calc(100vw-1.5rem)] max-h-[78vh] overflow-y-auto rounded-3xl bakery-card music-player-bg p-4 shadow-xl border-2 border-pink-300 dark:border-pink-700/80">
+          {/* Persistent Music Panel: stays mounted off-screen when collapsed so audio/YouTube NEVER resets */}
+          <div
+            aria-hidden={!musicOpen}
+            className={
+              musicOpen
+                ? 'mb-2 w-[355px] max-w-[calc(100vw-1.5rem)] max-h-[78vh] overflow-y-auto rounded-3xl bakery-card music-player-bg p-4 shadow-xl border-2 border-pink-300 dark:border-pink-700/80'
+                : 'fixed -left-[9999px] bottom-0 w-[355px] h-[240px] opacity-0 pointer-events-none overflow-hidden'
+            }
+          >
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-pink-200/80 dark:border-pink-800/70">
                 <div className="flex items-center gap-2 min-w-0">
                   <Music className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
@@ -743,6 +1181,118 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </button>
               </div>
 
+              {/* One-tap Sleep Mode: Turn OFF Music Now & Auto-Reopen at Exact 06:00 AM */}
+              <div
+                className={`mt-1.5 px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
+                  isMusicSleepingUntil6am
+                    ? 'bg-indigo-50/95 dark:bg-indigo-950/65 border-indigo-300 dark:border-indigo-700'
+                    : 'bg-white/80 dark:bg-rose-950/65 border-pink-200/80 dark:border-pink-800/70'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
+                    🌙 Tắt nhạc · Đúng 06:00 mở lại
+                  </div>
+                  <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+                    {isMusicSleepingUntil6am
+                      ? `Đang tắt nhạc · Mở đúng 06:00 (${sleepRemainingLabel})`
+                      : 'Bật để tự động tắt nhạc ngay, 06:00 sáng mở lại'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isMusicSleepingUntil6am}
+                  aria-label="Bật hoặc tắt chế độ tự động tắt nhạc và mở lại đúng 06:00 sáng"
+                  onClick={() => setMusicSleepUntil6am(!isMusicSleepingUntil6am)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    isMusicSleepingUntil6am
+                      ? 'bg-indigo-600'
+                      : 'bg-pink-200 dark:bg-rose-900/80'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      isMusicSleepingUntil6am ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Recurring Daily Auto-Off / Exact 06:00 AM On Schedule */}
+              <div className="mt-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/80 dark:border-pink-800/70 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
+                      ⏰ Lịch hằng ngày: Tắt {offTimeStr} · Mở 06:00
+                    </div>
+                    <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+                      {!musicAutoScheduleEnabled
+                        ? 'Đang tắt hẹn giờ hằng ngày'
+                        : isMusicQuietWindow
+                          ? `🌙 Đang nghỉ (${offTimeStr}–06:00) · Tự bật đúng 06:00`
+                          : `☀️ Giờ mở nhạc (06:00–${offTimeStr})`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={musicAutoScheduleEnabled}
+                    aria-label="Bật hoặc tắt lịch tự động tắt nhạc hằng ngày và bật lại đúng 06:00"
+                    onClick={() => setMusicAutoScheduleEnabled(!musicAutoScheduleEnabled)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      musicAutoScheduleEnabled
+                        ? 'bg-indigo-500'
+                        : 'bg-pink-200 dark:bg-rose-900/80'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        musicAutoScheduleEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+                {musicAutoScheduleEnabled && (
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-pink-200/60 dark:border-pink-800/50 text-[10px]">
+                    <label
+                      htmlFor="tbgm-music-off-time"
+                      className="font-semibold text-[var(--tbgm-muted)]"
+                    >
+                      Giờ tự tắt nhạc mỗi ngày:
+                    </label>
+                    <input
+                      id="tbgm-music-off-time"
+                      type="time"
+                      value={offTimeStr}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (/^\d{2}:\d{2}$/.test(val)) {
+                          const [h, m] = val.split(':').map(Number);
+                          setMusicOffTime(h, m);
+                        }
+                      }}
+                      className="h-6 px-1.5 rounded-lg border border-pink-200 dark:border-pink-700 bg-white/95 dark:bg-rose-950/80 font-mono-num text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Permanent Auto-Next status bar */}
+              <div className="mt-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/80 dark:border-pink-800/70 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
+                    🔁 Tự động chuyển bài
+                  </div>
+                  <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+                    Hết 1 bài tự động sang bài tiếp theo
+                  </div>
+                </div>
+                <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  Luôn bật
+                </span>
+              </div>
+
               {/* Admin-only Permanent Delete Mode Banner (Preset & Custom Tracks) */}
               {isAdmin && deleteMusicMode && (
                 <div className="mt-2.5 p-3 rounded-2xl bg-red-50/95 dark:bg-red-950/75 border border-red-300 dark:border-red-700/80 space-y-2 backdrop-blur-xs">
@@ -835,6 +1385,23 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     maxLength={300}
                     className="w-full h-8 px-2.5 text-xs rounded-xl border border-pink-200 dark:border-pink-800 bg-white/95 dark:bg-black/35"
                   />
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold text-[var(--tbgm-muted)]">
+                      Thể loại nhạc
+                    </label>
+                    <select
+                      value={newGenre}
+                      onChange={(e) => setNewGenre(e.target.value as MusicGenre)}
+                      aria-label="Chọn thể loại nhạc"
+                      className="w-full h-8 px-2.5 text-xs font-semibold rounded-xl border border-pink-200 dark:border-pink-800 bg-white/95 dark:bg-black/35 text-[var(--tbgm-text)]"
+                    >
+                      {MUSIC_GENRE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.emoji} {opt.value}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <input
                       type="text"
@@ -869,8 +1436,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 <div className="mt-3 p-3 rounded-2xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/90 dark:border-pink-800/80 backdrop-blur-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">{currentTrack.title}</div>
-                      <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {trackCodeMap.get(currentTrack.id) && (
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold font-mono tabular-nums bg-pink-100/90 dark:bg-pink-900/70 text-[var(--tbgm-primary)] border border-pink-200/90 dark:border-pink-700/70">
+                            {trackCodeMap.get(currentTrack.id)}
+                          </span>
+                        )}
+                        <span className="text-xs font-bold truncate">{currentTrack.title}</span>
+                      </div>
+                      <div className="text-[11px] text-[var(--tbgm-muted)] truncate mt-0.5">
                         {currentTrack.artist} · {currentTrack.zone}
                       </div>
                     </div>
@@ -890,10 +1464,11 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     </button>
                   </div>
 
-                  {/* Safe YouTube Embed when track has a validated YouTube ID */}
-                  {currentTrack.youtubeId && isPlayingMusic && (
+                  {/* Single Persistent YouTube Embed — never unmounts when closing/opening panel */}
+                  {currentTrack.youtubeId && shouldRenderYoutubeFrame && (
                     <div className="mt-2 rounded-xl overflow-hidden border border-pink-200 dark:border-pink-800 aspect-video bg-black">
                       <iframe
+                        key={`yt-persistent-${currentTrack.id}-${currentTrack.youtubeId}`}
                         ref={ytIframeRef}
                         src={youtubeEmbedSrc}
                         title={currentTrack.title}
@@ -901,8 +1476,13 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                         allow="autoplay; encrypted-media"
                         allowFullScreen
                         onLoad={() => {
+                          registerYoutubeListener();
                           sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
-                          sendYoutubeCommand('playVideo');
+                          if (isPlayingMusic) {
+                            sendYoutubeCommand('playVideo');
+                          } else {
+                            sendYoutubeCommand('pauseVideo');
+                          }
                         }}
                       />
                     </div>
@@ -962,37 +1542,54 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               )}
 
-              {/* Playlist selector */}
+              {/* Genre Tab Filter Bar (Nhạc Việt · Nhạc Trung · Nhạc Hàn · Nhạc Nhật · Nhạc Âu Mỹ · Other Music) */}
               {entertainment.musicTracks.length > 0 && (
-                <div className="flex items-center gap-1.5 mt-2.5 overflow-x-auto pb-1">
-                  {playlists.map((pl) => (
-                    <button
-                      key={pl}
-                      type="button"
-                      onClick={() => setPlaylistFilter(pl)}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors ${
-                        playlistFilter === pl
-                          ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
-                          : 'bg-white/80 dark:bg-rose-950/65 border-pink-200/80 dark:border-pink-800/70 text-[var(--tbgm-text)]/80 hover:bg-white'
-                      }`}
-                    >
-                      {pl}
-                    </button>
-                  ))}
+                <div className="mt-2.5 space-y-1">
+                  <div className="text-[10px] font-bold text-[var(--tbgm-muted)] px-0.5">
+                    Phân loại thể loại nhạc
+                  </div>
+                  <div
+                    className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-1"
+                    role="tablist"
+                    aria-label="Lọc bài hát theo thể loại nhạc"
+                  >
+                    {MUSIC_GENRE_TABS.map((tab) => {
+                      const active = genreFilter === tab.id;
+                      const count = genreCounts[tab.id];
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setGenreFilter(tab.id)}
+                          className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors tabular-nums ${
+                            active
+                              ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
+                              : 'bg-white/80 dark:bg-rose-950/65 border-pink-200/80 dark:border-pink-800/70 text-[var(--tbgm-text)]/85 hover:bg-white'
+                          }`}
+                        >
+                          {tab.emoji} {tab.label} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
               {/* Track List */}
-              <div className="mt-2 max-h-40 overflow-y-auto space-y-1">
+              <div className="mt-2 max-h-44 overflow-y-auto space-y-1">
                 {filteredTracks.map((track) => {
                   const active = track.id === currentTrackId;
+                  const trackGenre = resolveTrackGenre(track);
+                  const trackCode = trackCodeMap.get(track.id) || '#00';
                   const isPreset =
                     track.isPreset ||
                     ['track-1', 'track-2', 'track-3', 'track-4'].includes(track.id);
                   return (
                     <div
                       key={track.id}
-                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition-colors border ${
+                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors border ${
                         deleteMusicMode && isAdmin
                           ? 'bg-red-50/90 dark:bg-red-950/60 border-red-200/90 dark:border-red-800/70'
                           : active
@@ -1003,24 +1600,41 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       <button
                         type="button"
                         onClick={() => playTrack(track.id)}
-                        className="flex-1 min-w-0 text-left flex items-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
                       >
-                        <span className="truncate">
-                          {track.youtubeId ? '▶️ ' : '🎵 '}
-                          {track.title}
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold font-mono tabular-nums border ${
+                            active
+                              ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                              : 'bg-pink-50/90 dark:bg-rose-950/80 text-[var(--tbgm-primary)] border-pink-200/80 dark:border-pink-800/70'
+                          }`}
+                        >
+                          {trackCode}
                         </span>
-                        {isAdmin && deleteMusicMode && (
-                          <span
-                            className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${
-                              isPreset
-                                ? 'bg-amber-100 dark:bg-amber-900/70 tbgm-permanent-black'
-                                : 'bg-pink-100 dark:bg-rose-900/70 tbgm-permanent-black'
-                            }`}
-                          >
-                            {isPreset ? 'Cài sẵn' : 'Đã thêm'}
+                        <span className="flex-1 min-w-0 flex flex-col">
+                          <span className="truncate">
+                            {track.youtubeId ? '▶️ ' : '🎵 '}
+                            {track.title}
                           </span>
-                        )}
+                          <span className="text-[10px] font-medium text-[var(--tbgm-muted)] truncate">
+                            {trackGenre}
+                            {track.artist ? ` · ${track.artist}` : ''}
+                          </span>
+                        </span>
                       </button>
+
+                      {isAdmin && deleteMusicMode && (
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${
+                            isPreset
+                              ? 'bg-amber-100 dark:bg-amber-900/70 tbgm-permanent-black'
+                              : 'bg-pink-100 dark:bg-rose-900/70 tbgm-permanent-black'
+                          }`}
+                        >
+                          {isPreset ? 'Cài sẵn' : 'Đã thêm'}
+                        </span>
+                      )}
+
                       {isAdmin && (
                         <button
                           type="button"
@@ -1042,27 +1656,11 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 })}
                 {filteredTracks.length === 0 && entertainment.musicTracks.length > 0 && (
                   <div className="py-3 text-center text-[11px] text-[var(--tbgm-muted)] bg-white/70 dark:bg-rose-950/50 rounded-xl">
-                    Không có bài hát nào trong mục lọc này.
+                    Chưa có bài hát nào thuộc thể loại “{genreFilter}”.
                   </div>
                 )}
               </div>
             </div>
-          )}
-
-          {/* Hidden persistent YouTube audio frame when collapsed & playing YouTube track */}
-          {!musicOpen && isPlayingMusic && currentTrack?.youtubeId && (
-            <iframe
-              ref={ytIframeRef}
-              src={youtubeEmbedSrc}
-              title={currentTrack.title}
-              className="w-0 h-0 opacity-0 pointer-events-none absolute"
-              allow="autoplay; encrypted-media"
-              onLoad={() => {
-                sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
-                sendYoutubeCommand('playVideo');
-              }}
-            />
-          )}
 
           <button
             type="button"
@@ -1084,7 +1682,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               className={`text-sm sm:text-base ${isPlayingMusic && !musicAwaitingInteraction ? 'animate-pulse' : ''}`}
               aria-hidden="true"
             >
-              🎵
+              {!isPlayingMusic && isMusicSleepingUntil6am ? '🌙' : '🎵'}
             </span>
             <div className="text-left leading-tight max-w-[135px]">
               <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
@@ -1092,10 +1690,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   ? musicAwaitingInteraction
                     ? 'Chạm để phát'
                     : 'Đang phát'
-                  : 'Máy Nghe Nhạc'}
+                  : isMusicSleepingUntil6am
+                    ? 'Chờ 06:00 mở'
+                    : 'Máy Nghe Nhạc'}
               </div>
               <div className="hidden sm:block text-[10px] text-[var(--tbgm-text)]/75 truncate">
-                {currentTrack?.title || 'Nhạc nền tiệm bánh'}
+                {!isPlayingMusic && isMusicSleepingUntil6am
+                  ? `Tự bật 06:00 (${sleepRemainingLabel})`
+                  : currentTrack?.title || 'Nhạc nền tiệm bánh'}
               </div>
             </div>
           </button>

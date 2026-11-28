@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Backpack,
@@ -9,11 +9,13 @@ import {
   ClipboardList,
   Clock3,
   Crown,
+  Gift,
   Plus,
   RefreshCw,
   ShoppingBag,
   Sparkles,
   Trophy,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
@@ -22,6 +24,7 @@ import {
   ENTERTAINMENT_LOCATIONS,
   getDaysInMonth,
   getMidnightCountdownLabel,
+  SPECIAL_QUEST_INTERVAL_MS,
   sumDreamDrops,
   type ShopCategoryId,
 } from '../../data/entertainmentData';
@@ -35,8 +38,12 @@ import { HouseDecoratorView } from './HouseDecoratorView';
 import { ActivityLocationView } from './ActivityLocationView';
 import { MilkTeaShopView } from './MilkTeaShopView';
 import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
+import { customMilkTeaToDataUrl } from '../../utils/customMilkTeaSvg';
+import { MagicItemShopView } from './MagicItemShopView';
+import { MAGIC_ITEMS_BY_ID } from '../../data/magicItemsData';
 import { LeaderboardModal } from './LeaderboardModal';
 import { LevelRoadmapModal } from './LevelRoadmapModal';
+import { syncHallOfFameProfile } from '../../utils/leaderboard';
 import { GiftBoxModal } from './GiftBoxModal';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
@@ -86,6 +93,25 @@ const MidnightCountdownLabel: React.FC = React.memo(() => {
   );
 });
 
+const HourlySpecialCountdownLabel: React.FC<{ lastCheckAt?: number }> = React.memo(
+  ({ lastCheckAt }) => {
+    const [tick, setTick] = useState(() => Date.now());
+    useEffect(() => {
+      const id = window.setInterval(() => setTick(Date.now()), 1000);
+      return () => window.clearInterval(id);
+    }, []);
+    const anchor = lastCheckAt || tick;
+    const remMs = Math.max(0, anchor + SPECIAL_QUEST_INTERVAL_MS - tick);
+    const mins = Math.floor(remMs / 60000);
+    const secs = Math.floor((remMs % 60000) / 1000);
+    return (
+      <strong className="font-mono-num text-[var(--tbgm-text)]">
+        {String(mins).padStart(2, '0')}p {String(secs).padStart(2, '0')}s
+      </strong>
+    );
+  }
+);
+
 export const EntertainmentHubPage: React.FC = () => {
   const {
     entertainment,
@@ -99,13 +125,40 @@ export const EntertainmentHubPage: React.FC = () => {
     setActiveEntertainmentLocation,
     claimDailyQuest,
     suggestNewDailyQuest,
+    spawnRandomDailyQuest,
+    checkHourlySpecialQuestSpawn,
     markDailyQuestsSeen,
+    setLuckyGiftModalOpen,
+    hasUnclaimedDailyLuckyGift,
+    toggleSparkleMagic,
+    castSparkleMagicBurst,
   } = useBakery();
 
   const newDailyQuestCount = useMemo(
     () => entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length,
     [entertainment.dailyQuests]
   );
+
+  // Automatic 5-second random new quest generator while viewing Daily Mission board
+  const [nextQuestInSec, setNextQuestInSec] = useState(5);
+  const nextQuestSecRef = useRef(5);
+  useEffect(() => {
+    if (activeEntertainmentLocation) return;
+    nextQuestSecRef.current = 5;
+    setNextQuestInSec(5);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (nextQuestSecRef.current <= 1) {
+        nextQuestSecRef.current = 5;
+        setNextQuestInSec(5);
+        spawnRandomDailyQuest();
+      } else {
+        nextQuestSecRef.current -= 1;
+        setNextQuestInSec(nextQuestSecRef.current);
+      }
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [activeEntertainmentLocation, spawnRandomDailyQuest]);
 
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showShops, setShowShops] = useState(false);
@@ -114,6 +167,29 @@ export const EntertainmentHubPage: React.FC = () => {
   const [bagGiftBoxId, setBagGiftBoxId] = useState<string | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showLevelRoadmap, setShowLevelRoadmap] = useState(false);
+
+  // Quietly register Owner & Guest visitors' circular avatar, equipped frame, and 8-category stats to Sảnh Vinh Danh
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void syncHallOfFameProfile({
+        entertainment,
+        settings,
+        isAdmin,
+      });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    isAdmin,
+    settings.profile?.displayName,
+    settings.profile?.avatar,
+    entertainment.equippedAvatarFrameId,
+    entertainment.ownedAvatarFrames?.length,
+    entertainment.ownedPokemonIds.length,
+    entertainment.spirits.length,
+    entertainment.checkedDays.length,
+    entertainment.coins,
+    entertainment.level,
+  ]);
   const [statsCurrencyTab, setStatsCurrencyTab] = useState<'dream' | 'candy' | 'star'>('dream');
   const [buffTarget, setBuffTarget] = useState<QuickBuffTarget | null>(null);
   const [buffAmountDraft, setBuffAmountDraft] = useState<string>('10000');
@@ -263,6 +339,14 @@ export const EntertainmentHubPage: React.FC = () => {
           />
         );
       }
+      if (loc.mode === 'magic-item-shop') {
+        return (
+          <MagicItemShopView
+            location={loc}
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      }
       if (loc.mode === 'pokedex') {
         return <Pokedex1025View onBack={() => setActiveEntertainmentLocation(null)} />;
       }
@@ -374,7 +458,7 @@ export const EntertainmentHubPage: React.FC = () => {
               className="h-11 px-3 sm:px-5 rounded-full text-xs sm:text-sm font-bold bg-amber-500 text-amber-950 hover:bg-amber-400 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0"
             >
               <Trophy className="w-4 h-4 shrink-0" />
-              <span className="truncate">Bảng Xếp Hạng</span>
+              <span className="truncate">Sảnh Vinh Danh</span>
             </button>
             <button
               type="button"
@@ -386,6 +470,53 @@ export const EntertainmentHubPage: React.FC = () => {
             >
               <ShoppingBag className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
               <span className="truncate">Candy Store</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLuckyGiftModalOpen(true)}
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 text-white hover:opacity-95 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0 whitespace-nowrap"
+            >
+              <Gift className="w-4 h-4 shrink-0" />
+              <span className="truncate">Tiệm Quà May Mắn</span>
+              {hasUnclaimedDailyLuckyGift && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[9px] sm:text-[10px] font-bold leading-none shrink-0">
+                  Mới
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                castSparkleMagicBurst(
+                  {
+                    x: (rect.left + rect.width / 2) / Math.max(1, window.innerWidth),
+                    y: (rect.top + rect.height / 2) / Math.max(1, window.innerHeight),
+                  },
+                  'Phép Thuật Lấp Lánh ✨'
+                );
+              }}
+              title="Tung ngẫu nhiên 1 trong 14 hiệu ứng ngọt ngào lấp lánh"
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-purple-400 inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap"
+            >
+              <Wand2 className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="truncate">Phép Thuật Lấp Lánh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSparkleMagic()}
+              aria-pressed={entertainment.sparkleMagicEnabled !== false}
+              className={`h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap transition-colors ${
+                entertainment.sparkleMagicEnabled !== false
+                  ? 'border-amber-300 bg-amber-50/90 dark:bg-amber-950/35 text-amber-900 dark:text-amber-200'
+                  : 'border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 text-[var(--tbgm-muted)]'
+              }`}
+              title="Bật hoặc tắt hiệu ứng sao sáng lấp lánh nền"
+            >
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="truncate">
+                {entertainment.sparkleMagicEnabled !== false ? 'Lấp lánh: Bật' : 'Lấp lánh: Tắt'}
+              </span>
             </button>
             <button
               type="button"
@@ -716,9 +847,22 @@ export const EntertainmentHubPage: React.FC = () => {
             )}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50/95 dark:bg-pink-950/50 border border-pink-200/90 dark:border-pink-800/70 text-[11px] font-bold text-[var(--tbgm-text)]">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
+              <span>
+                Nhiệm vụ mới sau{' '}
+                <strong className="font-mono-num text-[var(--tbgm-primary)]">
+                  {nextQuestInSec}s
+                </strong>
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => suggestNewDailyQuest()}
+              onClick={() => {
+                suggestNewDailyQuest();
+                nextQuestSecRef.current = 5;
+                setNextQuestInSec(5);
+              }}
               disabled={!entertainment.dailyQuests.some((q) => !q.claimed && q.progress < q.target)}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
               title="Random ngẫu nhiên một nhiệm vụ khác từ bộ cơ sở dữ liệu"
@@ -726,6 +870,21 @@ export const EntertainmentHubPage: React.FC = () => {
               <RefreshCw className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
               <span>Gợi ý nhiệm vụ mới</span>
             </button>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/95 dark:bg-indigo-950/50 border border-indigo-200/90 dark:border-indigo-700/70 text-[11px] font-bold text-[var(--tbgm-text)]">
+              <span>🎊 Lễ / Bất Ngờ (1h):</span>
+              <HourlySpecialCountdownLabel lastCheckAt={entertainment.lastSpecialQuestCheckAt} />
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => checkHourlySpecialQuestSpawn({ forceSpawn: true })}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50/95 dark:bg-amber-950/45 hover:border-amber-500 text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                title="Chủ Tiệm: Gọi thử 1 Nhiệm vụ Ngày Lễ / Bất Ngờ ngay"
+              >
+                <Crown className="w-3 h-3 text-amber-600" />
+                <span>Thử sự kiện</span>
+              </button>
+            )}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50/90 dark:bg-rose-950/50 border border-[var(--tbgm-border)] text-[11px] font-medium text-[var(--tbgm-muted)]">
               <Clock3 className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
               <span>
@@ -738,20 +897,45 @@ export const EntertainmentHubPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {entertainment.dailyQuests.map((q) => {
             const done = q.progress >= q.target;
+            const isHoliday = q.questCategory === 'holiday';
+            const isSurprise = q.questCategory === 'surprise';
+            const isSpecial = isHoliday || isSurprise;
             const dreamDrops = q.rewardDreamDrops;
             const dreamTotal = dreamDrops ? sumDreamDrops(dreamDrops) : q.rewardCoins;
-            const candyTotal = q.rewardCandyCount ?? 175;
-            const starTotal = q.rewardStarCount ?? 175;
+            const candyTotal = q.rewardCandyCount ?? (isSpecial ? 420 : 175);
+            const starTotal = q.rewardStarCount ?? (isSpecial ? 420 : 175);
             return (
               <div
                 key={q.id}
-                className={`p-3.5 rounded-2xl border bg-white/75 dark:bg-black/20 flex flex-col justify-between gap-2.5 ${
-                  q.isNew && !q.claimed
-                    ? 'border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
-                    : 'border-[var(--tbgm-border)]'
+                className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
+                  isHoliday
+                    ? 'border-amber-400/90 bg-gradient-to-br from-amber-50/95 via-rose-50/92 to-orange-50/95 dark:from-amber-50/90 dark:via-rose-50/88 dark:to-orange-50/90 tbgm-permanent-black ring-1 ring-amber-300/70 shadow-sm'
+                    : isSurprise
+                      ? 'border-indigo-400/90 bg-gradient-to-br from-sky-50/95 via-indigo-50/92 to-purple-100/92 dark:from-sky-50/90 dark:via-indigo-50/88 dark:to-purple-100/90 tbgm-permanent-black ring-1 ring-purple-300/70 shadow-sm'
+                      : q.isNew && !q.claimed
+                        ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
+                        : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
                 }`}
               >
                 <div className="min-w-0 space-y-1">
+                  {isSpecial && (
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs ${
+                          isHoliday
+                            ? 'bg-gradient-to-r from-amber-500 to-rose-500'
+                            : 'bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500'
+                        }`}
+                      >
+                        {isHoliday ? '🎊 Ngày Lễ · Quà Đặc Biệt' : '🪄 Bất Ngờ · Hiếm (1h)'}
+                      </span>
+                      {q.specialEventName && (
+                        <span className="text-[10px] font-bold text-indigo-900/80 truncate">
+                          {q.specialEventName}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-2">
                     <div className="text-xs font-bold leading-snug">{q.title}</div>
                     {q.isNew && !q.claimed && (
@@ -776,7 +960,21 @@ export const EntertainmentHubPage: React.FC = () => {
                       <StarIcon size="xs" />
                       <span>+{starTotal} Star</span>
                     </span>
+                    {isSpecial && (
+                      <span className="inline-flex items-center gap-1 font-bold text-indigo-700">
+                        +{q.rewardExp} EXP
+                      </span>
+                    )}
                   </div>
+                  {q.specialBonusItem && (
+                    <div className="pt-0.5">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 border border-amber-300/90 text-[10px] font-extrabold text-amber-950">
+                        <span>{q.specialBonusItem.emoji}</span>
+                        <span>+1 {q.specialBonusItem.name}</span>
+                        <span className="opacity-75">({q.specialBonusItem.rarity})</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center justify-end gap-2 flex-wrap">
                   {q.claimed ? (
@@ -861,6 +1059,21 @@ export const EntertainmentHubPage: React.FC = () => {
                               <StarIcon size="xs" />
                             </span>
                           </>
+                        ) : loc.mode === 'magic-item-shop' ? (
+                          <>
+                            <span className="inline-flex items-center gap-1">
+                              <span>Từ 2.500+ Dream</span>
+                              <KonpeitoIcon size="xs" />
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <span>Từ 2.500+ Candy</span>
+                              <CandyIcon size="xs" />
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <span>Từ 2.500+ Star</span>
+                              <StarIcon size="xs" />
+                            </span>
+                          </>
                         ) : (
                           <>
                             <span className="inline-flex items-center gap-1">
@@ -886,7 +1099,10 @@ export const EntertainmentHubPage: React.FC = () => {
                   </div>
 
                   <div className="pt-2.5 border-t border-[var(--tbgm-border)] text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
-                    Thưởng: {loc.rewards.slice(0, 3).join(' · ')}
+                    Thưởng:{' '}
+                    {loc.mode === 'magic-item-shop'
+                      ? loc.rewards.join(', ')
+                      : loc.rewards.slice(0, 3).join(' · ')}
                   </div>
                 </button>
               ))}
@@ -978,15 +1194,28 @@ export const EntertainmentHubPage: React.FC = () => {
                     );
                   }
                   const milkTeaDrink = MILK_TEA_DRINKS_BY_ID.get(it.id);
+                  const customMilkTea = (entertainment.customMilkTeas || []).find(
+                    (c) => c.id === it.id
+                  );
+                  const magicItem = MAGIC_ITEMS_BY_ID.get(it.id);
+                  const customImgSrc =
+                    milkTeaDrink?.image ||
+                    (customMilkTea
+                      ? customMilkTeaToDataUrl(customMilkTea.design, `bag-${customMilkTea.id}`)
+                      : null) ||
+                    magicItem?.image ||
+                    null;
+                  const customImgAlt =
+                    milkTeaDrink?.name || customMilkTea?.name || magicItem?.name || it.name;
                   return (
                     <div
                       key={it.id}
                       className="p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 flex items-center gap-3"
                     >
-                      {milkTeaDrink ? (
+                      {customImgSrc ? (
                         <img
-                          src={milkTeaDrink.image}
-                          alt={milkTeaDrink.name}
+                          src={customImgSrc}
+                          alt={customImgAlt}
                           referrerPolicy="no-referrer"
                           className="w-10 h-10 object-contain shrink-0 drop-shadow-xs"
                         />
@@ -1210,7 +1439,15 @@ export const EntertainmentHubPage: React.FC = () => {
         );
       })()}
 
-      {showLeaderboard && <LeaderboardModal onClose={() => setShowLeaderboard(false)} />}
+      {showLeaderboard && (
+        <LeaderboardModal
+          onClose={() => setShowLeaderboard(false)}
+          onOpenAvatarShop={() => {
+            setShopsInitialTab('shop-avatar-frame');
+            setShowShops(true);
+          }}
+        />
+      )}
       {showLevelRoadmap && (
         <LevelRoadmapModal open={showLevelRoadmap} onClose={() => setShowLevelRoadmap(false)} />
       )}

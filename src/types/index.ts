@@ -1,5 +1,6 @@
 export type AppRoute =
   | 'home'
+  | 'hall-of-fame'
   | 'vault'
   | 'editor'
   | 'detail'
@@ -362,11 +363,54 @@ export interface CustomTextStyleConfig {
   fontId: string;
 }
 
+export interface SquirrelThemeOverride {
+  name?: string;
+  primaryHex?: string;
+  customBgHex?: string;
+  textHex?: string;
+  dotColors?: [string, string];
+  themeMode?: 'dark' | 'light';
+}
+
+export type SquirrelAccessoryType =
+  | 'bell'
+  | 'bow'
+  | 'headphones'
+  | 'leaf'
+  | 'crown'
+  | 'stars'
+  | 'ink'
+  | 'lantern'
+  | 'galaxy'
+  | 'bubble'
+  | 'duo'
+  | 'jellyfish'
+  | 'monocle'
+  | 'pixel'
+  | 'beret'
+  | 'sunglasses'
+  | 'ribbon'
+  | 'bunny';
+
+export interface SquirrelThemeCustomItem {
+  id: string;
+  name: string;
+  dotColors: [string, string];
+  primaryHex: string;
+  customBgHex: string;
+  textHex?: string;
+  themeMode: 'dark' | 'light';
+  accessory: SquirrelAccessoryType;
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   accent: AccentPresetKey;
   customTheme: CustomThemeConfig;
   customText?: CustomTextStyleConfig;
+  activeSquirrelThemeId?: string;
+  squirrelThemeOverrides?: Record<string, SquirrelThemeOverride>;
+  customSquirrelThemes?: SquirrelThemeCustomItem[];
   fontSize: 'sm' | 'md' | 'lg';
   density: 'compact' | 'comfortable' | 'spacious';
   animationsEnabled: boolean;
@@ -379,6 +423,28 @@ export interface AppSettings {
     bio: string;
   };
   randomBg: RandomBgConfig;
+}
+
+export type MysticalHeartFrameVariant =
+  | 'heart-aoi-mystic'
+  | 'heart-sapphire-star'
+  | 'heart-violet-dream'
+  | 'heart-prism-crystal';
+
+export interface DeviceUserAccount {
+  id: string;
+  displayName: string;
+  nickname: string;
+  avatarUrl: string;
+  frameId: string; // MysticalHeartFrameVariant or catalog avatar frame ID
+  sealMotto: string;
+  createdAt: number;
+  lastLoginAt: number;
+}
+
+export interface DeviceUserAccountStore {
+  activeAccountId: string | null;
+  accounts: DeviceUserAccount[];
 }
 
 export interface BackupSnapshot {
@@ -398,6 +464,7 @@ export interface ExportPayload {
   worlds: WorldItem[];
   templates: CharacterTemplate[];
   settings: AppSettings;
+  entertainment?: EntertainmentState;
 }
 
 // ============================================================================
@@ -429,6 +496,14 @@ export interface SpiritPet {
   evolutionNames?: [string, string, string];
 }
 
+export type MusicGenre =
+  | 'Nhạc Việt'
+  | 'Nhạc Trung'
+  | 'Nhạc Hàn'
+  | 'Nhạc Nhật'
+  | 'Nhạc Âu Mỹ'
+  | 'Other Music';
+
 export interface MusicTrack {
   id: string;
   title: string;
@@ -437,6 +512,7 @@ export interface MusicTrack {
   youtubeId?: string;
   zone: string;
   playlist: string;
+  genre?: MusicGenre;
   melodyPreset?: 'musicbox' | 'lullaby' | 'cafe' | 'starlight';
   isFavorite?: boolean;
   addedByAdmin?: boolean;
@@ -496,6 +572,8 @@ export interface CinemaMovie {
   emoji: string;
 }
 
+export type DailyQuestCategory = 'normal' | 'holiday' | 'surprise';
+
 export interface DailyQuest {
   id: string;
   title: string;
@@ -509,6 +587,10 @@ export interface DailyQuest {
   rewardExp: number;
   claimed: boolean;
   isNew?: boolean;
+  questCategory?: DailyQuestCategory;
+  specialEventName?: string;
+  specialBonusItem?: Omit<InventoryItem, 'quantity'>;
+  expiresAt?: number;
 }
 
 export interface FishSpecies {
@@ -695,6 +777,8 @@ export interface EntertainmentState {
   badges: string[];
   dailyQuests: DailyQuest[];
   dailyQuestsDate?: string; // YYYY-MM-DD (auto-reset 00:00)
+  lastSpecialQuestCheckAt?: number;
+  lastSpecialQuestSpawnAt?: number;
   ownedPokemonIds: number[];
   favoritePokemonIds: number[];
   spirits: SpiritPet[];
@@ -702,6 +786,7 @@ export interface EntertainmentState {
   gardenSpiritId?: string | null;
   musicTracks: MusicTrack[];
   deletedPresetTrackIds?: string[];
+  deletedTrackIds?: string[];
   favoriteTrackIds: string[];
   roomLayouts: RoomLayout[];
   activeRoomLayoutId: string;
@@ -733,6 +818,193 @@ export interface EntertainmentState {
   memoryBadges?: Record<string, number>; // badgeId -> unlockedAt timestamp
   ownedAvatarFrames?: string[]; // permanent purchased Avatar Frame IDs
   equippedAvatarFrameId?: string | null;
+  customMilkTeas?: CustomMilkTeaEntry[]; // permanent user/owner-crafted milk teas
+  luckyGiftDate?: string; // YYYY-MM-DD of most recent daily lucky gift interaction
+  luckyGiftClaimedAccountDates?: Record<string, string>; // accountKey -> YYYY-MM-DD
+  luckyGiftLastReward?: LuckyGiftDropResult | null;
+  luckyGiftHistory?: LuckyGiftHistoryEntry[];
+  sparkleMagicEnabled?: boolean;
+}
+
+export type LuckyGiftRewardType = 'magic_item' | 'dream' | 'candy' | 'star';
+
+export interface LuckyGiftMagicItemSummary {
+  id: string;
+  code: string;
+  name: string;
+  subtitle: string;
+  magicEffect: string;
+  origin: string;
+  image: string;
+  rarity: InventoryItem['rarity'];
+  accentTint: string;
+}
+
+export interface LuckyGiftDropResult {
+  id: string;
+  rewardType: LuckyGiftRewardType;
+  title: string;
+  subtitle: string;
+  rarity: InventoryItem['rarity'];
+  accentColor: string;
+  dreamTotal: number;
+  dreamDrops?: Partial<Record<KonpeitoTier, number>>;
+  candyTotal: number;
+  candyDrops?: Partial<Record<CandyTier, number>>;
+  starTotal: number;
+  starDrops?: Partial<Record<StarTier, number>>;
+  magicItem?: LuckyGiftMagicItemSummary;
+  expGained: number;
+  boxIndex: number;
+  boxName: string;
+  claimedDate: string; // YYYY-MM-DD
+  claimedAt: string; // ISO string
+  accountName?: string;
+}
+
+export interface LuckyGiftHistoryEntry {
+  id: string;
+  rewardType: LuckyGiftRewardType;
+  title: string;
+  summary: string;
+  rarity: InventoryItem['rarity'];
+  boxName: string;
+  claimedDate: string;
+  claimedAt: string;
+  accountName?: string;
+}
+
+export type CustomCupShape =
+  | 'dome'
+  | 'cat-ears'
+  | 'bear-bottle'
+  | 'crystal'
+  | 'tall-royal'
+  | 'chubby';
+
+export type CustomCupPattern =
+  | 'none'
+  | 'clouds-moon'
+  | 'sakura'
+  | 'hearts'
+  | 'bubbles'
+  | 'gingham';
+
+export type CustomStrawStyle =
+  | 'classic'
+  | 'striped'
+  | 'crystal'
+  | 'heart-top'
+  | 'star-top';
+
+export type CustomPourStyle =
+  | 'smooth-gradient'
+  | 'two-tone'
+  | 'tiger-stripe'
+  | 'cloud-swirl';
+
+export type CustomBottomTopping =
+  | 'none'
+  | 'black-boba'
+  | 'golden-boba'
+  | 'pink-boba'
+  | 'star-boba'
+  | 'coconut-jelly'
+  | 'egg-pudding'
+  | 'red-bean';
+
+export type CustomCreamTop =
+  | 'none'
+  | 'cheese-foam'
+  | 'strawberry-whip'
+  | 'sky-cloud'
+  | 'matcha-whip';
+
+export type CustomFloatingTopping =
+  | 'sakura-petals'
+  | 'cotton-clouds'
+  | 'strawberry-slices'
+  | 'peach-slices'
+  | 'ice-cubes'
+  | 'glowing-stars';
+
+export type CustomLidCharm =
+  | 'none'
+  | 'ribbon-bow'
+  | 'crown'
+  | 'angel-wings'
+  | 'crescent-moon'
+  | 'strawberry-crown';
+
+export type CustomCupSticker =
+  | 'none'
+  | 'bear-face'
+  | 'cat-wink'
+  | 'fairy-heart'
+  | 'moon-star'
+  | 'sunflower';
+
+export type CustomSparkleEffect =
+  | 'none'
+  | 'shooting-stars'
+  | 'pastel-bubbles'
+  | 'falling-petals'
+  | 'moon-dust';
+
+export interface CustomMilkTeaDesign {
+  cupShape: CustomCupShape;
+  rimColor: string;
+  pattern: CustomCupPattern;
+  strawStyle: CustomStrawStyle;
+  strawColor: string;
+  liquidTopColor: string;
+  liquidBottomColor: string;
+  pourStyle: CustomPourStyle;
+  bottomTopping: CustomBottomTopping;
+  creamTop: CustomCreamTop;
+  floatingToppings: CustomFloatingTopping[];
+  lidCharm: CustomLidCharm;
+  cupSticker: CustomCupSticker;
+  sparkleEffect: CustomSparkleEffect;
+}
+
+export interface SweetEffectInfo {
+  id: string;
+  name: string;
+  emoji: string;
+  tagline: string;
+  description: string;
+  auraColor: string;
+  particles: string[];
+  bonusDream: number;
+  bonusCandy: number;
+  bonusStar: number;
+  extraCup?: boolean;
+}
+
+export interface CustomMilkTeaEntry {
+  id: string;
+  number: number;
+  name: string;
+  subtitle: string;
+  teaBase: string;
+  flavorProfile: string;
+  toppings: string[];
+  sweetness: string;
+  volume: string;
+  calories: string;
+  temperature: string;
+  strawStyle: string;
+  pairingTip: string;
+  story: string;
+  rarity: InventoryItem['rarity'];
+  accentTint: string;
+  creatorName: string;
+  createdAt: number;
+  design: CustomMilkTeaDesign;
+  sweetEffect?: SweetEffectInfo;
+  combinedIngredients?: Array<{ id: string; name: string; emoji: string }>;
+  craftedInBrewingRoom?: boolean;
 }
 
 export interface PlushieTownLocation {

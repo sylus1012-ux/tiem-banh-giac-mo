@@ -534,15 +534,34 @@ interface SharedMusicTrack {
   youtubeId?: string;
   zone: string;
   playlist: string;
+  genre?: string;
   melodyPreset?: 'musicbox' | 'lullaby' | 'cafe' | 'starlight';
   isFavorite?: boolean;
   addedByAdmin?: boolean;
   isPreset?: boolean;
 }
 
+const VALID_MUSIC_GENRES = new Set([
+  'Nhạc Việt',
+  'Nhạc Trung',
+  'Nhạc Hàn',
+  'Nhạc Nhật',
+  'Nhạc Âu Mỹ',
+  'Other Music',
+]);
+
+function normalizeMusicGenre(input: unknown): string {
+  if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (VALID_MUSIC_GENRES.has(trimmed)) return trimmed;
+  }
+  return 'Other Music';
+}
+
 interface SharedMusicStoreData {
   tracks: SharedMusicTrack[];
   deletedPresetIds: string[];
+  deletedTrackIds: string[];
 }
 
 const PRESET_MUSIC_TRACKS: SharedMusicTrack[] = [
@@ -552,6 +571,7 @@ const PRESET_MUSIC_TRACKS: SharedMusicTrack[] = [
     artist: 'Dream Bakery Music Box',
     zone: 'Trang Chủ',
     playlist: 'Nhạc Nền Tiệm Bánh',
+    genre: 'Other Music',
     melodyPreset: 'musicbox',
     isFavorite: true,
     addedByAdmin: true,
@@ -563,6 +583,7 @@ const PRESET_MUSIC_TRACKS: SharedMusicTrack[] = [
     artist: 'Sweet Bloom Lo-fi',
     zone: 'Góc Cửa Tiệm',
     playlist: 'Nhạc Nền Tiệm Bánh',
+    genre: 'Other Music',
     melodyPreset: 'cafe',
     isFavorite: false,
     addedByAdmin: true,
@@ -574,6 +595,7 @@ const PRESET_MUSIC_TRACKS: SharedMusicTrack[] = [
     artist: 'Starlight Chimes',
     zone: 'Khu Rừng Kỳ Ảo',
     playlist: 'Playlist Sự Kiện',
+    genre: 'Other Music',
     melodyPreset: 'starlight',
     isFavorite: false,
     addedByAdmin: true,
@@ -585,6 +607,7 @@ const PRESET_MUSIC_TRACKS: SharedMusicTrack[] = [
     artist: 'Cloudcream Lullaby',
     zone: 'Công Viên Linh Thú',
     playlist: 'Thư Giãn Đêm Muộn',
+    genre: 'Other Music',
     melodyPreset: 'lullaby',
     isFavorite: false,
     addedByAdmin: true,
@@ -626,6 +649,26 @@ function extractSafeServerYoutubeId(input: unknown): string | null {
   }
 }
 
+function getSharedTrackTimestamp(track: SharedMusicTrack, fallbackIndex: number): number {
+  const tsMatch = /^track-(\d{10,})-/.exec(track.id);
+  if (tsMatch) {
+    const parsed = Number(tsMatch[1]);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const presetMatch = /^track-(\d+)$/.exec(track.id);
+  if (presetMatch) {
+    return Number(presetMatch[1]);
+  }
+  return Number.MAX_SAFE_INTEGER - 100000 + fallbackIndex;
+}
+
+function sortSharedTracksChronologically(tracks: SharedMusicTrack[]): SharedMusicTrack[] {
+  return tracks
+    .map((track, idx) => ({ track, idx, ts: getSharedTrackTimestamp(track, idx) }))
+    .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx))
+    .map((entry) => entry.track);
+}
+
 function readSharedMusicStore(): SharedMusicStoreData {
   try {
     if (fs.existsSync(SHARED_MUSIC_STORE_PATH)) {
@@ -640,20 +683,31 @@ function readSharedMusicStore(): SharedMusicStoreData {
             )
           )
         : [];
-      const deletedSet = new Set(deletedPresetIds);
-      const tracks = Array.isArray(parsed.tracks)
-        ? parsed.tracks
-            .filter(
-              (t): t is SharedMusicTrack =>
-                Boolean(t && typeof t.id === 'string' && typeof t.title === 'string') &&
-                !deletedSet.has(t.id)
+      const deletedTrackIds = Array.isArray(parsed.deletedTrackIds)
+        ? Array.from(
+            new Set(
+              parsed.deletedTrackIds
+                .map((id) => String(id).trim())
+                .filter((id) => id.length > 0 && id.length <= 80)
             )
-            .map((t) => ({
-              ...t,
-              isPreset: t.isPreset === true || PRESET_TRACK_ID_SET.has(t.id),
-            }))
+          )
+        : [];
+      const deletedSet = new Set([...deletedPresetIds, ...deletedTrackIds]);
+      const tracks = Array.isArray(parsed.tracks)
+        ? sortSharedTracksChronologically(
+            parsed.tracks
+              .filter(
+                (t): t is SharedMusicTrack =>
+                  Boolean(t && typeof t.id === 'string' && typeof t.title === 'string') &&
+                  !deletedSet.has(t.id)
+              )
+              .map((t) => ({
+                ...t,
+                isPreset: t.isPreset === true || PRESET_TRACK_ID_SET.has(t.id),
+              }))
+          )
         : PRESET_MUSIC_TRACKS.filter((t) => !deletedSet.has(t.id));
-      return { tracks, deletedPresetIds };
+      return { tracks, deletedPresetIds, deletedTrackIds };
     }
   } catch {
     // Fallback to clean preset seed if file cannot be read
@@ -661,6 +715,7 @@ function readSharedMusicStore(): SharedMusicStoreData {
   return {
     tracks: PRESET_MUSIC_TRACKS.map((t) => ({ ...t })),
     deletedPresetIds: [],
+    deletedTrackIds: [],
   };
 }
 
@@ -675,10 +730,12 @@ function writeSharedMusicStore(store: SharedMusicStoreData): void {
 
 // Public read endpoint: ALL guests & visitors can fetch & listen to the shared playlist
 app.get('/api/music/tracks', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const store = readSharedMusicStore();
   return res.json({
     tracks: store.tracks,
     deletedPresetIds: store.deletedPresetIds,
+    deletedTrackIds: store.deletedTrackIds,
   });
 });
 
@@ -703,6 +760,7 @@ app.post('/api/music/tracks', (req, res) => {
     typeof req.body?.playlist === 'string' && req.body.playlist.trim()
       ? req.body.playlist.trim().slice(0, 60)
       : 'Playlist Chủ Tiệm';
+  const genre = normalizeMusicGenre(req.body?.genre);
   const youtubeUrlRaw =
     typeof req.body?.youtubeUrl === 'string' ? req.body.youtubeUrl.trim().slice(0, 300) : '';
 
@@ -732,12 +790,13 @@ app.post('/api/music/tracks', (req, res) => {
     youtubeId,
     zone,
     playlist,
+    genre,
     melodyPreset: youtubeId ? undefined : 'musicbox',
     addedByAdmin: true,
     isPreset: false,
   };
 
-  store.tracks = [newTrack, ...store.tracks];
+  store.tracks = sortSharedTracksChronologically([...store.tracks, newTrack]);
   writeSharedMusicStore(store);
 
   return res.status(201).json({
@@ -745,6 +804,149 @@ app.post('/api/music/tracks', (req, res) => {
     track: newTrack,
     tracks: store.tracks,
     deletedPresetIds: store.deletedPresetIds,
+    deletedTrackIds: store.deletedTrackIds,
+  });
+});
+
+// Admin-only: Lossless sync/restore of admin music tracks (heals server store after restarts)
+app.post('/api/music/tracks/sync', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Chỉ Chủ Tiệm mới có quyền đồng bộ kho nhạc.',
+    });
+  }
+
+  const incomingTracksRaw = Array.isArray(req.body?.tracks) ? req.body.tracks : [];
+  const incomingDeletedPresetsRaw = Array.isArray(req.body?.deletedPresetIds)
+    ? req.body.deletedPresetIds
+    : [];
+  const incomingDeletedTracksRaw = Array.isArray(req.body?.deletedTrackIds)
+    ? req.body.deletedTrackIds
+    : [];
+
+  const store = readSharedMusicStore();
+  const mergedDeletedPresets = Array.from(
+    new Set([
+      ...store.deletedPresetIds,
+      ...incomingDeletedPresetsRaw
+        .map((id: unknown) => String(id).trim())
+        .filter((id: string) => PRESET_TRACK_ID_SET.has(id)),
+    ])
+  );
+  const mergedDeletedTracks = Array.from(
+    new Set([
+      ...store.deletedTrackIds,
+      ...incomingDeletedTracksRaw
+        .map((id: unknown) => String(id).trim())
+        .filter((id: string) => id.length > 0 && id.length <= 80 && /^[a-zA-Z0-9_-]+$/.test(id)),
+    ])
+  );
+  const deletedSet = new Set([...mergedDeletedPresets, ...mergedDeletedTracks]);
+
+  const byId = new Map<string, SharedMusicTrack>();
+  const orderedIds: string[] = [];
+
+  // Put incoming tracks first (so newly added custom tracks keep their newest-first order)
+  for (const raw of incomingTracksRaw.slice(0, 300)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rec = raw as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+    const title = typeof rec.title === 'string' ? rec.title.trim().slice(0, 120) : '';
+    if (!id || id.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(id) || !title) continue;
+    if (deletedSet.has(id) || byId.has(id)) continue;
+
+    const isPreset = rec.isPreset === true || PRESET_TRACK_ID_SET.has(id);
+    const ytId =
+      extractSafeServerYoutubeId(rec.youtubeId) || extractSafeServerYoutubeId(rec.youtubeUrl);
+    const sanitized: SharedMusicTrack = {
+      id,
+      title,
+      artist:
+        typeof rec.artist === 'string' && rec.artist.trim()
+          ? rec.artist.trim().slice(0, 80)
+          : 'Chủ Tiệm Bánh',
+      youtubeId: ytId || undefined,
+      youtubeUrl: ytId ? `https://www.youtube.com/watch?v=${ytId}` : undefined,
+      zone:
+        typeof rec.zone === 'string' && rec.zone.trim()
+          ? rec.zone.trim().slice(0, 60)
+          : 'Toàn Tiệm',
+      playlist:
+        typeof rec.playlist === 'string' && rec.playlist.trim()
+          ? rec.playlist.trim().slice(0, 60)
+          : 'Playlist Chủ Tiệm',
+      genre: normalizeMusicGenre(rec.genre),
+      melodyPreset: ytId
+        ? undefined
+        : rec.melodyPreset === 'lullaby' ||
+            rec.melodyPreset === 'cafe' ||
+            rec.melodyPreset === 'starlight'
+          ? rec.melodyPreset
+          : 'musicbox',
+      addedByAdmin: true,
+      isPreset,
+    };
+    byId.set(id, sanitized);
+    orderedIds.push(id);
+  }
+
+  // Merge any existing server tracks not already included
+  for (const existing of store.tracks) {
+    if (deletedSet.has(existing.id)) continue;
+    if (!byId.has(existing.id)) {
+      byId.set(existing.id, existing);
+      orderedIds.push(existing.id);
+    }
+  }
+
+  store.tracks = sortSharedTracksChronologically(
+    orderedIds.map((id) => byId.get(id)!).filter(Boolean)
+  );
+  store.deletedPresetIds = mergedDeletedPresets;
+  store.deletedTrackIds = mergedDeletedTracks;
+  writeSharedMusicStore(store);
+
+  return res.json({
+    ok: true,
+    tracks: store.tracks,
+    deletedPresetIds: store.deletedPresetIds,
+    deletedTrackIds: store.deletedTrackIds,
+  });
+});
+
+// Admin-only: Update genre of an existing track
+app.patch('/api/music/tracks/:id', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Khách truy cập chỉ được nghe nhạc. Chỉ Chủ Tiệm mới có quyền phân loại thể loại nhạc.',
+    });
+  }
+
+  const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  if (!rawId || rawId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(rawId)) {
+    return res.status(400).json({ error: 'Mã bài hát không hợp lệ.' });
+  }
+
+  const genre = normalizeMusicGenre(req.body?.genre);
+  const store = readSharedMusicStore();
+  const targetIdx = store.tracks.findIndex((t) => t.id === rawId);
+  if (targetIdx < 0) {
+    return res.status(404).json({ error: 'Không tìm thấy bài hát cần cập nhật.' });
+  }
+
+  const updatedTrack: SharedMusicTrack = {
+    ...store.tracks[targetIdx],
+    genre,
+  };
+  store.tracks[targetIdx] = updatedTrack;
+  writeSharedMusicStore(store);
+
+  return res.json({
+    ok: true,
+    track: updatedTrack,
+    tracks: store.tracks,
+    deletedPresetIds: store.deletedPresetIds,
+    deletedTrackIds: store.deletedTrackIds,
   });
 });
 
@@ -768,6 +970,7 @@ app.delete('/api/music/tracks/presets/all', (req, res) => {
     ok: true,
     tracks: store.tracks,
     deletedPresetIds: store.deletedPresetIds,
+    deletedTrackIds: store.deletedTrackIds,
   });
 });
 
@@ -791,6 +994,8 @@ app.delete('/api/music/tracks/:id', (req, res) => {
   store.tracks = store.tracks.filter((t) => t.id !== rawId);
   if (isPresetTrack && PRESET_TRACK_ID_SET.has(rawId)) {
     store.deletedPresetIds = Array.from(new Set([...store.deletedPresetIds, rawId]));
+  } else {
+    store.deletedTrackIds = Array.from(new Set([...store.deletedTrackIds, rawId]));
   }
   writeSharedMusicStore(store);
 
@@ -798,6 +1003,7 @@ app.delete('/api/music/tracks/:id', (req, res) => {
     ok: true,
     tracks: store.tracks,
     deletedPresetIds: store.deletedPresetIds,
+    deletedTrackIds: store.deletedTrackIds,
   });
 });
 
@@ -811,9 +1017,25 @@ interface SharedCatalogData {
   updatedAt: number;
   characters: Array<Record<string, unknown>>;
   collections: Array<Record<string, unknown>>;
+  deletedCollectionIds: string[];
   worlds: Array<Record<string, unknown>>;
   tags: Array<Record<string, unknown>>;
   deletedTagNames: string[];
+}
+
+function sanitizeDeletedCollectionIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (!clean || clean.length > 120 || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 500) break;
+  }
+  return out;
 }
 
 const SHARED_CATALOG_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'shared-catalog.json');
@@ -832,6 +1054,7 @@ function buildCatalogPayloadCache(store: SharedCatalogData) {
     updatedAt: store.updatedAt,
     characters: store.characters.filter((c) => c && c.visibility === 'public'),
     collections: store.collections,
+    deletedCollectionIds: store.deletedCollectionIds,
     worlds: store.worlds,
     tags: store.tags,
     deletedTagNames: store.deletedTagNames,
@@ -841,6 +1064,7 @@ function buildCatalogPayloadCache(store: SharedCatalogData) {
     updatedAt: store.updatedAt,
     characters: store.characters,
     collections: store.collections,
+    deletedCollectionIds: store.deletedCollectionIds,
     worlds: store.worlds,
     tags: store.tags,
     deletedTagNames: store.deletedTagNames,
@@ -863,11 +1087,17 @@ function readSharedCatalog(): SharedCatalogData {
     if (fs.existsSync(SHARED_CATALOG_STORE_PATH)) {
       const raw = fs.readFileSync(SHARED_CATALOG_STORE_PATH, 'utf8');
       const parsed = JSON.parse(raw) as Partial<SharedCatalogData>;
+      const deletedCollectionIds = sanitizeDeletedCollectionIds(parsed.deletedCollectionIds);
+      const deletedColSet = new Set(deletedCollectionIds);
+      const rawCollections = Array.isArray(parsed.collections) ? parsed.collections : [];
       sharedCatalogCache = {
         initialized: Boolean(parsed.initialized),
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
         characters: Array.isArray(parsed.characters) ? parsed.characters : [],
-        collections: Array.isArray(parsed.collections) ? parsed.collections : [],
+        collections: rawCollections.filter(
+          (c) => Boolean(c && typeof c === 'object' && typeof c.id === 'string' && !deletedColSet.has(c.id.trim()))
+        ),
+        deletedCollectionIds,
         worlds: Array.isArray(parsed.worlds) ? parsed.worlds : [],
         tags: Array.isArray(parsed.tags) ? parsed.tags : [],
         deletedTagNames: Array.isArray(parsed.deletedTagNames)
@@ -885,6 +1115,7 @@ function readSharedCatalog(): SharedCatalogData {
     updatedAt: 0,
     characters: [],
     collections: [],
+    deletedCollectionIds: [],
     worlds: [],
     tags: [],
     deletedTagNames: [],
@@ -962,12 +1193,18 @@ app.put('/api/public/catalog', (req, res) => {
     return res.status(400).json({ error: 'Dữ liệu danh sách nhân vật không hợp lệ.' });
   }
 
+  const deletedCollectionIds = sanitizeDeletedCollectionIds(body.deletedCollectionIds);
+  const deletedColSet = new Set(deletedCollectionIds);
+
   const characters = body.characters
     .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object' && typeof c.id === 'string'))
     .slice(0, 500);
   const collections = Array.isArray(body.collections)
     ? body.collections
-        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object' && typeof c.id === 'string'))
+        .filter(
+          (c): c is Record<string, unknown> =>
+            Boolean(c && typeof c === 'object' && typeof c.id === 'string' && !deletedColSet.has(c.id.trim()))
+        )
         .slice(0, 200)
     : [];
   const worlds = Array.isArray(body.worlds)
@@ -996,6 +1233,7 @@ app.put('/api/public/catalog', (req, res) => {
     updatedAt: Date.now(),
     characters,
     collections,
+    deletedCollectionIds,
     worlds,
     tags,
     deletedTagNames,
@@ -1825,137 +2063,640 @@ app.post('/api/generate-character-ideas', async (req, res) => {
 });
 
 // ============================================================================
-// Persistent Real-Visitor Top 50 Leaderboard (4 Categories, Starts 100% Empty)
+// Persistent Real-Visitor Hall of Fame (Sảnh Vinh Danh — 8 Categories, Top 50)
 // ============================================================================
-type ServerLeaderboardCategory = 'farming' | 'quests' | 'interactions' | 'dream';
+const HOF_CATEGORIES = [
+  'visits',
+  'quests',
+  'dream_bank',
+  'avatar_frames',
+  'pokemon',
+  'spirits',
+  'farm',
+  'fishing',
+] as const;
+
+type ServerLeaderboardCategory = (typeof HOF_CATEGORIES)[number];
+
+interface ServerBankCurrencies {
+  dream: number;
+  candy: number;
+  star: number;
+}
 
 interface ServerLeaderboardRecord {
   visitorId: string;
   name: string;
-  emoji: string;
-  badge: string;
+  role: 'owner' | 'guest';
+  avatarUrl: string;
+  avatarEmoji: string;
+  frameId: string | null;
+  level: number;
+  subtitle: string;
+  titles: string[];
   score: number;
+  weekScore: number;
+  monthScore: number;
+  bankCurrencies?: ServerBankCurrencies;
+  weekKey: string;
+  monthKey: string;
   updatedAt: number;
 }
 
-interface ServerLeaderboardStore {
-  farming: ServerLeaderboardRecord[];
-  quests: ServerLeaderboardRecord[];
-  interactions: ServerLeaderboardRecord[];
-  dream: ServerLeaderboardRecord[];
+type ServerLeaderboardStore = Record<ServerLeaderboardCategory, ServerLeaderboardRecord[]>;
+
+const LEADERBOARD_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'leaderboard-hof-v3.json');
+
+function createEmptyLeaderboardStore(): ServerLeaderboardStore {
+  return {
+    visits: [],
+    quests: [],
+    dream_bank: [],
+    avatar_frames: [],
+    pokemon: [],
+    spirits: [],
+    farm: [],
+    fishing: [],
+  };
 }
 
-const LEADERBOARD_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'leaderboard-top50-v2.json');
+function sanitizeAvatarUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 50000) return '';
+  if (trimmed.startsWith('/assets/') && !trimmed.includes('..') && trimmed.length <= 300) {
+    return trimmed;
+  }
+  if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed) && trimmed.length <= 500) {
+    return trimmed;
+  }
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
 
-function sanitizeLeaderboardList(arr: unknown): ServerLeaderboardRecord[] {
-  if (!Array.isArray(arr)) return [];
-  return arr
-    .filter(
-      (item): item is ServerLeaderboardRecord =>
-        Boolean(
-          item &&
-            typeof item === 'object' &&
-            typeof (item as ServerLeaderboardRecord).visitorId === 'string' &&
-            typeof (item as ServerLeaderboardRecord).name === 'string' &&
-            typeof (item as ServerLeaderboardRecord).score === 'number' &&
-            (item as ServerLeaderboardRecord).score > 0
-        )
-    )
-    .map((item) => ({
-      visitorId: item.visitorId.slice(0, 64),
-      name: item.name.trim().slice(0, 40) || 'Khách Ghé Tiệm',
-      emoji: typeof item.emoji === 'string' && item.emoji.trim() ? item.emoji.slice(0, 8) : '✨',
-      badge: typeof item.badge === 'string' && item.badge.trim() ? item.badge.slice(0, 60) : '🌟 Thành Viên Mới',
-      score: Math.floor(item.score),
-      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
-    }))
-    .sort((a, b) => b.score - a.score)
+function sanitizeFrameId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 80) return null;
+  if (!/^[a-zA-Z0-9_-]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function sanitizeShortKey(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, maxLen);
+  return /^[a-zA-Z0-9_-]+$/.test(trimmed) ? trimmed : '';
+}
+
+function sanitizeScore(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return 0;
+  return Math.min(1e15, Math.floor(raw));
+}
+
+function sanitizeBankCurrencies(raw: unknown): ServerBankCurrencies | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as { dream?: unknown; candy?: unknown; star?: unknown };
+  const dream = sanitizeScore(obj.dream);
+  const candy = sanitizeScore(obj.candy);
+  const star = sanitizeScore(obj.star);
+  if (dream === 0 && candy === 0 && star === 0) return undefined;
+  return { dream, candy, star };
+}
+
+function normalizeLeaderboardName(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isBlockedLegacyTitle(title: string): boolean {
+  const norm = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return (
+    norm.includes('nguoi ben bi') ||
+    norm.includes('nguoi giu nghi thuc') ||
+    norm.includes('tin do khung avatar') ||
+    norm.includes('nha suu tam pokemon') ||
+    norm.includes('can thu anh trang') ||
+    norm.includes('trai tim cua tiem')
+  );
+}
+
+function sanitizeTitles(raw: unknown, role: 'owner' | 'guest' = 'guest'): string[] {
+  const out: string[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item !== 'string') continue;
+      const clean = item.trim().slice(0, 48);
+      if (!clean || isBlockedLegacyTitle(clean)) continue;
+      if (!out.includes(clean)) {
+        out.push(clean);
+        if (out.length >= 2) break;
+      }
+    }
+  }
+  if (role === 'owner') {
+    const hasOwnerBadge = out.some((t) =>
+      t
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .includes('chu tiem banh')
+    );
+    if (!hasOwnerBadge) {
+      out.unshift('👑 Chủ Tiệm Bánh');
+    }
+  }
+  if (out.length === 0) {
+    out.push('🧁 Thành Viên Tiệm Bánh Giấc Mơ');
+  }
+  return out.slice(0, 2);
+}
+
+function mergeDuplicateRecords(
+  a: ServerLeaderboardRecord,
+  b: ServerLeaderboardRecord
+): ServerLeaderboardRecord {
+  const isOwner =
+    a.role === 'owner' ||
+    b.role === 'owner' ||
+    a.visitorId === 'owner-bakery' ||
+    b.visitorId === 'owner-bakery';
+  const primary =
+    isOwner && a.role === 'owner'
+      ? a
+      : isOwner && b.role === 'owner'
+        ? b
+        : b.updatedAt >= a.updatedAt
+          ? b
+          : a;
+  const secondary = primary === a ? b : a;
+  const freshest = b.updatedAt >= a.updatedAt ? b : a;
+  const role: 'owner' | 'guest' = isOwner ? 'owner' : 'guest';
+
+  const mergedTitles = sanitizeTitles(
+    [...freshest.titles, ...primary.titles, ...secondary.titles],
+    role
+  );
+
+  const mergedBankCurrencies =
+    a.bankCurrencies || b.bankCurrencies
+      ? {
+          dream: Math.max(a.bankCurrencies?.dream || 0, b.bankCurrencies?.dream || 0),
+          candy: Math.max(a.bankCurrencies?.candy || 0, b.bankCurrencies?.candy || 0),
+          star: Math.max(a.bankCurrencies?.star || 0, b.bankCurrencies?.star || 0),
+        }
+      : undefined;
+
+  return {
+    visitorId: isOwner ? 'owner-bakery' : primary.visitorId,
+    name: primary.name || secondary.name,
+    role,
+    avatarUrl: freshest.avatarUrl || primary.avatarUrl || secondary.avatarUrl,
+    avatarEmoji: freshest.avatarEmoji || primary.avatarEmoji || secondary.avatarEmoji || '🧁',
+    frameId: freshest.frameId || primary.frameId || secondary.frameId || null,
+    level: Math.max(a.level, b.level),
+    subtitle: isOwner
+      ? 'Chủ Tiệm Giấc Mơ'
+      : freshest.subtitle || primary.subtitle || secondary.subtitle,
+    titles: mergedTitles,
+    score: Math.max(a.score, b.score),
+    weekScore: Math.max(a.weekScore, b.weekScore),
+    monthScore: Math.max(a.monthScore, b.monthScore),
+    ...(mergedBankCurrencies ? { bankCurrencies: mergedBankCurrencies } : {}),
+    weekKey: freshest.weekKey || primary.weekKey || secondary.weekKey,
+    monthKey: freshest.monthKey || primary.monthKey || secondary.monthKey,
+    updatedAt: Math.max(a.updatedAt, b.updatedAt),
+  };
+}
+
+function deduplicateLeaderboardRecords(records: ServerLeaderboardRecord[]): ServerLeaderboardRecord[] {
+  const byVisitor = new Map<string, ServerLeaderboardRecord>();
+  for (const rec of records) {
+    const existing = byVisitor.get(rec.visitorId);
+    byVisitor.set(rec.visitorId, existing ? mergeDuplicateRecords(existing, rec) : rec);
+  }
+
+  const byName = new Map<string, ServerLeaderboardRecord>();
+  for (const rec of byVisitor.values()) {
+    const nameKey = normalizeLeaderboardName(rec.name) || rec.visitorId;
+    const existing = byName.get(nameKey);
+    byName.set(nameKey, existing ? mergeDuplicateRecords(existing, rec) : rec);
+  }
+
+  return Array.from(byName.values())
+    .sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt)
     .slice(0, 50);
 }
 
+function sanitizeLeaderboardList(arr: unknown): ServerLeaderboardRecord[] {
+  if (!Array.isArray(arr)) return [];
+  const parsedRecords: ServerLeaderboardRecord[] = [];
+  for (const raw of arr) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Partial<ServerLeaderboardRecord>;
+    const visitorId =
+      typeof item.visitorId === 'string'
+        ? item.visitorId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+        : '';
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 40) : '';
+    const score = sanitizeScore(item.score);
+    const weekScore = sanitizeScore(item.weekScore);
+    const monthScore = sanitizeScore(item.monthScore);
+    if (!visitorId || !name || (score <= 0 && weekScore <= 0 && monthScore <= 0)) continue;
+
+    const role: 'owner' | 'guest' =
+      item.role === 'owner' || visitorId === 'owner-bakery' ? 'owner' : 'guest';
+    const bankCurrencies = sanitizeBankCurrencies(item.bankCurrencies);
+    parsedRecords.push({
+      visitorId,
+      name,
+      role,
+      avatarUrl: sanitizeAvatarUrl(item.avatarUrl),
+      avatarEmoji:
+        typeof item.avatarEmoji === 'string' && item.avatarEmoji.trim()
+          ? item.avatarEmoji.trim().slice(0, 8)
+          : '🧁',
+      frameId: sanitizeFrameId(item.frameId),
+      level:
+        typeof item.level === 'number' && Number.isFinite(item.level)
+          ? Math.max(1, Math.min(999, Math.floor(item.level)))
+          : 1,
+      subtitle:
+        role === 'owner'
+          ? 'Chủ Tiệm Giấc Mơ'
+          : typeof item.subtitle === 'string'
+            ? item.subtitle.trim().slice(0, 40)
+            : '',
+      titles: sanitizeTitles(item.titles, role),
+      score,
+      weekScore,
+      monthScore,
+      ...(bankCurrencies ? { bankCurrencies } : {}),
+      weekKey: sanitizeShortKey(item.weekKey, 16),
+      monthKey: sanitizeShortKey(item.monthKey, 16),
+      updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+    });
+  }
+
+  return deduplicateLeaderboardRecords(parsedRecords);
+}
+
 function readLeaderboardStore(): ServerLeaderboardStore {
+  const empty = createEmptyLeaderboardStore();
   try {
     if (fs.existsSync(LEADERBOARD_STORE_PATH)) {
       const raw = fs.readFileSync(LEADERBOARD_STORE_PATH, 'utf8');
       const parsed = JSON.parse(raw) as Partial<ServerLeaderboardStore>;
-      return {
-        farming: sanitizeLeaderboardList(parsed.farming),
-        quests: sanitizeLeaderboardList(parsed.quests),
-        interactions: sanitizeLeaderboardList(parsed.interactions),
-        dream: sanitizeLeaderboardList(parsed.dream),
-      };
+      for (const cat of HOF_CATEGORIES) {
+        empty[cat] = sanitizeLeaderboardList(parsed[cat]);
+      }
+      // Auto-persist permanent cleanup when legacy tags or duplicate top rank entries were removed
+      const cleanedJson = JSON.stringify(empty);
+      if (cleanedJson !== raw.trim()) {
+        writeLeaderboardStore(empty);
+      }
+      return empty;
     }
   } catch {
-    // Fallback to completely empty leaderboard
+    // Fallback to clean empty store
   }
-  return { farming: [], quests: [], interactions: [], dream: [] };
+  return empty;
 }
 
 function writeLeaderboardStore(store: ServerLeaderboardStore): void {
   try {
     fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
-    fs.writeFileSync(LEADERBOARD_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+    fs.writeFileSync(LEADERBOARD_STORE_PATH, JSON.stringify(store), 'utf8');
   } catch (err) {
     console.warn('Could not persist leaderboard store:', err instanceof Error ? err.message : String(err));
   }
 }
 
 app.get('/api/leaderboard', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   return res.json(readLeaderboardStore());
 });
 
 app.post('/api/leaderboard/submit', (req, res) => {
-  const category = req.body?.category;
-  if (
-    category !== 'farming' &&
-    category !== 'quests' &&
-    category !== 'interactions' &&
-    category !== 'dream'
-  ) {
-    return res.status(400).json({ error: 'Danh mục xếp hạng không hợp lệ.' });
-  }
-  const visitorId = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim().slice(0, 64) : '';
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
-  const emoji = typeof req.body?.emoji === 'string' && req.body.emoji.trim() ? req.body.emoji.trim().slice(0, 8) : '✨';
-  const badge = typeof req.body?.badge === 'string' && req.body.badge.trim() ? req.body.badge.trim().slice(0, 60) : '🌟 Đạt Top Tiệm Bánh';
-  const score = typeof req.body?.score === 'number' && Number.isFinite(req.body.score) ? Math.floor(req.body.score) : 0;
+  const isVerifiedOwner = verifyAdminRequest(req);
+  const body = (req.body || {}) as Record<string, unknown>;
 
-  if (!visitorId || !name || score <= 0) {
-    return res.status(400).json({ error: 'Cần cày đạt điểm mới (> 0) để ghi danh vào Top 50.' });
+  let visitorId =
+    typeof body.visitorId === 'string'
+      ? body.visitorId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+      : '';
+  if (!visitorId) {
+    return res.status(400).json({ error: 'Thiếu mã định danh khách truy cập.' });
   }
+
+  // Prevent guest spoofing of Owner identity
+  const role: 'owner' | 'guest' = isVerifiedOwner ? 'owner' : 'guest';
+  if (!isVerifiedOwner && visitorId === 'owner-bakery') {
+    visitorId = `guest-${visitorId}`;
+  }
+
+  const name =
+    typeof body.name === 'string' && body.name.trim()
+      ? body.name.trim().slice(0, 40)
+      : isVerifiedOwner
+        ? 'Chủ Tiệm Bánh'
+        : 'Khách Ghé Tiệm';
+  const nameKey = normalizeLeaderboardName(name);
+  const avatarUrl = sanitizeAvatarUrl(body.avatarUrl);
+  const avatarEmoji =
+    typeof body.avatarEmoji === 'string' && body.avatarEmoji.trim()
+      ? body.avatarEmoji.trim().slice(0, 8)
+      : '🧁';
+  const frameId = sanitizeFrameId(body.frameId);
+  const level =
+    typeof body.level === 'number' && Number.isFinite(body.level)
+      ? Math.max(1, Math.min(999, Math.floor(body.level)))
+      : 1;
+  const subtitle =
+    role === 'owner'
+      ? 'Chủ Tiệm Giấc Mơ'
+      : typeof body.subtitle === 'string'
+        ? body.subtitle.trim().slice(0, 40)
+        : '';
+  const titles = sanitizeTitles(body.titles, role);
+  const bankCurrencies = sanitizeBankCurrencies(body.bankCurrencies);
+  const weekKey = sanitizeShortKey(body.weekKey, 16);
+  const monthKey = sanitizeShortKey(body.monthKey, 16);
+  const now = Date.now();
 
   const store = readLeaderboardStore();
-  const cat = category as ServerLeaderboardCategory;
-  const existing = store[cat].filter((r) => r.visitorId !== visitorId);
-  existing.push({
-    visitorId,
-    name,
-    emoji,
-    badge,
-    score,
-    updatedAt: Date.now(),
-  });
-  existing.sort((a, b) => b.score - a.score);
-  store[cat] = existing.slice(0, 50);
-  writeLeaderboardStore(store);
+  let updatedAny = false;
 
+  const scoresPayload =
+    body.scores && typeof body.scores === 'object'
+      ? (body.scores as Record<string, unknown>)
+      : null;
+
+  if (scoresPayload) {
+    for (const cat of HOF_CATEGORIES) {
+      const catVal = scoresPayload[cat];
+      if (!catVal || typeof catVal !== 'object') continue;
+      const entryScores = catVal as { week?: unknown; month?: unknown; all?: unknown };
+      let allScore = sanitizeScore(entryScores.all);
+      let monthScore = sanitizeScore(entryScores.month);
+      let weekScore = sanitizeScore(entryScores.week);
+      if (cat === 'dream_bank' && bankCurrencies) {
+        const sum3 = bankCurrencies.dream + bankCurrencies.candy + bankCurrencies.star;
+        allScore = Math.max(allScore, sum3);
+        monthScore = Math.max(monthScore, sum3);
+        weekScore = Math.max(weekScore, sum3);
+      }
+
+      const existingOwnerWithSameName = !isVerifiedOwner
+        ? store[cat].find(
+            (r) => r.role === 'owner' && normalizeLeaderboardName(r.name) === nameKey
+          )
+        : undefined;
+
+      if (existingOwnerWithSameName) {
+        // Owner browsing while locked: never duplicate the owner entry
+        store[cat] = deduplicateLeaderboardRecords(store[cat]);
+        updatedAny = true;
+        continue;
+      }
+
+      const others = store[cat].filter(
+        (r) =>
+          r.visitorId !== visitorId &&
+          normalizeLeaderboardName(r.name) !== nameKey
+      );
+      if (allScore > 0 || monthScore > 0 || weekScore > 0) {
+        others.push({
+          visitorId: isVerifiedOwner ? 'owner-bakery' : visitorId,
+          name,
+          role,
+          avatarUrl,
+          avatarEmoji,
+          frameId,
+          level,
+          subtitle,
+          titles,
+          score: allScore,
+          weekScore,
+          monthScore,
+          ...(cat === 'dream_bank' && bankCurrencies ? { bankCurrencies } : {}),
+          weekKey,
+          monthKey,
+          updatedAt: now,
+        });
+      }
+      store[cat] = deduplicateLeaderboardRecords(others);
+      updatedAny = true;
+    }
+  }
+
+  if (!updatedAny) {
+    return res.status(400).json({ error: 'Dữ liệu điểm Sảnh Vinh Danh không hợp lệ.' });
+  }
+
+  writeLeaderboardStore(store);
   return res.json(store);
 });
 
 app.delete('/api/leaderboard', (req, res) => {
   if (!verifyAdminRequest(req)) {
     return res.status(401).json({
-      error: 'Chỉ Chủ Tiệm đã xác thực mới có quyền đặt lại bảng xếp hạng.',
+      error: 'Chỉ Chủ Tiệm đã xác thực mới có quyền đặt lại Sảnh Vinh Danh.',
     });
   }
-  const emptyStore: ServerLeaderboardStore = {
-    farming: [],
-    quests: [],
-    interactions: [],
-    dream: [],
-  };
+  const emptyStore = createEmptyLeaderboardStore();
   writeLeaderboardStore(emptyStore);
   return res.json(emptyStore);
+});
+
+// ============================================================================
+// Permanent Progress Vault (/api/permanent-progress)
+// Strictly monotonic server-side lock for purchased Avatar Frames & Check-In History
+// ============================================================================
+interface PermanentProgressStore {
+  ownedAvatarFrames: string[];
+  equippedAvatarFrameId: string | null;
+  checkedDaysByMonth: Record<string, number[]>;
+  checkInStreak: number;
+  updatedAt: number;
+}
+
+const PERMANENT_PROGRESS_STORE_PATH = path.resolve(
+  SHARED_MUSIC_DATA_DIR,
+  'permanent-progress.json'
+);
+
+function sanitizeFrameIdList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const id = sanitizeFrameId(item);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+      if (out.length >= 500) break;
+    }
+  }
+  return out;
+}
+
+function sanitizeCheckedDaysByMonth(raw: unknown): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [mKeyRaw, daysRaw] of Object.entries(raw as Record<string, unknown>)) {
+    const mKey = String(mKeyRaw || '').trim();
+    const match = /^(\d{4})-(\d{2})$/.exec(mKey);
+    if (!match || !Array.isArray(daysRaw)) continue;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) continue;
+    if (!Number.isInteger(month) || month < 1 || month > 12) continue;
+    const maxDays = new Date(year, month, 0).getDate();
+    const set = new Set<number>();
+    for (const d of daysRaw) {
+      const num = Math.floor(Number(d));
+      if (Number.isInteger(num) && num >= 1 && num <= maxDays) {
+        set.add(num);
+      }
+    }
+    if (set.size > 0) {
+      out[mKey] = Array.from(set).sort((a, b) => a - b);
+    }
+  }
+  return out;
+}
+
+function mergeCheckedDaysMaps(
+  baseMap: Record<string, number[]>,
+  incomingMap: Record<string, number[]>
+): Record<string, number[]> {
+  const merged: Record<string, number[]> = {};
+  const allKeys = new Set([...Object.keys(baseMap), ...Object.keys(incomingMap)]);
+  for (const key of allKeys) {
+    const combined = Array.from(
+      new Set([...(baseMap[key] || []), ...(incomingMap[key] || [])])
+    ).sort((a, b) => a - b);
+    if (combined.length > 0) {
+      merged[key] = combined;
+    }
+  }
+  return merged;
+}
+
+function countAllCheckedDays(byMonth: Record<string, number[]>): number {
+  return Object.values(byMonth).reduce((sum, arr) => sum + arr.length, 0);
+}
+
+function readPermanentProgressStore(): PermanentProgressStore {
+  const empty: PermanentProgressStore = {
+    ownedAvatarFrames: [],
+    equippedAvatarFrameId: null,
+    checkedDaysByMonth: {},
+    checkInStreak: 0,
+    updatedAt: 0,
+  };
+  try {
+    if (fs.existsSync(PERMANENT_PROGRESS_STORE_PATH)) {
+      const raw = fs.readFileSync(PERMANENT_PROGRESS_STORE_PATH, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<PermanentProgressStore>;
+      const ownedAvatarFrames = sanitizeFrameIdList(parsed.ownedAvatarFrames);
+      const equippedRaw = sanitizeFrameId(parsed.equippedAvatarFrameId);
+      const equippedAvatarFrameId =
+        equippedRaw && ownedAvatarFrames.includes(equippedRaw) ? equippedRaw : null;
+      const checkedDaysByMonth = sanitizeCheckedDaysByMonth(parsed.checkedDaysByMonth);
+      const totalChecked = countAllCheckedDays(checkedDaysByMonth);
+      const checkInStreak = Math.max(totalChecked, sanitizeScore(parsed.checkInStreak));
+      return {
+        ownedAvatarFrames,
+        equippedAvatarFrameId,
+        checkedDaysByMonth,
+        checkInStreak,
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+      };
+    }
+  } catch {
+    // Fallback cleanly if file unreadable
+  }
+  return empty;
+}
+
+function writePermanentProgressStore(store: PermanentProgressStore): void {
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    fs.writeFileSync(PERMANENT_PROGRESS_STORE_PATH, JSON.stringify(store), 'utf8');
+  } catch (err) {
+    console.warn(
+      'Could not persist permanent progress store:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+app.get('/api/permanent-progress', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(readPermanentProgressStore());
+});
+
+app.post('/api/permanent-progress', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = (req.body || {}) as {
+    ownedAvatarFrames?: unknown;
+    equippedAvatarFrameId?: unknown;
+    checkedDaysByMonth?: unknown;
+    checkInStreak?: unknown;
+    explicitEquip?: unknown;
+  };
+
+  const existing = readPermanentProgressStore();
+  const incomingFrames = sanitizeFrameIdList(body.ownedAvatarFrames);
+  const incomingEquipped = sanitizeFrameId(body.equippedAvatarFrameId);
+  const mergedFrames = Array.from(
+    new Set([
+      ...existing.ownedAvatarFrames,
+      ...incomingFrames,
+      ...(incomingEquipped ? [incomingEquipped] : []),
+    ])
+  );
+
+  const incomingChecked = sanitizeCheckedDaysByMonth(body.checkedDaysByMonth);
+  const mergedCheckedByMonth = mergeCheckedDaysMaps(
+    existing.checkedDaysByMonth,
+    incomingChecked
+  );
+  const mergedStreak = Math.max(
+    countAllCheckedDays(mergedCheckedByMonth),
+    sanitizeScore(body.checkInStreak),
+    existing.checkInStreak
+  );
+
+  let nextEquipped = existing.equippedAvatarFrameId;
+  if (body.explicitEquip === true) {
+    if (body.equippedAvatarFrameId === null) {
+      nextEquipped = null;
+    } else if (incomingEquipped && mergedFrames.includes(incomingEquipped)) {
+      nextEquipped = incomingEquipped;
+    }
+  } else if (!nextEquipped && incomingEquipped && mergedFrames.includes(incomingEquipped)) {
+    nextEquipped = incomingEquipped;
+  }
+  if (nextEquipped && !mergedFrames.includes(nextEquipped)) {
+    nextEquipped = null;
+  }
+
+  const nextStore: PermanentProgressStore = {
+    ownedAvatarFrames: mergedFrames,
+    equippedAvatarFrameId: nextEquipped,
+    checkedDaysByMonth: mergedCheckedByMonth,
+    checkInStreak: mergedStreak,
+    updatedAt: Date.now(),
+  };
+
+  writePermanentProgressStore(nextStore);
+  return res.json(nextStore);
 });
 
 // Return clean JSON 404 for unknown API routes instead of HTML fallback

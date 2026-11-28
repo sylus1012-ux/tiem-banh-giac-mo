@@ -26,6 +26,7 @@ import {
 import type { FarmDecorCategory, FarmZoneId, FishSpecies, ForestSubLocation, KonpeitoTier } from '../../types';
 import { TarotCardVisual } from '../../components/TarotCardVisual';
 import { PlushieTownView } from './PlushieTownView';
+import { FoodStreetView } from './FoodStreetView';
 import {
   CandyIcon,
   DREAM_TIERS,
@@ -3310,6 +3311,13 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // ============================================================================
   if (location.id === 'thi-tran-thu-nhoi-bong') {
     return <PlushieTownView location={location} HeaderBar={HeaderBar} />;
+  }
+
+  // ============================================================================
+  // 7.4b. FOOD STREET (21 INDEPENDENT SHOPS, 21 INDIVIDUAL MAPS & PRICED MENUS)
+  // ============================================================================
+  if (location.id === 'pho-am-thuc') {
+    return <FoodStreetView location={location} HeaderBar={HeaderBar} />;
   }
 
   // ============================================================================

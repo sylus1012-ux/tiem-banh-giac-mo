@@ -82,67 +82,94 @@ export const CollectionsPage: React.FC = () => {
       </div>
 
       {/* Collection Cards Row (Drop targets for Drag & Drop!) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {collections.map((col) => {
-          const active = activeCol?.id === col.id;
-          return (
-            <div
-              key={col.id}
-              onDragOver={(e) => {
-                if (isAdmin) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (isAdmin && dragCharId) {
-                  if (!col.characterIds.includes(dragCharId)) {
-                    assignCharacterToCollection(dragCharId, col.id);
-                  }
-                  setDragCharId(null);
-                }
-              }}
-              onClick={() => setSelectedColId(col.id)}
-              className={`rounded-3xl p-5 border-2 transition-all cursor-pointer ${
-                active
-                  ? 'border-[var(--tbgm-primary)] shadow-md'
-                  : 'border-[var(--tbgm-border)] hover:border-rose-300'
-              }`}
-              style={{ backgroundColor: `${col.color}40` }}
+      {collections.length === 0 ? (
+        <div className="bakery-card rounded-3xl p-10 text-center space-y-3 border border-[var(--tbgm-border)]">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-rose-100/80 dark:bg-rose-950/40 text-[var(--tbgm-primary)] mx-auto">
+            <FolderHeart className="w-6 h-6" />
+          </div>
+          <div className="font-display font-bold text-lg">Chưa có hộp bánh bộ sưu tập nào</div>
+          <p className="text-sm text-[var(--tbgm-muted)] max-w-md mx-auto">
+            {isAdmin
+              ? 'Tất cả hộp bánh cũ đã được dọn sạch vĩnh viễn. Bạn có thể tạo hộp bánh mới bất cứ lúc nào ♡'
+              : 'Chủ Tiệm chưa mở hộp bánh bộ sưu tập nào.'}
+          </p>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-display font-bold text-lg">{col.name}</h2>
-                  <p className="text-xs text-[var(--tbgm-muted)] mt-1 line-clamp-2">
-                    {col.description}
-                  </p>
+              <Plus className="w-4 h-4" />
+              <span>Tạo hộp bánh mới</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {collections.map((col) => {
+            const active = activeCol?.id === col.id;
+            return (
+              <div
+                key={col.id}
+                onDragOver={(e) => {
+                  if (isAdmin) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (isAdmin && dragCharId) {
+                    if (!col.characterIds.includes(dragCharId)) {
+                      assignCharacterToCollection(dragCharId, col.id);
+                    }
+                    setDragCharId(null);
+                  }
+                }}
+                onClick={() => setSelectedColId(col.id)}
+                className={`rounded-3xl p-5 border-2 transition-all cursor-pointer ${
+                  active
+                    ? 'border-[var(--tbgm-primary)] shadow-md'
+                    : 'border-[var(--tbgm-border)] hover:border-rose-300'
+                }`}
+                style={{ backgroundColor: `${col.color}40` }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-display font-bold text-lg">{col.name}</h2>
+                    <p className="text-xs text-[var(--tbgm-muted)] mt-1 line-clamp-2">
+                      {col.description}
+                    </p>
+                  </div>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (selectedColId === col.id) {
+                          setSelectedColId(null);
+                        }
+                        deleteCollection(col.id);
+                      }}
+                      className="p-1.5 text-rose-600 hover:bg-white/60 rounded-xl cursor-pointer"
+                      aria-label={`Xóa bộ sưu tập ${col.name}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteCollection(col.id);
-                    }}
-                    className="p-1.5 text-rose-600 hover:bg-white/60 rounded-xl cursor-pointer"
-                    aria-label={`Xóa bộ sưu tập ${col.name}`}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              <div className="mt-4 flex items-center justify-between text-xs font-bold">
-                <span className="font-mono-num text-[var(--tbgm-primary)]">
-                  {col.characterIds.length} nhân vật
-                </span>
-                {isAdmin && (
-                  <span className="text-[11px] text-[var(--tbgm-muted)]">
-                    Kéo thả nhân vật vào đây
+                <div className="mt-4 flex items-center justify-between text-xs font-bold">
+                  <span className="font-mono-num text-[var(--tbgm-primary)]">
+                    {col.characterIds.length} nhân vật
                   </span>
-                )}
+                  {isAdmin && (
+                    <span className="text-[11px] text-[var(--tbgm-muted)]">
+                      Kéo thả nhân vật vào đây
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Admin Drag-and-Drop Shelf to organize characters */}
       {isAdmin && activeCol && visibleChars.length > 0 && (

@@ -73,7 +73,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
   const [starRank, setStarRank] = useState<StarTier>('F');
 
   // Avatar Frame Shop sub-tabs, filters & device avatar upload
-  const [frameGameTab, setFrameGameTab] = useState<AvatarFrameGame>('genshin');
+  const [frameGameTab, setFrameGameTab] = useState<AvatarFrameGame | 'owned'>('genshin');
   const [frameSearch, setFrameSearch] = useState('');
   const [frameOwnedFilter, setFrameOwnedFilter] = useState<'all' | 'owned' | 'unowned'>('all');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -132,10 +132,14 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
   const filteredAvatarFrames = useMemo(() => {
     const q = frameSearch.trim().toLowerCase();
     return AVATAR_FRAMES.filter((f) => {
-      if (f.game !== frameGameTab) return false;
       const isOwned = ownedFramesSet.has(f.id);
-      if (frameOwnedFilter === 'owned' && !isOwned) return false;
-      if (frameOwnedFilter === 'unowned' && isOwned) return false;
+      if (frameGameTab === 'owned') {
+        if (!isOwned) return false;
+      } else {
+        if (f.game !== frameGameTab) return false;
+        if (frameOwnedFilter === 'owned' && !isOwned) return false;
+        if (frameOwnedFilter === 'unowned' && isOwned) return false;
+      }
       if (q) {
         const codeStr = `#${String(f.number).padStart(2, '0')}`;
         const hit =
@@ -676,12 +680,17 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
                 alt={settings.profile?.displayName || 'Chủ Tiệm'}
               />
               <div className="min-w-0 space-y-1">
-                <div className="text-xs font-extrabold tbgm-permanent-black inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300">
+                <button
+                  type="button"
+                  onClick={() => setFrameGameTab('owned')}
+                  className="text-xs font-extrabold tbgm-permanent-black inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 cursor-pointer transition-colors"
+                  title="Xem toàn bộ khung đã mua"
+                >
                   <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                   <span>
                     Bộ sưu tập: {ownedFramesSet.size}/{AVATAR_FRAMES.length} khung vĩnh viễn
                   </span>
-                </div>
+                </button>
                 <h2 className="font-display font-bold text-base sm:text-lg truncate">
                   {equippedFrame ? equippedFrame.name : 'Chưa trang bị khung Avatar'}
                 </h2>
@@ -742,8 +751,20 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
             </div>
           </section>
 
-          {/* 3 Horizontal Scrollable Sub-Tabs: Genshin Impact | Honkai: Star Rail | Khung Đặc Biệt */}
+          {/* 4 Horizontal Scrollable Sub-Tabs: Khung Đã Mua | Genshin Impact | Honkai: Star Rail | Khung Đặc Biệt */}
           <div className="bakery-card rounded-2xl p-1.5 flex items-center gap-1.5 overflow-x-auto border border-[var(--tbgm-border)]">
+            <button
+              type="button"
+              onClick={() => setFrameGameTab('owned')}
+              className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                frameGameTab === 'owned'
+                  ? 'bakery-btn-primary shadow-sm'
+                  : 'bg-white/80 dark:bg-zinc-900/75 tbgm-permanent-black hover:bg-rose-50'
+              }`}
+            >
+              <span>🖼️</span>
+              <span>Khung đã mua ({ownedFramesSet.size})</span>
+            </button>
             <button
               type="button"
               onClick={() => setFrameGameTab('genshin')}
@@ -791,43 +812,49 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
                 value={frameSearch}
                 onChange={(e) => setFrameSearch(e.target.value)}
                 placeholder={`Tìm mã #01, tên khung hoặc họa tiết ${
-                  frameGameTab === 'genshin'
-                    ? 'Genshin Impact'
-                    : frameGameTab === 'hsr'
-                      ? 'Honkai: Star Rail'
-                      : 'Khung Đặc Biệt'
+                  frameGameTab === 'owned'
+                    ? 'trong bộ sưu tập đã mua'
+                    : frameGameTab === 'genshin'
+                      ? 'Genshin Impact'
+                      : frameGameTab === 'hsr'
+                        ? 'Honkai: Star Rail'
+                        : 'Khung Đặc Biệt'
                 }...`}
                 className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--tbgm-border)] bg-white/95 dark:bg-zinc-900/80 text-xs font-semibold focus:outline-none focus:border-rose-400"
               />
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {(
-                [
-                  { id: 'all', label: 'Tất cả' },
-                  { id: 'owned', label: 'Đã sở hữu' },
-                  { id: 'unowned', label: 'Chưa mua' },
-                ] as const
-              ).map((flt) => (
-                <button
-                  key={flt.id}
-                  type="button"
-                  onClick={() => setFrameOwnedFilter(flt.id)}
-                  className={`h-10 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                    frameOwnedFilter === flt.id
-                      ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
-                      : 'bg-white/90 border-[var(--tbgm-border)] tbgm-permanent-black hover:border-rose-400'
-                  }`}
-                >
-                  {flt.label}
-                </button>
-              ))}
-            </div>
+            {frameGameTab !== 'owned' && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(
+                  [
+                    { id: 'all', label: 'Tất cả' },
+                    { id: 'owned', label: 'Đã sở hữu' },
+                    { id: 'unowned', label: 'Chưa mua' },
+                  ] as const
+                ).map((flt) => (
+                  <button
+                    key={flt.id}
+                    type="button"
+                    onClick={() => setFrameOwnedFilter(flt.id)}
+                    className={`h-10 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                      frameOwnedFilter === flt.id
+                        ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                        : 'bg-white/90 border-[var(--tbgm-border)] tbgm-permanent-black hover:border-rose-400'
+                    }`}
+                  >
+                    {flt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Avatar Frames Grid (Exact 1:1 uploaded images) */}
           {filteredAvatarFrames.length === 0 ? (
             <div className="bakery-card rounded-3xl p-8 text-center text-sm text-[var(--tbgm-muted)]">
-              Không tìm thấy khung avatar phù hợp với từ khóa hiện tại.
+              {frameGameTab === 'owned' && ownedFramesSet.size === 0
+                ? 'Bạn chưa mua khung avatar nào trong bộ sưu tập thiết bị này.'
+                : 'Không tìm thấy khung avatar phù hợp với từ khóa hiện tại.'}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
