@@ -5263,6 +5263,7 @@ export function createDefaultEntertainmentState(): EntertainmentState {
     quizAutoResetMidnight: true,
     movies: DEFAULT_MOVIES,
     watchedMovieIds: [],
+    favoriteMovieIds: [],
     activityStats: {},
     prompts: DEFAULT_PROMPTS,
     customCharacterImages: DEFAULT_CUSTOM_IMAGES,

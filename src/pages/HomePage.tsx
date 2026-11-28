@@ -88,7 +88,7 @@ export const HomePage: React.FC = () => {
           className="absolute inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.62)_0%,rgba(255,255,255,0.28)_52%,rgba(255,255,255,0.06)_100%)] pointer-events-none"
         />
 
-        {/* Direct text & buttons overlaid cleanly onto the full frame (freely customizable via text color palette) */}
+        {/* Direct text & buttons overlaid cleanly onto the full frame */}
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-6 py-8 sm:px-10 text-center">
           <h1 className="font-display font-extrabold text-[1.8rem] sm:text-4xl lg:text-[2.75rem] leading-[1.2] tracking-tight text-neutral-950 max-w-lg">
             Chào mừng đến với Tiệm Bánh Giấc Mơ ♡
@@ -127,7 +127,67 @@ export const HomePage: React.FC = () => {
               <Gamepad2 className="w-4 h-4 text-neutral-950" />
               <span>Góc Giải Trí</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setRoute('tea-lounge')}
+              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-pink-400/60 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
+            >
+              <span>🫖</span>
+              <span>Tiệc Trà &amp; Tiên Tri</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoute('sweet-garden')}
+              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-rose-400/70 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
+            >
+              <span>🌸</span>
+              <span>Vườn Ngọt Ngào</span>
+            </button>
           </div>
+        </div>
+      </section>
+
+      {/* FEATURED NEW ZERO-LAG HUB: TIỆC TRÀ MY MELODY & 5 TÍNH NĂNG MỚI */}
+      <section className="bakery-card sweet-tea-bg rounded-3xl p-5 sm:p-6 border-2 border-pink-300/85 shadow-lg">
+        <div className="rounded-2xl bg-white/72 dark:bg-white/72 border border-pink-300/90 p-4 sm:p-5 tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.98),0_0_14px_rgba(255,255,255,0.95)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl">
+              🫖 Góc Tiệc Trà Chiều My Melody &amp; Sổ Tay Tiên Tri ♡
+            </h2>
+            <p className="text-xs sm:text-sm font-semibold leading-relaxed max-w-2xl">
+              🥠 Bánh Quy Tiên Tri đầu ngày · 🧋 Tủ Pha Chế Đồ Uống Trà Chiều · 🎟️ Thẻ Tích Điểm 10 Dấu Mộc Đổi Quà · 💌 Hộp Thư Lưu Bút Giấc Mơ · 📖 Sổ Công Thức Bí Mật Tiệm Bánh.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoute('tea-lounge')}
+            className="h-11 px-6 rounded-full text-sm font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-md"
+          >
+            <span>Ghé Tiệc Trà Ngay</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* FEATURED NEW HUB: VƯỜN NGỌT NGÀO & BÁNH TÌNH BẠN (6 TÍNH NĂNG MỚI) */}
+      <section className="bakery-card rounded-3xl p-5 sm:p-6 border border-rose-300/80 dark:border-rose-900/60 bg-gradient-to-r from-rose-50/90 via-pink-50/80 to-sky-50/80 dark:from-rose-950/35 dark:via-pink-950/25 dark:to-zinc-900/70 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl text-[var(--tbgm-text)]">
+              🌸 Vườn Ngọt Ngào &amp; Bánh Tình Bạn ♡
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed max-w-2xl">
+              🎂 Tặng Bánh Tình Bạn có thông báo ngọt ngào · 💌 Hộp Thư Tình theo mùa · 🧁 Tự Thiết Kế Bánh Sinh Nhật · 📅 Lịch Kỷ Niệm &amp; Đếm Ngày · 🌸 Cây Ước Nguyện Dải Lụa · 🫙 Hũ Kem Tâm Trạng.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoute('sweet-garden')}
+            className="min-h-[44px] px-6 rounded-full text-sm font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-md"
+          >
+            <span>Ghé Vườn Ngọt Ngào</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </section>
 

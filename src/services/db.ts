@@ -5,8 +5,10 @@ import type {
   CharacterTemplate,
   ChatSession,
   CollectionItem,
+  CustomCharImage,
   DeviceUserAccountStore,
   EntertainmentState,
+  PromptItem,
   TagItem,
   WorldItem,
 } from '../types';
@@ -38,6 +40,7 @@ const STORE_KV = 'kv_store';
 
 export interface BakeryDatabaseState {
   characters: Character[];
+  deletedCharacterIds: string[];
   collections: CollectionItem[];
   deletedCollectionIds: string[];
   worlds: WorldItem[];
@@ -119,13 +122,453 @@ function readLocalFallback<T>(key: string): T | undefined {
 }
 
 export const PERMANENT_PROGRESS_VAULT_KEY = 'tbgm_permanent_progress_vault_v1';
+export const PERMANENT_THEME_VAULT_KEY = 'tbgm_permanent_theme_vault_v1';
+export const PERMANENT_PROMPTS_VAULT_KEY = 'tbgm_permanent_prompts_vault_v1';
+export const PERMANENT_DELETED_CHARS_KEY = 'tbgm_deleted_character_ids_v1';
+
+export interface PermanentPromptsVault {
+  prompts: PromptItem[];
+  deletedPromptIds: string[];
+  updatedAt: number;
+}
+
+export function sanitizeIdList(raw: unknown, maxLen = 1000): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (!clean || clean.length > 160 || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+export function readPromptsVault(): PermanentPromptsVault | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PERMANENT_PROMPTS_VAULT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PermanentPromptsVault>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const prompts = Array.isArray(parsed.prompts)
+      ? parsed.prompts.filter(
+          (p): p is PromptItem =>
+            Boolean(p && typeof p === 'object' && typeof p.id === 'string' && typeof p.title === 'string')
+        )
+      : [];
+    const deletedPromptIds = sanitizeIdList(parsed.deletedPromptIds, 1000);
+    return {
+      prompts,
+      deletedPromptIds,
+      updatedAt:
+        typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt)
+          ? parsed.updatedAt
+          : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writePromptsVault(
+  prompts: PromptItem[],
+  deletedPromptIds: string[] = []
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleanDeleted = sanitizeIdList(deletedPromptIds, 1000);
+    const deletedSet = new Set(cleanDeleted);
+    const cleanPrompts = normalizeLockedPrompts(
+      prompts.filter(
+        (p) => Boolean(p && typeof p === 'object' && typeof p.id === 'string' && !deletedSet.has(p.id))
+      )
+    );
+    const payload: PermanentPromptsVault = {
+      prompts: cleanPrompts,
+      deletedPromptIds: cleanDeleted,
+      updatedAt: Date.now(),
+    };
+    window.localStorage.setItem(PERMANENT_PROMPTS_VAULT_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function mergePromptLists(
+  lists: Array<PromptItem[] | undefined | null>,
+  deletedPromptIds: string[] = []
+): PromptItem[] {
+  const deletedSet = new Set(sanitizeIdList(deletedPromptIds, 1000));
+  const byId = new Map<string, PromptItem>();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+      const id = item.id.trim();
+      if (!id || deletedSet.has(id)) continue;
+      const prev = byId.get(id);
+      if (!prev) {
+        byId.set(id, item);
+      } else {
+        const prevTs = Math.max(prev.updatedAt || 0, prev.createdAt || 0);
+        const nextTs = Math.max(item.updatedAt || 0, item.createdAt || 0);
+        if (nextTs > prevTs) {
+          byId.set(id, {
+            ...item,
+            useCount: Math.max(prev.useCount || 0, item.useCount || 0),
+          });
+        } else if (nextTs === prevTs) {
+          // Prefer whichever has richer content / higher useCount
+          const prevLen = (prev.content || '').length + (prev.title || '').length;
+          const nextLen = (item.content || '').length + (item.title || '').length;
+          const winner = nextLen > prevLen ? item : prev;
+          byId.set(id, {
+            ...winner,
+            useCount: Math.max(prev.useCount || 0, item.useCount || 0),
+          });
+        } else {
+          byId.set(id, {
+            ...prev,
+            useCount: Math.max(prev.useCount || 0, item.useCount || 0),
+          });
+        }
+      }
+    }
+  }
+  return normalizeLockedPrompts(Array.from(byId.values()));
+}
+
+export function mergeCustomCharImages(
+  lists: Array<CustomCharImage[] | undefined | null>,
+  deletedImageIds: string[] = []
+): CustomCharImage[] {
+  const deletedSet = new Set(sanitizeIdList(deletedImageIds, 1000));
+  const byId = new Map<string, CustomCharImage>();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+      const id = item.id.trim();
+      if (!id || deletedSet.has(id)) continue;
+      const prev = byId.get(id);
+      if (!prev || (item.updatedAt || 0) >= (prev.updatedAt || 0)) {
+        byId.set(id, item);
+      }
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+export function readDeletedCharacterIdsSync(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const direct = window.localStorage.getItem(PERMANENT_DELETED_CHARS_KEY);
+    const parsedDirect = direct ? (JSON.parse(direct) as unknown) : [];
+    const fallback = readLocalFallback<string[]>('deleted_character_ids') || [];
+    return sanitizeIdList([...(Array.isArray(parsedDirect) ? parsedDirect : []), ...fallback], 1000);
+  } catch {
+    return sanitizeIdList(readLocalFallback<string[]>('deleted_character_ids'), 1000);
+  }
+}
+
+export function writeDeletedCharacterIdsSync(ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  const clean = sanitizeIdList(ids, 1000);
+  try {
+    window.localStorage.setItem(PERMANENT_DELETED_CHARS_KEY, JSON.stringify(clean));
+    window.localStorage.setItem('tbgm_fallback_deleted_character_ids', JSON.stringify(clean));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function mergeCharacterLists(
+  lists: Array<Character[] | undefined | null>,
+  deletedCharacterIds: string[] = [],
+  localFavoriteIds?: Set<string>
+): Character[] {
+  const deletedSet = new Set(sanitizeIdList(deletedCharacterIds, 1000));
+  const byId = new Map<string, Character>();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const char of list) {
+      if (!char || typeof char !== 'object' || typeof char.id !== 'string') continue;
+      const id = char.id.trim();
+      if (!id || deletedSet.has(id)) continue;
+      const prev = byId.get(id);
+      if (!prev) {
+        byId.set(id, {
+          ...char,
+          favorite: localFavoriteIds?.has(id) ? true : Boolean(char.favorite),
+        });
+      } else {
+        const prevTs = Math.max(prev.updatedAt || 0, prev.createdAt || 0);
+        const nextTs = Math.max(char.updatedAt || 0, char.createdAt || 0);
+        const winner = nextTs > prevTs ? char : prev;
+        const fav = Boolean(prev.favorite || char.favorite || localFavoriteIds?.has(id));
+        byId.set(id, { ...winner, favorite: fav });
+      }
+    }
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => Math.max(b.updatedAt || 0, b.createdAt || 0) - Math.max(a.updatedAt || 0, a.createdAt || 0)
+  );
+}
+
+/**
+ * Strip duplicate base64 avatar blobs inside character version history snapshots before network sync
+ * so multi-character catalogs stay compact and never exceed Express payload limits.
+ */
+export function compactCharacterForSync(char: Character): Character {
+  if (!Array.isArray(char.versions) || char.versions.length === 0) return char;
+  const trimmedVersions = char.versions.slice(0, 6).map((ver) => {
+    if (!ver || !ver.snapshot || typeof ver.snapshot !== 'object') return ver;
+    const snapAvatar = typeof ver.snapshot.avatar === 'string' ? ver.snapshot.avatar : '';
+    const isLargeBase64 = snapAvatar.startsWith('data:') && snapAvatar.length > 4000;
+    if (!isLargeBase64) return ver;
+    return {
+      ...ver,
+      snapshot: {
+        ...ver.snapshot,
+        avatar: '',
+      },
+    };
+  });
+  return {
+    ...char,
+    versions: trimmedVersions,
+  };
+}
+
+export interface PermanentThemeVault {
+  theme: 'light' | 'dark';
+  accent: AppSettings['accent'];
+  customTheme: AppSettings['customTheme'];
+  customText?: AppSettings['customText'];
+  activeSquirrelThemeId?: string;
+  squirrelThemeOverrides?: AppSettings['squirrelThemeOverrides'];
+  customSquirrelThemes?: AppSettings['customSquirrelThemes'];
+  fontSize?: AppSettings['fontSize'];
+  randomBg?: AppSettings['randomBg'];
+  updatedAt: number;
+}
 
 export interface PermanentProgressVault {
   ownedAvatarFrames: string[];
   equippedAvatarFrameId: string | null;
   checkedDaysByMonth: Record<string, number[]>;
   checkInStreak: number;
+  themeSettings?: PermanentThemeVault | null;
   updatedAt: number;
+}
+
+export function readThemeVault(): PermanentThemeVault | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PERMANENT_THEME_VAULT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PermanentThemeVault>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const theme: 'light' | 'dark' = parsed.theme === 'dark' ? 'dark' : 'light';
+    const accent =
+      typeof parsed.accent === 'string' && parsed.accent
+        ? (parsed.accent as AppSettings['accent'])
+        : DEFAULT_SETTINGS.accent;
+    const customTheme: AppSettings['customTheme'] = {
+      ...DEFAULT_SETTINGS.customTheme,
+      ...(parsed.customTheme || {}),
+      savedColors: Array.isArray(parsed.customTheme?.savedColors)
+        ? parsed.customTheme.savedColors
+        : DEFAULT_SETTINGS.customTheme.savedColors,
+    };
+    const customText: AppSettings['customText'] = {
+      ...(DEFAULT_SETTINGS.customText || {
+        enabled: false,
+        textHex: '#1e40af',
+        savedTextColors: ['#1e40af', '#d93b68', '#6d28d9', '#0f766e', '#b45309', '#3d222c'],
+        fontId: 'quicksand',
+      }),
+      ...(parsed.customText || {}),
+      savedTextColors: Array.isArray(parsed.customText?.savedTextColors)
+        ? parsed.customText.savedTextColors
+        : DEFAULT_SETTINGS.customText?.savedTextColors || [],
+    };
+    return {
+      theme,
+      accent,
+      customTheme,
+      customText,
+      activeSquirrelThemeId:
+        typeof parsed.activeSquirrelThemeId === 'string' && parsed.activeSquirrelThemeId.trim()
+          ? parsed.activeSquirrelThemeId.trim()
+          : DEFAULT_SETTINGS.activeSquirrelThemeId,
+      squirrelThemeOverrides:
+        parsed.squirrelThemeOverrides && typeof parsed.squirrelThemeOverrides === 'object'
+          ? parsed.squirrelThemeOverrides
+          : {},
+      customSquirrelThemes: Array.isArray(parsed.customSquirrelThemes)
+        ? parsed.customSquirrelThemes
+        : [],
+      fontSize:
+        parsed.fontSize === 'sm' || parsed.fontSize === 'lg' ? parsed.fontSize : 'md',
+      randomBg:
+        parsed.randomBg && typeof parsed.randomBg === 'object'
+          ? { ...DEFAULT_SETTINGS.randomBg, ...parsed.randomBg }
+          : DEFAULT_SETTINGS.randomBg,
+      updatedAt:
+        typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) && parsed.updatedAt > 0
+          ? parsed.updatedAt
+          : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeThemeVault(
+  settings: Partial<AppSettings> | PermanentThemeVault,
+  explicitTimestamp?: number
+): PermanentThemeVault {
+  const prev = readThemeVault();
+  const s = settings as Partial<AppSettings> & { updatedAt?: number };
+  const resolvedUpdatedAt =
+    typeof explicitTimestamp === 'number' && explicitTimestamp > 0
+      ? explicitTimestamp
+      : typeof s.themeVaultUpdatedAt === 'number' && s.themeVaultUpdatedAt > 0
+        ? s.themeVaultUpdatedAt
+        : typeof s.updatedAt === 'number' && s.updatedAt > 0
+          ? s.updatedAt
+          : prev?.updatedAt || Date.now();
+
+  const nextVault: PermanentThemeVault = {
+    theme: s.theme === 'dark' ? 'dark' : s.theme === 'light' ? 'light' : prev?.theme || DEFAULT_SETTINGS.theme,
+    accent: s.accent || prev?.accent || DEFAULT_SETTINGS.accent,
+    customTheme: {
+      ...DEFAULT_SETTINGS.customTheme,
+      ...(prev?.customTheme || {}),
+      ...(s.customTheme || {}),
+      savedColors: Array.isArray(s.customTheme?.savedColors)
+        ? s.customTheme.savedColors
+        : prev?.customTheme?.savedColors || DEFAULT_SETTINGS.customTheme.savedColors,
+    },
+    customText: {
+      ...(DEFAULT_SETTINGS.customText || {
+        enabled: false,
+        textHex: '#1e40af',
+        savedTextColors: ['#1e40af', '#d93b68', '#6d28d9', '#0f766e', '#b45309', '#3d222c'],
+        fontId: 'quicksand',
+      }),
+      ...(prev?.customText || {}),
+      ...(s.customText || {}),
+      savedTextColors: Array.isArray(s.customText?.savedTextColors)
+        ? s.customText.savedTextColors
+        : prev?.customText?.savedTextColors || DEFAULT_SETTINGS.customText?.savedTextColors || [],
+    },
+    activeSquirrelThemeId:
+      typeof s.activeSquirrelThemeId === 'string' && s.activeSquirrelThemeId.trim()
+        ? s.activeSquirrelThemeId.trim()
+        : prev?.activeSquirrelThemeId || DEFAULT_SETTINGS.activeSquirrelThemeId,
+    squirrelThemeOverrides:
+      s.squirrelThemeOverrides && typeof s.squirrelThemeOverrides === 'object'
+        ? s.squirrelThemeOverrides
+        : prev?.squirrelThemeOverrides || {},
+    customSquirrelThemes: Array.isArray(s.customSquirrelThemes)
+      ? s.customSquirrelThemes
+      : prev?.customSquirrelThemes || [],
+    fontSize: s.fontSize || prev?.fontSize || DEFAULT_SETTINGS.fontSize,
+    randomBg:
+      s.randomBg && typeof s.randomBg === 'object'
+        ? { ...DEFAULT_SETTINGS.randomBg, ...(prev?.randomBg || {}), ...s.randomBg }
+        : prev?.randomBg || DEFAULT_SETTINGS.randomBg,
+    updatedAt: resolvedUpdatedAt,
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(PERMANENT_THEME_VAULT_KEY, JSON.stringify(nextVault));
+    } catch {
+      // ignore storage quota errors cleanly
+    }
+  }
+  return nextVault;
+}
+
+export function mergeThemeVaultIntoSettings(
+  baseSettings?: Partial<AppSettings> | null,
+  vaultOverride?: PermanentThemeVault | null
+): AppSettings {
+  const vault = vaultOverride ?? readThemeVault();
+  const base = baseSettings || {};
+  const baseTs =
+    typeof base.themeVaultUpdatedAt === 'number' && base.themeVaultUpdatedAt > 0
+      ? base.themeVaultUpdatedAt
+      : 0;
+  const vaultTs = vault?.updatedAt || 0;
+  const preferVault = Boolean(vault && (vaultTs >= baseTs || !baseSettings));
+  const themeSource = preferVault && vault ? vault : base;
+
+  const merged: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    ...base,
+    theme:
+      themeSource.theme === 'dark' || themeSource.theme === 'light'
+        ? themeSource.theme
+        : DEFAULT_SETTINGS.theme,
+    accent: themeSource.accent || DEFAULT_SETTINGS.accent,
+    customTheme: {
+      ...DEFAULT_SETTINGS.customTheme,
+      ...(base.customTheme || {}),
+      ...(themeSource.customTheme || {}),
+      savedColors: Array.isArray(themeSource.customTheme?.savedColors)
+        ? themeSource.customTheme.savedColors
+        : Array.isArray(base.customTheme?.savedColors)
+          ? base.customTheme.savedColors
+          : DEFAULT_SETTINGS.customTheme.savedColors,
+    },
+    customText: {
+      ...(DEFAULT_SETTINGS.customText || {
+        enabled: false,
+        textHex: '#1e40af',
+        savedTextColors: ['#1e40af', '#d93b68', '#6d28d9', '#0f766e', '#b45309', '#3d222c'],
+        fontId: 'quicksand',
+      }),
+      ...(base.customText || {}),
+      ...(themeSource.customText || {}),
+      savedTextColors: Array.isArray(themeSource.customText?.savedTextColors)
+        ? themeSource.customText.savedTextColors
+        : Array.isArray(base.customText?.savedTextColors)
+          ? base.customText.savedTextColors
+          : DEFAULT_SETTINGS.customText?.savedTextColors || [],
+    },
+    activeSquirrelThemeId:
+      typeof themeSource.activeSquirrelThemeId === 'string' &&
+      themeSource.activeSquirrelThemeId.trim()
+        ? themeSource.activeSquirrelThemeId.trim()
+        : DEFAULT_SETTINGS.activeSquirrelThemeId,
+    squirrelThemeOverrides:
+      themeSource.squirrelThemeOverrides && typeof themeSource.squirrelThemeOverrides === 'object'
+        ? themeSource.squirrelThemeOverrides
+        : base.squirrelThemeOverrides || {},
+    customSquirrelThemes: Array.isArray(themeSource.customSquirrelThemes)
+      ? themeSource.customSquirrelThemes
+      : Array.isArray(base.customSquirrelThemes)
+        ? base.customSquirrelThemes
+        : [],
+    fontSize: themeSource.fontSize || base.fontSize || DEFAULT_SETTINGS.fontSize,
+    profile: { ...DEFAULT_SETTINGS.profile, ...(base.profile || {}) },
+    randomBg: {
+      ...DEFAULT_SETTINGS.randomBg,
+      ...(base.randomBg || {}),
+      ...(themeSource.randomBg || {}),
+    },
+    themeVaultUpdatedAt: Math.max(baseTs, vaultTs),
+  };
+
+  return merged;
 }
 
 function sanitizeVaultCheckedDaysMap(
@@ -306,7 +749,9 @@ export function writePermanentProgressVault(
   return nextVault;
 }
 
-async function idbGetMany(keys: string[]): Promise<Record<string, unknown>> {
+async function idbGetManyWithStatus(
+  keys: string[]
+): Promise<{ data: Record<string, unknown>; fromFallback: boolean }> {
   const out: Record<string, unknown> = {};
   try {
     const db = await openDB();
@@ -332,13 +777,18 @@ async function idbGetMany(keys: string[]): Promise<Record<string, unknown>> {
       });
       tx.onerror = () => reject(tx.error || new Error('Lỗi đọc dữ liệu cục bộ'));
     });
-    return out;
+    return { data: out, fromFallback: false };
   } catch {
     keys.forEach((key) => {
       out[key] = readLocalFallback(key);
     });
-    return out;
+    return { data: out, fromFallback: true };
   }
+}
+
+async function idbGetMany(keys: string[]): Promise<Record<string, unknown>> {
+  const { data } = await idbGetManyWithStatus(keys);
+  return data;
 }
 
 async function idbGet<T>(key: string): Promise<T | undefined> {
@@ -351,7 +801,11 @@ const pendingFallbackTimers: Record<string, number> = {};
 function scheduleLocalFallbackMirror(key: string, value: unknown): void {
   if (typeof window === 'undefined') return;
   // Mirror tiny critical collection/deletion keys synchronously so an immediate reload can never lose a deletion
-  if (key === 'collections' || key === 'deleted_collection_ids') {
+  if (key === 'collections' || key === 'deleted_collection_ids' || key === 'deleted_character_ids') {
+    if (key === 'deleted_character_ids' && Array.isArray(value)) {
+      writeDeletedCharacterIdsSync(value as string[]);
+      return;
+    }
     try {
       localStorage.setItem(`tbgm_fallback_${key}`, JSON.stringify(value));
     } catch {
@@ -361,7 +815,11 @@ function scheduleLocalFallbackMirror(key: string, value: unknown): void {
   }
   if (key !== 'entertainment' && key !== 'settings') return;
   if (key === 'entertainment' && value && typeof value === 'object') {
-    writePermanentProgressVault(value as Partial<EntertainmentState>);
+    const ent = value as Partial<EntertainmentState>;
+    writePermanentProgressVault(ent);
+    if (Array.isArray(ent.prompts)) {
+      writePromptsVault(ent.prompts, ent.deletedPromptIds || []);
+    }
   }
   if (pendingFallbackTimers[key]) {
     window.clearTimeout(pendingFallbackTimers[key]);
@@ -882,9 +1340,11 @@ export function normalizeEntertainmentState(
     prompts: normalizeLockedPrompts(
       Array.isArray(raw.prompts) ? raw.prompts : defaults.prompts
     ),
+    deletedPromptIds: sanitizeIdList(raw.deletedPromptIds, 1000),
     customCharacterImages: Array.isArray(raw.customCharacterImages)
       ? raw.customCharacterImages
       : defaults.customCharacterImages,
+    deletedCustomImageIds: sanitizeIdList(raw.deletedCustomImageIds, 1000),
     customMilkTeas: Array.isArray(raw.customMilkTeas)
       ? raw.customMilkTeas.filter(
           (entry) =>
@@ -972,10 +1432,14 @@ export const dbService = {
   readSyncDeletedCollectionIds(): string[] {
     return sanitizeDeletedCollectionIds(readLocalFallback<string[]>('deleted_collection_ids'));
   },
+  readSyncDeletedCharacterIds(): string[] {
+    return readDeletedCharacterIdsSync();
+  },
 
   async loadAll(): Promise<BakeryDatabaseState> {
-    const raw = await idbGetMany([
+    const { data: raw, fromFallback } = await idbGetManyWithStatus([
       'characters',
+      'deleted_character_ids',
       'collections',
       'deleted_collection_ids',
       'worlds',
@@ -989,7 +1453,34 @@ export const dbService = {
       'device_user_accounts_v1',
     ]);
 
-    const characters = Array.isArray(raw.characters) ? (raw.characters as Character[]) : undefined;
+    const backups = Array.isArray(raw.backups) ? (raw.backups as BackupSnapshot[]) : [];
+    const deletedCharacterIds = sanitizeIdList(
+      [
+        ...(Array.isArray(raw.deleted_character_ids) ? (raw.deleted_character_ids as string[]) : []),
+        ...readDeletedCharacterIdsSync(),
+      ],
+      1000
+    );
+    const idbCharacters = Array.isArray(raw.characters) ? (raw.characters as Character[]) : undefined;
+    const fallbackCharacters = readLocalFallback<Character[]>('characters');
+    const backupNonDemoCharacters = backups.flatMap((snap) =>
+      Array.isArray(snap?.data?.characters)
+        ? snap.data.characters.filter((c) => Boolean(c && !c.isDemo))
+        : []
+    );
+    const hasAnySavedCharacters =
+      Array.isArray(idbCharacters) ||
+      Array.isArray(fallbackCharacters) ||
+      backupNonDemoCharacters.length > 0;
+    const resolvedCharacters = hasAnySavedCharacters
+      ? mergeCharacterLists(
+          [idbCharacters, fallbackCharacters, backupNonDemoCharacters],
+          deletedCharacterIds
+        )
+      : DEFAULT_DEMO_CHARACTERS.filter((c) => !deletedCharacterIds.includes(c.id));
+    const charactersRecovered =
+      Array.isArray(idbCharacters) && resolvedCharacters.length > idbCharacters.length;
+
     const fallbackCollections = readLocalFallback<CollectionItem[]>('collections');
     const collections = Array.isArray(raw.collections)
       ? (raw.collections as CollectionItem[])
@@ -1017,6 +1508,7 @@ export const dbService = {
       (raw.settings as AppSettings | undefined) ??
       readLocalFallback<AppSettings>('settings');
     const fallbackEntertainment = readLocalFallback<Partial<EntertainmentState>>('entertainment');
+    const promptsVault = readPromptsVault();
     const entertainment =
       (raw.entertainment as Partial<EntertainmentState> | undefined) ??
       fallbackEntertainment;
@@ -1026,7 +1518,6 @@ export const dbService = {
       rawAccountStore && Array.isArray(rawAccountStore.accounts)
         ? rawAccountStore.accounts.map((acc) => acc?.frameId)
         : [];
-    const backups = Array.isArray(raw.backups) ? (raw.backups as BackupSnapshot[]) : undefined;
 
     const deletedTagNames = Array.isArray(deletedTagNamesRaw)
       ? Array.from(new Set(deletedTagNamesRaw.map((n) => String(n).trim().toLowerCase()).filter(Boolean)))
@@ -1041,8 +1532,83 @@ export const dbService = {
       !Array.isArray(raw.collections) ||
       resolvedCollections.length !== (raw.collections as CollectionItem[]).length;
 
+    const themeVault = readThemeVault();
+    const resolvedSettings = mergeThemeVaultIntoSettings(settings, themeVault);
+
+    const normalizedEntertainment = normalizeEntertainmentState(entertainment, {
+      fallbackOwnedFrames: [
+        ...(Array.isArray(fallbackEntertainment?.ownedAvatarFrames)
+          ? fallbackEntertainment.ownedAvatarFrames
+          : []),
+        ...(permanentVault?.ownedAvatarFrames || []),
+      ],
+      fallbackEquippedFrameId:
+        fallbackEntertainment?.equippedAvatarFrameId ??
+        permanentVault?.equippedAvatarFrameId,
+      accountFrameIds,
+      extraCheckedDaysByMonth: {
+        ...(fallbackEntertainment?.checkedDaysByMonth || {}),
+        ...(permanentVault?.checkedDaysByMonth || {}),
+      },
+      extraCheckInStreak: Math.max(
+        typeof fallbackEntertainment?.checkInStreak === 'number'
+          ? fallbackEntertainment.checkInStreak
+          : 0,
+        permanentVault?.checkInStreak ?? 0
+      ),
+    });
+
+    // Automatic recovery pass for Prompts & Custom Character Images from fallback localStorage, micro-vault, and backups
+    const mergedDeletedPromptIds = sanitizeIdList(
+      [
+        ...(normalizedEntertainment.deletedPromptIds || []),
+        ...(Array.isArray(fallbackEntertainment?.deletedPromptIds)
+          ? fallbackEntertainment.deletedPromptIds
+          : []),
+        ...(promptsVault?.deletedPromptIds || []),
+      ],
+      1000
+    );
+    const backupPromptLists = backups.map((snap) => snap?.data?.entertainment?.prompts);
+    const recoveredPrompts = mergePromptLists(
+      [
+        normalizedEntertainment.prompts,
+        fallbackEntertainment?.prompts,
+        promptsVault?.prompts,
+        ...backupPromptLists,
+      ],
+      mergedDeletedPromptIds
+    );
+    const mergedDeletedImageIds = sanitizeIdList(
+      [
+        ...(normalizedEntertainment.deletedCustomImageIds || []),
+        ...(Array.isArray(fallbackEntertainment?.deletedCustomImageIds)
+          ? fallbackEntertainment.deletedCustomImageIds
+          : []),
+      ],
+      1000
+    );
+    const backupImageLists = backups.map((snap) => snap?.data?.entertainment?.customCharacterImages);
+    const recoveredCustomImages = mergeCustomCharImages(
+      [
+        normalizedEntertainment.customCharacterImages,
+        fallbackEntertainment?.customCharacterImages,
+        ...backupImageLists,
+      ],
+      mergedDeletedImageIds
+    );
+
+    const finalEntertainment: EntertainmentState = {
+      ...normalizedEntertainment,
+      prompts: recoveredPrompts,
+      deletedPromptIds: mergedDeletedPromptIds,
+      customCharacterImages: recoveredCustomImages,
+      deletedCustomImageIds: mergedDeletedImageIds,
+    };
+
     const initial: BakeryDatabaseState = {
-      characters: characters ?? DEFAULT_DEMO_CHARACTERS,
+      characters: resolvedCharacters,
+      deletedCharacterIds,
       collections: resolvedCollections,
       deletedCollectionIds,
       worlds: worlds ?? DEFAULT_WORLDS,
@@ -1050,120 +1616,93 @@ export const dbService = {
       deletedTagNames,
       templates: templates ?? DEFAULT_TEMPLATES,
       chats: chats ?? [],
-      settings: settings
-        ? {
-            ...DEFAULT_SETTINGS,
-            ...settings,
-            customTheme: {
-              ...DEFAULT_SETTINGS.customTheme,
-              ...(settings.customTheme || {}),
-              savedColors: Array.isArray(settings.customTheme?.savedColors)
-                ? settings.customTheme.savedColors
-                : DEFAULT_SETTINGS.customTheme.savedColors,
-            },
-            customText: {
-              ...(DEFAULT_SETTINGS.customText || {
-                enabled: false,
-                textHex: '#1e40af',
-                savedTextColors: ['#1e40af', '#d93b68', '#6d28d9', '#0f766e', '#b45309', '#3d222c'],
-                fontId: 'quicksand',
-              }),
-              ...(settings.customText || {}),
-              savedTextColors: Array.isArray(settings.customText?.savedTextColors)
-                ? settings.customText.savedTextColors
-                : DEFAULT_SETTINGS.customText?.savedTextColors || [],
-            },
-            activeSquirrelThemeId:
-              typeof settings.activeSquirrelThemeId === 'string'
-                ? settings.activeSquirrelThemeId
-                : DEFAULT_SETTINGS.activeSquirrelThemeId,
-            squirrelThemeOverrides:
-              settings.squirrelThemeOverrides && typeof settings.squirrelThemeOverrides === 'object'
-                ? settings.squirrelThemeOverrides
-                : {},
-            customSquirrelThemes: Array.isArray(settings.customSquirrelThemes)
-              ? settings.customSquirrelThemes
-              : [],
-            profile: { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) },
-            randomBg: { ...DEFAULT_SETTINGS.randomBg, ...(settings.randomBg || {}) },
-          }
-        : DEFAULT_SETTINGS,
-      entertainment: normalizeEntertainmentState(entertainment, {
-        fallbackOwnedFrames: [
-          ...(Array.isArray(fallbackEntertainment?.ownedAvatarFrames)
-            ? fallbackEntertainment.ownedAvatarFrames
-            : []),
-          ...(permanentVault?.ownedAvatarFrames || []),
-        ],
-        fallbackEquippedFrameId:
-          fallbackEntertainment?.equippedAvatarFrameId ??
-          permanentVault?.equippedAvatarFrameId,
-        accountFrameIds,
-        extraCheckedDaysByMonth: {
-          ...(fallbackEntertainment?.checkedDaysByMonth || {}),
-          ...(permanentVault?.checkedDaysByMonth || {}),
-        },
-        extraCheckInStreak: Math.max(
-          typeof fallbackEntertainment?.checkInStreak === 'number'
-            ? fallbackEntertainment.checkInStreak
-            : 0,
-          permanentVault?.checkInStreak ?? 0
-        ),
-      }),
-      backups: backups ?? [],
+      settings: resolvedSettings,
+      entertainment: finalEntertainment,
+      backups,
     };
 
     writePermanentProgressVault(initial.entertainment);
+    writePromptsVault(initial.entertainment.prompts, initial.entertainment.deletedPromptIds || []);
+    if (deletedCharacterIds.length > 0) {
+      writeDeletedCharacterIdsSync(deletedCharacterIds);
+    }
+    if (settings || themeVault) {
+      writeThemeVault(initial.settings, initial.settings.themeVaultUpdatedAt);
+    }
 
-    // Persist seeded defaults asynchronously in a single batch so loadAll returns immediately
-    const seeds: Array<[string, unknown]> = [];
-    if (!characters) seeds.push(['characters', initial.characters]);
-    if (collectionsChanged) seeds.push(['collections', initial.collections]);
-    if (deletedCollectionIds.length > 0 && !Array.isArray(raw.deleted_collection_ids)) {
-      seeds.push(['deleted_collection_ids', deletedCollectionIds]);
-    }
-    if (!worlds) seeds.push(['worlds', initial.worlds]);
-    if (tagsChanged) seeds.push(['tags', initial.tags]);
-    if (!templates) seeds.push(['templates', initial.templates]);
-    if (!settings) seeds.push(['settings', initial.settings]);
-    const rawOwnedFrameCount = Array.isArray(entertainment?.ownedAvatarFrames)
-      ? entertainment.ownedAvatarFrames.length
-      : 0;
-    const rawCheckedTotal = entertainment?.checkedDaysByMonth
-      ? Object.values(entertainment.checkedDaysByMonth).reduce(
-          (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
-          0
-        )
-      : Array.isArray(entertainment?.checkedDays)
-        ? entertainment.checkedDays.length
+    // Never overwrite IndexedDB with seeded defaults if IndexedDB failed/timed out on open
+    if (!fromFallback) {
+      const seeds: Array<[string, unknown]> = [];
+      if (!idbCharacters || charactersRecovered) seeds.push(['characters', initial.characters]);
+      if (deletedCharacterIds.length > 0 && !Array.isArray(raw.deleted_character_ids)) {
+        seeds.push(['deleted_character_ids', deletedCharacterIds]);
+      }
+      if (collectionsChanged) seeds.push(['collections', initial.collections]);
+      if (deletedCollectionIds.length > 0 && !Array.isArray(raw.deleted_collection_ids)) {
+        seeds.push(['deleted_collection_ids', deletedCollectionIds]);
+      }
+      if (!worlds) seeds.push(['worlds', initial.worlds]);
+      if (tagsChanged) seeds.push(['tags', initial.tags]);
+      if (!templates) seeds.push(['templates', initial.templates]);
+      const settingsRestoredFromVault =
+        !settings ||
+        settings.activeSquirrelThemeId !== initial.settings.activeSquirrelThemeId ||
+        settings.theme !== initial.settings.theme ||
+        settings.accent !== initial.settings.accent ||
+        settings.customTheme?.primaryHex !== initial.settings.customTheme.primaryHex ||
+        settings.customTheme?.customBgHex !== initial.settings.customTheme.customBgHex;
+      if (settingsRestoredFromVault) seeds.push(['settings', initial.settings]);
+      const rawOwnedFrameCount = Array.isArray(entertainment?.ownedAvatarFrames)
+        ? entertainment.ownedAvatarFrames.length
         : 0;
-    const initialCheckedTotal = initial.entertainment.checkedDaysByMonth
-      ? Object.values(initial.entertainment.checkedDaysByMonth).reduce(
-          (sum, arr) => sum + arr.length,
-          0
-        )
-      : initial.entertainment.checkedDays.length;
-    const entertainmentRestored =
-      !raw.entertainment ||
-      !entertainment ||
-      (typeof entertainment.exp === 'number' && entertainment.exp < 43350) ||
-      entertainment.level !== initial.entertainment.level ||
-      entertainment.coins !== initial.entertainment.coins ||
-      entertainment.secondaryHeartCoins !== initial.entertainment.secondaryHeartCoins ||
-      (initial.entertainment.ownedAvatarFrames?.length ?? 0) !== rawOwnedFrameCount ||
-      initialCheckedTotal !== rawCheckedTotal ||
-      initial.entertainment.checkInStreak !== (entertainment.checkInStreak ?? 0);
-    if (entertainmentRestored) {
-      seeds.push(['entertainment', initial.entertainment]);
-    }
-    if (seeds.length > 0) {
-      void idbSetMany(seeds);
+      const rawPromptCount = Array.isArray(entertainment?.prompts)
+        ? entertainment.prompts.length
+        : 0;
+      const rawImageCount = Array.isArray(entertainment?.customCharacterImages)
+        ? entertainment.customCharacterImages.length
+        : 0;
+      const rawCheckedTotal = entertainment?.checkedDaysByMonth
+        ? Object.values(entertainment.checkedDaysByMonth).reduce(
+            (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
+            0
+          )
+        : Array.isArray(entertainment?.checkedDays)
+          ? entertainment.checkedDays.length
+          : 0;
+      const initialCheckedTotal = initial.entertainment.checkedDaysByMonth
+        ? Object.values(initial.entertainment.checkedDaysByMonth).reduce(
+            (sum, arr) => sum + arr.length,
+            0
+          )
+        : initial.entertainment.checkedDays.length;
+      const entertainmentRestored =
+        !raw.entertainment ||
+        !entertainment ||
+        (typeof entertainment.exp === 'number' && entertainment.exp < 43350) ||
+        entertainment.level !== initial.entertainment.level ||
+        entertainment.coins !== initial.entertainment.coins ||
+        entertainment.secondaryHeartCoins !== initial.entertainment.secondaryHeartCoins ||
+        (initial.entertainment.ownedAvatarFrames?.length ?? 0) !== rawOwnedFrameCount ||
+        initial.entertainment.prompts.length !== rawPromptCount ||
+        initial.entertainment.customCharacterImages.length !== rawImageCount ||
+        initialCheckedTotal !== rawCheckedTotal ||
+        initial.entertainment.checkInStreak !== (entertainment.checkInStreak ?? 0);
+      if (entertainmentRestored) {
+        seeds.push(['entertainment', initial.entertainment]);
+      }
+      if (seeds.length > 0) {
+        void idbSetMany(seeds);
+      }
     }
 
     return initial;
   },
 
   saveCharacters: (data: Character[]) => idbSet('characters', data),
+  saveDeletedCharacterIds: (data: string[]) => {
+    writeDeletedCharacterIdsSync(data);
+    return idbSet('deleted_character_ids', data);
+  },
   saveCollections: (data: CollectionItem[]) => idbSet('collections', data),
   saveDeletedCollectionIds: (data: string[]) => idbSet('deleted_collection_ids', data),
   saveWorlds: (data: WorldItem[]) => idbSet('worlds', data),
@@ -1171,8 +1710,16 @@ export const dbService = {
   saveDeletedTagNames: (data: string[]) => idbSet('deleted_tag_names', data),
   saveTemplates: (data: CharacterTemplate[]) => idbSet('templates', data),
   saveChats: (data: ChatSession[]) => idbSet('chats', data),
-  saveSettings: (data: AppSettings) => idbSet('settings', data),
-  saveEntertainment: (data: EntertainmentState) => idbSet('entertainment', data),
+  saveSettings: (data: AppSettings) => {
+    writeThemeVault(data, data.themeVaultUpdatedAt);
+    return idbSet('settings', data);
+  },
+  saveEntertainment: (data: EntertainmentState) => {
+    if (Array.isArray(data.prompts)) {
+      writePromptsVault(data.prompts, data.deletedPromptIds || []);
+    }
+    return idbSet('entertainment', data);
+  },
   saveBackups: (data: BackupSnapshot[]) => idbSet('backups', data),
 
   saveEditorDraft: (draft: Character | null) => idbSet('editor_draft', draft),

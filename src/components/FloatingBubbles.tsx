@@ -5,23 +5,37 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
+  ExternalLink,
+  Film,
+  GripHorizontal,
   Heart,
+  Maximize2,
+  Minimize2,
   Music,
   Pause,
+  PictureInPicture2,
   Play,
   Plus,
   Search,
+  Shuffle,
   SkipBack,
   SkipForward,
   Sparkles,
+  Ticket,
   Trash2,
   Volume2,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 import type { MusicGenre, MusicTrack } from '../types';
-import { bakeryAudio, formatDateVi } from '../utils/helpers';
+import { bakeryAudio, extractSafeYoutubeId, formatDateVi } from '../utils/helpers';
 import { resolveKuromiSafeAvatar } from './KuromiFaceLogo';
+import { SweetMiniMusicBar } from './SweetMiniMusicBar';
+import {
+  SWEET_MINI_STARTED_EVENT,
+  sweetMiniPlayer,
+  useSweetMiniPlayer,
+} from '../services/sweetMiniPlayer';
 import {
   findAdoptedSpiritBySpecies,
   getSpiritProfile,
@@ -109,14 +123,19 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     entertainment,
     settings,
     updateEntertainment,
+    rewardActivity,
+    pushToast,
     interactWithSpirit,
     adoptSpirit,
     isAdmin,
+    isOwnerBgLocked,
     currentTrackId,
     isPlayingMusic,
     sealBgmActive,
     autoPlayMusic,
     setAutoPlayMusic,
+    musicShuffleEnabled,
+    setMusicShuffleEnabled,
     musicAutoScheduleEnabled,
     setMusicAutoScheduleEnabled,
     musicOffTime,
@@ -140,6 +159,28 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     setUserAccountModalOpen,
   } = useBakery();
 
+  const sweetMini = useSweetMiniPlayer();
+  const prevIsPlayingMusicRef = useRef(isPlayingMusic);
+
+  // Keep main Máy Nghe Nhạc and Sweet Mini Player mutually exclusive without race conditions
+  useEffect(() => {
+    const startedMain = !prevIsPlayingMusicRef.current && isPlayingMusic;
+    prevIsPlayingMusicRef.current = isPlayingMusic;
+    if (startedMain && sweetMiniPlayer.getState().isPlaying) {
+      sweetMiniPlayer.pause();
+    }
+  }, [isPlayingMusic]);
+
+  useEffect(() => {
+    const onSweetMiniStarted = () => {
+      if (isPlayingMusic) {
+        togglePlayMusic();
+      }
+    };
+    window.addEventListener(SWEET_MINI_STARTED_EVENT, onSweetMiniStarted);
+    return () => window.removeEventListener(SWEET_MINI_STARTED_EVENT, onSweetMiniStarted);
+  }, [isPlayingMusic, togglePlayMusic]);
+
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
     if (!musicSleepUntilTs || musicSleepUntilTs <= Date.now()) return;
@@ -161,70 +202,372 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     musicOffTime.minute
   ).padStart(2, '0')}`;
 
-  // Draggable Con Dấu corner widget (defaults cleanly to bottom-right empty space)
-  const [sealOffset, setSealOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const sealDragRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    origX: number;
-    origY: number;
-    moved: boolean;
-  } | null>(null);
-
-  const handleSealPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    sealDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: sealOffset.x,
-      origY: sealOffset.y,
-      moved: false,
-    };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore pointer capture restriction
-    }
-  };
-
-  const handleSealPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = sealDragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) > 6) {
-      drag.moved = true;
-    }
-    if (drag.moved) {
-      const maxLeft = typeof window !== 'undefined' ? -(window.innerWidth - 190) : -240;
-      const maxUp = typeof window !== 'undefined' ? -(window.innerHeight - 130) : -360;
-      const nextX = Math.max(maxLeft, Math.min(8, drag.origX + dx));
-      const nextY = Math.max(maxUp, Math.min(8, drag.origY + dy));
-      setSealOffset({ x: nextX, y: nextY });
-    }
-  };
-
-  const handleSealPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = sealDragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    sealDragRef.current = null;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Ignore
-    }
-    if (!drag.moved) {
-      void bakeryAudio.unlock();
-      setUserAccountModalOpen(true);
-    }
+  // Permanently locked Con Dấu corner widget (fixed at bottom-right corner, never draggable)
+  const handleOpenSealModal = () => {
+    void bakeryAudio.unlock();
+    setUserAccountModalOpen(true);
   };
 
   const [spiritOpen, setSpiritOpen] = useState(false);
   const [handbookOpen, setHandbookOpen] = useState(false);
   const [handbookTab, setHandbookTab] = useState<'owned' | 'catalog'>('owned');
   const [showPopupProfile, setShowPopupProfile] = useState(false);
+  const [cinemaOpen, setCinemaOpen] = useState(false);
+  const [cinemaExpanded, setCinemaExpanded] = useState(false);
+  const [cinemaWindowMode, setCinemaWindowMode] = useState(false);
+  const [cinemaWinCompact, setCinemaWinCompact] = useState(false);
+  const [cinemaWinPos, setCinemaWinPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDraggingCinemaWin, setIsDraggingCinemaWin] = useState(false);
+  const [cinemaTab, setCinemaTab] = useState<'all' | 'favorites'>('all');
+  const [activeMovieId, setActiveMovieId] = useState<string | null>(null);
+  const [showAddMiniMovie, setShowAddMiniMovie] = useState(false);
+  const [miniMovieTitle, setMiniMovieTitle] = useState('');
+  const [miniMovieYt, setMiniMovieYt] = useState('');
+  const [miniMovieDesc, setMiniMovieDesc] = useState('');
   const [musicOpen, setMusicOpen] = useState(false);
+
+  const cinemaPipWindowRef = useRef<Window | null>(null);
+  const cinemaDragStartRef = useRef<{ dx: number; dy: number } | null>(null);
+
+  const cinemaMovies = entertainment.movies;
+  const favoriteMovieIds = useMemo(
+    () => entertainment.favoriteMovieIds ?? [],
+    [entertainment.favoriteMovieIds]
+  );
+  const favoriteMovieSet = useMemo(() => new Set(favoriteMovieIds), [favoriteMovieIds]);
+  const favoriteMovies = useMemo(
+    () => cinemaMovies.filter((m) => favoriteMovieSet.has(m.id)),
+    [cinemaMovies, favoriteMovieSet]
+  );
+  const displayedCinemaMovies = cinemaTab === 'favorites' ? favoriteMovies : cinemaMovies;
+
+  const activeMovie = useMemo(
+    () => cinemaMovies.find((m) => m.id === activeMovieId) ?? cinemaMovies[0] ?? null,
+    [cinemaMovies, activeMovieId]
+  );
+  const activeMovieIndex = activeMovie
+    ? cinemaMovies.findIndex((m) => m.id === activeMovie.id)
+    : -1;
+  const isActiveMovieFavorited = activeMovie ? favoriteMovieSet.has(activeMovie.id) : false;
+
+  const clampCinemaWinPos = useCallback((x: number, y: number, compact: boolean) => {
+    if (typeof window === 'undefined') return { x, y };
+    const winW = Math.min(compact ? 300 : 410, window.innerWidth - 16);
+    const maxX = Math.max(8, window.innerWidth - winW - 8);
+    const maxY = Math.max(8, window.innerHeight - 120);
+    return {
+      x: Math.min(Math.max(8, x), maxX),
+      y: Math.min(Math.max(8, y), maxY),
+    };
+  }, []);
+
+  const openCinemaWindowMode = useCallback(() => {
+    setCinemaWinPos((prev) => {
+      if (prev) return clampCinemaWinPos(prev.x, prev.y, cinemaWinCompact);
+      if (typeof window === 'undefined') return { x: 16, y: 80 };
+      const winW = Math.min(cinemaWinCompact ? 300 : 410, window.innerWidth - 16);
+      return clampCinemaWinPos(
+        window.innerWidth - winW - 16,
+        Math.max(76, window.innerHeight - 340),
+        cinemaWinCompact
+      );
+    });
+    setCinemaWindowMode(true);
+    setCinemaOpen(false);
+  }, [cinemaWinCompact, clampCinemaWinPos]);
+
+  useEffect(() => {
+    if (!cinemaWindowMode) return;
+    const handleResize = () => {
+      setCinemaWinPos((prev) =>
+        prev ? clampCinemaWinPos(prev.x, prev.y, cinemaWinCompact) : prev
+      );
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [cinemaWindowMode, cinemaWinCompact, clampCinemaWinPos]);
+
+  useEffect(() => {
+    if (!isDraggingCinemaWin) return;
+    const handlePointerMove = (e: PointerEvent) => {
+      const offset = cinemaDragStartRef.current;
+      if (!offset) return;
+      setCinemaWinPos(
+        clampCinemaWinPos(e.clientX - offset.dx, e.clientY - offset.dy, cinemaWinCompact)
+      );
+    };
+    const handlePointerUp = () => {
+      cinemaDragStartRef.current = null;
+      setIsDraggingCinemaWin(false);
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [isDraggingCinemaWin, cinemaWinCompact, clampCinemaWinPos]);
+
+  useEffect(() => {
+    return () => {
+      if (cinemaPipWindowRef.current && !cinemaPipWindowRef.current.closed) {
+        try {
+          cinemaPipWindowRef.current.close();
+        } catch {
+          // Ignore close errors on unmount
+        }
+      }
+    };
+  }, []);
+
+  const handleCinemaWinDragStart = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!cinemaWindowMode) return;
+      if ((e.target as HTMLElement).closest('button')) return;
+      e.preventDefault();
+      const currentPos = cinemaWinPos ?? { x: 16, y: 80 };
+      cinemaDragStartRef.current = {
+        dx: e.clientX - currentPos.x,
+        dy: e.clientY - currentPos.y,
+      };
+      setIsDraggingCinemaWin(true);
+    },
+    [cinemaWindowMode, cinemaWinPos]
+  );
+
+  const handleOpenExternalPip = useCallback(async () => {
+    if (!activeMovie?.youtubeId) {
+      openCinemaWindowMode();
+      pushToast(
+        'Đã bật Chế độ cửa sổ nổi trên màn hình — bạn có thể vừa lướt tiệm bánh vừa xem nhé! 🎬',
+        'info'
+      );
+      return;
+    }
+
+    type DocumentPiPApi = {
+      requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
+    };
+    const docPiP = (window as unknown as { documentPictureInPicture?: DocumentPiPApi })
+      .documentPictureInPicture;
+
+    if (!docPiP?.requestWindow) {
+      openCinemaWindowMode();
+      pushToast(
+        'Đã bật Chế độ cửa sổ nổi — kéo đi khắp trang và thoát giao diện rạp vẫn xem được nhé! 🎬',
+        'sparkle'
+      );
+      return;
+    }
+
+    try {
+      if (cinemaPipWindowRef.current && !cinemaPipWindowRef.current.closed) {
+        cinemaPipWindowRef.current.close();
+      }
+      const pipWin = await docPiP.requestWindow({ width: 430, height: 285 });
+      cinemaPipWindowRef.current = pipWin;
+      const doc = pipWin.document;
+      doc.title = `${activeMovie.title} — Rạp Phim Mini`;
+
+      const bgUrl = `${window.location.origin}/assets/aistudio/d829e3cdba51383a91f733827569f534_e00f8163.jpg`;
+      doc.body.style.margin = '0';
+      doc.body.style.padding = '8px';
+      doc.body.style.boxSizing = 'border-box';
+      doc.body.style.height = '100vh';
+      doc.body.style.display = 'flex';
+      doc.body.style.flexDirection = 'column';
+      doc.body.style.gap = '6px';
+      doc.body.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+      doc.body.style.color = '#ffffff';
+      doc.body.style.backgroundImage = `linear-gradient(180deg, rgba(22,6,46,0.34), rgba(14,3,32,0.56)), url('${bgUrl}')`;
+      doc.body.style.backgroundSize = 'cover';
+      doc.body.style.backgroundPosition = 'center';
+
+      const header = doc.createElement('div');
+      header.style.display = 'flex';
+      header.style.alignItems = 'center';
+      header.style.justifyContent = 'space-between';
+      header.style.gap = '8px';
+      header.style.padding = '4px 8px';
+      header.style.borderRadius = '10px';
+      header.style.background = 'rgba(20, 6, 42, 0.65)';
+      header.style.border = '1px solid rgba(216, 180, 254, 0.45)';
+      header.style.fontSize = '12px';
+      header.style.fontWeight = '700';
+      header.style.color = '#ffffff';
+      header.style.textShadow = '0 1px 3px rgba(14,4,32,0.9)';
+
+      const titleSpan = doc.createElement('span');
+      titleSpan.textContent = `${activeMovie.emoji || '🎬'} ${activeMovie.title}`;
+      titleSpan.style.overflow = 'hidden';
+      titleSpan.style.textOverflow = 'ellipsis';
+      titleSpan.style.whiteSpace = 'nowrap';
+      header.appendChild(titleSpan);
+
+      const frame = doc.createElement('iframe');
+      frame.src = `https://www.youtube.com/embed/${activeMovie.youtubeId}?autoplay=1&playsinline=1&rel=0`;
+      frame.title = activeMovie.title;
+      frame.allow =
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      frame.allowFullscreen = true;
+      frame.style.flex = '1';
+      frame.style.width = '100%';
+      frame.style.border = '1px solid rgba(216, 180, 254, 0.45)';
+      frame.style.borderRadius = '12px';
+      frame.style.background = '#000';
+
+      doc.body.appendChild(header);
+      doc.body.appendChild(frame);
+
+      pipWin.addEventListener('pagehide', () => {
+        if (cinemaPipWindowRef.current === pipWin) {
+          cinemaPipWindowRef.current = null;
+        }
+      });
+
+      setCinemaOpen(false);
+      setCinemaWindowMode(false);
+      pushToast('Đã tách cửa sổ xem phim ngoài tab! Thoát giao diện vẫn xem được 🎬', 'sparkle');
+    } catch {
+      openCinemaWindowMode();
+      pushToast(
+        'Đã bật Chế độ cửa sổ nổi — thoát giao diện rạp hoặc chuyển trang vẫn xem được nhé! 🎬',
+        'sparkle'
+      );
+    }
+  }, [activeMovie, openCinemaWindowMode, pushToast]);
+
+  const handleToggleFavoriteMovie = useCallback(
+    (mov: (typeof entertainment.movies)[number]) => {
+      const currentlyFav = favoriteMovieSet.has(mov.id);
+      updateEntertainment((prev) => {
+        const list = prev.favoriteMovieIds ?? [];
+        const nextList = currentlyFav
+          ? list.filter((id) => id !== mov.id)
+          : [mov.id, ...list.filter((id) => id !== mov.id)];
+        return {
+          ...prev,
+          favoriteMovieIds: nextList,
+        };
+      });
+      pushToast(
+        currentlyFav
+          ? `Đã bỏ "${mov.title}" khỏi Danh sách yêu thích.`
+          : `Đã lưu "${mov.title}" vào Danh sách phim yêu thích ❤️`,
+        currentlyFav ? 'info' : 'sparkle'
+      );
+    },
+    [favoriteMovieSet, updateEntertainment, pushToast]
+  );
+
+  const handleSelectMiniMovie = useCallback(
+    (movieId: string) => {
+      setActiveMovieId(movieId);
+      const selected = cinemaMovies.find((m) => m.id === movieId);
+      if (selected?.youtubeId) {
+        if (sweetMiniPlayer.getState().isPlaying) {
+          sweetMiniPlayer.pause();
+        }
+        if (isPlayingMusic) {
+          togglePlayMusic();
+        }
+      }
+    },
+    [cinemaMovies, isPlayingMusic, togglePlayMusic]
+  );
+
+  const handlePrevMiniMovie = useCallback(() => {
+    if (cinemaMovies.length <= 1) return;
+    const nextIdx = activeMovieIndex <= 0 ? cinemaMovies.length - 1 : activeMovieIndex - 1;
+    handleSelectMiniMovie(cinemaMovies[nextIdx].id);
+  }, [cinemaMovies, activeMovieIndex, handleSelectMiniMovie]);
+
+  const handleNextMiniMovie = useCallback(() => {
+    if (cinemaMovies.length <= 1) return;
+    const nextIdx = activeMovieIndex < 0 || activeMovieIndex >= cinemaMovies.length - 1 ? 0 : activeMovieIndex + 1;
+    handleSelectMiniMovie(cinemaMovies[nextIdx].id);
+  }, [cinemaMovies, activeMovieIndex, handleSelectMiniMovie]);
+
+  const handleWatchMiniMovie = useCallback(
+    (mov: (typeof entertainment.movies)[number]) => {
+      updateEntertainment((prev) => ({
+        ...prev,
+        watchedMovieIds: Array.from(new Set([...prev.watchedMovieIds, mov.id])),
+      }));
+      rewardActivity({
+        locationId: 'rap-chieu-phim',
+        coins: 420,
+        exp: 30,
+        item: {
+          id: `ticket-${mov.id}`,
+          name: mov.ticketName,
+          emoji: '🎟️',
+          category: 'ticket',
+          rarity: 'Hiếm',
+          description: `Vé kỷ niệm bộ phim "${mov.title}".`,
+        },
+        toastText: `Đã xem "${mov.title}"! Nhận ${mov.ticketName} 🎬`,
+      });
+    },
+    [updateEntertainment, rewardActivity]
+  );
+
+  const handleAddMiniMovie = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!miniMovieTitle.trim()) return;
+      const ytId = miniMovieYt.trim() ? extractSafeYoutubeId(miniMovieYt) : null;
+      if (miniMovieYt.trim() && !ytId) {
+        pushToast('Link YouTube chưa hợp lệ.', 'error');
+        return;
+      }
+      const newId = `mov-${Date.now()}`;
+      updateEntertainment((prev) => ({
+        ...prev,
+        movies: [
+          {
+            id: newId,
+            title: miniMovieTitle.trim(),
+            genre: 'Sự Kiện Chủ Tiệm',
+            duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
+            description:
+              miniMovieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
+            youtubeUrl: miniMovieYt.trim() || undefined,
+            youtubeId: ytId || undefined,
+            rewardCoins: 70,
+            ticketName: `Vé ${miniMovieTitle.trim().slice(0, 18)}`,
+            emoji: '🎬',
+          },
+          ...prev.movies,
+        ],
+      }));
+      setActiveMovieId(newId);
+      setMiniMovieTitle('');
+      setMiniMovieYt('');
+      setMiniMovieDesc('');
+      setShowAddMiniMovie(false);
+      pushToast('Đã đăng suất chiếu mới lên Rạp Chiếu Phim! 🎬', 'sparkle');
+    },
+    [miniMovieTitle, miniMovieYt, miniMovieDesc, updateEntertainment, pushToast]
+  );
+
+  const handleDeleteMiniMovie = useCallback(
+    (movieId: string) => {
+      if (!isAdmin) return;
+      updateEntertainment((prev) => ({
+        ...prev,
+        movies: prev.movies.filter((m) => m.id !== movieId),
+        favoriteMovieIds: (prev.favoriteMovieIds ?? []).filter((id) => id !== movieId),
+      }));
+      if (activeMovieId === movieId) {
+        setActiveMovieId(null);
+      }
+      pushToast('Đã gỡ suất chiếu khỏi Rạp Chiếu Phim.', 'info');
+    },
+    [isAdmin, activeMovieId, updateEntertainment, pushToast]
+  );
 
   // Spirit rename state (popup & handbook)
   const [renaming, setRenaming] = useState(false);
@@ -317,6 +660,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   };
 
   const currentTrack = useMemo(() => {
+    if (!currentTrackId) return undefined;
     return (
       entertainment.musicTracks.find((t) => t.id === currentTrackId) ||
       entertainment.musicTracks[0]
@@ -396,8 +740,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     return entertainment.musicTracks.filter((t) => resolveTrackGenre(t) === genreFilter);
   }, [entertainment.musicTracks, entertainment.favoriteTrackIds, genreFilter]);
 
-  // Permanent auto-advance helper: respects active genre tab when multiple tracks match,
-  // otherwise cycles seamlessly through the full tracklist forever.
+  // Permanent auto-advance helper: respects active genre tab & shuffle mode
   const autoAdvanceTrack = useCallback(() => {
     const now = Date.now();
     if (now - lastAutoAdvanceAtRef.current < 1500) return;
@@ -409,6 +752,12 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       currentTrack &&
       filteredTracks.some((t) => t.id === currentTrack.id)
     ) {
+      if (musicShuffleEnabled) {
+        const pool = filteredTracks.filter((t) => t.id !== currentTrack.id);
+        const randomNext = pool[Math.floor(Math.random() * pool.length)] || filteredTracks[0];
+        playTrack(randomNext.id);
+        return;
+      }
       const idx = filteredTracks.findIndex((t) => t.id === currentTrack.id);
       const nextItem = filteredTracks[(idx + 1) % filteredTracks.length];
       playTrack(nextItem.id);
@@ -426,6 +775,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     genreFilter,
     filteredTracks,
     currentTrack,
+    musicShuffleEnabled,
     entertainment.musicTracks.length,
     playTrack,
     nextTrack,
@@ -626,44 +976,25 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
   return (
     <>
-      {/* Bottom-Right Empty Corner: Compact Draggable Kuromi Con Dấu Orb */}
-      <div
-        className="fixed bottom-3 right-3 z-40 flex items-center gap-1 select-none"
-        style={{
-          transform: `translate3d(${sealOffset.x}px, ${sealOffset.y}px, 0)`,
-        }}
-      >
-        {(sealOffset.x !== 0 || sealOffset.y !== 0) && (
-          <button
-            type="button"
-            onClick={() => setSealOffset({ x: 0, y: 0 })}
-            className="w-5 h-5 rounded-full bg-indigo-950/85 border border-sky-300/60 text-sky-200 text-[10px] font-bold shadow-md hover:bg-indigo-900 cursor-pointer flex items-center justify-center"
-            title="Xếp lại Con Dấu về góc dưới bên phải"
-            aria-label="Xếp lại Con Dấu về góc dưới bên phải"
-          >
-            ↺
-          </button>
-        )}
+      {/* Bottom-Right Corner: Permanently Locked Kuromi Con Dấu Orb */}
+      <div className="fixed bottom-3 right-3 z-40 flex items-center select-none">
         <button
           type="button"
-          onPointerDown={handleSealPointerDown}
-          onPointerMove={handleSealPointerMove}
-          onPointerUp={handleSealPointerUp}
-          onPointerCancel={() => {
-            sealDragRef.current = null;
-          }}
-          className={`group relative touch-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white hover:scale-105 active:scale-95 transition-transform cursor-grab active:cursor-grabbing overflow-visible ${
+          draggable={false}
+          onDragStart={(e) => e.preventDefault()}
+          onClick={handleOpenSealModal}
+          className={`group relative select-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-visible ${
             settings.animationsEnabled ? 'animate-tbgm-seal-orb-bob' : ''
           }`}
           aria-label={
             activeUserAccount
-              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở hoặc kéo để xếp vị trí`
-              : 'Con dấu Ghé tiệm mua bánh — chạm để mở hoặc kéo để xếp vị trí'
+              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở Con Ấn`
+              : 'Con dấu Ghé tiệm mua bánh — chạm để mở'
           }
           title={
             activeUserAccount
-              ? `${activeUserAccount.displayName} · Ghé tiệm mua bánh (chạm để mở hoặc kéo xếp vị trí)`
-              : 'Ghé tiệm mua bánh (chạm để mở hoặc kéo xếp vị trí)'
+              ? `${activeUserAccount.displayName} · Ghé tiệm mua bánh`
+              : 'Ghé tiệm mua bánh'
           }
         >
           {/* Soft Breathing Pastel Glow Halo Behind Orb */}
@@ -704,11 +1035,12 @@ export const FloatingBubbles: React.FC = React.memo(() => {
             <span className="absolute inset-0 bg-white/15 ring-1 ring-inset ring-white/55" />
           </span>
 
-          <span className="relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100 group-hover:scale-105 transition-transform">
+          <span className="pointer-events-none relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100 group-hover:scale-105 transition-transform">
             <img
               src={resolveKuromiSafeAvatar(activeUserAccount?.avatarUrl)}
               alt={activeUserAccount?.displayName || 'Kuromi Con Dấu'}
-              className="w-full h-full object-cover object-[50%_58%] scale-[1.45] brightness-105"
+              draggable={false}
+              className="w-full h-full object-cover object-[50%_58%] scale-[1.45] brightness-105 select-none"
             />
           </span>
         </button>
@@ -1047,6 +1379,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
             type="button"
             onClick={() => {
               setSpiritOpen((v) => !v);
+              setCinemaOpen(false);
               setMusicOpen(false);
             }}
             className="flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bakery-card spirit-corner-bg border border-sky-300 dark:border-sky-600 shadow-md hover:scale-105 transition-transform cursor-pointer"
@@ -1066,7 +1399,552 @@ export const FloatingBubbles: React.FC = React.memo(() => {
           </button>
         </div>
 
-        {/* BOTTOM BUBBLE DIRECTLY BELOW LINH THÚ: 🎵 MÁY NGHE NHẠC */}
+        {/* MIDDLE BUBBLE DIRECTLY ABOVE MÁY NGHE NHẠC: 🎬 RẠP CHIẾU PHIM MINI */}
+        <div className="relative">
+          {(cinemaOpen || cinemaWindowMode) && (
+            <div
+              key="mini-cinema-shell"
+              style={
+                cinemaWindowMode && cinemaWinPos
+                  ? { left: `${cinemaWinPos.x}px`, top: `${cinemaWinPos.y}px` }
+                  : undefined
+              }
+              className={
+                cinemaWindowMode
+                  ? `fixed z-[70] ${
+                      cinemaWinCompact ? 'w-[300px]' : 'w-[410px]'
+                    } max-w-[calc(100vw-1rem)] rounded-2xl mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt p-2.5 shadow-2xl border-2 border-purple-300/85 space-y-2`
+                  : `mb-2 ${
+                      cinemaExpanded ? 'w-[520px]' : 'w-[355px]'
+                    } max-w-[calc(100vw-1.5rem)] max-h-[80vh] overflow-y-auto rounded-3xl mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt p-4 shadow-2xl border-2 border-purple-300/75 space-y-3`
+              }
+            >
+              {/* Header (draggable title bar when in Floating Window Mode) */}
+              <div
+                onPointerDown={handleCinemaWinDragStart}
+                className={`flex items-center justify-between gap-2 border-b border-purple-200/40 ${
+                  cinemaWindowMode
+                    ? 'pb-2 cursor-grab active:cursor-grabbing select-none touch-none'
+                    : 'pb-2.5'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {cinemaWindowMode ? (
+                    <GripHorizontal className="w-4 h-4 shrink-0 opacity-90" />
+                  ) : (
+                    <Film className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="font-display font-bold text-xs sm:text-sm truncate">
+                    {cinemaWindowMode
+                      ? `${activeMovie?.emoji || '🎬'} ${activeMovie?.title || 'Rạp Phim Mini'}`
+                      : 'Rạp Chiếu Phim Mini'}
+                  </span>
+                  {!cinemaWindowMode && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full tbgm-cinema-surface border shrink-0">
+                      {entertainment.watchedMovieIds.length}/{cinemaMovies.length}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {!cinemaWindowMode && isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddMiniMovie((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-bold border cursor-pointer transition-opacity hover:opacity-90 ${
+                        showAddMiniMovie ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                      }`}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Phim</span>
+                    </button>
+                  )}
+
+                  {cinemaWindowMode ? (
+                    <>
+                      {activeMovie && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFavoriteMovie(activeMovie)}
+                          aria-label={
+                            isActiveMovieFavorited
+                              ? 'Bỏ khỏi danh sách yêu thích'
+                              : 'Lưu vào danh sách yêu thích'
+                          }
+                          title={isActiveMovieFavorited ? 'Đã thích' : 'Lưu xem sau'}
+                          className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer hover:opacity-90 ${
+                            isActiveMovieFavorited
+                              ? 'tbgm-cinema-surface-active'
+                              : 'tbgm-cinema-surface'
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3.5 h-3.5 ${isActiveMovieFavorited ? 'fill-current' : ''}`}
+                          />
+                        </button>
+                      )}
+                      {cinemaMovies.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handlePrevMiniMovie}
+                            aria-label="Phim trước"
+                            title="Phim trước"
+                            className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                          >
+                            <SkipBack className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleNextMiniMovie}
+                            aria-label="Phim tiếp theo"
+                            title="Phim tiếp theo"
+                            className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                          >
+                            <SkipForward className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenExternalPip()}
+                        aria-label="Tách cửa sổ ngoài trình duyệt"
+                        title="Tách cửa sổ ngoài tab (PiP)"
+                        className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCinemaWindowMode(false);
+                          setCinemaOpen(true);
+                          setSpiritOpen(false);
+                          setMusicOpen(false);
+                        }}
+                        aria-label="Mở lại giao diện đầy đủ Rạp Phim Mini"
+                        title="Mở lại Rạp Mini"
+                        className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCinemaWindowMode(false);
+                          setCinemaOpen(false);
+                        }}
+                        aria-label="Đóng cửa sổ xem phim"
+                        title="Đóng hẳn"
+                        className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={openCinemaWindowMode}
+                        aria-label="Bật chế độ cửa sổ nổi"
+                        title="Chế độ cửa sổ nổi (thoát giao diện vẫn xem được)"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-bold tbgm-cinema-surface border cursor-pointer hover:opacity-90"
+                      >
+                        <PictureInPicture2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Cửa sổ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenExternalPip()}
+                        aria-label="Tách cửa sổ ngoài tab"
+                        title="Tách cửa sổ ngoài tab (PiP)"
+                        className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCinemaExpanded((v) => !v)}
+                        aria-label={
+                          cinemaExpanded ? 'Thu nhỏ rạp chiếu phim' : 'Phóng to rạp chiếu phim'
+                        }
+                        title={cinemaExpanded ? 'Thu nhỏ' : 'Phóng to'}
+                        className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                      >
+                        {cinemaExpanded ? (
+                          <Minimize2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCinemaOpen(false)}
+                        aria-label="Đóng Rạp Chiếu Phim Mini"
+                        className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Admin Add Movie Form */}
+              {!cinemaWindowMode && isAdmin && showAddMiniMovie && (
+                <form
+                  onSubmit={handleAddMiniMovie}
+                  className="tbgm-cinema-surface rounded-2xl p-3 border space-y-2"
+                >
+                  <div className="text-xs font-bold">Thêm suất chiếu / trailer YouTube</div>
+                  <input
+                    type="text"
+                    required
+                    value={miniMovieTitle}
+                    onChange={(e) => setMiniMovieTitle(e.target.value)}
+                    placeholder="Tên phim / Trailer *"
+                    className="w-full h-9 px-3 rounded-xl border tbgm-cinema-input text-xs outline-none"
+                  />
+                  <input
+                    type="url"
+                    value={miniMovieYt}
+                    onChange={(e) => setMiniMovieYt(e.target.value)}
+                    placeholder="Link YouTube (không bắt buộc)"
+                    className="w-full h-9 px-3 rounded-xl border tbgm-cinema-input text-xs outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={miniMovieDesc}
+                    onChange={(e) => setMiniMovieDesc(e.target.value)}
+                    placeholder="Mô tả ngắn (không bắt buộc)"
+                    className="w-full h-9 px-3 rounded-xl border tbgm-cinema-input text-xs outline-none"
+                  />
+                  <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddMiniMovie(false)}
+                      className="h-8 px-3 rounded-xl text-[11px] font-bold tbgm-cinema-surface border cursor-pointer hover:opacity-90"
+                    >
+                      Huỷ
+                    </button>
+                    <button
+                      type="submit"
+                      className="h-8 px-3.5 rounded-xl text-[11px] font-bold tbgm-cinema-surface-active border cursor-pointer hover:opacity-95"
+                    >
+                      Đăng suất chiếu 🎬
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Active Movie Stage (kept at stable tree position so iframe NEVER reloads when switching Panel <-> Floating Window) */}
+              {activeMovie ? (
+                <div
+                  className={`tbgm-cinema-surface rounded-2xl border ${
+                    cinemaWindowMode ? 'p-2 space-y-2' : 'p-3 space-y-2.5'
+                  }`}
+                >
+                  <div
+                    className={
+                      cinemaWindowMode ? 'hidden' : 'flex items-start justify-between gap-2'
+                    }
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xl shrink-0" aria-hidden="true">
+                        {activeMovie.emoji || '🎬'}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-xs sm:text-sm leading-snug truncate">
+                          {activeMovie.title}
+                        </div>
+                        <div className="text-[11px] opacity-90 truncate">
+                          {activeMovie.genre} · {activeMovie.duration}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFavoriteMovie(activeMovie)}
+                        aria-label={
+                          isActiveMovieFavorited
+                            ? 'Bỏ khỏi phim yêu thích'
+                            : 'Lưu phim yêu thích'
+                        }
+                        title={
+                          isActiveMovieFavorited
+                            ? 'Đã lưu trong danh sách yêu thích'
+                            : 'Lưu để xem sau'
+                        }
+                        className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer hover:opacity-90 ${
+                          isActiveMovieFavorited
+                            ? 'tbgm-cinema-surface-active'
+                            : 'tbgm-cinema-surface'
+                        }`}
+                      >
+                        <Heart
+                          className={`w-3.5 h-3.5 ${isActiveMovieFavorited ? 'fill-current' : ''}`}
+                        />
+                      </button>
+                      {cinemaMovies.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handlePrevMiniMovie}
+                            aria-label="Phim trước"
+                            className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                          >
+                            <SkipBack className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleNextMiniMovie}
+                            aria-label="Phim tiếp theo"
+                            className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                          >
+                            <SkipForward className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {activeMovie.youtubeId ? (
+                    <div
+                      className={`aspect-video w-full rounded-xl overflow-hidden border border-purple-200/45 bg-black ${
+                        isDraggingCinemaWin ? 'pointer-events-none' : ''
+                      }`}
+                    >
+                      <iframe
+                        key={activeMovie.youtubeId}
+                        src={`https://www.youtube.com/embed/${activeMovie.youtubeId}?playsinline=1&rel=0`}
+                        title={activeMovie.title}
+                        className="w-full h-full border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    </div>
+                  ) : (
+                    <div className="rounded-xl p-4 border border-purple-200/35 tbgm-cinema-surface text-center space-y-1">
+                      <div className="text-3xl" aria-hidden="true">
+                        {activeMovie.emoji || '🎬'}
+                      </div>
+                      <div className="text-xs font-bold">Suất chiếu rạp Tiệm Bánh Giấc Mơ</div>
+                      <div className="text-[11px] opacity-90">
+                        Bấm nút bên dưới để xem suất chiếu và nhận vé kỷ niệm
+                      </div>
+                    </div>
+                  )}
+
+                  {!cinemaWindowMode && activeMovie.description && (
+                    <p className="text-[11px] leading-relaxed opacity-95">
+                      {activeMovie.description}
+                    </p>
+                  )}
+
+                  {cinemaWindowMode ? (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextCompact = !cinemaWinCompact;
+                          setCinemaWinCompact(nextCompact);
+                          setCinemaWinPos((prev) =>
+                            prev ? clampCinemaWinPos(prev.x, prev.y, nextCompact) : prev
+                          );
+                        }}
+                        className="h-7 px-2.5 rounded-lg text-[10px] font-bold tbgm-cinema-surface border cursor-pointer hover:opacity-90"
+                      >
+                        {cinemaWinCompact ? 'Cỡ vừa' : 'Thu gọn'}
+                      </button>
+                      <span className="text-[10px] opacity-90 truncate">
+                        Kéo thanh trên để di chuyển
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleWatchMiniMovie(activeMovie)}
+                        className="shrink-0 h-7 px-2.5 rounded-lg text-[10px] font-bold tbgm-cinema-surface-active border inline-flex items-center gap-1 cursor-pointer hover:opacity-95"
+                      >
+                        <Ticket className="w-3 h-3" />
+                        <span>Nhận vé</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="inline-flex items-center gap-1 text-[11px] font-semibold min-w-0 truncate">
+                        <Ticket className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{activeMovie.ticketName}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleWatchMiniMovie(activeMovie)}
+                        className="shrink-0 h-8 px-3 rounded-xl text-[11px] font-bold tbgm-cinema-surface-active border inline-flex items-center gap-1 cursor-pointer hover:opacity-95 transition-opacity"
+                      >
+                        {entertainment.watchedMovieIds.includes(activeMovie.id) ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Xem lại (+Thưởng)</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5" />
+                            <span>Xem & Nhận Vé</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="tbgm-cinema-surface rounded-2xl p-4 border text-center text-xs">
+                  Chưa có suất chiếu nào trong Rạp Chiếu Phim.
+                </div>
+              )}
+
+              {/* Tabs & Movie List (hidden in compact Floating Window Mode) */}
+              {!cinemaWindowMode && cinemaMovies.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCinemaTab('all')}
+                      className={`flex-1 h-8 px-2.5 rounded-xl text-[11px] font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-95 ${
+                        cinemaTab === 'all' ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                      }`}
+                    >
+                      <span>🎬 Tất cả ({cinemaMovies.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCinemaTab('favorites')}
+                      className={`flex-1 h-8 px-2.5 rounded-xl text-[11px] font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-95 ${
+                        cinemaTab === 'favorites'
+                          ? 'tbgm-cinema-surface-active'
+                          : 'tbgm-cinema-surface'
+                      }`}
+                    >
+                      <Heart
+                        className={`w-3.5 h-3.5 ${
+                          favoriteMovies.length > 0 ? 'fill-current' : ''
+                        }`}
+                      />
+                      <span>Yêu thích ({favoriteMovies.length})</span>
+                    </button>
+                  </div>
+
+                  {displayedCinemaMovies.length > 0 ? (
+                    <div className="max-h-44 overflow-y-auto space-y-1.5 pr-0.5">
+                      {displayedCinemaMovies.map((mov) => {
+                        const isSelected = activeMovie?.id === mov.id;
+                        const isWatched = entertainment.watchedMovieIds.includes(mov.id);
+                        const isFav = favoriteMovieSet.has(mov.id);
+                        return (
+                          <div
+                            key={mov.id}
+                            className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border transition-opacity ${
+                              isSelected ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectMiniMovie(mov.id)}
+                              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <span className="text-base shrink-0" aria-hidden="true">
+                                {mov.emoji || '🎬'}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold truncate">{mov.title}</div>
+                                <div className="text-[10px] opacity-90 truncate">
+                                  {mov.youtubeId ? '▶️ YouTube · ' : ''}
+                                  {mov.duration}
+                                  {isWatched ? ' · ✓ Đã xem' : ''}
+                                </div>
+                              </div>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleFavoriteMovie(mov)}
+                                aria-label={
+                                  isFav
+                                    ? `Bỏ ${mov.title} khỏi yêu thích`
+                                    : `Lưu ${mov.title} vào yêu thích`
+                                }
+                                title={isFav ? 'Đã lưu xem sau' : 'Lưu vào yêu thích'}
+                                className={`w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer hover:opacity-90 ${
+                                  isFav ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                                }`}
+                              >
+                                <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMiniMovie(mov.id)}
+                                  aria-label={`Xoá phim ${mov.title}`}
+                                  title="Xoá suất chiếu"
+                                  className="w-7 h-7 rounded-lg tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="tbgm-cinema-surface rounded-2xl p-3.5 border text-center space-y-1">
+                      <div className="text-xs font-bold">Chưa có phim yêu thích nào ❤️</div>
+                      <div className="text-[11px] opacity-90">
+                        Chạm vào biểu tượng trái tim bên cạnh phim để lưu lại xem sau nhé!
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (cinemaWindowMode) {
+                setCinemaWindowMode(false);
+                setCinemaOpen(true);
+                setSpiritOpen(false);
+                setMusicOpen(false);
+                return;
+              }
+              setCinemaOpen((v) => !v);
+              setSpiritOpen(false);
+              setMusicOpen(false);
+            }}
+            className="flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt border border-purple-300/80 shadow-md hover:scale-105 transition-transform cursor-pointer"
+            aria-label="Mở bong bóng Rạp Chiếu Phim Mini"
+          >
+            <span
+              className={`text-sm sm:text-base ${cinemaWindowMode ? 'animate-pulse' : ''}`}
+              aria-hidden="true"
+            >
+              🎬
+            </span>
+            <div className="text-left leading-tight max-w-[135px]">
+              <div className="text-[11px] font-bold truncate">
+                {cinemaWindowMode ? 'Đang mở Cửa sổ' : 'Rạp Phim Mini'}
+              </div>
+              <div className="hidden sm:block text-[10px] opacity-90 truncate">
+                {activeMovie
+                  ? activeMovie.title
+                  : favoriteMovies.length > 0
+                    ? `❤️ ${favoriteMovies.length} phim đã lưu`
+                    : `${cinemaMovies.length} suất chiếu`}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {/* BOTTOM BUBBLE DIRECTLY BELOW RẠP PHIM MINI: 🎵 MÁY NGHE NHẠC */}
         <div className="relative">
           {/* Persistent Music Panel: stays mounted off-screen when collapsed so audio/YouTube NEVER resets */}
           <div
@@ -1147,6 +2025,9 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               )}
 
+              {/* Built-in Mini Sweet Melody Player (6 curated sweet melodies for editing & relaxing) */}
+              <SweetMiniMusicBar variant="panel" />
+
               {/* Auto-play on website entry toggle */}
               <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/80 dark:border-pink-800/70 flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1157,7 +2038,9 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     {autoPlayMusic
                       ? musicAwaitingInteraction && isPlayingMusic
                         ? 'Chạm bất kỳ đâu để mở âm thanh ngay'
-                        : 'Đang bật tự động chạy nhạc nền'
+                        : musicShuffleEnabled
+                          ? 'Đang bật — tự động xào bài ngẫu nhiên'
+                          : 'Đang bật tự động chạy nhạc nền'
                       : 'Đang tắt — chỉ phát khi bấm Play'}
                   </div>
                 </div>
@@ -1278,19 +2161,36 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 )}
               </div>
 
-              {/* Permanent Auto-Next status bar */}
+              {/* Shuffle / Random Playback Toggle */}
               <div className="mt-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/80 dark:border-pink-800/70 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
-                    🔁 Tự động chuyển bài
+                    🔀 Xào phát ngẫu nhiên
                   </div>
                   <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
-                    Hết 1 bài tự động sang bài tiếp theo
+                    {musicShuffleEnabled
+                      ? 'Vào web & qua bài tự chọn ngẫu nhiên không lặp'
+                      : 'Đang tắt — phát lần lượt từ #01 theo danh sách'}
                   </div>
                 </div>
-                <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                  Luôn bật
-                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={musicShuffleEnabled}
+                  aria-label="Bật hoặc tắt chế độ xào phát nhạc ngẫu nhiên"
+                  onClick={() => setMusicShuffleEnabled(!musicShuffleEnabled)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    musicShuffleEnabled
+                      ? 'bg-[var(--tbgm-primary)]'
+                      : 'bg-pink-200 dark:bg-rose-900/80'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      musicShuffleEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
               </div>
 
               {/* Admin-only Permanent Delete Mode Banner (Preset & Custom Tracks) */}
@@ -1478,7 +2378,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                         onLoad={() => {
                           registerYoutubeListener();
                           sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
-                          if (isPlayingMusic) {
+                          if (isPlayingMusic && !sealBgmActive) {
+                            sendYoutubeCommand('unMute');
                             sendYoutubeCommand('playVideo');
                           } else {
                             sendYoutubeCommand('pauseVideo');
@@ -1515,9 +2416,27 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                         type="button"
                         onClick={nextTrack}
                         className="w-7 h-7 rounded-full border border-pink-200 dark:border-pink-700 bg-white/80 dark:bg-black/30 inline-flex items-center justify-center hover:bg-white cursor-pointer"
-                        aria-label="Bài tiếp theo"
+                        aria-label={musicShuffleEnabled ? 'Xào bài ngẫu nhiên tiếp theo' : 'Bài tiếp theo'}
                       >
                         <SkipForward className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMusicShuffleEnabled(!musicShuffleEnabled)}
+                        aria-pressed={musicShuffleEnabled}
+                        title={
+                          musicShuffleEnabled
+                            ? 'Đang bật xào nhạc ngẫu nhiên (Bấm để tắt)'
+                            : 'Đang phát tuần tự (Bấm để bật xào nhạc ngẫu nhiên)'
+                        }
+                        aria-label="Xào phát nhạc ngẫu nhiên"
+                        className={`w-7 h-7 rounded-full border inline-flex items-center justify-center cursor-pointer transition-colors ${
+                          musicShuffleEnabled
+                            ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
+                            : 'border-pink-200 dark:border-pink-700 bg-white/80 dark:bg-black/30 text-[var(--tbgm-muted)] hover:bg-white'
+                        }`}
+                      >
+                        <Shuffle className="w-3 h-3" />
                       </button>
                     </div>
                     <div className="flex items-center gap-1.5 w-28">
@@ -1668,6 +2587,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               const nextOpen = !musicOpen;
               setMusicOpen(nextOpen);
               setSpiritOpen(false);
+              setCinemaOpen(false);
               if (nextOpen) {
                 void refreshSharedMusicTracks();
               } else {
@@ -1679,25 +2599,37 @@ export const FloatingBubbles: React.FC = React.memo(() => {
             aria-label="Mở bong bóng Máy Nghe Nhạc"
           >
             <span
-              className={`text-sm sm:text-base ${isPlayingMusic && !musicAwaitingInteraction ? 'animate-pulse' : ''}`}
+              className={`text-sm sm:text-base ${
+                (isPlayingMusic && !musicAwaitingInteraction) || sweetMini.isPlaying
+                  ? 'animate-pulse'
+                  : ''
+              }`}
               aria-hidden="true"
             >
-              {!isPlayingMusic && isMusicSleepingUntil6am ? '🌙' : '🎵'}
+              {sweetMini.isPlaying
+                ? sweetMini.currentTrack.emoji
+                : !isPlayingMusic && isMusicSleepingUntil6am
+                  ? '🌙'
+                  : '🎵'}
             </span>
             <div className="text-left leading-tight max-w-[135px]">
               <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
-                {isPlayingMusic
-                  ? musicAwaitingInteraction
-                    ? 'Chạm để phát'
-                    : 'Đang phát'
-                  : isMusicSleepingUntil6am
-                    ? 'Chờ 06:00 mở'
-                    : 'Máy Nghe Nhạc'}
+                {sweetMini.isPlaying
+                  ? 'Nhạc ngọt ngào'
+                  : isPlayingMusic
+                    ? musicAwaitingInteraction
+                      ? 'Chạm để phát'
+                      : 'Đang phát'
+                    : isMusicSleepingUntil6am
+                      ? 'Chờ 06:00 mở'
+                      : 'Máy Nghe Nhạc'}
               </div>
               <div className="hidden sm:block text-[10px] text-[var(--tbgm-text)]/75 truncate">
-                {!isPlayingMusic && isMusicSleepingUntil6am
-                  ? `Tự bật 06:00 (${sleepRemainingLabel})`
-                  : currentTrack?.title || 'Nhạc nền tiệm bánh'}
+                {sweetMini.isPlaying
+                  ? sweetMini.currentTrack.title
+                  : !isPlayingMusic && isMusicSleepingUntil6am
+                    ? `Tự bật 06:00 (${sleepRemainingLabel})`
+                    : currentTrack?.title || 'Nhạc nền tiệm bánh'}
               </div>
             </div>
           </button>

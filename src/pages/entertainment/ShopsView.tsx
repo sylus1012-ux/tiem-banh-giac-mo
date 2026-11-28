@@ -668,39 +668,41 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
       {activeShop === 'shop-avatar-frame' ? (
         <div className="space-y-5">
           {/* Equipped Frame Preview, Device Avatar Upload & Collection Counter */}
-          <section className="bakery-card rounded-3xl p-4 sm:p-5 border border-[var(--tbgm-border)] flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <EquippedAvatarWithFrame
-                frameId={entertainment.equippedAvatarFrameId}
-                avatarSrc={hasCustomAvatarImage ? settings.profile?.avatar : undefined}
-                avatarEmoji={
-                  !hasCustomAvatarImage ? settings.profile?.avatar || '🧁' : '🧁'
-                }
-                sizeClass="w-20 h-20 sm:w-24 sm:h-24"
-                alt={settings.profile?.displayName || 'Chủ Tiệm'}
-              />
-              <div className="min-w-0 space-y-1">
+          <section className="bakery-card rounded-3xl p-4 sm:p-5 border border-[var(--tbgm-border)] flex flex-col md:flex-row items-center justify-between gap-4 overflow-hidden w-full">
+            <div className="w-full md:flex-1 flex flex-col sm:flex-row items-center sm:items-start gap-3.5 sm:gap-4 min-w-0 text-center sm:text-left">
+              <div className="shrink-0 p-1.5">
+                <EquippedAvatarWithFrame
+                  frameId={entertainment.equippedAvatarFrameId}
+                  avatarSrc={hasCustomAvatarImage ? settings.profile?.avatar : undefined}
+                  avatarEmoji={
+                    !hasCustomAvatarImage ? settings.profile?.avatar || '🧁' : '🧁'
+                  }
+                  sizeClass="w-20 h-20 sm:w-24 sm:h-24"
+                  alt={settings.profile?.displayName || 'Chủ Tiệm'}
+                />
+              </div>
+              <div className="w-full flex-1 min-w-0 space-y-1.5">
                 <button
                   type="button"
                   onClick={() => setFrameGameTab('owned')}
-                  className="text-xs font-extrabold tbgm-permanent-black inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 cursor-pointer transition-colors"
+                  className="max-w-full text-xs font-extrabold tbgm-permanent-black inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 cursor-pointer transition-colors"
                   title="Xem toàn bộ khung đã mua"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                  <span>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span className="break-words">
                     Bộ sưu tập: {ownedFramesSet.size}/{AVATAR_FRAMES.length} khung vĩnh viễn
                   </span>
                 </button>
-                <h2 className="font-display font-bold text-base sm:text-lg truncate">
+                <h2 className="font-display font-bold text-base sm:text-lg leading-snug break-words">
                   {equippedFrame ? equippedFrame.name : 'Chưa trang bị khung Avatar'}
                 </h2>
-                <p className="text-xs text-[var(--tbgm-muted)]">
+                <p className="text-xs text-[var(--tbgm-muted)] leading-relaxed break-words">
                   Giá từ <strong className="tbgm-permanent-black">1.500 trở lên</strong>, áp dụng thanh toán vĩnh viễn cho cả 3 loại tiền <strong className="tbgm-permanent-black">Dream, Candy &amp; Star</strong>. Ảnh Avatar tải từ máy cũng được lưu vĩnh viễn.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 shrink-0">
+            <div className="w-full md:w-auto flex flex-wrap items-center justify-center md:justify-end gap-2 shrink-0">
               <input
                 ref={avatarUploadRef}
                 type="file"

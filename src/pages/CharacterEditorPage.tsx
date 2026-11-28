@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import { SweetMiniMusicBar } from '../components/SweetMiniMusicBar';
 import { createDefaultOpenWorldData, createEmptyCharacter } from '../data/presets';
 import { dbService } from '../services/db';
 import {
@@ -59,6 +60,34 @@ const SINGLE_SECTIONS = [
   { id: 'greetings', label: '9. Tin nhắn mở đầu' },
   { id: 'rules-tags', label: '10. Quy tắc, Tag & Ghi chú' },
 ] as const;
+
+const NP_AUDIO_SECTIONS = [
+  { id: 'ow-mechanics', label: '1. Cơ chế & Trạng thái RPG' },
+  { id: 'soul', label: '2. Linh Hồn & Prompt' },
+  { id: 'greetings', label: '3. Tin nhắn mở đầu' },
+  { id: 'rules-tags', label: '4. Quy tắc, Tag & Ghi chú' },
+] as const;
+
+const HIDDEN_NP_AUDIO_SECTION_IDS: readonly string[] = [
+  'basic',
+  'appearance',
+  'personality',
+  'speech',
+  'backstory',
+  'relationships',
+];
+
+function isNpOrAudioCharacter(char: Pick<Character, 'charMode' | 'genre' | 'tags'>): boolean {
+  if (char.charMode === 'open_world') return false;
+  const genreNorm = (char.genre || '').trim().toLowerCase();
+  if (genreNorm === 'np' || genreNorm === 'audio') return true;
+  const tags = Array.isArray(char.tags) ? char.tags : [];
+  return (
+    characterHasTag(tags, 'NP') ||
+    characterHasTag(tags, 'Audio') ||
+    tags.some((t) => /^(?:np|audio|np\s*\/?\s*audio)$/i.test(t.trim()))
+  );
+}
 
 const OPEN_WORLD_SECTIONS = [
   { id: 'ow-overview', label: '1. Tổng quan & Ảnh bìa' },
@@ -318,12 +347,19 @@ export const CharacterEditorPage: React.FC = () => {
   );
 
   const activeMode: CharacterMode = form.charMode === 'open_world' ? 'open_world' : 'single';
-  const [activeSection, setActiveSection] = useState<SectionId>(() =>
-    editingExisting &&
-    (editingExisting.charMode === 'open_world' || editingExisting.genre === 'Open World')
-      ? 'ow-overview'
-      : 'basic'
-  );
+  const isNpAudioChar = useMemo(() => isNpOrAudioCharacter(form), [form]);
+  const [activeSection, setActiveSection] = useState<SectionId>(() => {
+    if (
+      editingExisting &&
+      (editingExisting.charMode === 'open_world' || editingExisting.genre === 'Open World')
+    ) {
+      return 'ow-overview';
+    }
+    if (editingExisting && isNpOrAudioCharacter(editingExisting)) {
+      return 'ow-mechanics';
+    }
+    return 'basic';
+  });
   const [validationError, setValidationError] = useState<string | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [pendingDraft, setPendingDraft] = useState<Character | null>(null);
@@ -357,6 +393,13 @@ export const CharacterEditorPage: React.FC = () => {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [openingRetryCountdown]);
+
+  // Automatically jump away from hidden sections 1-6 whenever character is NP / Audio
+  useEffect(() => {
+    if (isNpAudioChar && HIDDEN_NP_AUDIO_SECTION_IDS.includes(activeSection)) {
+      setActiveSection('ow-mechanics');
+    }
+  }, [isNpAudioChar, activeSection]);
 
   const [isDraggingAvatar, setIsDraggingAvatar] = useState(false);
   const [repositionModalOpen, setRepositionModalOpen] = useState(false);
@@ -651,7 +694,13 @@ export const CharacterEditorPage: React.FC = () => {
     if (editingExisting) {
       const hydrated = hydrateCharacterForm(editingExisting);
       setForm(hydrated);
-      setActiveSection(hydrated.charMode === 'open_world' ? 'ow-overview' : 'basic');
+      setActiveSection(
+        hydrated.charMode === 'open_world'
+          ? 'ow-overview'
+          : isNpOrAudioCharacter(hydrated)
+            ? 'ow-mechanics'
+            : 'basic'
+      );
       setPendingDraft(null);
     } else {
       setForm(createEmptyCharacter());
@@ -678,35 +727,71 @@ export const CharacterEditorPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [form, isAdmin, editingExisting]);
 
-  const handleSwitchMainTab = (mode: CharacterMode) => {
-    if (mode === activeMode) return;
+  const handleSwitchMainTab = (targetTab: 'single' | 'np_audio' | 'open_world') => {
     setValidationError(null);
-    setForm((prev) => {
-      const nextTags =
-        mode === 'open_world' && !prev.tags.includes('Open World')
+    if (targetTab === 'open_world') {
+      if (activeMode === 'open_world') return;
+      setForm((prev) => {
+        const nextTags = !prev.tags.includes('Open World')
           ? [...prev.tags, 'Open World']
           : prev.tags;
-      const nextGenre =
-        mode === 'open_world' && (!prev.genre || prev.genre === 'Fantasy')
-          ? 'Open World'
-          : mode === 'single' && prev.genre === 'Open World' && !editingExisting
-            ? 'Fantasy'
+        const nextGenre =
+          !prev.genre || prev.genre === 'Fantasy' ? 'Open World' : prev.genre;
+        return {
+          ...prev,
+          charMode: 'open_world',
+          genre: nextGenre,
+          emoji: prev.emoji === '🧁' || prev.emoji === '💐' ? '🌍' : prev.emoji,
+          tags: nextTags,
+          openWorldData: prev.openWorldData || createDefaultOpenWorldData(),
+        };
+      });
+      setActiveSection('ow-overview');
+      return;
+    }
+
+    if (targetTab === 'np_audio') {
+      setForm((prev) => {
+        const cleanedTags = prev.tags.filter((t) => t !== 'Open World');
+        const hasNpOrAudio =
+          characterHasTag(cleanedTags, 'NP') || characterHasTag(cleanedTags, 'Audio');
+        const nextTags = hasNpOrAudio ? cleanedTags : [...cleanedTags, 'NP'];
+        const nextGenre =
+          !prev.genre || prev.genre === 'Fantasy' || prev.genre === 'Open World'
+            ? 'NP'
             : prev.genre;
+        return {
+          ...prev,
+          charMode: 'single',
+          genre: nextGenre,
+          emoji: prev.emoji === '🌍' || prev.emoji === '🧁' ? '💐' : prev.emoji,
+          tags: nextTags,
+          openWorldData: prev.openWorldData || createDefaultOpenWorldData(),
+        };
+      });
+      setActiveSection('ow-mechanics');
+      return;
+    }
+
+    // targetTab === 'single' (regular 10-section single character)
+    setForm((prev) => {
+      const nextTags = prev.tags.filter(
+        (t) => !/^(?:np|audio|np\s*\/?\s*audio)$/i.test(t.trim())
+      );
+      const nextGenre =
+        prev.genre === 'Open World' || /^(?:np|audio)$/i.test((prev.genre || '').trim())
+          ? 'Fantasy'
+          : prev.genre;
       return {
         ...prev,
-        charMode: mode,
+        charMode: 'single',
         genre: nextGenre,
-        emoji:
-          mode === 'open_world' && prev.emoji === '🧁'
-            ? '🌍'
-            : mode === 'single' && prev.emoji === '🌍'
-              ? '🧁'
-              : prev.emoji,
+        emoji: prev.emoji === '🌍' || prev.emoji === '💐' ? '🧁' : prev.emoji,
         tags: nextTags,
         openWorldData: prev.openWorldData || createDefaultOpenWorldData(),
       };
     });
-    setActiveSection(mode === 'open_world' ? 'ow-overview' : 'basic');
+    setActiveSection('basic');
   };
 
   const handleSave = useCallback(async () => {
@@ -717,7 +802,13 @@ export const CharacterEditorPage: React.FC = () => {
           ? 'Open World cần có tên thế giới / tên bot trước khi lưu nhé!'
           : 'Nhân vật cần có một cái tên trước khi lên kệ bánh nhé!'
       );
-      setActiveSection(activeMode === 'open_world' ? 'ow-overview' : 'basic');
+      setActiveSection(
+        activeMode === 'open_world'
+          ? 'ow-overview'
+          : isNpAudioChar
+            ? 'ow-mechanics'
+            : 'basic'
+      );
       return;
     }
 
@@ -745,16 +836,18 @@ export const CharacterEditorPage: React.FC = () => {
     const ok = await saveCharacter(
       payload,
       editingExisting
-        ? `Cập nhật hồ sơ (${activeMode === 'open_world' ? 'Open World' : 'Char lẻ'})`
+        ? `Cập nhật hồ sơ (${activeMode === 'open_world' ? 'Open World' : isNpAudioChar ? 'Char NP / Audio' : 'Char lẻ'})`
         : activeMode === 'open_world'
           ? 'Nướng thế giới Open World mới'
-          : 'Nướng Char lẻ mới'
+          : isNpAudioChar
+            ? 'Nướng Char NP / Audio mới'
+            : 'Nướng Char lẻ mới'
     );
     if (ok) {
       if (!editingExisting) await dbService.saveEditorDraft(null);
       openCharacterDetail(payload.id);
     }
-  }, [form, activeMode, editingExisting, saveCharacter, openCharacterDetail]);
+  }, [form, activeMode, isNpAudioChar, editingExisting, saveCharacter, openCharacterDetail]);
 
   // Ctrl/Cmd + S shortcut
   useEffect(() => {
@@ -888,7 +981,12 @@ export const CharacterEditorPage: React.FC = () => {
     });
   };
 
-  const currentSections = activeMode === 'open_world' ? OPEN_WORLD_SECTIONS : SINGLE_SECTIONS;
+  const currentSections =
+    activeMode === 'open_world'
+      ? OPEN_WORLD_SECTIONS
+      : isNpAudioChar
+        ? NP_AUDIO_SECTIONS
+        : SINGLE_SECTIONS;
 
   return (
     <div className="space-y-5 pb-20">
@@ -900,7 +998,9 @@ export const CharacterEditorPage: React.FC = () => {
               ? `Trang trí lại: ${editingExisting.name}`
               : activeMode === 'open_world'
                 ? 'Tạo Bot Open World Mới'
-                : 'Nướng Char Lẻ Mới'}
+                : isNpAudioChar
+                  ? 'Nướng Char NP / Audio Mới'
+                  : 'Nướng Char Lẻ Mới'}
           </h1>
           <div className="text-xs text-[var(--tbgm-muted)] mt-0.5 flex flex-wrap items-center gap-2">
             <span>Nhấn Ctrl/Cmd + S để cất vào tiệm nhanh</span>
@@ -926,26 +1026,29 @@ export const CharacterEditorPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2 PRIMARY TABS: CHAR LẺ vs OPEN WORLD */}
+      {/* Mini Sweet Melody Player right inside Character Editor */}
+      <SweetMiniMusicBar variant="editor" />
+
+      {/* 3 PRIMARY TABS: CHAR LẺ vs CHAR NP / AUDIO vs OPEN WORLD */}
       <div
         role="tablist"
         aria-label="Chọn loại hồ sơ nhân vật"
-        className="grid grid-cols-2 gap-3"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-3"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={activeMode === 'single'}
+          aria-selected={activeMode === 'single' && !isNpAudioChar}
           onClick={() => handleSwitchMainTab('single')}
           className={`p-3.5 sm:p-4 rounded-3xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 ${
-            activeMode === 'single'
+            activeMode === 'single' && !isNpAudioChar
               ? 'border-[var(--tbgm-primary)] bg-[var(--tbgm-primary)] text-white shadow-md'
               : 'bakery-card border-[var(--tbgm-border)] hover:border-[var(--tbgm-primary)]'
           }`}
         >
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-              activeMode === 'single'
+              activeMode === 'single' && !isNpAudioChar
                 ? 'bg-white/20 text-white'
                 : 'bg-rose-100/80 dark:bg-rose-950/60 text-[var(--tbgm-primary)]'
             }`}
@@ -958,10 +1061,48 @@ export const CharacterEditorPage: React.FC = () => {
             </div>
             <div
               className={`text-[11px] sm:text-xs mt-0.5 truncate ${
-                activeMode === 'single' ? 'text-white/85' : 'text-[var(--tbgm-muted)]'
+                activeMode === 'single' && !isNpAudioChar
+                  ? 'text-white/85'
+                  : 'text-[var(--tbgm-muted)]'
               }`}
             >
-              1 nhân vật chatbot độc lập
+              1 nhân vật độc lập (Mục 1–10)
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeMode === 'single' && isNpAudioChar}
+          onClick={() => handleSwitchMainTab('np_audio')}
+          className={`p-3.5 sm:p-4 rounded-3xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 ${
+            activeMode === 'single' && isNpAudioChar
+              ? 'border-[var(--tbgm-primary)] bg-[var(--tbgm-primary)] text-white shadow-md'
+              : 'bakery-card border-[var(--tbgm-border)] hover:border-[var(--tbgm-primary)]'
+          }`}
+        >
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              activeMode === 'single' && isNpAudioChar
+                ? 'bg-white/20 text-white'
+                : 'bg-rose-100/80 dark:bg-rose-950/60 text-[var(--tbgm-primary)]'
+            }`}
+          >
+            <Users className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-display font-bold text-sm sm:text-base leading-tight">
+              Char NP / Audio
+            </div>
+            <div
+              className={`text-[11px] sm:text-xs mt-0.5 truncate ${
+                activeMode === 'single' && isNpAudioChar
+                  ? 'text-white/85'
+                  : 'text-[var(--tbgm-muted)]'
+              }`}
+            >
+              Ẩn mục 1–6 · Chỉ gồm 4 mục 1–4
             </div>
           </div>
         </button>
@@ -1006,14 +1147,25 @@ export const CharacterEditorPage: React.FC = () => {
         <div className="p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-3 text-sm">
           <span>
             🧁 Bạn có một bản nháp chưa hoàn tất ({pendingDraft.name || 'Chưa đặt tên'} ·{' '}
-            {pendingDraft.charMode === 'open_world' ? 'Open World' : 'Char lẻ'}). Khôi phục không?
+            {pendingDraft.charMode === 'open_world'
+              ? 'Open World'
+              : isNpOrAudioCharacter(pendingDraft)
+                ? 'Char NP / Audio'
+                : 'Char lẻ'}
+            ). Khôi phục không?
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 setForm(pendingDraft);
-                setActiveSection(pendingDraft.charMode === 'open_world' ? 'ow-overview' : 'basic');
+                setActiveSection(
+                  pendingDraft.charMode === 'open_world'
+                    ? 'ow-overview'
+                    : isNpOrAudioCharacter(pendingDraft)
+                      ? 'ow-mechanics'
+                      : 'basic'
+                );
                 setPendingDraft(null);
                 pushToast('Đã khôi phục bản nháp!', 'success');
               }}
@@ -1245,6 +1397,198 @@ export const CharacterEditorPage: React.FC = () => {
         </div>
       )}
 
+      {/* Compact Card for NP / Audio Characters (since Sections 1-6 are permanently hidden) */}
+      {activeMode === 'single' && isNpAudioChar && (
+        <div className="bakery-card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-base sm:text-lg flex items-center gap-2">
+                <span>💐🎧</span>
+                <span>Thẻ Bánh Char NP / Audio (Đã Ẩn Hoàn Toàn Mục 1–6 · Đánh Số Lại Mục 1–4)</span>
+              </h2>
+              <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
+                Điền nhanh Tên thẻ bánh, Ảnh bìa &amp; Link GGAI tại đây — bên dưới chỉ hiển thị 4 mục chính (1. Cơ chế &amp; Trạng thái RPG · 2. Linh Hồn &amp; Prompt · 3. Tin nhắn mở đầu · 4. Quy tắc, Tag &amp; Ghi chú).
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Avatar upload & drag reposition */}
+            <div className="lg:col-span-4 p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-rose-50/40 dark:bg-rose-950/20 flex items-center gap-3.5">
+              <div
+                onPointerDown={handleAvatarPointerDown}
+                onPointerMove={handleAvatarPointerMove}
+                onPointerUp={handleAvatarPointerUp}
+                className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-rose-200 dark:border-rose-800 bg-white dark:bg-black/30 shrink-0 flex items-center justify-center relative cursor-grab active:cursor-grabbing select-none group"
+                title="Kéo trực tiếp trên ảnh để căn chỉnh"
+              >
+                {form.avatar ? (
+                  <img
+                    src={form.avatar}
+                    alt="Ảnh đại diện NP/Audio"
+                    referrerPolicy="no-referrer"
+                    style={{ objectPosition: form.avatarPosition || 'center top' }}
+                    className={`w-full h-full object-${form.avatarFit || 'cover'} pointer-events-none`}
+                  />
+                ) : (
+                  <span className="text-3xl">{form.emoji || '💐'}</span>
+                )}
+              </div>
+              <div className="space-y-2 min-w-0 flex-1">
+                <div className="text-xs font-bold">Ảnh bìa Char NP / Audio</div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="h-8 px-3 rounded-full text-[11px] font-bold bakery-btn-primary inline-flex items-center gap-1 cursor-pointer">
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>{form.avatar ? 'Đổi ảnh' : 'Tải ảnh'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarFile}
+                      className="hidden"
+                    />
+                  </label>
+                  {form.avatar && (
+                    <button
+                      type="button"
+                      onClick={() => setRepositionModalOpen(true)}
+                      className="h-8 px-2.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 cursor-pointer"
+                    >
+                      🎯 Căn ảnh
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Name + Genre/Visibility + Short description */}
+            <div className="lg:col-span-8 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <FieldInput
+                    label="Tên Char NP / Audio"
+                    required
+                    value={form.name}
+                    onChange={(v) => setForm({ ...form, name: v })}
+                    placeholder="Nhập tên thẻ bánh NP / Audio..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Trạng thái &amp; Hiển thị</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={form.status}
+                      onChange={(e) =>
+                        setForm({ ...form, status: e.target.value as Character['status'] })
+                      }
+                      className="h-10 px-2 rounded-2xl border border-[var(--tbgm-border)] bg-white/90 dark:bg-black/25 text-xs font-bold"
+                    >
+                      <option value="Hoàn chỉnh">Hoàn chỉnh</option>
+                      <option value="Bản nháp">Bản nháp</option>
+                    </select>
+                    <select
+                      value={form.visibility}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          visibility: e.target.value as Character['visibility'],
+                        })
+                      }
+                      className="h-10 px-2 rounded-2xl border border-[var(--tbgm-border)] bg-white/90 dark:bg-black/25 text-xs font-bold"
+                    >
+                      <option value="public">Công khai</option>
+                      <option value="private">Riêng tư</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <AutoTextarea
+                label="Mô tả ngắn hiển thị trên thẻ bánh (tùy chọn)"
+                value={form.description}
+                onChange={(v) => setForm({ ...form, description: v })}
+                placeholder="Giới thiệu ngắn gọn về kịch bản NP / Audio..."
+                rows={2}
+              />
+            </div>
+          </div>
+
+          {/* GGAI Roleplay Links */}
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-display font-bold text-sm flex items-center gap-1.5">
+                <Link2 className="w-4 h-4 text-[var(--tbgm-primary)]" />
+                <span>Link Truy Cập GGAI</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['BL', 'BG', 'GL', 'GB'] as const).map((rt) => {
+                  const active =
+                    characterHasTag(form.tags, rt) ||
+                    characterHasTag(form.tags, `Only ${rt}`);
+                  return (
+                    <button
+                      key={rt}
+                      type="button"
+                      onClick={() => toggleRouteTagForLinks(rt)}
+                      className={`px-2.5 h-7 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                          : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-[var(--tbgm-muted)] hover:border-[var(--tbgm-primary)]'
+                      }`}
+                    >
+                      {rt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              className={`grid grid-cols-1 ${
+                visibleGgaiSlots.length === 1 ? '' : 'sm:grid-cols-2'
+              } gap-2.5`}
+            >
+              {visibleGgaiSlots.map((slot, idx) => {
+                const rawVal = ggaiLinks[slot.key] || '';
+                const safeUrl = sanitizeExternalHttpUrl(rawVal);
+                const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
+                const spanFull = visibleGgaiSlots.length === 3 && idx === 2;
+                return (
+                  <div key={slot.key} className={spanFull ? 'sm:col-span-2' : ''}>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-xs font-bold text-[var(--tbgm-text)] inline-flex items-center gap-1">
+                        <span>{slot.emoji}</span>
+                        <span>{slot.label}</span>
+                      </label>
+                      {safeUrl && (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>Mở thử</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    <input
+                      type="url"
+                      value={rawVal}
+                      onChange={(e) => updateGgaiLink(slot.key, e.target.value)}
+                      placeholder={slot.placeholder}
+                      className={`w-full h-9 px-3 rounded-xl border bg-white/90 dark:bg-black/30 text-xs focus:outline-none ${
+                        hasInvalid
+                          ? 'border-rose-500 focus:border-rose-600'
+                          : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Split: Sub-Section Sidebar + Active Form */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <nav className="lg:col-span-3 bakery-card rounded-3xl p-2.5 flex lg:flex-col gap-1 overflow-x-auto lg:sticky lg:top-20">
@@ -1267,9 +1611,9 @@ export const CharacterEditorPage: React.FC = () => {
         {/* Active Form Content */}
         <div className="lg:col-span-9 bakery-card rounded-3xl p-5 sm:p-6 space-y-5">
           {/* ================================================================ */}
-          {/* TAB 1 (CHAR LẺ) — SECTIONS                                      */}
+          {/* TAB 1 (CHAR LẺ) — SECTIONS 1-6 (HIDDEN WHEN NP / AUDIO)          */}
           {/* ================================================================ */}
-          {activeMode === 'single' && activeSection === 'basic' && (
+          {activeMode === 'single' && !isNpAudioChar && activeSection === 'basic' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-xl">
@@ -1551,7 +1895,7 @@ export const CharacterEditorPage: React.FC = () => {
             </div>
           )}
 
-          {activeMode === 'single' && activeSection === 'appearance' && (
+          {activeMode === 'single' && !isNpAudioChar && activeSection === 'appearance' && (
             <div className="space-y-5">
               <h2 className="font-display font-bold text-xl">Char lẻ — Ngoại Hình & Ảnh Đại Diện</h2>
 
@@ -1692,7 +2036,7 @@ export const CharacterEditorPage: React.FC = () => {
             </div>
           )}
 
-          {activeMode === 'single' && activeSection === 'personality' && (
+          {activeMode === 'single' && !isNpAudioChar && activeSection === 'personality' && (
             <div className="space-y-4">
               <h2 className="font-display font-bold text-xl">Char lẻ — Tính Cách Chi Tiết</h2>
               <AutoTextarea label="Tính cách tổng quát" value={form.personality.summary} onChange={(v) => setForm({ ...form, personality: { ...form.personality, summary: v } })} />
@@ -1718,7 +2062,7 @@ export const CharacterEditorPage: React.FC = () => {
             </div>
           )}
 
-          {activeMode === 'single' && activeSection === 'speech' && (
+          {activeMode === 'single' && !isNpAudioChar && activeSection === 'speech' && (
             <div className="space-y-4">
               <h2 className="font-display font-bold text-xl">Char lẻ — Giọng Nói & Cách Giao Tiếp</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1807,7 +2151,7 @@ export const CharacterEditorPage: React.FC = () => {
             </div>
           )}
 
-          {activeMode === 'single' && activeSection === 'backstory' && (
+          {activeMode === 'single' && !isNpAudioChar && activeSection === 'backstory' && (
             <div className="space-y-4">
               <h2 className="font-display font-bold text-xl">Char lẻ — Câu Chuyện Phía Sau</h2>
               <AutoTextarea label="Quá khứ" value={form.backstory.past} onChange={(v) => setForm({ ...form, backstory: { ...form.backstory, past: v } })} rows={4} />
@@ -1825,7 +2169,7 @@ export const CharacterEditorPage: React.FC = () => {
             </div>
           )}
 
-          {activeMode === 'single' && activeSection === 'relationships' && (
+          {activeMode === 'single' && !isNpAudioChar && activeSection === 'relationships' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-bold text-xl">Char lẻ — Danh Sách Quan Hệ</h2>

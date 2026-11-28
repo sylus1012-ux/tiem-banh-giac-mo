@@ -7,6 +7,7 @@ import { Sidebar } from './components/Sidebar';
 import { FloatingBubbles } from './components/FloatingBubbles';
 import { ToastContainer } from './components/ToastContainer';
 import { SweetMissionCelebration } from './components/SweetMissionCelebration';
+import { FriendshipCakeNotifier } from './components/FriendshipCakeNotifier';
 import { SparkleMagicOverlay } from './components/SparkleMagicOverlay';
 import { HomePage } from './pages/HomePage';
 import type { AppRoute } from './types';
@@ -114,6 +115,16 @@ const SettingsBackupPage = lazyWithRetry(() =>
 const EntertainmentHubPage = lazyWithRetry(() =>
   import('./pages/entertainment/EntertainmentHubPage').then((m) => ({
     default: m.EntertainmentHubPage,
+  }))
+);
+const SweetTeaLoungePage = lazyWithRetry(() =>
+  import('./pages/SweetTeaLoungePage').then((m) => ({
+    default: m.SweetTeaLoungePage,
+  }))
+);
+const SweetGardenPage = lazyWithRetry(() =>
+  import('./pages/SweetGardenPage').then((m) => ({
+    default: m.SweetGardenPage,
   }))
 );
 const HallOfFamePage = lazyWithRetry(() =>
@@ -228,6 +239,10 @@ const AppShell: React.FC = () => {
         return <SettingsBackupPage />;
       case 'entertainment':
         return <EntertainmentHubPage />;
+      case 'tea-lounge':
+        return <SweetTeaLoungePage />;
+      case 'sweet-garden':
+        return <SweetGardenPage />;
       default:
         return <HomePage />;
     }
@@ -280,6 +295,7 @@ const AppShell: React.FC = () => {
       <ToastContainer />
       <SparkleMagicOverlay />
       <SweetMissionCelebration />
+      <FriendshipCakeNotifier />
     </div>
   );
 };

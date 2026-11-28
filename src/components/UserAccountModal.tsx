@@ -5,7 +5,6 @@ import {
   ImagePlus,
   LogIn,
   LogOut,
-  Palette,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -18,7 +17,6 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { AVATAR_FRAMES, AVATAR_FRAMES_BY_ID } from '../data/avatarFramesData';
 import { bakeryAudio } from '../utils/helpers';
-import { SquirrelThemePanel } from './SquirrelThemePanel';
 import { EquippedAvatarWithFrame } from './EquippedAvatarWithFrame';
 import {
   KUROMI_DEFAULT_AVATAR_PATH,
@@ -105,7 +103,7 @@ export const UserAccountModal: React.FC = () => {
 
   const [stage, setStage] = useState<'gate' | 'account'>('gate');
   const [knocking, setKnocking] = useState(false);
-  const [activeTab, setActiveTab] = useState<'profile' | 'appearance' | 'themes'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'appearance'>('profile');
   const [creatingNew, setCreatingNew] = useState(!activeUserAccount);
   const [displayName, setDisplayName] = useState(activeUserAccount?.displayName || '');
   const [nickname, setNickname] = useState(activeUserAccount?.nickname || '');
@@ -321,7 +319,7 @@ export const UserAccountModal: React.FC = () => {
       aria-modal="true"
       aria-label="Cổng Con Dấu & Tài Khoản Thiết Bị"
     >
-      {/* Full-Bleed Bright Pastel Starry Room Theme Backdrop */}
+      {/* Full-Bleed Bright Pastel Starry Room Theme Backdrop (Permanently fixed for both Owner & Guest users) */}
       <div
         className="fixed inset-0 bg-cover bg-center opacity-100 brightness-110 saturate-105 pointer-events-none"
         style={{
@@ -474,30 +472,10 @@ export const UserAccountModal: React.FC = () => {
                 : ''}
             </div>
           )}
-
-          {/* Quick entrance directly into Chọn Theme inside Con Dấu */}
-          <button
-            type="button"
-            onClick={() => {
-              void bakeryAudio.unlock();
-              bakeryAudio.playBakeryBell('gate');
-              setActiveTab('themes');
-              setStage('account');
-            }}
-            className="mt-5 px-5 py-2 rounded-full bg-white/90 hover:bg-white border border-purple-300/85 text-xs font-bold text-[#5b21b6] shadow-md backdrop-blur-md inline-flex items-center justify-center cursor-pointer transition-colors"
-          >
-            <span>Chọn Theme</span>
-          </button>
         </div>
       ) : (
         /* STAGE 2: BRIGHT LUMINOUS FROSTED PASTEL GLASS MODAL */
-        <div
-          className={`relative z-20 w-full max-w-xl my-6 mx-3 sm:mx-5 max-h-[92dvh] rounded-3xl border border-white/90 text-[#2e1e4b] shadow-[0_20px_60px_rgba(124,90,178,0.24)] flex flex-col overflow-hidden ${
-            activeTab === 'themes'
-              ? 'bg-white/30 backdrop-blur-md'
-              : 'bg-white/60 backdrop-blur-xl'
-          }`}
-        >
+        <div className="relative z-20 w-full max-w-xl my-6 mx-3 sm:mx-5 max-h-[92dvh] rounded-3xl border border-white/90 text-[#2e1e4b] shadow-[0_20px_60px_rgba(124,90,178,0.24)] flex flex-col overflow-hidden bg-white/60 backdrop-blur-xl">
           {/* Top Navigation Strip */}
           <div className="px-4 sm:px-5 pt-4 pb-3 flex items-center justify-between gap-2 border-b border-purple-200/75 bg-white/35 shrink-0">
             <button
@@ -509,18 +487,13 @@ export const UserAccountModal: React.FC = () => {
               <span>Xem Con Dấu</span>
             </button>
             <div className="text-xs font-bold tracking-[0.14em] uppercase text-[#4c1d95] truncate">
-              {activeTab === 'themes'
-                ? 'Chọn Theme'
-                : activeUserAccount && !creatingNew
-                  ? 'Hồ Sơ Thiết Bị'
-                  : 'Ghé Tiệm Mua Bánh'}
+              {activeUserAccount && !creatingNew ? 'Hồ Sơ Thiết Bị' : 'Ghé Tiệm Mua Bánh'}
             </div>
             <div className="w-[72px] sm:w-[92px] shrink-0" aria-hidden="true" />
           </div>
 
-          {/* Live Circular Halo + 3D Con Dấu Preview Header (hidden in Chọn Theme tab for roomy 3-col grid) */}
-          {activeTab !== 'themes' && (
-            <div className="px-5 pt-4 pb-3 flex flex-col items-center text-center shrink-0 bg-gradient-to-b from-white/55 via-purple-50/35 to-transparent">
+          {/* Live Circular Halo + 3D Con Dấu Preview Header */}
+          <div className="px-5 pt-4 pb-3 flex flex-col items-center text-center shrink-0 bg-gradient-to-b from-white/55 via-purple-50/35 to-transparent">
               <AoiHeartCrestAvatar
                 avatarUrl={avatarUrl}
                 frameId={frameId}
@@ -539,15 +512,14 @@ export const UserAccountModal: React.FC = () => {
                     : 'Không mật khẩu · Tự động lưu trên thiết bị này'}
                 </div>
               </div>
-            </div>
-          )}
+          </div>
 
-          {/* Clean 3-Tab Switcher inside Con Dấu */}
+          {/* Clean 2-Tab Switcher inside Con Dấu */}
           <div className="px-4 sm:px-5 pt-3 pb-3 shrink-0">
             <div
-              className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/70 border border-purple-200/85 shadow-xs"
+              className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white/70 border border-purple-200/85 shadow-xs"
               role="tablist"
-              aria-label="Mục cài đặt tài khoản và theme"
+              aria-label="Mục cài đặt tài khoản"
             >
               <button
                 type="button"
@@ -577,28 +549,12 @@ export const UserAccountModal: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>Ảnh &amp; Khung</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'themes'}
-                onClick={() => setActiveTab('themes')}
-                className={`min-h-[38px] px-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all cursor-pointer inline-flex items-center justify-center gap-1 ${
-                  activeTab === 'themes'
-                    ? 'bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500 text-white shadow-sm'
-                    : 'text-[#4c1d95] hover:bg-white/80'
-                }`}
-              >
-                <Palette className="w-3.5 h-3.5 shrink-0" />
-                <span>Chọn Theme</span>
-              </button>
             </div>
           </div>
 
-          {/* Scrollable Form / Appearance / Themes Body */}
+          {/* Scrollable Form / Appearance Body */}
           <div className="flex-1 overflow-y-auto px-4 sm:px-5 pb-5 space-y-5">
-            {activeTab === 'themes' ? (
-              <SquirrelThemePanel />
-            ) : activeTab === 'profile' ? (
+            {activeTab === 'profile' ? (
               <>
                 <form onSubmit={handleSubmitProfile} className="space-y-3.5">
                   <div className="space-y-1.5">

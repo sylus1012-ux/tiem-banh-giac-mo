@@ -85,20 +85,20 @@ export const AdminAuthModal: React.FC = () => {
       aria-labelledby="admin-modal-title"
     >
       <div className="w-full max-w-md rounded-3xl bakery-card admin-auth-bg p-6 border-2 border-rose-200 dark:border-rose-800 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/80 dark:bg-black/45 backdrop-blur-xs flex items-center justify-center text-[var(--tbgm-primary)]">
+        <div className="flex items-start justify-between gap-2.5 p-3 rounded-2xl bg-white/72 dark:bg-white/72 border border-pink-200/90 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-pink-100/90 border border-pink-300/80 flex items-center justify-center text-[var(--tbgm-primary)] shrink-0">
               {isAdmin ? <Crown className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
             </div>
-            <div>
-              <h2 id="admin-modal-title" className="font-display font-bold text-lg">
+            <div className="min-w-0 [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.98)]">
+              <h2 id="admin-modal-title" className="font-display font-extrabold text-lg text-[var(--tbgm-text)] leading-tight">
                 {isAdmin
                   ? 'Quyền Chủ Tiệm Bánh'
                   : adminStatus.needsFirstRunClaim
                     ? 'Kích Hoạt Quyền Chủ Tiệm'
                     : 'Xác Thực Chủ Tiệm Bánh'}
               </h2>
-              <p className="text-xs text-[var(--tbgm-text)]/80">
+              <p className="text-xs font-bold text-[var(--tbgm-text)]/90 mt-0.5 leading-snug">
                 Khóa vĩnh viễn riêng cho tài khoản chủ sở hữu Tiệm Bánh Giấc Mơ.
               </p>
             </div>
@@ -106,7 +106,7 @@ export const AdminAuthModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setAdminModalOpen(false)}
-            className="w-8 h-8 rounded-xl inline-flex items-center justify-center bg-white/60 dark:bg-black/35 hover:bg-rose-100 dark:hover:bg-rose-950 cursor-pointer"
+            className="w-8 h-8 rounded-xl inline-flex items-center justify-center bg-white/85 hover:bg-rose-100 border border-pink-200 tbgm-permanent-black cursor-pointer shrink-0"
             aria-label="Đóng hộp thoại"
           >
             <X className="w-4 h-4" />
@@ -114,14 +114,14 @@ export const AdminAuthModal: React.FC = () => {
         </div>
 
         {isAdmin ? (
-          <div className="mt-5 space-y-4">
-            <div className="p-4 rounded-2xl bg-emerald-50/95 border border-emerald-300 text-sm tbgm-permanent-black">
-              <div className="font-bold flex items-center gap-2">
+          <div className="mt-4 space-y-4">
+            <div className="p-4 rounded-2xl bg-white/72 dark:bg-white/72 border border-pink-300/90 shadow-sm text-sm tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.98),0_0_14px_rgba(255,255,255,0.95)]">
+              <div className="font-extrabold flex items-center gap-2 text-base">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 Đang khóa cố định toàn quyền Chủ Tiệm (Chủ Sở Hữu)
               </div>
-              <p className="text-xs font-medium mt-1.5 leading-relaxed">
-                Chỉ riêng bạn mới nhìn thấy và sử dụng mục Nướng nhân vật mới, quản lý thể loại/tag, bộ sưu tập, thế giới, sao lưu JSON, Studio màu nền và thêm nhạc YouTube. Quyền quản lý đã được khóa cố định sau khi đăng nhập và sẽ luôn ghi nhớ cho bạn, không chuyển về chế độ Khách.
+              <p className="text-xs font-bold mt-2 leading-relaxed">
+                Chỉ riêng bạn mới nhìn thấy và toàn quyền quản lý mục Nướng nhân vật mới, Kho Ảnh Nhân Vật, Kho Lưu Trữ Lệnh, Thể loại/Tag, Bộ sưu tập, Lò nướng Thế giới, Góc Giải Trí, Sảnh Vinh Danh, Tiệc Trà &amp; Tiên Tri (Bánh Quy Tiên Tri, Tủ Pha Chế Trà Chiều, ghim/xóa Lưu Bút Giấc Mơ, Thẻ Tích Điểm Đổi Quà, Sổ Công Thức Bí Mật), Tiệm Quà May Mắn, Sổ Tay Linh Thú, Bảng màu &amp; Font chữ vô hạn, Studio màu nền, sao lưu JSON và thêm/xóa nhạc YouTube. Quyền quản lý đã được khóa cố định vĩnh viễn cho bạn, không chuyển về chế độ Khách.
               </p>
             </div>
 
@@ -129,20 +129,20 @@ export const AdminAuthModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAdminModalOpen(false)}
-                className="px-5 py-2 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary cursor-pointer"
+                className="px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bakery-btn-primary shadow-md cursor-pointer"
               >
                 Tiếp tục quản lý
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div className="p-3.5 rounded-2xl bg-white/90 border border-[var(--tbgm-border)] text-xs leading-relaxed tbgm-permanent-black">
+          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <div className="p-3.5 rounded-2xl bg-white/72 dark:bg-white/72 border border-pink-300/90 text-xs font-bold leading-relaxed tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.98)]">
               <strong>Khóa vĩnh viễn:</strong> Quyền Chủ Tiệm chỉ mở cho đúng tài khoản chủ sở hữu đã đăng ký. Người dùng truy cập web không thể tạo/chỉnh sửa nhân vật hay truy cập khu quản trị.
             </div>
 
             {adminStatus.needsFirstRunClaim && (
-              <div className="p-3 rounded-2xl bg-amber-50/95 border border-amber-300 text-xs tbgm-permanent-black">
+              <div className="p-3 rounded-2xl bg-amber-50/78 border border-amber-300 text-xs font-bold tbgm-permanent-black [text-shadow:0_1px_0_#fff]">
                 Xác nhận đúng Email Chủ Tiệm và đặt mật khẩu bí mật (hoặc cấu hình <code>ADMIN_PASSCODE</code> trong Settings → Secrets để cố định vĩnh viễn).
               </div>
             )}

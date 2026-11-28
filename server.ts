@@ -86,8 +86,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Higher body limit strictly scoped to admin catalog sync (may contain avatar data URLs)
-app.use('/api/public/catalog', express.json({ limit: '16mb' }));
+// Higher body limit strictly scoped to admin catalog & prompt sync (may contain avatar data URLs)
+app.use('/api/public/catalog', express.json({ limit: '32mb' }));
+app.use('/api/prompts', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '4mb' }));
 
 // Cache static background/artwork assets in public/assets/aistudio aggressively (works in dev & prod)
@@ -1016,26 +1017,73 @@ interface SharedCatalogData {
   initialized: boolean;
   updatedAt: number;
   characters: Array<Record<string, unknown>>;
+  deletedCharacterIds: string[];
   collections: Array<Record<string, unknown>>;
   deletedCollectionIds: string[];
   worlds: Array<Record<string, unknown>>;
   tags: Array<Record<string, unknown>>;
   deletedTagNames: string[];
+  prompts: Array<Record<string, unknown>>;
+  deletedPromptIds: string[];
+  customCharacterImages: Array<Record<string, unknown>>;
+  deletedCustomImageIds: string[];
 }
 
-function sanitizeDeletedCollectionIds(raw: unknown): string[] {
+function sanitizeIdList(raw: unknown, maxLen = 1000): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of raw) {
     if (typeof item !== 'string') continue;
     const clean = item.trim();
-    if (!clean || clean.length > 120 || seen.has(clean)) continue;
+    if (!clean || clean.length > 160 || seen.has(clean)) continue;
     seen.add(clean);
     out.push(clean);
-    if (out.length >= 500) break;
+    if (out.length >= maxLen) break;
   }
   return out;
+}
+
+function sanitizeDeletedCollectionIds(raw: unknown): string[] {
+  return sanitizeIdList(raw, 500);
+}
+
+function getRecordTimestamp(item: Record<string, unknown>): number {
+  const updated = typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt) ? item.updatedAt : 0;
+  const created = typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) ? item.createdAt : 0;
+  return Math.max(updated, created);
+}
+
+function mergeRecordsWithTombstones(
+  existing: Array<Record<string, unknown>>,
+  incoming: Array<Record<string, unknown>>,
+  deletedIds: Set<string>,
+  maxItems: number,
+  preferIncomingOnEqual = true
+): Array<Record<string, unknown>> {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of existing) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    const id = item.id.trim();
+    if (!id || deletedIds.has(id)) continue;
+    byId.set(id, item);
+  }
+  for (const item of incoming) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    const id = item.id.trim();
+    if (!id || deletedIds.has(id)) continue;
+    const prev = byId.get(id);
+    if (!prev) {
+      byId.set(id, item);
+    } else {
+      const prevTs = getRecordTimestamp(prev);
+      const nextTs = getRecordTimestamp(item);
+      if (nextTs > prevTs || (nextTs === prevTs && preferIncomingOnEqual)) {
+        byId.set(id, item);
+      }
+    }
+  }
+  return Array.from(byId.values()).slice(0, maxItems);
 }
 
 const SHARED_CATALOG_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'shared-catalog.json');
@@ -1053,21 +1101,31 @@ function buildCatalogPayloadCache(store: SharedCatalogData) {
     initialized: store.initialized,
     updatedAt: store.updatedAt,
     characters: store.characters.filter((c) => c && c.visibility === 'public'),
+    deletedCharacterIds: store.deletedCharacterIds,
     collections: store.collections,
     deletedCollectionIds: store.deletedCollectionIds,
     worlds: store.worlds,
     tags: store.tags,
     deletedTagNames: store.deletedTagNames,
+    prompts: store.prompts,
+    deletedPromptIds: store.deletedPromptIds,
+    customCharacterImages: store.customCharacterImages,
+    deletedCustomImageIds: store.deletedCustomImageIds,
   });
   const adminJson = JSON.stringify({
     initialized: store.initialized,
     updatedAt: store.updatedAt,
     characters: store.characters,
+    deletedCharacterIds: store.deletedCharacterIds,
     collections: store.collections,
     deletedCollectionIds: store.deletedCollectionIds,
     worlds: store.worlds,
     tags: store.tags,
     deletedTagNames: store.deletedTagNames,
+    prompts: store.prompts,
+    deletedPromptIds: store.deletedPromptIds,
+    customCharacterImages: store.customCharacterImages,
+    deletedCustomImageIds: store.deletedCustomImageIds,
   });
   const publicRaw = Buffer.from(publicJson, 'utf8');
   const adminRaw = Buffer.from(adminJson, 'utf8');
@@ -1087,13 +1145,29 @@ function readSharedCatalog(): SharedCatalogData {
     if (fs.existsSync(SHARED_CATALOG_STORE_PATH)) {
       const raw = fs.readFileSync(SHARED_CATALOG_STORE_PATH, 'utf8');
       const parsed = JSON.parse(raw) as Partial<SharedCatalogData>;
+      const deletedCharacterIds = sanitizeIdList(parsed.deletedCharacterIds, 1000);
+      const deletedCharSet = new Set(deletedCharacterIds);
       const deletedCollectionIds = sanitizeDeletedCollectionIds(parsed.deletedCollectionIds);
       const deletedColSet = new Set(deletedCollectionIds);
+      const deletedPromptIds = sanitizeIdList(parsed.deletedPromptIds, 1000);
+      const deletedPromptSet = new Set(deletedPromptIds);
+      const deletedCustomImageIds = sanitizeIdList(parsed.deletedCustomImageIds, 1000);
+      const deletedImgSet = new Set(deletedCustomImageIds);
+
+      const rawCharacters = Array.isArray(parsed.characters) ? parsed.characters : [];
       const rawCollections = Array.isArray(parsed.collections) ? parsed.collections : [];
+      const rawPrompts = Array.isArray(parsed.prompts) ? parsed.prompts : [];
+      const rawCustomImages = Array.isArray(parsed.customCharacterImages)
+        ? parsed.customCharacterImages
+        : [];
+
       sharedCatalogCache = {
         initialized: Boolean(parsed.initialized),
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
-        characters: Array.isArray(parsed.characters) ? parsed.characters : [],
+        characters: rawCharacters.filter(
+          (c) => Boolean(c && typeof c === 'object' && typeof c.id === 'string' && !deletedCharSet.has(c.id.trim()))
+        ),
+        deletedCharacterIds,
         collections: rawCollections.filter(
           (c) => Boolean(c && typeof c === 'object' && typeof c.id === 'string' && !deletedColSet.has(c.id.trim()))
         ),
@@ -1103,6 +1177,14 @@ function readSharedCatalog(): SharedCatalogData {
         deletedTagNames: Array.isArray(parsed.deletedTagNames)
           ? parsed.deletedTagNames.map((n) => String(n).trim().toLowerCase()).filter(Boolean)
           : [],
+        prompts: rawPrompts.filter(
+          (p) => Boolean(p && typeof p === 'object' && typeof p.id === 'string' && !deletedPromptSet.has(p.id.trim()))
+        ),
+        deletedPromptIds,
+        customCharacterImages: rawCustomImages.filter(
+          (img) => Boolean(img && typeof img === 'object' && typeof img.id === 'string' && !deletedImgSet.has(img.id.trim()))
+        ),
+        deletedCustomImageIds,
       };
       buildCatalogPayloadCache(sharedCatalogCache);
       return sharedCatalogCache;
@@ -1114,11 +1196,16 @@ function readSharedCatalog(): SharedCatalogData {
     initialized: false,
     updatedAt: 0,
     characters: [],
+    deletedCharacterIds: [],
     collections: [],
     deletedCollectionIds: [],
     worlds: [],
     tags: [],
     deletedTagNames: [],
+    prompts: [],
+    deletedPromptIds: [],
+    customCharacterImages: [],
+    deletedCustomImageIds: [],
   };
   buildCatalogPayloadCache(sharedCatalogCache);
   return sharedCatalogCache;
@@ -1129,7 +1216,9 @@ function writeSharedCatalog(data: SharedCatalogData): void {
   buildCatalogPayloadCache(data);
   try {
     fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
-    fs.writeFileSync(SHARED_CATALOG_STORE_PATH, JSON.stringify(data), 'utf8');
+    const tmpPath = `${SHARED_CATALOG_STORE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(data), 'utf8');
+    fs.renameSync(tmpPath, SHARED_CATALOG_STORE_PATH);
   } catch (err) {
     console.warn('Could not persist shared catalog:', err instanceof Error ? err.message : String(err));
   }
@@ -1180,7 +1269,8 @@ app.get('/api/public/catalog', (req, res) => {
   return res.end(rawBuf);
 });
 
-// Admin-only publish endpoint — updates the shared catalog visible to all visitors
+// Admin-only publish endpoint — losslessly merges characters, prompts & custom images using tombstones
+// so a stale tab or partial client can NEVER accidentally wipe existing records on disk.
 app.put('/api/public/catalog', (req, res) => {
   if (!verifyAdminRequest(req)) {
     return res.status(401).json({
@@ -1193,12 +1283,36 @@ app.put('/api/public/catalog', (req, res) => {
     return res.status(400).json({ error: 'Dữ liệu danh sách nhân vật không hợp lệ.' });
   }
 
-  const deletedCollectionIds = sanitizeDeletedCollectionIds(body.deletedCollectionIds);
-  const deletedColSet = new Set(deletedCollectionIds);
+  const existing = readSharedCatalog();
 
-  const characters = body.characters
+  const incomingCharacters = body.characters
     .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object' && typeof c.id === 'string'))
     .slice(0, 500);
+  const incomingCharIds = new Set(incomingCharacters.map((c) => String(c.id).trim()));
+  const incomingDeletedCharIds = sanitizeIdList(body.deletedCharacterIds, 1000);
+  const incomingDeletedCharSet = new Set(incomingDeletedCharIds);
+  // Union existing + incoming tombstones, but allow an explicitly re-saved character (not in incomingDeletedCharSet) to exist
+  const mergedDeletedCharacterIds = sanitizeIdList(
+    [
+      ...existing.deletedCharacterIds.filter((id) => !incomingCharIds.has(id)),
+      ...incomingDeletedCharIds,
+    ],
+    1000
+  );
+  const deletedCharSet = new Set(mergedDeletedCharacterIds);
+  const mergedCharacters = mergeRecordsWithTombstones(
+    existing.characters,
+    incomingCharacters.filter((c) => !incomingDeletedCharSet.has(String(c.id).trim())),
+    deletedCharSet,
+    500,
+    true
+  );
+
+  const deletedCollectionIds = sanitizeDeletedCollectionIds([
+    ...existing.deletedCollectionIds,
+    ...(Array.isArray(body.deletedCollectionIds) ? body.deletedCollectionIds : []),
+  ]);
+  const deletedColSet = new Set(deletedCollectionIds);
   const collections = Array.isArray(body.collections)
     ? body.collections
         .filter(
@@ -1206,40 +1320,385 @@ app.put('/api/public/catalog', (req, res) => {
             Boolean(c && typeof c === 'object' && typeof c.id === 'string' && !deletedColSet.has(c.id.trim()))
         )
         .slice(0, 200)
-    : [];
+    : existing.collections.filter(
+        (c) => Boolean(c && typeof c === 'object' && typeof c.id === 'string' && !deletedColSet.has(c.id.trim()))
+      );
   const worlds = Array.isArray(body.worlds)
     ? body.worlds
         .filter((w): w is Record<string, unknown> => Boolean(w && typeof w === 'object' && typeof w.id === 'string'))
         .slice(0, 200)
-    : [];
+    : existing.worlds;
   const tags = Array.isArray(body.tags)
     ? body.tags
         .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object' && typeof t.name === 'string'))
         .slice(0, 300)
-    : [];
+    : existing.tags;
   const deletedTagNames = Array.isArray(body.deletedTagNames)
     ? Array.from(
         new Set(
-          body.deletedTagNames
-            .map((n) => String(n).trim().toLowerCase())
+          [
+            ...existing.deletedTagNames,
+            ...body.deletedTagNames.map((n) => String(n).trim().toLowerCase()),
+          ]
             .filter(Boolean)
             .slice(0, 300)
         )
       )
-    : [];
+    : existing.deletedTagNames;
+
+  // Losslessly merge Prompts if provided, otherwise preserve existing disk prompts
+  let mergedPrompts = existing.prompts;
+  let mergedDeletedPromptIds = existing.deletedPromptIds;
+  if (Array.isArray(body.prompts) || Array.isArray(body.deletedPromptIds)) {
+    const incomingPrompts = Array.isArray(body.prompts)
+      ? body.prompts
+          .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object' && typeof p.id === 'string'))
+          .slice(0, 500)
+      : [];
+    const incomingPromptIds = new Set(incomingPrompts.map((p) => String(p.id).trim()));
+    const incomingDeletedPrompts = sanitizeIdList(body.deletedPromptIds, 1000);
+    const incomingDeletedPromptSet = new Set(incomingDeletedPrompts);
+    mergedDeletedPromptIds = sanitizeIdList(
+      [
+        ...existing.deletedPromptIds.filter((id) => !incomingPromptIds.has(id)),
+        ...incomingDeletedPrompts,
+      ],
+      1000
+    );
+    mergedPrompts = mergeRecordsWithTombstones(
+      existing.prompts,
+      incomingPrompts.filter((p) => !incomingDeletedPromptSet.has(String(p.id).trim())),
+      new Set(mergedDeletedPromptIds),
+      500,
+      true
+    );
+  }
+
+  // Losslessly merge Custom Character Images if provided, otherwise preserve existing disk images
+  let mergedCustomImages = existing.customCharacterImages;
+  let mergedDeletedCustomImageIds = existing.deletedCustomImageIds;
+  if (Array.isArray(body.customCharacterImages) || Array.isArray(body.deletedCustomImageIds)) {
+    const incomingImgs = Array.isArray(body.customCharacterImages)
+      ? body.customCharacterImages
+          .filter((img): img is Record<string, unknown> => Boolean(img && typeof img === 'object' && typeof img.id === 'string'))
+          .slice(0, 500)
+      : [];
+    const incomingImgIds = new Set(incomingImgs.map((img) => String(img.id).trim()));
+    const incomingDeletedImgs = sanitizeIdList(body.deletedCustomImageIds, 1000);
+    const incomingDeletedImgSet = new Set(incomingDeletedImgs);
+    mergedDeletedCustomImageIds = sanitizeIdList(
+      [
+        ...existing.deletedCustomImageIds.filter((id) => !incomingImgIds.has(id)),
+        ...incomingDeletedImgs,
+      ],
+      1000
+    );
+    mergedCustomImages = mergeRecordsWithTombstones(
+      existing.customCharacterImages,
+      incomingImgs.filter((img) => !incomingDeletedImgSet.has(String(img.id).trim())),
+      new Set(mergedDeletedCustomImageIds),
+      500,
+      true
+    );
+  }
 
   const next: SharedCatalogData = {
     initialized: true,
     updatedAt: Date.now(),
-    characters,
+    characters: mergedCharacters,
+    deletedCharacterIds: mergedDeletedCharacterIds,
     collections,
     deletedCollectionIds,
     worlds,
     tags,
     deletedTagNames,
+    prompts: mergedPrompts,
+    deletedPromptIds: mergedDeletedPromptIds,
+    customCharacterImages: mergedCustomImages,
+    deletedCustomImageIds: mergedDeletedCustomImageIds,
   };
   writeSharedCatalog(next);
-  return res.json({ ok: true, updatedAt: next.updatedAt });
+  return res.json({
+    ok: true,
+    updatedAt: next.updatedAt,
+    characterCount: next.characters.length,
+    promptCount: next.prompts.length,
+  });
+});
+
+// Dedicated lightweight Prompt Vault endpoints (/api/prompts)
+// Saves/restores Prompt Vault items in <5ms without transmitting heavy character avatar blobs
+app.get('/api/prompts', (_req, res) => {
+  const store = readSharedCatalog();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    prompts: store.prompts,
+    deletedPromptIds: store.deletedPromptIds,
+    updatedAt: store.updatedAt,
+  });
+});
+
+app.put('/api/prompts', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Chỉ Chủ Tiệm đã xác thực mới có quyền đồng bộ Kho Lưu Trữ Lệnh.',
+    });
+  }
+  const body = (req.body || {}) as {
+    prompts?: Array<Record<string, unknown>>;
+    deletedPromptIds?: string[];
+  };
+  if (!Array.isArray(body.prompts)) {
+    return res.status(400).json({ error: 'Dữ liệu danh sách lệnh không hợp lệ.' });
+  }
+  const existing = readSharedCatalog();
+  const incomingPrompts = body.prompts
+    .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object' && typeof p.id === 'string'))
+    .slice(0, 500);
+  const incomingPromptIds = new Set(incomingPrompts.map((p) => String(p.id).trim()));
+  const incomingDeleted = sanitizeIdList(body.deletedPromptIds, 1000);
+  const incomingDeletedSet = new Set(incomingDeleted);
+
+  const mergedDeletedPromptIds = sanitizeIdList(
+    [
+      ...existing.deletedPromptIds.filter((id) => !incomingPromptIds.has(id)),
+      ...incomingDeleted,
+    ],
+    1000
+  );
+  const mergedPrompts = mergeRecordsWithTombstones(
+    existing.prompts,
+    incomingPrompts.filter((p) => !incomingDeletedSet.has(String(p.id).trim())),
+    new Set(mergedDeletedPromptIds),
+    500,
+    true
+  );
+
+  const next: SharedCatalogData = {
+    ...existing,
+    initialized: true,
+    updatedAt: Date.now(),
+    prompts: mergedPrompts,
+    deletedPromptIds: mergedDeletedPromptIds,
+  };
+  writeSharedCatalog(next);
+  return res.json({
+    ok: true,
+    updatedAt: next.updatedAt,
+    prompts: next.prompts,
+    deletedPromptIds: next.deletedPromptIds,
+  });
+});
+
+// ============================================================================
+// Sweet Garden & Friendship Cakes Store (/api/sweet-garden/*)
+// Completely isolated file (data/sweet-garden.json) so it NEVER affects shared-catalog.json
+// ============================================================================
+interface ServerFriendshipCake {
+  id: string;
+  fromId: string;
+  fromName: string;
+  fromAvatar: string;
+  toId: string;
+  toName: string;
+  cakeId: string;
+  cakeName: string;
+  cakeEmoji: string;
+  spongeColor: string;
+  frostingColor: string;
+  ribbonColor: string;
+  message: string;
+  createdAt: number;
+  openedAt?: number;
+  thankedAt?: number;
+  thankNote?: string;
+}
+
+interface ServerWishRibbon {
+  id: string;
+  author: string;
+  text: string;
+  ribbonColor: string;
+  charm: string;
+  blessings: number;
+  createdAt: number;
+  slotIndex: number;
+}
+
+interface SweetGardenServerStore {
+  updatedAt: number;
+  cakes: ServerFriendshipCake[];
+  wishes: ServerWishRibbon[];
+}
+
+const SWEET_GARDEN_STORE_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'sweet-garden.json');
+let sweetGardenCache: SweetGardenServerStore | null = null;
+
+function readSweetGardenStore(): SweetGardenServerStore {
+  if (sweetGardenCache) return sweetGardenCache;
+  try {
+    if (fs.existsSync(SWEET_GARDEN_STORE_PATH)) {
+      const parsed = JSON.parse(
+        fs.readFileSync(SWEET_GARDEN_STORE_PATH, 'utf8')
+      ) as Partial<SweetGardenServerStore>;
+      sweetGardenCache = {
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        cakes: Array.isArray(parsed.cakes) ? parsed.cakes.slice(0, 300) : [],
+        wishes: Array.isArray(parsed.wishes) ? parsed.wishes.slice(0, 200) : [],
+      };
+      return sweetGardenCache;
+    }
+  } catch {
+    // Fallback cleanly
+  }
+  sweetGardenCache = {
+    updatedAt: Date.now(),
+    cakes: [],
+    wishes: [],
+  };
+  return sweetGardenCache;
+}
+
+function writeSweetGardenStore(store: SweetGardenServerStore): void {
+  sweetGardenCache = store;
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    const tmpPath = `${SWEET_GARDEN_STORE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(store), 'utf8');
+    fs.renameSync(tmpPath, SWEET_GARDEN_STORE_PATH);
+  } catch (err) {
+    console.warn('Could not persist sweet-garden store:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+app.get('/api/sweet-garden/state', (_req, res) => {
+  const store = readSweetGardenStore();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(store);
+});
+
+app.post('/api/sweet-garden/cakes', (req, res) => {
+  const body = (req.body || {}) as Partial<ServerFriendshipCake>;
+  const fromName = String(body.fromName || '').trim().slice(0, 60);
+  const toName = String(body.toName || '').trim().slice(0, 60);
+  const cakeName = String(body.cakeName || '').trim().slice(0, 80);
+  const message = String(body.message || '').trim().slice(0, 360);
+  if (!fromName || !toName || !cakeName) {
+    return res.status(400).json({ error: 'Thiếu thông tin người gửi, người nhận hoặc tên bánh.' });
+  }
+  const store = readSweetGardenStore();
+  const id =
+    typeof body.id === 'string' && body.id.trim().length > 4
+      ? body.id.trim().slice(0, 100)
+      : `fcake-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const nextCake: ServerFriendshipCake = {
+    id,
+    fromId: String(body.fromId || fromName.toLowerCase()).trim().slice(0, 80),
+    fromName,
+    fromAvatar: String(body.fromAvatar || '🧁').trim().slice(0, 12),
+    toId: String(body.toId || toName.toLowerCase()).trim().slice(0, 80),
+    toName,
+    cakeId: String(body.cakeId || 'strawberry-cloud').trim().slice(0, 60),
+    cakeName,
+    cakeEmoji: String(body.cakeEmoji || '🎂').trim().slice(0, 12),
+    spongeColor: String(body.spongeColor || '#FFE4EC').trim().slice(0, 32),
+    frostingColor: String(body.frostingColor || '#FF8FAB').trim().slice(0, 32),
+    ribbonColor: String(body.ribbonColor || '#FB7185').trim().slice(0, 32),
+    message: message || 'Gửi bạn một chiếc bánh ngọt lành từ Tiệm Bánh Giấc Mơ ♡',
+    createdAt: typeof body.createdAt === 'number' && Number.isFinite(body.createdAt) ? body.createdAt : Date.now(),
+    openedAt: typeof body.openedAt === 'number' ? body.openedAt : undefined,
+    thankedAt: typeof body.thankedAt === 'number' ? body.thankedAt : undefined,
+    thankNote: typeof body.thankNote === 'string' ? body.thankNote.slice(0, 200) : undefined,
+  };
+  const deduped = [nextCake, ...store.cakes.filter((c) => c.id !== id)].slice(0, 300);
+  const nextStore: SweetGardenServerStore = {
+    ...store,
+    updatedAt: Date.now(),
+    cakes: deduped,
+  };
+  writeSweetGardenStore(nextStore);
+  return res.json({ ok: true, cake: nextCake, updatedAt: nextStore.updatedAt });
+});
+
+app.post('/api/sweet-garden/cakes/:id/open', (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const thankNote = String((req.body as { thankNote?: string } | undefined)?.thankNote || '')
+    .trim()
+    .slice(0, 200);
+  const store = readSweetGardenStore();
+  const now = Date.now();
+  let updated: ServerFriendshipCake | null = null;
+  const nextCakes = store.cakes.map((c) => {
+    if (c.id !== id) return c;
+    updated = {
+      ...c,
+      openedAt: c.openedAt || now,
+      thankedAt: now,
+      thankNote: thankNote || c.thankNote || 'Cảm ơn chiếc bánh siêu ngọt ngào nhé! 💕',
+    };
+    return updated;
+  });
+  if (updated) {
+    writeSweetGardenStore({ ...store, updatedAt: now, cakes: nextCakes });
+  }
+  return res.json({ ok: true, cake: updated });
+});
+
+app.post('/api/sweet-garden/wishes', (req, res) => {
+  const body = (req.body || {}) as Partial<ServerWishRibbon>;
+  const text = String(body.text || '').trim().slice(0, 220);
+  if (!text) {
+    return res.status(400).json({ error: 'Vui lòng viết điều ước ngọt ngào trước khi treo lên cây.' });
+  }
+  const store = readSweetGardenStore();
+  const id =
+    typeof body.id === 'string' && body.id.trim().length > 4
+      ? body.id.trim().slice(0, 100)
+      : `wish-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const nextWish: ServerWishRibbon = {
+    id,
+    author: String(body.author || 'Chủ Tiệm').trim().slice(0, 50),
+    text,
+    ribbonColor: String(body.ribbonColor || 'rose').trim().slice(0, 30),
+    charm: String(body.charm || '🌸').trim().slice(0, 10),
+    blessings: Math.max(0, Number(body.blessings || 0)),
+    createdAt: typeof body.createdAt === 'number' && Number.isFinite(body.createdAt) ? body.createdAt : Date.now(),
+    slotIndex:
+      typeof body.slotIndex === 'number' && Number.isFinite(body.slotIndex)
+        ? Math.abs(Math.floor(body.slotIndex)) % 12
+        : store.wishes.length % 12,
+  };
+  const nextWishes = [nextWish, ...store.wishes.filter((w) => w.id !== id)].slice(0, 200);
+  const nextStore: SweetGardenServerStore = {
+    ...store,
+    updatedAt: Date.now(),
+    wishes: nextWishes,
+  };
+  writeSweetGardenStore(nextStore);
+  return res.json({ ok: true, wish: nextWish, updatedAt: nextStore.updatedAt });
+});
+
+app.post('/api/sweet-garden/wishes/:id/bless', (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const store = readSweetGardenStore();
+  let updated: ServerWishRibbon | null = null;
+  const nextWishes = store.wishes.map((w) => {
+    if (w.id !== id) return w;
+    updated = { ...w, blessings: (w.blessings || 0) + 1 };
+    return updated;
+  });
+  if (updated) {
+    writeSweetGardenStore({ ...store, updatedAt: Date.now(), wishes: nextWishes });
+  }
+  return res.json({ ok: true, wish: updated });
+});
+
+app.delete('/api/sweet-garden/wishes/:id', (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const store = readSweetGardenStore();
+  const nextWishes = store.wishes.filter((w) => w.id !== id);
+  writeSweetGardenStore({ ...store, updatedAt: Date.now(), wishes: nextWishes });
+  return res.json({ ok: true });
 });
 
 // ============================================================================
@@ -2516,11 +2975,35 @@ app.delete('/api/leaderboard', (req, res) => {
 // Permanent Progress Vault (/api/permanent-progress)
 // Strictly monotonic server-side lock for purchased Avatar Frames & Check-In History
 // ============================================================================
+interface PermanentThemePayload {
+  theme: 'light' | 'dark';
+  accent: string;
+  customTheme: {
+    enabled: boolean;
+    primaryHex: string;
+    customBgHex?: string;
+    savedColors: string[];
+  };
+  customText?: {
+    enabled: boolean;
+    textHex: string;
+    savedTextColors: string[];
+    fontId: string;
+  };
+  activeSquirrelThemeId?: string;
+  squirrelThemeOverrides?: Record<string, Record<string, unknown>>;
+  customSquirrelThemes?: Array<Record<string, unknown>>;
+  fontSize?: 'sm' | 'md' | 'lg';
+  randomBg?: Record<string, unknown>;
+  updatedAt: number;
+}
+
 interface PermanentProgressStore {
   ownedAvatarFrames: string[];
   equippedAvatarFrameId: string | null;
   checkedDaysByMonth: Record<string, number[]>;
   checkInStreak: number;
+  themeSettings?: PermanentThemePayload | null;
   updatedAt: number;
 }
 
@@ -2528,6 +3011,131 @@ const PERMANENT_PROGRESS_STORE_PATH = path.resolve(
   SHARED_MUSIC_DATA_DIR,
   'permanent-progress.json'
 );
+
+const VALID_ACCENT_KEYS = new Set([
+  'strawberry',
+  'cherry',
+  'rose',
+  'peach',
+  'lavender',
+  'mint',
+  'cream',
+  'blueberry',
+]);
+
+function sanitizeHexColor(raw: unknown, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return `#${cleaned
+      .split('')
+      .map((c) => c + c)
+      .join('')
+      .toLowerCase()}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned.toLowerCase()}`;
+  }
+  return fallback;
+}
+
+function sanitizeHexColorList(raw: unknown, maxLen = 40): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const hex = sanitizeHexColor(item);
+    if (hex && !seen.has(hex)) {
+      seen.add(hex);
+      out.push(hex);
+      if (out.length >= maxLen) break;
+    }
+  }
+  return out;
+}
+
+function sanitizeThemePayload(raw: unknown): PermanentThemePayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const theme: 'light' | 'dark' = obj.theme === 'dark' ? 'dark' : 'light';
+  const accentRaw = typeof obj.accent === 'string' ? obj.accent.trim() : '';
+  const accent = VALID_ACCENT_KEYS.has(accentRaw) ? accentRaw : 'strawberry';
+
+  const ctObj =
+    obj.customTheme && typeof obj.customTheme === 'object'
+      ? (obj.customTheme as Record<string, unknown>)
+      : {};
+  const customTheme = {
+    enabled: Boolean(ctObj.enabled),
+    primaryHex: sanitizeHexColor(ctObj.primaryHex, '#d93b68'),
+    customBgHex: sanitizeHexColor(ctObj.customBgHex, ''),
+    savedColors: sanitizeHexColorList(ctObj.savedColors),
+  };
+
+  const ctxtObj =
+    obj.customText && typeof obj.customText === 'object'
+      ? (obj.customText as Record<string, unknown>)
+      : null;
+  const customText = ctxtObj
+    ? {
+        enabled: Boolean(ctxtObj.enabled),
+        textHex: sanitizeHexColor(ctxtObj.textHex, '#1e40af'),
+        savedTextColors: sanitizeHexColorList(ctxtObj.savedTextColors),
+        fontId:
+          typeof ctxtObj.fontId === 'string' && ctxtObj.fontId.trim()
+            ? ctxtObj.fontId.trim().slice(0, 40)
+            : 'quicksand',
+      }
+    : undefined;
+
+  const activeSquirrelThemeId =
+    typeof obj.activeSquirrelThemeId === 'string' && obj.activeSquirrelThemeId.trim()
+      ? obj.activeSquirrelThemeId.trim().slice(0, 60)
+      : 'vang-gold';
+
+  const squirrelThemeOverrides: Record<string, Record<string, unknown>> = {};
+  if (obj.squirrelThemeOverrides && typeof obj.squirrelThemeOverrides === 'object') {
+    for (const [k, v] of Object.entries(
+      obj.squirrelThemeOverrides as Record<string, unknown>
+    ).slice(0, 50)) {
+      if (k && v && typeof v === 'object') {
+        squirrelThemeOverrides[k.slice(0, 60)] = v as Record<string, unknown>;
+      }
+    }
+  }
+
+  const customSquirrelThemes = Array.isArray(obj.customSquirrelThemes)
+    ? obj.customSquirrelThemes
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .slice(0, 40)
+    : [];
+
+  const fontSize: 'sm' | 'md' | 'lg' =
+    obj.fontSize === 'sm' || obj.fontSize === 'lg' ? obj.fontSize : 'md';
+
+  const randomBg =
+    obj.randomBg && typeof obj.randomBg === 'object'
+      ? (obj.randomBg as Record<string, unknown>)
+      : undefined;
+
+  const updatedAt =
+    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
+      ? Math.floor(obj.updatedAt)
+      : Date.now();
+
+  return {
+    theme,
+    accent,
+    customTheme,
+    ...(customText ? { customText } : {}),
+    activeSquirrelThemeId,
+    squirrelThemeOverrides,
+    customSquirrelThemes,
+    fontSize,
+    ...(randomBg ? { randomBg } : {}),
+    updatedAt,
+  };
+}
 
 function sanitizeFrameIdList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -2597,6 +3205,7 @@ function readPermanentProgressStore(): PermanentProgressStore {
     equippedAvatarFrameId: null,
     checkedDaysByMonth: {},
     checkInStreak: 0,
+    themeSettings: null,
     updatedAt: 0,
   };
   try {
@@ -2610,11 +3219,13 @@ function readPermanentProgressStore(): PermanentProgressStore {
       const checkedDaysByMonth = sanitizeCheckedDaysByMonth(parsed.checkedDaysByMonth);
       const totalChecked = countAllCheckedDays(checkedDaysByMonth);
       const checkInStreak = Math.max(totalChecked, sanitizeScore(parsed.checkInStreak));
+      const themeSettings = sanitizeThemePayload(parsed.themeSettings);
       return {
         ownedAvatarFrames,
         equippedAvatarFrameId,
         checkedDaysByMonth,
         checkInStreak,
+        themeSettings,
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
       };
     }
@@ -2649,6 +3260,8 @@ app.post('/api/permanent-progress', (req, res) => {
     checkedDaysByMonth?: unknown;
     checkInStreak?: unknown;
     explicitEquip?: unknown;
+    themeSettings?: unknown;
+    explicitTheme?: unknown;
   };
 
   const existing = readPermanentProgressStore();
@@ -2687,11 +3300,27 @@ app.post('/api/permanent-progress', (req, res) => {
     nextEquipped = null;
   }
 
+  let nextThemeSettings = existing.themeSettings ?? null;
+  const incomingTheme = sanitizeThemePayload(body.themeSettings);
+  if (incomingTheme) {
+    if (
+      body.explicitTheme === true ||
+      !nextThemeSettings ||
+      incomingTheme.updatedAt >= nextThemeSettings.updatedAt
+    ) {
+      nextThemeSettings = {
+        ...incomingTheme,
+        updatedAt: body.explicitTheme === true ? Date.now() : incomingTheme.updatedAt,
+      };
+    }
+  }
+
   const nextStore: PermanentProgressStore = {
     ownedAvatarFrames: mergedFrames,
     equippedAvatarFrameId: nextEquipped,
     checkedDaysByMonth: mergedCheckedByMonth,
     checkInStreak: mergedStreak,
+    themeSettings: nextThemeSettings,
     updatedAt: Date.now(),
   };
 

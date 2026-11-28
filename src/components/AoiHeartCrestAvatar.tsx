@@ -427,7 +427,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
         {/* Animated Standalone 3D Con Dấu Medallion */}
         <div
           key={activeSealMagic ? `seal-anim-${activeSealMagic.burstId}` : 'seal-idle'}
-          className={`relative z-10 ${
+          className={`relative z-10 select-none ${
             activeSealMagic
               ? activeSealMagic.effect.sealAnimationClass
               : 'animate-tbgm-seal-idle-float'
@@ -436,9 +436,11 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           {sealInteractive && onSealClick ? (
             <button
               type="button"
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
               onClick={onSealClick}
               aria-label={sealMotto || 'Ghé tiệm mua bánh'}
-              className={`group relative rounded-full cursor-pointer transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
+              className={`group relative rounded-full cursor-pointer select-none transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
                 sealKnocking ? 'scale-90' : 'hover:scale-105 active:scale-95'
               }`}
             >
@@ -462,7 +464,8 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           <img
             src={catalogFrame.image}
             alt={catalogFrame.name}
-            className="pointer-events-none absolute inset-0 w-full h-full scale-[1.24] object-contain z-20 drop-shadow-xs"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 w-full h-full scale-[1.24] object-contain z-20 drop-shadow-xs select-none"
           />
         )}
       </div>
@@ -477,7 +480,8 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
             <img
               src={resolvedAvatar}
               alt={displayName || catalogFrame.name}
-              className={`w-full h-full object-cover ${
+              draggable={false}
+              className={`w-full h-full object-cover select-none ${
                 usingDefaultKuromi ? 'object-[50%_58%] scale-[1.32]' : ''
               }`}
               loading="lazy"
@@ -486,7 +490,8 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           <img
             src={catalogFrame.image}
             alt={catalogFrame.name}
-            className="pointer-events-none absolute inset-0 w-full h-full object-contain z-10 drop-shadow-xs"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 w-full h-full object-contain z-10 drop-shadow-xs select-none"
             loading="lazy"
           />
         </div>

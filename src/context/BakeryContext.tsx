@@ -57,14 +57,26 @@ import {
   sumDreamDrops,
 } from '../data/entertainmentData';
 import {
+  compactCharacterForSync,
   dbService,
   filterDeletedCollections,
   mergeAndDedupeTags,
+  mergeCharacterLists,
+  mergeCustomCharImages,
+  mergePromptLists,
+  mergeThemeVaultIntoSettings,
   normalizeEntertainmentState,
   type PermanentProgressVault,
+  type PermanentThemeVault,
   readPermanentProgressVault,
+  readPromptsVault,
+  readThemeVault,
   sanitizeDeletedCollectionIds,
+  sanitizeIdList,
+  writeDeletedCharacterIdsSync,
   writePermanentProgressVault,
+  writePromptsVault,
+  writeThemeVault,
 } from '../services/db';
 import {
   bakeryAudio,
@@ -73,7 +85,7 @@ import {
   getNextMorningOpenTimestamp,
   isMusicQuietHours,
 } from '../utils/helpers';
-import { deriveCustomThemeVars, normalizeHex } from '../utils/colorTheme';
+import { deriveCustomThemeVars, hexToHsl, normalizeHex } from '../utils/colorTheme';
 import { getWebFontById } from '../data/fonts';
 import { ensureLeaderboardBaseline } from '../utils/leaderboard';
 import {
@@ -138,6 +150,7 @@ interface BakeryContextValue {
 
   // Owner / Admin Auth (Strictly locked for Guests!)
   isAdmin: boolean;
+  isOwnerBgLocked: boolean;
   adminStatus: AdminStatusState;
   adminModalOpen: boolean;
   setAdminModalOpen: (open: boolean) => void;
@@ -275,6 +288,8 @@ interface BakeryContextValue {
   sealBgmActive: boolean;
   autoPlayMusic: boolean;
   setAutoPlayMusic: (enabled: boolean) => void;
+  musicShuffleEnabled: boolean;
+  setMusicShuffleEnabled: (enabled: boolean) => void;
   musicAutoScheduleEnabled: boolean;
   setMusicAutoScheduleEnabled: (enabled: boolean) => void;
   musicOffTime: { hour: number; minute: number };
@@ -502,6 +517,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeEntertainmentLocation, setActiveEntertainmentLocation] = useState<string | null>(null);
 
   const [characters, setCharacters] = useState<Character[]>(DEFAULT_DEMO_CHARACTERS);
+  const [deletedCharacterIds, setDeletedCharacterIds] = useState<string[]>(() =>
+    dbService.readSyncDeletedCharacterIds()
+  );
   const [collections, setCollections] = useState<CollectionItem[]>([]);
   const [deletedCollectionIds, setDeletedCollectionIds] = useState<string[]>(() =>
     dbService.readSyncDeletedCollectionIds()
@@ -511,12 +529,30 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [deletedTagNames, setDeletedTagNames] = useState<string[]>([]);
   const [templates, setTemplates] = useState<CharacterTemplate[]>(DEFAULT_TEMPLATES);
   const [chats, setChats] = useState<ChatSession[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() =>
+    mergeThemeVaultIntoSettings(DEFAULT_SETTINGS, readThemeVault())
+  );
   const [entertainment, setEntertainment] = useState<EntertainmentState>(createDefaultEntertainmentState);
   const [backups, setBackups] = useState<BackupSnapshot[]>([]);
   const dbHydratedRef = useRef(false);
+  const initialCatalogSyncDoneRef = useRef(false);
   const serverCatalogInitializedRef = useRef(false);
   const serverCatalogUpdatedAtRef = useRef(0);
+  const serverCatalogSnapshotRef = useRef<{
+    initialized: boolean;
+    updatedAt: number;
+    characters?: Character[];
+    deletedCharacterIds?: string[];
+    collections?: CollectionItem[];
+    deletedCollectionIds?: string[];
+    worlds?: WorldItem[];
+    tags?: TagItem[];
+    deletedTagNames?: string[];
+    prompts?: PromptItem[];
+    deletedPromptIds?: string[];
+    customCharacterImages?: CustomCharImage[];
+    deletedCustomImageIds?: string[];
+  } | null>(null);
   const serverMusicTracksRef = useRef<{
     tracks: MusicTrack[];
     deletedPresetIds: string[];
@@ -528,6 +564,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const catalogRetryTimerRef = useRef<number | null>(null);
   const charactersRef = useRef(characters);
   charactersRef.current = characters;
+  const deletedCharacterIdsRef = useRef(deletedCharacterIds);
+  deletedCharacterIdsRef.current = deletedCharacterIds;
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
   const deletedTagNamesRef = useRef(deletedTagNames);
@@ -602,6 +640,70 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const autoPlayMusicRef = useRef(autoPlayMusic);
   autoPlayMusicRef.current = autoPlayMusic;
 
+  const [musicShuffleEnabled, setMusicShuffleEnabledState] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('tbgm_music_shuffle');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const musicShuffleRef = useRef(musicShuffleEnabled);
+  musicShuffleRef.current = musicShuffleEnabled;
+
+  const recentRandomTrackIdsRef = useRef<string[]>([]);
+  const userPickedTrackRef = useRef(false);
+
+  const readLastRandomTrackId = (): string | null => {
+    try {
+      return window.localStorage.getItem('tbgm_last_random_track_id');
+    } catch {
+      return null;
+    }
+  };
+
+  const persistLastRandomTrackId = (id: string) => {
+    try {
+      if (id) {
+        window.localStorage.setItem('tbgm_last_random_track_id', id);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const pickRandomTrackId = useCallback(
+    (list: MusicTrack[], excludeId?: string | null): string => {
+      if (list.length === 0) return '';
+      if (list.length === 1) {
+        persistLastRandomTrackId(list[0].id);
+        return list[0].id;
+      }
+
+      const recentSet = new Set(recentRandomTrackIdsRef.current);
+      if (excludeId) recentSet.add(excludeId);
+
+      let pool = list.filter((t) => !recentSet.has(t.id));
+      if (pool.length === 0) {
+        // Cycle completed: reset history while still avoiding immediate repeat
+        recentRandomTrackIdsRef.current = excludeId ? [excludeId] : [];
+        pool = excludeId ? list.filter((t) => t.id !== excludeId) : list;
+      }
+      if (pool.length === 0) {
+        pool = list;
+      }
+
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      recentRandomTrackIdsRef.current = [
+        ...recentRandomTrackIdsRef.current.slice(-(Math.max(1, list.length - 1))),
+        chosen.id,
+      ];
+      persistLastRandomTrackId(chosen.id);
+      return chosen.id;
+    },
+    []
+  );
+
   const [musicOffTime, setMusicOffTimeState] = useState<{ hour: number; minute: number }>(() => {
     try {
       const saved = window.localStorage.getItem('tbgm_music_off_time');
@@ -659,7 +761,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const autoMutedByNightScheduleRef = useRef<boolean>(initialQuiet);
 
   const userPausedMusicRef = useRef(false);
-  const [currentTrackId, setCurrentTrackId] = useState<string>('track-1');
+  const [currentTrackId, setCurrentTrackId] = useState<string>('');
   const [isPlayingMusic, setIsPlayingMusic] = useState<boolean>(() => {
     if (musicSleepUntilTs > Date.now()) return false;
     try {
@@ -736,10 +838,27 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
       userPausedMusicRef.current = false;
+      setCurrentTrackId((prevId) => {
+        const list = entertainmentRef.current.musicTracks;
+        if (prevId && list.some((t) => t.id === prevId)) return prevId;
+        return musicShuffleRef.current
+          ? pickRandomTrackId(list, readLastRandomTrackId())
+          : list[0]?.id || '';
+      });
       setIsPlayingMusic(true);
       void bakeryAudio.unlock().then((unlocked) => {
         if (unlocked) setMusicAwaitingInteraction(false);
       });
+    }
+  }, [pickRandomTrackId]);
+
+  const setMusicShuffleEnabled = useCallback((enabled: boolean) => {
+    setMusicShuffleEnabledState(enabled);
+    musicShuffleRef.current = enabled;
+    try {
+      window.localStorage.setItem('tbgm_music_shuffle', String(enabled));
+    } catch {
+      // Ignore storage errors
     }
   }, []);
 
@@ -855,6 +974,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       if (res.ok && seq === adminAuthSeqRef.current) {
         const data = (await res.json()) as AdminStatusState;
+        if (data.authenticated) {
+          try {
+            window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+          } catch {
+            // ignore
+          }
+        }
         setAdminStatus((prev) => {
           // Once Owner is authenticated in this session, keep locked unless server explicitly says not authenticated AND no active claim
           return data.authenticated ? { ...data, authenticated: true } : prev.authenticated ? prev : data;
@@ -869,6 +995,45 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.clearTimeout(timer);
     }
   }, [getAdminRequestHeaders]);
+
+  const syncPromptsToServer = useCallback(
+    async (
+      prompts: PromptItem[],
+      deletedPromptIds: string[] = [],
+      useKeepalive = false
+    ) => {
+      if (!isAdminRef.current) return;
+      try {
+        const bodyStr = JSON.stringify({ prompts, deletedPromptIds });
+        const allowKeepalive = useKeepalive && bodyStr.length < 60000;
+        const res = await fetch('/api/prompts', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          keepalive: allowKeepalive,
+          headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+          body: bodyStr,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          updatedAt?: number;
+          prompts?: PromptItem[];
+          deletedPromptIds?: string[];
+        };
+        if (typeof data.updatedAt === 'number') {
+          serverCatalogUpdatedAtRef.current = Math.max(
+            serverCatalogUpdatedAtRef.current,
+            data.updatedAt
+          );
+        }
+        if (Array.isArray(data.prompts)) {
+          writePromptsVault(data.prompts, data.deletedPromptIds || deletedPromptIds);
+        }
+      } catch {
+        // Local micro-vault & IndexedDB already persisted; will self-heal on next sync
+      }
+    },
+    [getAdminRequestHeaders]
+  );
 
   const refreshPublicCatalog = useCallback(async (retryOnFail = false) => {
     const controller = new AbortController();
@@ -895,17 +1060,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         initialized?: boolean;
         updatedAt?: number;
         characters?: Character[];
+        deletedCharacterIds?: string[];
         collections?: CollectionItem[];
         deletedCollectionIds?: string[];
         worlds?: WorldItem[];
         tags?: TagItem[];
         deletedTagNames?: string[];
+        prompts?: PromptItem[];
+        deletedPromptIds?: string[];
+        customCharacterImages?: CustomCharImage[];
+        deletedCustomImageIds?: string[];
       };
       if (!data.initialized) return;
 
       const remoteUpdatedAt = typeof data.updatedAt === 'number' ? data.updatedAt : 0;
       if (
         !isAdminSession &&
+        dbHydratedRef.current &&
         serverCatalogInitializedRef.current &&
         remoteUpdatedAt > 0 &&
         remoteUpdatedAt === serverCatalogUpdatedAtRef.current
@@ -915,20 +1086,64 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       serverCatalogInitializedRef.current = true;
       serverCatalogUpdatedAtRef.current = remoteUpdatedAt;
+      serverCatalogSnapshotRef.current = {
+        initialized: true,
+        updatedAt: remoteUpdatedAt,
+        characters: data.characters,
+        deletedCharacterIds: data.deletedCharacterIds,
+        collections: data.collections,
+        deletedCollectionIds: data.deletedCollectionIds,
+        worlds: data.worlds,
+        tags: data.tags,
+        deletedTagNames: data.deletedTagNames,
+        prompts: data.prompts,
+        deletedPromptIds: data.deletedPromptIds,
+        customCharacterImages: data.customCharacterImages,
+        deletedCustomImageIds: data.deletedCustomImageIds,
+      };
+
+      // CRITICAL: Never overwrite IndexedDB or replace React state before dbService.loadAll() finishes hydrating!
+      // loadDatabase() will cleanly merge serverCatalogSnapshotRef.current with IndexedDB + local vaults.
+      if (!dbHydratedRef.current) {
+        return;
+      }
+
+      const incomingCharIds = new Set(
+        Array.isArray(data.characters) ? data.characters.map((c) => c.id) : []
+      );
+      const mergedDeletedCharIds = sanitizeIdList(
+        [
+          ...deletedCharacterIdsRef.current.filter((id) => !incomingCharIds.has(id)),
+          ...(Array.isArray(data.deletedCharacterIds) ? data.deletedCharacterIds : []),
+        ],
+        1000
+      );
+      deletedCharacterIdsRef.current = mergedDeletedCharIds;
+      setDeletedCharacterIds(mergedDeletedCharIds);
+      void dbService.saveDeletedCharacterIds(mergedDeletedCharIds);
 
       if (Array.isArray(data.characters)) {
         const localFavIds = new Set(
           charactersRef.current.filter((c) => c.favorite).map((c) => c.id)
         );
-        const mergedChars = data.characters.map((c) => ({
-          ...c,
-          favorite: localFavIds.has(c.id) ? true : Boolean(c.favorite),
-        }));
-        setCharacters(mergedChars);
-        if (!isAdminSession) {
+        // Losslessly merge remote + local characters (respecting tombstones) so newly created local characters are NEVER wiped!
+        const localToKeep = isAdminSession
+          ? charactersRef.current
+          : charactersRef.current.filter((c) => !c.isDemo);
+        const mergedChars = mergeCharacterLists(
+          [localToKeep, data.characters],
+          mergedDeletedCharIds,
+          localFavIds
+        );
+        const prevSig = charactersRef.current.map((c) => `${c.id}:${c.updatedAt}:${c.favorite}`).join('|');
+        const nextSig = mergedChars.map((c) => `${c.id}:${c.updatedAt}:${c.favorite}`).join('|');
+        if (prevSig !== nextSig) {
+          charactersRef.current = mergedChars;
+          setCharacters(mergedChars);
           void dbService.saveCharacters(mergedChars);
         }
       }
+
       const mergedDeletedColIds = sanitizeDeletedCollectionIds([
         ...deletedCollectionIdsRef.current,
         ...(Array.isArray(data.deletedCollectionIds) ? data.deletedCollectionIds : []),
@@ -963,6 +1178,94 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           void dbService.saveTags(merged);
         }
       }
+
+      // Losslessly merge Prompts & Custom Character Images from server catalog into hydrated EntertainmentState
+      const hasRemotePrompts =
+        (Array.isArray(data.prompts) && data.prompts.length > 0) ||
+        (Array.isArray(data.deletedPromptIds) && data.deletedPromptIds.length > 0);
+      const hasRemoteImages =
+        (Array.isArray(data.customCharacterImages) && data.customCharacterImages.length > 0) ||
+        (Array.isArray(data.deletedCustomImageIds) && data.deletedCustomImageIds.length > 0);
+      if (hasRemotePrompts || hasRemoteImages) {
+        const prevEnt = entertainmentRef.current;
+        const vault = readPromptsVault();
+        const incomingPromptIds = new Set(
+          Array.isArray(data.prompts) ? data.prompts.map((p) => p.id) : []
+        );
+        const mergedDeletedPrompts = sanitizeIdList(
+          [
+            ...(prevEnt.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
+            ...(vault?.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
+            ...(Array.isArray(data.deletedPromptIds) ? data.deletedPromptIds : []),
+          ],
+          1000
+        );
+        const mergedPrompts = mergePromptLists(
+          [prevEnt.prompts, vault?.prompts, data.prompts],
+          mergedDeletedPrompts
+        );
+
+        const incomingImgIds = new Set(
+          Array.isArray(data.customCharacterImages) ? data.customCharacterImages.map((i) => i.id) : []
+        );
+        const mergedDeletedImgs = sanitizeIdList(
+          [
+            ...(prevEnt.deletedCustomImageIds || []).filter((id) => !incomingImgIds.has(id)),
+            ...(Array.isArray(data.deletedCustomImageIds) ? data.deletedCustomImageIds : []),
+          ],
+          1000
+        );
+        const mergedImgs = mergeCustomCharImages(
+          [prevEnt.customCharacterImages, data.customCharacterImages],
+          mergedDeletedImgs
+        );
+
+        const prevPromptSig = (prevEnt.prompts || [])
+          .map((p) => `${p.id}:${p.updatedAt}:${p.title}:${p.folderName}`)
+          .join('|');
+        const nextPromptSig = mergedPrompts
+          .map((p) => `${p.id}:${p.updatedAt}:${p.title}:${p.folderName}`)
+          .join('|');
+        const prevImgSig = (prevEnt.customCharacterImages || []).map((i) => i.id).join('|');
+        const nextImgSig = mergedImgs.map((i) => i.id).join('|');
+
+        if (
+          prevPromptSig !== nextPromptSig ||
+          prevImgSig !== nextImgSig ||
+          mergedDeletedPrompts.length !== (prevEnt.deletedPromptIds || []).length ||
+          mergedDeletedImgs.length !== (prevEnt.deletedCustomImageIds || []).length
+        ) {
+          const nextEnt: EntertainmentState = {
+            ...prevEnt,
+            prompts: mergedPrompts,
+            deletedPromptIds: mergedDeletedPrompts,
+            customCharacterImages: mergedImgs,
+            deletedCustomImageIds: mergedDeletedImgs,
+          };
+          entertainmentRef.current = nextEnt;
+          setEntertainment(nextEnt);
+          writePromptsVault(mergedPrompts, mergedDeletedPrompts);
+          void dbService.saveEntertainment(nextEnt);
+        }
+
+        // Self-heal server prompt store if Admin has local prompts not yet saved on server disk
+        if (isAdminSession) {
+          const srvPromptIds = new Set((data.prompts || []).map((p) => p.id));
+          const localAhead =
+            mergedPrompts.some((p) => !srvPromptIds.has(p.id)) ||
+            mergedDeletedPrompts.length > (data.deletedPromptIds || []).length;
+          if (localAhead) {
+            void syncPromptsToServer(mergedPrompts, mergedDeletedPrompts, false);
+          }
+        }
+      } else if (isAdminSession && (entertainmentRef.current.prompts || []).length > 0) {
+        // Server has 0 prompts persisted yet -> self-heal immediately from Admin's local store!
+        void syncPromptsToServer(
+          entertainmentRef.current.prompts,
+          entertainmentRef.current.deletedPromptIds || [],
+          false
+        );
+      }
     } catch {
       // Keep local defaults/cache when offline or slow; perform 1 silent retry on initial guest load
       if (retryOnFail && !serverCatalogInitializedRef.current) {
@@ -974,9 +1277,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 1500);
       }
     } finally {
+      initialCatalogSyncDoneRef.current = true;
       window.clearTimeout(timer);
     }
-  }, []);
+  }, [getAdminRequestHeaders, syncPromptsToServer]);
 
   const syncMissingMusicToServer = useCallback(
     async (
@@ -1045,20 +1349,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? data.deletedTrackIds
         : [];
 
-      const prevEnt = entertainmentRef.current;
       const vault = readMusicVault();
+      const prevEnt = entertainmentRef.current;
       const merged = mergeMusicStates({
         serverTracks,
-        localTracks: prevEnt.musicTracks,
+        localTracks: dbHydratedRef.current ? prevEnt.musicTracks : undefined,
         vaultTracks: vault.tracks,
         deletedPresetIdsLists: [
           serverDeletedPresetIds,
-          prevEnt.deletedPresetTrackIds,
+          dbHydratedRef.current ? prevEnt.deletedPresetTrackIds : undefined,
           vault.deletedPresetIds,
         ],
         deletedTrackIdsLists: [
           serverDeletedTrackIds,
-          prevEnt.deletedTrackIds,
+          dbHydratedRef.current ? prevEnt.deletedTrackIds : undefined,
           vault.deletedTrackIds,
         ],
       });
@@ -1069,6 +1373,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deletedTrackIds: merged.deletedTrackIds,
       };
       writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
+
+      // CRITICAL GUARD: NEVER write entertainment back to IndexedDB before dbService.loadAll() finishes!
+      // Otherwise an unhydrated default EntertainmentState overwrites prompts, custom images & progress!
+      if (!dbHydratedRef.current) {
+        return;
+      }
 
       const prevTrackSig = prevEnt.musicTracks
         .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
@@ -1089,6 +1399,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             merged.tracks.some((t) => t.id === id)
           ),
         };
+        entertainmentRef.current = nextEnt;
         setEntertainment(nextEnt);
         void dbService.saveEntertainment(nextEnt);
       }
@@ -1105,7 +1416,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (prevId && merged.tracks.some((t) => t.id === prevId)) {
           return prevId;
         }
-        return merged.tracks[0].id;
+        return musicShuffleRef.current
+          ? pickRandomTrackId(merged.tracks, prevId || readLastRandomTrackId())
+          : merged.tracks[0].id;
       });
 
       // Automatically heal the server store if it restarted and lost Admin-added tracks or tombstones
@@ -1132,9 +1445,35 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const syncPermanentProgressToServer = useCallback(
     async (
       ent: EntertainmentState,
-      opts?: { explicitEquip?: boolean; useKeepalive?: boolean }
+      opts?: {
+        explicitEquip?: boolean;
+        useKeepalive?: boolean;
+        themeSettings?: AppSettings | PermanentThemeVault | null;
+        explicitTheme?: boolean;
+      }
     ) => {
       try {
+        const rawTheme = opts?.themeSettings;
+        const themePayload = rawTheme
+          ? {
+              theme: rawTheme.theme,
+              accent: rawTheme.accent,
+              customTheme: rawTheme.customTheme,
+              customText: rawTheme.customText,
+              activeSquirrelThemeId: rawTheme.activeSquirrelThemeId,
+              squirrelThemeOverrides: rawTheme.squirrelThemeOverrides,
+              customSquirrelThemes: rawTheme.customSquirrelThemes,
+              fontSize: rawTheme.fontSize,
+              randomBg: rawTheme.randomBg,
+              updatedAt:
+                'updatedAt' in rawTheme && typeof rawTheme.updatedAt === 'number'
+                  ? rawTheme.updatedAt
+                  : 'themeVaultUpdatedAt' in rawTheme &&
+                      typeof rawTheme.themeVaultUpdatedAt === 'number'
+                    ? rawTheme.themeVaultUpdatedAt
+                    : Date.now(),
+            }
+          : undefined;
         const res = await fetch('/api/permanent-progress', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1145,6 +1484,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             checkedDaysByMonth: ent.checkedDaysByMonth || {},
             checkInStreak: ent.checkInStreak || 0,
             explicitEquip: opts?.explicitEquip === true,
+            ...(themePayload ? { themeSettings: themePayload } : {}),
+            explicitTheme: opts?.explicitTheme === true,
           }),
         });
         if (!res.ok) return;
@@ -1154,6 +1495,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           writePermanentProgressVault(serverSaved, {
             explicitEquip: opts?.explicitEquip === true,
           });
+          if (serverSaved.themeSettings) {
+            writeThemeVault(serverSaved.themeSettings, serverSaved.themeSettings.updatedAt);
+          }
         }
       } catch {
         // Local micro-vault + IndexedDB already saved cleanly; will auto-heal next sync
@@ -1187,12 +1531,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         typeof serverData.equippedAvatarFrameId === 'string'
           ? serverData.equippedAvatarFrameId
           : null;
+      const serverTheme =
+        serverData.themeSettings && typeof serverData.themeSettings === 'object'
+          ? (serverData.themeSettings as PermanentThemeVault)
+          : null;
 
       const normalizedServer: PermanentProgressVault = {
         ownedAvatarFrames: serverFrames,
         equippedAvatarFrameId: serverEquipped,
         checkedDaysByMonth: serverCheckedByMonth,
         checkInStreak: serverStreak,
+        themeSettings: serverTheme,
         updatedAt:
           typeof serverData.updatedAt === 'number' ? serverData.updatedAt : Date.now(),
       };
@@ -1200,6 +1549,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (!dbHydratedRef.current) {
         return;
+      }
+
+      // Reconcile permanent theme settings between server and local vault
+      const localThemeVault = readThemeVault();
+      const localThemeTs =
+        localThemeVault?.updatedAt || settingsRef.current.themeVaultUpdatedAt || 0;
+      const serverThemeTs = serverTheme?.updatedAt || 0;
+
+      if (serverTheme && serverThemeTs > localThemeTs) {
+        const healedSettings = mergeThemeVaultIntoSettings(settingsRef.current, serverTheme);
+        settingsRef.current = healedSettings;
+        setSettings(healedSettings);
+        writeThemeVault(healedSettings, serverThemeTs);
+        void dbService.saveSettings(healedSettings);
       }
 
       const prevEnt = entertainmentRef.current;
@@ -1239,7 +1602,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void dbService.saveEntertainment(mergedEnt);
       }
 
-      // Self-heal server disk if local storage has frames or check-in days server doesn't have yet
+      // Self-heal server disk if local storage has frames, check-in days, or newer theme
       const serverFrameSet = new Set(serverFrames);
       const localHasMoreFrames = (mergedEnt.ownedAvatarFrames || []).some(
         (id) => !serverFrameSet.has(id)
@@ -1252,14 +1615,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       const localHasEquipMissingOnServer =
         Boolean(mergedEnt.equippedAvatarFrameId) && !serverEquipped;
+      const localHasNewerTheme =
+        Boolean(localThemeVault) && (!serverTheme || localThemeTs > serverThemeTs);
 
       if (
         localHasMoreFrames ||
         localHasMoreCheckedDays ||
         localHasEquipMissingOnServer ||
-        mergedEnt.checkInStreak > serverStreak
+        mergedEnt.checkInStreak > serverStreak ||
+        localHasNewerTheme
       ) {
-        void syncPermanentProgressToServer(mergedEnt);
+        void syncPermanentProgressToServer(mergedEnt, {
+          themeSettings: localHasNewerTheme ? settingsRef.current : undefined,
+        });
       }
     } catch {
       // Keep cached local vault & IDB cleanly when offline
@@ -1345,8 +1713,48 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const effectiveDeletedTrackIds = mergedMusic.deletedTrackIds;
       writeMusicVault(effectiveTracks, effectiveDeletedPresetIds, effectiveDeletedTrackIds);
 
+      const remoteCatalog = serverCatalogSnapshotRef.current;
+      const promptsVault = readPromptsVault();
+      const incomingPromptIds = new Set(
+        Array.isArray(remoteCatalog?.prompts) ? remoteCatalog.prompts.map((p) => p.id) : []
+      );
+      const mergedDeletedPromptIds = sanitizeIdList(
+        [
+          ...(normalizedEnt.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
+          ...(promptsVault?.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
+          ...(Array.isArray(remoteCatalog?.deletedPromptIds) ? remoteCatalog.deletedPromptIds : []),
+        ],
+        1000
+      );
+      const mergedPrompts = mergePromptLists(
+        [normalizedEnt.prompts, promptsVault?.prompts, remoteCatalog?.prompts],
+        mergedDeletedPromptIds
+      );
+      const incomingImgIds = new Set(
+        Array.isArray(remoteCatalog?.customCharacterImages)
+          ? remoteCatalog.customCharacterImages.map((i) => i.id)
+          : []
+      );
+      const mergedDeletedImageIds = sanitizeIdList(
+        [
+          ...(normalizedEnt.deletedCustomImageIds || []).filter((id) => !incomingImgIds.has(id)),
+          ...(Array.isArray(remoteCatalog?.deletedCustomImageIds)
+            ? remoteCatalog.deletedCustomImageIds
+            : []),
+        ],
+        1000
+      );
+      const mergedCustomImages = mergeCustomCharImages(
+        [normalizedEnt.customCharacterImages, remoteCatalog?.customCharacterImages],
+        mergedDeletedImageIds
+      );
+
       const cleanedEntertainment: EntertainmentState = {
         ...normalizedEnt,
+        prompts: mergedPrompts,
+        deletedPromptIds: mergedDeletedPromptIds,
+        customCharacterImages: mergedCustomImages,
+        deletedCustomImageIds: mergedDeletedImageIds,
         musicTracks: effectiveTracks,
         deletedPresetTrackIds: effectiveDeletedPresetIds,
         deletedTrackIds: effectiveDeletedTrackIds,
@@ -1366,7 +1774,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         JSON.stringify(normalizedEnt.checkedDaysByMonth || {}) !==
           JSON.stringify(data.entertainment.checkedDaysByMonth || {}) ||
         normalizedEnt.checkInStreak !== data.entertainment.checkInStreak ||
-        normalizedEnt.equippedAvatarFrameId !== data.entertainment.equippedAvatarFrameId;
+        normalizedEnt.equippedAvatarFrameId !== data.entertainment.equippedAvatarFrameId ||
+        mergedPrompts.length !== (data.entertainment.prompts || []).length ||
+        mergedCustomImages.length !== (data.entertainment.customCharacterImages || []).length;
 
       if (
         shouldResetQuests ||
@@ -1378,6 +1788,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void dbService.saveEntertainment(cleanedEntertainment);
       }
       writePermanentProgressVault(cleanedEntertainment);
+      writePromptsVault(cleanedEntertainment.prompts, cleanedEntertainment.deletedPromptIds || []);
 
       if (isAdminRef.current && mergedMusic.serverMissingCustomTracks.length > 0) {
         void syncMissingMusicToServer(
@@ -1385,6 +1796,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           effectiveDeletedPresetIds,
           effectiveDeletedTrackIds
         );
+      }
+
+      let resolvedHydratedSettings = data.settings;
+      if (remotePermanent?.themeSettings) {
+        const localTs = resolvedHydratedSettings.themeVaultUpdatedAt || 0;
+        const remoteTs = remotePermanent.themeSettings.updatedAt || 0;
+        if (remoteTs > localTs) {
+          resolvedHydratedSettings = mergeThemeVaultIntoSettings(
+            resolvedHydratedSettings,
+            remotePermanent.themeSettings
+          );
+          writeThemeVault(resolvedHydratedSettings, remoteTs);
+          void dbService.saveSettings(resolvedHydratedSettings);
+        }
       }
 
       if (remotePermanent) {
@@ -1401,62 +1826,119 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const localHasEquipMissing =
           Boolean(cleanedEntertainment.equippedAvatarFrameId) &&
           !remotePermanent.equippedAvatarFrameId;
+        const localThemeTs = resolvedHydratedSettings.themeVaultUpdatedAt || 0;
+        const remoteThemeTs = remotePermanent.themeSettings?.updatedAt || 0;
+        const localHasNewerTheme =
+          localThemeTs > 0 && (!remotePermanent.themeSettings || localThemeTs > remoteThemeTs);
         if (
           localHasMoreFrames ||
           localHasMoreChecked ||
           localHasEquipMissing ||
-          cleanedEntertainment.checkInStreak > remotePermanent.checkInStreak
+          cleanedEntertainment.checkInStreak > remotePermanent.checkInStreak ||
+          localHasNewerTheme
         ) {
-          void syncPermanentProgressToServer(cleanedEntertainment);
+          void syncPermanentProgressToServer(cleanedEntertainment, {
+            themeSettings: localHasNewerTheme ? resolvedHydratedSettings : undefined,
+          });
         }
       }
 
-      // If remote public catalog already hydrated faster than IDB, only merge local favorite flags and collection tombstones
+      // Losslessly merge IndexedDB + remote catalog characters, collections, worlds, tags & tombstones
       const mergedLocalDeletedCols = sanitizeDeletedCollectionIds([
         ...deletedCollectionIdsRef.current,
         ...data.deletedCollectionIds,
+        ...(Array.isArray(remoteCatalog?.deletedCollectionIds)
+          ? remoteCatalog.deletedCollectionIds
+          : []),
       ]);
       deletedCollectionIdsRef.current = mergedLocalDeletedCols;
       setDeletedCollectionIds(mergedLocalDeletedCols);
 
-      if (serverCatalogInitializedRef.current) {
-        const localFavIds = new Set(data.characters.filter((c) => c.favorite).map((c) => c.id));
-        if (localFavIds.size > 0) {
-          setCharacters((prev) =>
-            prev.map((c) => (localFavIds.has(c.id) ? { ...c, favorite: true } : c))
-          );
-        }
-        if (mergedLocalDeletedCols.length > 0) {
-          setCollections((prev) => {
-            const cleaned = filterDeletedCollections(prev, mergedLocalDeletedCols);
-            if (cleaned.length !== prev.length) {
-              collectionsRef.current = cleaned;
-              void dbService.saveCollections(cleaned);
-            }
-            return cleaned;
-          });
-        }
-      } else {
-        const cleanedCollections = filterDeletedCollections(
-          data.collections,
-          mergedLocalDeletedCols
-        );
-        setCharacters(data.characters);
-        collectionsRef.current = cleanedCollections;
-        setCollections(cleanedCollections);
-        setWorlds(data.worlds);
-        setTags(data.tags);
-        setDeletedTagNames(data.deletedTagNames);
+      const incomingRemoteCharIds = new Set(
+        Array.isArray(remoteCatalog?.characters) ? remoteCatalog.characters.map((c) => c.id) : []
+      );
+      const mergedDeletedChars = sanitizeIdList(
+        [
+          ...deletedCharacterIdsRef.current.filter((id) => !incomingRemoteCharIds.has(id)),
+          ...data.deletedCharacterIds.filter((id) => !incomingRemoteCharIds.has(id)),
+          ...(Array.isArray(remoteCatalog?.deletedCharacterIds)
+            ? remoteCatalog.deletedCharacterIds
+            : []),
+        ],
+        1000
+      );
+      deletedCharacterIdsRef.current = mergedDeletedChars;
+      setDeletedCharacterIds(mergedDeletedChars);
+      writeDeletedCharacterIdsSync(mergedDeletedChars);
+
+      const localFavIds = new Set(data.characters.filter((c) => c.favorite).map((c) => c.id));
+      const mergedHydratedChars = remoteCatalog?.initialized
+        ? mergeCharacterLists(
+            [data.characters, remoteCatalog.characters],
+            mergedDeletedChars,
+            localFavIds
+          )
+        : data.characters.filter((c) => !mergedDeletedChars.includes(c.id));
+      charactersRef.current = mergedHydratedChars;
+      setCharacters(mergedHydratedChars);
+      if (mergedHydratedChars.length !== data.characters.length) {
+        void dbService.saveCharacters(mergedHydratedChars);
       }
+
+      const sourceCollections =
+        remoteCatalog?.initialized && Array.isArray(remoteCatalog.collections)
+          ? remoteCatalog.collections
+          : data.collections;
+      const cleanedCollections = filterDeletedCollections(
+        sourceCollections,
+        mergedLocalDeletedCols
+      );
+      collectionsRef.current = cleanedCollections;
+      setCollections(cleanedCollections);
+
+      const sourceWorlds =
+        remoteCatalog?.initialized && Array.isArray(remoteCatalog.worlds) && remoteCatalog.worlds.length > 0
+          ? remoteCatalog.worlds
+          : data.worlds;
+      setWorlds(sourceWorlds);
+
+      const sourceDeletedTags =
+        remoteCatalog?.initialized && Array.isArray(remoteCatalog.deletedTagNames)
+          ? Array.from(new Set([...data.deletedTagNames, ...remoteCatalog.deletedTagNames]))
+          : data.deletedTagNames;
+      setDeletedTagNames(sourceDeletedTags);
+
+      const sourceTags =
+        remoteCatalog?.initialized && Array.isArray(remoteCatalog.tags) && remoteCatalog.tags.length > 0
+          ? mergeAndDedupeTags(remoteCatalog.tags, sourceDeletedTags)
+          : data.tags;
+      setTags(sourceTags);
 
       setTemplates(data.templates);
       setChats(data.chats);
-      setSettings(data.settings);
+      settingsRef.current = resolvedHydratedSettings;
+      setSettings(resolvedHydratedSettings);
       entertainmentRef.current = cleanedEntertainment;
       setEntertainment(cleanedEntertainment);
       ensureLeaderboardBaseline(cleanedEntertainment);
       setBackups(data.backups);
-      setCurrentTrackId((prev) => prev || effectiveTracks[0]?.id || '');
+      if (effectiveTracks.length === 0) {
+        setCurrentTrackId('');
+        setIsPlayingMusic(false);
+        setMusicAwaitingInteraction(false);
+      } else {
+        setCurrentTrackId((prev) => {
+          if (prev && userPickedTrackRef.current && effectiveTracks.some((t) => t.id === prev)) {
+            return prev;
+          }
+          if (prev && effectiveTracks.some((t) => t.id === prev)) {
+            return prev;
+          }
+          return musicShuffleRef.current
+            ? pickRandomTrackId(effectiveTracks, readLastRandomTrackId())
+            : effectiveTracks[0].id;
+        });
+      }
       dbHydratedRef.current = true;
 
       if (validActiveId) {
@@ -1588,31 +2070,51 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
 
-  // Whenever Admin logs in / restores session, reconcile & self-heal any local tracks missing from server
+  // Whenever Admin logs in / restores session, reconcile & self-heal full catalog (including private chars), prompts & tracks
   useEffect(() => {
     if (adminStatus.authenticated) {
-      void refreshSharedMusicTracks();
+      void Promise.all([refreshPublicCatalog(false), refreshSharedMusicTracks()]);
     }
-  }, [adminStatus.authenticated, refreshSharedMusicTracks]);
+  }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
 
   const publishCatalogNow = useCallback(
     (overrides?: {
       characters?: Character[];
+      deletedCharacterIds?: string[];
       collections?: CollectionItem[];
       deletedCollectionIds?: string[];
       worlds?: WorldItem[];
       tags?: TagItem[];
       deletedTagNames?: string[];
+      prompts?: PromptItem[];
+      deletedPromptIds?: string[];
+      customCharacterImages?: CustomCharImage[];
+      deletedCustomImageIds?: string[];
       useKeepalive?: boolean;
     }) => {
       if (!isAdminRef.current) return;
+      const charsToSync = (overrides?.characters ?? charactersRef.current).map(
+        compactCharacterForSync
+      );
       const bodyStr = JSON.stringify({
-        characters: overrides?.characters ?? charactersRef.current,
+        characters: charsToSync,
+        deletedCharacterIds: overrides?.deletedCharacterIds ?? deletedCharacterIdsRef.current,
         collections: overrides?.collections ?? collectionsRef.current,
         deletedCollectionIds: overrides?.deletedCollectionIds ?? deletedCollectionIdsRef.current,
         worlds: overrides?.worlds ?? worldsRef.current,
         tags: overrides?.tags ?? tagsRef.current,
         deletedTagNames: overrides?.deletedTagNames ?? deletedTagNamesRef.current,
+        prompts: overrides?.prompts ?? entertainmentRef.current.prompts ?? [],
+        deletedPromptIds:
+          overrides?.deletedPromptIds ?? entertainmentRef.current.deletedPromptIds ?? [],
+        customCharacterImages:
+          overrides?.customCharacterImages ??
+          entertainmentRef.current.customCharacterImages ??
+          [],
+        deletedCustomImageIds:
+          overrides?.deletedCustomImageIds ??
+          entertainmentRef.current.deletedCustomImageIds ??
+          [],
       });
       // Browser fetch keepalive caps payload around 64KB; use it when safe so instant reloads never drop the request
       const allowKeepalive = Boolean(overrides?.useKeepalive) && bodyStr.length < 60000;
@@ -1672,8 +2174,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [publishCatalogNow]);
 
   // Automatically publish Chủ Tiệm's catalog changes to server so ALL guest emails see them
+  // Wait for BOTH IndexedDB hydration AND initial server catalog merge so stale state never publishes!
   useEffect(() => {
-    if (!adminStatus.authenticated || !dbHydratedRef.current) return;
+    if (!adminStatus.authenticated || !dbHydratedRef.current || !initialCatalogSyncDoneRef.current) {
+      return;
+    }
     if (publishTimerRef.current) {
       window.clearTimeout(publishTimerRef.current);
     }
@@ -1689,6 +2194,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [
     adminStatus.authenticated,
     characters,
+    deletedCharacterIds,
     collections,
     deletedCollectionIds,
     worlds,
@@ -1707,10 +2213,39 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       root.classList.remove('dark');
     }
 
+    const host = typeof window !== 'undefined' ? (window.location.hostname || '').toLowerCase() : '';
+    let hasOwnerDeviceFlag = false;
+    try {
+      hasOwnerDeviceFlag = window.localStorage.getItem('tbgm_owner_device_locked_v1') === 'true';
+    } catch {
+      // ignore
+    }
+    const ownerBgLocked =
+      adminStatus.authenticated ||
+      hasOwnerDeviceFlag ||
+      host.startsWith('ais-dev-') ||
+      host === 'localhost' ||
+      host === '127.0.0.1';
+
+    if (ownerBgLocked) {
+      root.classList.remove('tbgm-guest-theme-bg');
+      root.classList.add('tbgm-owner-locked-bg');
+    } else {
+      root.classList.add('tbgm-guest-theme-bg');
+      root.classList.remove('tbgm-owner-locked-bg');
+    }
+
     const customTextHex =
       settings.customText?.enabled && settings.customText.textHex
         ? normalizeHex(settings.customText.textHex)
         : null;
+
+    let activePrimaryHex = '#d93b68';
+    let activeBgHex = isDark ? '#141c30' : '#fff8fa';
+    let activeBgGradient = '';
+    let activeGlowHex = '#ff8fb1';
+    let activeDot1 = '#ffd6e7';
+    let activeDot2 = '#d93b68';
 
     if (settings.customTheme?.enabled && settings.customTheme.primaryHex) {
       const derived = deriveCustomThemeVars(
@@ -1718,6 +2253,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         isDark,
         settings.customTheme.customBgHex
       );
+      activePrimaryHex = derived.primary;
+      activeBgHex = derived.bg;
+      activeBgGradient = derived.bgGradient;
       root.style.setProperty('--tbgm-primary', derived.primary);
       root.style.setProperty('--tbgm-primary-hover', derived.primaryHover);
       root.style.setProperty('--tbgm-secondary', derived.secondary);
@@ -1728,15 +2266,59 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       root.style.setProperty('--tbgm-muted', customTextHex || (isDark ? '#1d4ed8' : derived.muted));
     } else {
       const preset = ACCENT_PRESETS[settings.accent] || ACCENT_PRESETS.strawberry;
+      const derivedPreset = deriveCustomThemeVars(
+        preset.primary,
+        isDark,
+        isDark ? preset.bgDark : preset.bgLight
+      );
+      activePrimaryHex = preset.primary;
+      activeBgHex = isDark ? preset.bgDark : preset.bgLight;
+      activeBgGradient = derivedPreset.bgGradient;
+      activeGlowHex = preset.secondary;
+      activeDot1 = preset.secondary;
+      activeDot2 = preset.primary;
       root.style.setProperty('--tbgm-primary', preset.primary);
       root.style.setProperty('--tbgm-primary-hover', preset.primaryHover);
       root.style.setProperty('--tbgm-secondary', preset.secondary);
-      root.style.setProperty('--tbgm-bg', isDark ? preset.bgDark : preset.bgLight);
+      root.style.setProperty('--tbgm-bg', activeBgHex);
       root.style.setProperty('--tbgm-card', isDark ? preset.cardDark : preset.cardLight);
       root.style.setProperty('--tbgm-border', isDark ? preset.borderDark : preset.borderLight);
       root.style.setProperty('--tbgm-text', customTextHex || (isDark ? '#1e40af' : preset.textLight));
       root.style.setProperty('--tbgm-muted', customTextHex || (isDark ? '#1d4ed8' : '#6c4654'));
     }
+
+    const { h, s } = hexToHsl(activePrimaryHex);
+    const softS = Math.min(82, Math.max(18, Math.round(s * 0.78)));
+    const darkS = Math.min(40, Math.max(14, Math.round(s * 0.48)));
+
+    const fullPageBgGradient = isDark
+      ? `radial-gradient(circle at 16% 18%, ${activeGlowHex}28 0%, transparent 48%), radial-gradient(circle at 84% 78%, ${activePrimaryHex}2e 0%, transparent 52%), linear-gradient(135deg, ${activeBgHex} 0%, hsl(${h}, ${darkS}%, 14%) 52%, hsl(${(h + 24) % 360}, ${darkS}%, 10%) 100%)`
+      : `radial-gradient(circle at 16% 18%, ${activeGlowHex}42 0%, transparent 50%), radial-gradient(circle at 84% 78%, ${activeDot1}4a 0%, transparent 54%), linear-gradient(135deg, ${activeBgHex} 0%, hsl(${h}, ${softS}%, 95%) 52%, hsl(${(h + 20) % 360}, ${softS}%, 98%) 100%)`;
+
+    const surfaceGradient = isDark
+      ? `linear-gradient(145deg, rgba(235, 244, 255, 0.90) 0%, rgba(224, 237, 255, 0.86) 55%, ${activeGlowHex}36 100%)`
+      : `linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, ${activeBgHex}eb 55%, ${activeGlowHex}33 100%)`;
+
+    const headerGradient = isDark
+      ? `linear-gradient(90deg, rgba(226, 238, 255, 0.92) 0%, rgba(234, 243, 255, 0.90) 50%, ${activeGlowHex}38 100%)`
+      : `linear-gradient(90deg, rgba(255, 255, 255, 0.92) 0%, ${activeBgHex}f2 50%, ${activeGlowHex}35 100%)`;
+
+    const sidebarGradient = isDark
+      ? `linear-gradient(180deg, rgba(230, 241, 255, 0.92) 0%, rgba(220, 235, 255, 0.88) 58%, ${activeGlowHex}34 100%)`
+      : `linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, ${activeBgHex}f0 58%, ${activeGlowHex}30 100%)`;
+
+    const heroGradient = isDark
+      ? `radial-gradient(circle at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 52%), radial-gradient(circle at 78% 74%, ${activeGlowHex}48 0%, transparent 55%), linear-gradient(135deg, rgba(236, 245, 255, 0.94) 0%, rgba(222, 236, 255, 0.90) 52%, ${activeDot1}42 100%)`
+      : `radial-gradient(circle at 22% 24%, rgba(255, 255, 255, 0.85) 0%, transparent 52%), radial-gradient(circle at 78% 74%, ${activeGlowHex}48 0%, transparent 55%), linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, ${activeBgHex}f5 52%, ${activeDot1}45 100%)`;
+
+    root.style.setProperty('--tbgm-bg-gradient', fullPageBgGradient || activeBgGradient);
+    root.style.setProperty('--tbgm-surface-gradient', surfaceGradient);
+    root.style.setProperty('--tbgm-header-bg', headerGradient);
+    root.style.setProperty('--tbgm-sidebar-bg', sidebarGradient);
+    root.style.setProperty('--tbgm-hero-bg', heroGradient);
+    root.style.setProperty('--tbgm-accent-glow', activeGlowHex);
+    root.style.setProperty('--tbgm-dot-1', activeDot1);
+    root.style.setProperty('--tbgm-dot-2', activeDot2);
 
     if (customTextHex) {
       root.classList.add('custom-text-active');
@@ -1752,7 +2334,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const fontMap = { sm: '14px', md: '15.5px', lg: '17px' };
     root.style.fontSize = fontMap[settings.fontSize] || '15.5px';
-  }, [settings.theme, settings.accent, settings.customTheme, settings.customText, settings.fontSize]);
+  }, [
+    settings.theme,
+    settings.accent,
+    settings.customTheme,
+    settings.customText,
+    settings.fontSize,
+    settings.activeSquirrelThemeId,
+    settings.squirrelThemeOverrides,
+    settings.customSquirrelThemes,
+  ]);
 
   // Continuous Random Background Color Cycling
   useEffect(() => {
@@ -1765,7 +2356,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [settings.randomBg.enabled, settings.randomBg.speedSeconds, settings.animationsEnabled]);
 
   const activeDynamicBg = useMemo(() => {
-    // When user picks a custom color from the unlimited palette, harmonize the full page background immediately
+    const featureKey =
+      route === 'entertainment' && activeEntertainmentLocation
+        ? `loc:${activeEntertainmentLocation}`
+        : `route:${route}`;
+    const override = settings.randomBg.featureOverrides[featureKey];
+    if (override) return override;
+
+    // When user picks a Squirrel theme or custom color from the unlimited palette, harmonize the full page background immediately
     if (settings.customTheme?.enabled && settings.customTheme.primaryHex) {
       const derived = deriveCustomThemeVars(
         settings.customTheme.primaryHex,
@@ -1775,14 +2373,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return derived.bgGradient;
     }
 
-    const featureKey =
-      route === 'entertainment' && activeEntertainmentLocation
-        ? `loc:${activeEntertainmentLocation}`
-        : `route:${route}`;
-    const override = settings.randomBg.featureOverrides[featureKey];
-    if (override) return override;
-
-    if (!settings.randomBg.enabled) return '';
+    if (!settings.randomBg.enabled) {
+      const preset = ACCENT_PRESETS[settings.accent] || ACCENT_PRESETS.strawberry;
+      const isDark = settings.theme === 'dark';
+      const derived = deriveCustomThemeVars(
+        preset.primary,
+        isDark,
+        isDark ? preset.bgDark : preset.bgLight
+      );
+      return derived.bgGradient;
+    }
 
     const palette = settings.randomBg.customPalette;
     if (palette.length > 0 && bgIndex % 2 === 0) {
@@ -1807,6 +2407,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     route,
     activeEntertainmentLocation,
     settings.customTheme,
+    settings.accent,
     settings.randomBg,
     settings.theme,
     bgIndex,
@@ -1835,8 +2436,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Music synth playback sync & automatic startup when entering the web
   const activeTrackForPlayback = useMemo(
     () =>
-      entertainment.musicTracks.find((t) => t.id === currentTrackId) ||
-      entertainment.musicTracks[0],
+      currentTrackId
+        ? entertainment.musicTracks.find((t) => t.id === currentTrackId) || null
+        : null,
     [entertainment.musicTracks, currentTrackId]
   );
   const activeTrackId = activeTrackForPlayback?.id || '';
@@ -1850,7 +2452,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (!isPlayingMusic || !activeTrackId) {
       bakeryAudio.stop();
-      setMusicAwaitingInteraction(false);
+      if (!isPlayingMusic) {
+        setMusicAwaitingInteraction(false);
+      }
       return;
     }
 
@@ -1861,6 +2465,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const list = entertainmentRef.current.musicTracks;
         if (list.length <= 1) return;
         setCurrentTrackId((prevId) => {
+          if (musicShuffleRef.current) {
+            return pickRandomTrackId(list, prevId);
+          }
           const idx = list.findIndex((t) => t.id === prevId);
           return list[(idx + 1) % list.length].id;
         });
@@ -2060,6 +2667,22 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [isPlayingMusic, musicAwaitingInteraction, currentTrackId]);
 
   const isAdmin = adminStatus.authenticated;
+  const isOwnerBgLocked = useMemo(() => {
+    if (isAdmin) return true;
+    if (typeof window === 'undefined') return false;
+    try {
+      if (window.localStorage.getItem('tbgm_owner_device_locked_v1') === 'true') {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    const host = (window.location.hostname || '').toLowerCase();
+    if (host.startsWith('ais-dev-') || host === 'localhost' || host === '127.0.0.1') {
+      return true;
+    }
+    return false;
+  }, [isAdmin]);
 
   const requireAdmin = useCallback(
     (actionLabel = 'thao tác quản trị này') => {
@@ -2096,6 +2719,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
         adminTokenRef.current = data.token;
         isAdminRef.current = true;
+        try {
+          window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+        } catch {
+          // ignore
+        }
         setAdminStatus({ authenticated: true, needsFirstRunClaim: false, envConfigured: false });
         setAdminModalOpen(false);
         void refreshPublicCatalog(false);
@@ -2135,6 +2763,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
         adminTokenRef.current = data.token;
         isAdminRef.current = true;
+        try {
+          window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+        } catch {
+          // ignore
+        }
         setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
         setAdminModalOpen(false);
         void refreshPublicCatalog(false);
@@ -2195,33 +2828,53 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (char: Character, changeSummary = 'Cập nhật hồ sơ nhân vật') => {
       if (!requireAdmin('lưu nhân vật')) return false;
       const now = Date.now();
-      let savedChar: Character = { ...char, updatedAt: now };
+      const prevChars = charactersRef.current;
+      const exists = prevChars.find((c) => c.id === char.id);
+      let savedChar: Character;
+      let nextChars: Character[];
+      if (exists) {
+        const { versions: oldVersions, ...prevSnapshot } = exists;
+        // Avoid duplicating large base64 avatar blobs inside version history snapshots
+        const lightSnapshot =
+          typeof prevSnapshot.avatar === 'string' &&
+          prevSnapshot.avatar.startsWith('data:') &&
+          prevSnapshot.avatar.length > 4000
+            ? { ...prevSnapshot, avatar: '' }
+            : prevSnapshot;
+        const nextVerNum = (oldVersions?.length || 0) + 1;
+        const newVersion = {
+          id: `ver-${now}`,
+          versionNumber: nextVerNum,
+          timestamp: now,
+          summary: changeSummary,
+          snapshot: lightSnapshot,
+        };
+        savedChar = {
+          ...char,
+          updatedAt: now,
+          versions: [newVersion, ...(oldVersions || [])].slice(0, 6),
+        };
+        nextChars = prevChars.map((c) => (c.id === char.id ? savedChar : c));
+      } else {
+        savedChar = { ...char, createdAt: now, updatedAt: now, versions: [] };
+        nextChars = [savedChar, ...prevChars];
+      }
 
-      setCharacters((prev) => {
-        const exists = prev.find((c) => c.id === char.id);
-        let next: Character[];
-        if (exists) {
-          const { versions: oldVersions, ...prevSnapshot } = exists;
-          const nextVerNum = (oldVersions?.length || 0) + 1;
-          const newVersion = {
-            id: `ver-${now}`,
-            versionNumber: nextVerNum,
-            timestamp: now,
-            summary: changeSummary,
-            snapshot: prevSnapshot,
-          };
-          savedChar = {
-            ...char,
-            updatedAt: now,
-            versions: [newVersion, ...(oldVersions || [])].slice(0, 15),
-          };
-          next = prev.map((c) => (c.id === char.id ? savedChar : c));
-        } else {
-          savedChar = { ...char, createdAt: now, updatedAt: now, versions: [] };
-          next = [savedChar, ...prev];
-        }
-        void dbService.saveCharacters(next);
-        return next;
+      const nextDeletedChars = deletedCharacterIdsRef.current.filter((id) => id !== char.id);
+      if (nextDeletedChars.length !== deletedCharacterIdsRef.current.length) {
+        deletedCharacterIdsRef.current = nextDeletedChars;
+        setDeletedCharacterIds(nextDeletedChars);
+        void dbService.saveDeletedCharacterIds(nextDeletedChars);
+      }
+
+      charactersRef.current = nextChars;
+      setCharacters(nextChars);
+      void dbService.saveCharacters(nextChars);
+
+      publishCatalogNow({
+        characters: nextChars,
+        deletedCharacterIds: nextDeletedChars,
+        useKeepalive: true,
       });
 
       // Auto-register any newly typed custom tags
@@ -2263,29 +2916,42 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast(`Đã cất nhân vật vào Tiệm Bánh Giấc Mơ! (+${starReward.totalCount} Star ⭐) ♡`, 'sparkle');
       return true;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const deleteCharacter = useCallback(
     async (id: string) => {
       if (!requireAdmin('xóa nhân vật')) return false;
-      setCharacters((prev) => {
-        const next = prev.filter((c) => c.id !== id);
-        void dbService.saveCharacters(next);
-        return next;
-      });
+      const nextDeletedChars = sanitizeIdList([...deletedCharacterIdsRef.current, id], 1000);
+      deletedCharacterIdsRef.current = nextDeletedChars;
+      setDeletedCharacterIds(nextDeletedChars);
+      void dbService.saveDeletedCharacterIds(nextDeletedChars);
+
+      const nextChars = charactersRef.current.filter((c) => c.id !== id);
+      charactersRef.current = nextChars;
+      setCharacters(nextChars);
+      void dbService.saveCharacters(nextChars);
+
       setCollections((prev) => {
         const next = prev.map((col) => ({
           ...col,
           characterIds: col.characterIds.filter((cid) => cid !== id),
         }));
+        collectionsRef.current = next;
         void dbService.saveCollections(next);
         return next;
       });
+
+      publishCatalogNow({
+        characters: nextChars,
+        deletedCharacterIds: nextDeletedChars,
+        useKeepalive: true,
+      });
+
       pushToast('Đã lấy chiếc bánh khỏi kệ.', 'info');
       return true;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const duplicateCharacter = useCallback(
@@ -2303,11 +2969,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updatedAt: now,
         versions: [],
       };
-      setCharacters((prev) => {
-        const next = [copy, ...prev];
-        void dbService.saveCharacters(next);
-        return next;
+      const nextChars = [copy, ...charactersRef.current];
+      charactersRef.current = nextChars;
+      setCharacters(nextChars);
+      void dbService.saveCharacters(nextChars);
+      publishCatalogNow({
+        characters: nextChars,
+        useKeepalive: true,
       });
+
       const starReward = rollRandomStarRewards(rollQuestStarCount());
       setEntertainment((prev) => {
         const nextEnt = {
@@ -2320,7 +2990,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast(`Đã nướng bản sao "${copy.name}" (+${starReward.totalCount} Star ⭐) ♡`, 'sparkle');
       return copy;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const toggleFavoriteCharacter = useCallback(
@@ -2378,13 +3048,26 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const clearDemoData = useCallback(async () => {
     if (!requireAdmin('xóa dữ liệu demo')) return;
-    setCharacters((prev) => {
-      const next = prev.filter((c) => !c.isDemo);
-      void dbService.saveCharacters(next);
-      return next;
+    const removedDemoIds = charactersRef.current.filter((c) => c.isDemo).map((c) => c.id);
+    const nextDeletedChars = sanitizeIdList(
+      [...deletedCharacterIdsRef.current, ...removedDemoIds],
+      1000
+    );
+    deletedCharacterIdsRef.current = nextDeletedChars;
+    setDeletedCharacterIds(nextDeletedChars);
+    void dbService.saveDeletedCharacterIds(nextDeletedChars);
+
+    const nextChars = charactersRef.current.filter((c) => !c.isDemo);
+    charactersRef.current = nextChars;
+    setCharacters(nextChars);
+    void dbService.saveCharacters(nextChars);
+    publishCatalogNow({
+      characters: nextChars,
+      deletedCharacterIds: nextDeletedChars,
+      useKeepalive: true,
     });
     pushToast('Đã dọn sạch toàn bộ nhân vật Demo!', 'info');
-  }, [requireAdmin, pushToast]);
+  }, [requireAdmin, publishCatalogNow, pushToast]);
 
   // ============================================================================
   // Tags, Collections, Worlds, Templates (Admin only)
@@ -2755,19 +3438,53 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     (updater: (prev: AppSettings) => AppSettings, adminOnly = false) => {
       if (adminOnly && !requireAdmin('tùy chỉnh giao diện hệ thống')) return false;
       setSettings((prev) => {
-        const next = updater(prev);
-        if (settingsSaveTimerRef.current !== null) {
-          window.clearTimeout(settingsSaveTimerRef.current);
-        }
-        settingsSaveTimerRef.current = window.setTimeout(() => {
-          settingsSaveTimerRef.current = null;
+        const draft = updater(prev);
+        const now = Date.now();
+        const themeChanged =
+          draft.theme !== prev.theme ||
+          draft.accent !== prev.accent ||
+          draft.activeSquirrelThemeId !== prev.activeSquirrelThemeId ||
+          draft.fontSize !== prev.fontSize ||
+          JSON.stringify(draft.customTheme) !== JSON.stringify(prev.customTheme) ||
+          JSON.stringify(draft.customText) !== JSON.stringify(prev.customText) ||
+          JSON.stringify(draft.squirrelThemeOverrides) !==
+            JSON.stringify(prev.squirrelThemeOverrides) ||
+          JSON.stringify(draft.customSquirrelThemes) !==
+            JSON.stringify(prev.customSquirrelThemes) ||
+          JSON.stringify(draft.randomBg) !== JSON.stringify(prev.randomBg);
+
+        const next: AppSettings = themeChanged
+          ? { ...draft, themeVaultUpdatedAt: now }
+          : draft;
+        settingsRef.current = next;
+
+        if (themeChanged) {
+          // Immediately lock theme in localStorage micro-vault, IndexedDB, and server permanent store
+          if (settingsSaveTimerRef.current !== null) {
+            window.clearTimeout(settingsSaveTimerRef.current);
+            settingsSaveTimerRef.current = null;
+          }
+          writeThemeVault(next, now);
           void dbService.saveSettings(next);
-        }, 350);
+          void syncPermanentProgressToServer(entertainmentRef.current, {
+            themeSettings: next,
+            explicitTheme: true,
+            useKeepalive: true,
+          });
+        } else {
+          if (settingsSaveTimerRef.current !== null) {
+            window.clearTimeout(settingsSaveTimerRef.current);
+          }
+          settingsSaveTimerRef.current = window.setTimeout(() => {
+            settingsSaveTimerRef.current = null;
+            void dbService.saveSettings(next);
+          }, 350);
+        }
         return next;
       });
       return true;
     },
-    [requireAdmin]
+    [requireAdmin, syncPermanentProgressToServer]
   );
 
   const getExportPayload = useCallback(
@@ -2874,14 +3591,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         entertainmentRef.current = normalizedEnt;
         setEntertainment(normalizedEnt);
         writePermanentProgressVault(normalizedEnt);
+        writePromptsVault(normalizedEnt.prompts || [], normalizedEnt.deletedPromptIds || []);
         void dbService.saveEntertainment(normalizedEnt);
         void syncPermanentProgressToServer(normalizedEnt, { useKeepalive: true });
+        void syncPromptsToServer(
+          normalizedEnt.prompts || [],
+          normalizedEnt.deletedPromptIds || [],
+          true
+        );
       }
 
       pushToast(`Đã khôi phục dữ liệu thành công (${importedCount} nhân vật)! ♡`, 'sparkle');
       return { importedCount };
     },
-    [requireAdmin, pushToast, deletedTagNames, syncPermanentProgressToServer]
+    [requireAdmin, pushToast, deletedTagNames, syncPermanentProgressToServer, syncPromptsToServer]
   );
 
   const clearAllData = useCallback(async () => {
@@ -3034,45 +3757,56 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const savePromptItem = useCallback(
     (prompt: PromptItem): boolean => {
       if (!requireAdmin('quản lý kho lệnh')) return false;
+      const now = Date.now();
       const starReward = rollRandomStarRewards(rollQuestStarCount());
-      updateEntertainment((prev) => {
-        const list = prev.prompts || [];
-        const existing = list.find((p) => p.id === prompt.id);
-        let rawNext: PromptItem[];
-        if (existing) {
-          const merged: PromptItem = {
-            ...existing,
-            ...prompt,
-            createdAt: existing.createdAt ?? prompt.createdAt ?? Date.now(),
-            orderIndex:
-              existing.category === prompt.category
-                ? existing.orderIndex ?? prompt.orderIndex
-                : undefined,
-            useCount: prompt.useCount ?? existing.useCount ?? 0,
-          };
-          rawNext = list.map((p) => (p.id === prompt.id ? merged : p));
-        } else {
-          const sameCatMax = list
-            .filter((p) => p.category === prompt.category)
-            .reduce((m, p) => Math.max(m, p.orderIndex || 0), 0);
-          const created: PromptItem = {
-            ...prompt,
-            createdAt: prompt.createdAt ?? Date.now(),
-            orderIndex: prompt.orderIndex ?? sameCatMax + 1,
-            useCount: prompt.useCount ?? 0,
-          };
-          rawNext = [...list, created];
-        }
-        return {
-          ...prev,
-          prompts: normalizeLockedPrompts(rawNext),
-          starBalances: mergeStarDrops(prev.starBalances, starReward.drops),
+      const prevEnt = entertainmentRef.current;
+      const list = prevEnt.prompts || [];
+      const existing = list.find((p) => p.id === prompt.id);
+      let rawNext: PromptItem[];
+      if (existing) {
+        const merged: PromptItem = {
+          ...existing,
+          ...prompt,
+          createdAt: existing.createdAt ?? prompt.createdAt ?? now,
+          updatedAt: now,
+          orderIndex:
+            existing.category === prompt.category
+              ? existing.orderIndex ?? prompt.orderIndex
+              : undefined,
+          useCount: prompt.useCount ?? existing.useCount ?? 0,
         };
-      });
-      pushToast(`Đã lưu lệnh "${prompt.title}" vào kho! (+${starReward.totalCount} Star ⭐) ♡`, 'sparkle');
+        rawNext = list.map((p) => (p.id === prompt.id ? merged : p));
+      } else {
+        const sameCatMax = list
+          .filter((p) => p.category === prompt.category)
+          .reduce((m, p) => Math.max(m, p.orderIndex || 0), 0);
+        const created: PromptItem = {
+          ...prompt,
+          createdAt: prompt.createdAt ?? now,
+          updatedAt: now,
+          orderIndex: prompt.orderIndex ?? sameCatMax + 1,
+          useCount: prompt.useCount ?? 0,
+        };
+        rawNext = [...list, created];
+      }
+      const nextPrompts = normalizeLockedPrompts(rawNext);
+      const nextDeletedIds = (prevEnt.deletedPromptIds || []).filter((id) => id !== prompt.id);
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        prompts: nextPrompts,
+        deletedPromptIds: nextDeletedIds,
+        starBalances: mergeStarDrops(prevEnt.starBalances, starReward.drops),
+      };
+
+      entertainmentRef.current = nextEnt;
+      updateEntertainment(() => nextEnt);
+      writePromptsVault(nextPrompts, nextDeletedIds);
+      void dbService.saveEntertainment(nextEnt);
+      void syncPromptsToServer(nextPrompts, nextDeletedIds, true);
+      pushToast(`Đã lưu vĩnh viễn lệnh "${prompt.title}" vào kho! (+${starReward.totalCount} Star ⭐) ♡`, 'sparkle');
       return true;
     },
-    [requireAdmin, updateEntertainment, pushToast]
+    [requireAdmin, updateEntertainment, syncPromptsToServer, pushToast]
   );
 
   const incrementPromptUseCount = useCallback(
@@ -3096,70 +3830,109 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!requireAdmin('đổi tên thư mục lệnh')) return false;
       const cleanNew = newName.trim();
       if (!cleanNew) return false;
-      updateEntertainment((prev) => ({
-        ...prev,
-        prompts: normalizeLockedPrompts(
-          (prev.prompts || []).map((p) =>
-            p.category === category && p.folderName === oldName
-              ? { ...p, folderName: cleanNew }
-              : p
-          )
-        ),
-      }));
+      const now = Date.now();
+      const prevEnt = entertainmentRef.current;
+      const nextPrompts = normalizeLockedPrompts(
+        (prevEnt.prompts || []).map((p) =>
+          p.category === category && p.folderName === oldName
+            ? { ...p, folderName: cleanNew, updatedAt: now }
+            : p
+        )
+      );
+      const nextDeletedIds = prevEnt.deletedPromptIds || [];
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        prompts: nextPrompts,
+      };
+      entertainmentRef.current = nextEnt;
+      updateEntertainment(() => nextEnt);
+      writePromptsVault(nextPrompts, nextDeletedIds);
+      void dbService.saveEntertainment(nextEnt);
+      void syncPromptsToServer(nextPrompts, nextDeletedIds, true);
       pushToast(`Đã đổi tên thư mục thành "${cleanNew}"! ♡`, 'sparkle');
       return true;
     },
-    [requireAdmin, updateEntertainment, pushToast]
+    [requireAdmin, updateEntertainment, syncPromptsToServer, pushToast]
   );
 
   const deletePromptItem = useCallback(
     (id: string): boolean => {
       if (!requireAdmin('xóa lệnh trong kho')) return false;
-      updateEntertainment((prev) => ({
-        ...prev,
-        prompts: normalizeLockedPrompts(
-          (prev.prompts || []).filter((p) => p.id !== id)
-        ),
-      }));
+      const prevEnt = entertainmentRef.current;
+      const nextPrompts = normalizeLockedPrompts(
+        (prevEnt.prompts || []).filter((p) => p.id !== id)
+      );
+      const nextDeletedIds = sanitizeIdList([...(prevEnt.deletedPromptIds || []), id], 1000);
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        prompts: nextPrompts,
+        deletedPromptIds: nextDeletedIds,
+      };
+      entertainmentRef.current = nextEnt;
+      updateEntertainment(() => nextEnt);
+      writePromptsVault(nextPrompts, nextDeletedIds);
+      void dbService.saveEntertainment(nextEnt);
+      void syncPromptsToServer(nextPrompts, nextDeletedIds, true);
       pushToast('Đã xóa lệnh khỏi kho lưu trữ.', 'info');
       return true;
     },
-    [requireAdmin, updateEntertainment, pushToast]
+    [requireAdmin, updateEntertainment, syncPromptsToServer, pushToast]
   );
 
   const saveCustomCharImage = useCallback(
     (img: CustomCharImage): boolean => {
       if (!requireAdmin('quản lý kho ảnh nhân vật')) return false;
       const starReward = rollRandomStarRewards(rollQuestStarCount());
-      updateEntertainment((prev) => {
-        const list = prev.customCharacterImages || [];
-        const exists = list.some((item) => item.id === img.id);
-        const nextList = exists
-          ? list.map((item) => (item.id === img.id ? img : item))
-          : [img, ...list];
-        return {
-          ...prev,
-          customCharacterImages: nextList,
-          starBalances: mergeStarDrops(prev.starBalances, starReward.drops),
-        };
+      const prevEnt = entertainmentRef.current;
+      const list = prevEnt.customCharacterImages || [];
+      const exists = list.some((item) => item.id === img.id);
+      const nextImages = exists
+        ? list.map((item) => (item.id === img.id ? img : item))
+        : [img, ...list];
+      const nextDeletedImgs = (prevEnt.deletedCustomImageIds || []).filter((id) => id !== img.id);
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        customCharacterImages: nextImages,
+        deletedCustomImageIds: nextDeletedImgs,
+        starBalances: mergeStarDrops(prevEnt.starBalances, starReward.drops),
+      };
+      entertainmentRef.current = nextEnt;
+      updateEntertainment(() => nextEnt);
+      void dbService.saveEntertainment(nextEnt);
+      publishCatalogNow({
+        customCharacterImages: nextImages,
+        deletedCustomImageIds: nextDeletedImgs,
+        useKeepalive: true,
       });
       pushToast(`Đã lưu ảnh "${img.title}" vào kho! (+${starReward.totalCount} Star ⭐) 🖼️`, 'sparkle');
       return true;
     },
-    [requireAdmin, updateEntertainment, pushToast]
+    [requireAdmin, updateEntertainment, publishCatalogNow, pushToast]
   );
 
   const deleteCustomCharImage = useCallback(
     (id: string): boolean => {
       if (!requireAdmin('xóa ảnh trong kho')) return false;
-      updateEntertainment((prev) => ({
-        ...prev,
-        customCharacterImages: (prev.customCharacterImages || []).filter((item) => item.id !== id),
-      }));
+      const prevEnt = entertainmentRef.current;
+      const nextImages = (prevEnt.customCharacterImages || []).filter((item) => item.id !== id);
+      const nextDeletedImgs = sanitizeIdList([...(prevEnt.deletedCustomImageIds || []), id], 1000);
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        customCharacterImages: nextImages,
+        deletedCustomImageIds: nextDeletedImgs,
+      };
+      entertainmentRef.current = nextEnt;
+      updateEntertainment(() => nextEnt);
+      void dbService.saveEntertainment(nextEnt);
+      publishCatalogNow({
+        customCharacterImages: nextImages,
+        deletedCustomImageIds: nextDeletedImgs,
+        useKeepalive: true,
+      });
       pushToast('Đã xóa ảnh khỏi kho lưu trữ.', 'info');
       return true;
     },
-    [requireAdmin, updateEntertainment, pushToast]
+    [requireAdmin, updateEntertainment, publishCatalogNow, pushToast]
   );
 
   const rewardActivity = useCallback(
@@ -4656,16 +5429,21 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         clearMusicSleepHold();
       }
       userPausedMusicRef.current = false;
+      userPickedTrackRef.current = true;
       if (trackId && list.some((t) => t.id === trackId)) {
         setCurrentTrackId(trackId);
       } else if (!currentTrackId || !list.some((t) => t.id === currentTrackId)) {
-        setCurrentTrackId(list[0].id);
+        setCurrentTrackId(
+          musicShuffleRef.current
+            ? pickRandomTrackId(list, readLastRandomTrackId())
+            : list[0].id
+        );
       }
       setIsPlayingMusic(true);
       setMusicAwaitingInteraction(false);
       void bakeryAudio.unlock();
     },
-    [entertainment.musicTracks, currentTrackId, clearMusicSleepHold]
+    [entertainment.musicTracks, currentTrackId, clearMusicSleepHold, pickRandomTrackId]
   );
 
   const togglePlayMusic = useCallback(() => {
@@ -4674,8 +5452,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsPlayingMusic(false);
       return;
     }
+    userPickedTrackRef.current = true;
     if (!currentTrackId || !list.some((t) => t.id === currentTrackId)) {
-      setCurrentTrackId(list[0].id);
+      setCurrentTrackId(
+        musicShuffleRef.current
+          ? pickRandomTrackId(list, readLastRandomTrackId())
+          : list[0].id
+      );
     }
     setIsPlayingMusic((prev) => {
       const next = !prev;
@@ -4692,7 +5475,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return next;
     });
-  }, [entertainment.musicTracks, currentTrackId, clearMusicSleepHold]);
+  }, [entertainment.musicTracks, currentTrackId, clearMusicSleepHold, pickRandomTrackId]);
 
   const nextTrack = useCallback(() => {
     const list = entertainmentRef.current.musicTracks;
@@ -4701,7 +5484,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       clearMusicSleepHold();
     }
     userPausedMusicRef.current = false;
+    userPickedTrackRef.current = true;
     setCurrentTrackId((prevId) => {
+      if (musicShuffleRef.current) {
+        return pickRandomTrackId(list, prevId);
+      }
       const idx = list.findIndex((t) => t.id === prevId);
       const next = list[(idx + 1) % list.length];
       return next.id;
@@ -4709,7 +5496,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsPlayingMusic(true);
     setMusicAwaitingInteraction(false);
     void bakeryAudio.unlock();
-  }, [clearMusicSleepHold]);
+  }, [clearMusicSleepHold, pickRandomTrackId]);
 
   const prevTrack = useCallback(() => {
     const list = entertainmentRef.current.musicTracks;
@@ -4718,6 +5505,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       clearMusicSleepHold();
     }
     userPausedMusicRef.current = false;
+    userPickedTrackRef.current = true;
     setCurrentTrackId((prevId) => {
       const idx = list.findIndex((t) => t.id === prevId);
       const prev = list[(idx - 1 + list.length) % list.length];
@@ -5007,7 +5795,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             return '';
           }
           if (prevId === trackId || !merged.tracks.some((t) => t.id === prevId)) {
-            return merged.tracks[0].id;
+            return musicShuffleRef.current
+              ? pickRandomTrackId(merged.tracks, prevId)
+              : merged.tracks[0].id;
           }
           return prevId;
         });
@@ -5018,7 +5808,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
     },
-    [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast]
+    [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast, pickRandomTrackId]
   );
 
   const deleteAllPresetMusicTracks = useCallback(async (): Promise<boolean> => {
@@ -5089,7 +5879,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return '';
         }
         if (!merged.tracks.some((t) => t.id === prevId)) {
-          return merged.tracks[0].id;
+          return musicShuffleRef.current
+            ? pickRandomTrackId(merged.tracks, prevId)
+            : merged.tracks[0].id;
         }
         return prevId;
       });
@@ -5099,7 +5891,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast('Lỗi kết nối máy chủ khi xóa nhạc cài sẵn.', 'error');
       return false;
     }
-  }, [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast]);
+  }, [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast, pickRandomTrackId]);
 
   const generateOpeningScene = useCallback(
     async (
@@ -5470,6 +6262,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       activeEntertainmentLocation,
       setActiveEntertainmentLocation,
       isAdmin,
+      isOwnerBgLocked,
       adminStatus,
       adminModalOpen,
       setAdminModalOpen,
@@ -5548,6 +6341,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       sealBgmActive,
       autoPlayMusic,
       setAutoPlayMusic,
+      musicShuffleEnabled,
+      setMusicShuffleEnabled,
       musicAutoScheduleEnabled,
       setMusicAutoScheduleEnabled,
       musicOffTime,
@@ -5592,6 +6387,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       vaultGenreFilter,
       activeEntertainmentLocation,
       isAdmin,
+      isOwnerBgLocked,
       adminStatus,
       adminModalOpen,
       refreshAdminStatus,
@@ -5667,6 +6463,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       sealBgmActive,
       autoPlayMusic,
       setAutoPlayMusic,
+      musicShuffleEnabled,
+      setMusicShuffleEnabled,
       musicAutoScheduleEnabled,
       setMusicAutoScheduleEnabled,
       musicOffTime,

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookHeart,
   FolderHeart,
@@ -16,6 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import {
+  isCakeAddressedToUser,
+  readSweetGardenLocalState,
+  SWEET_GARDEN_EVENT,
+} from '../services/sweetGardenStore';
 import type { AppRoute } from '../types';
 
 interface SidebarProps {
@@ -31,9 +36,32 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     openCharacterEditor,
     characters,
     entertainment,
+    settings,
+    activeUserAccount,
     setActiveEntertainmentLocation,
     setVaultGenreFilter,
   } = useBakery();
+
+  const [unreadFriendshipCakes, setUnreadFriendshipCakes] = useState(0);
+
+  useEffect(() => {
+    const computeUnread = () => {
+      const local = readSweetGardenLocalState();
+      const ids = [activeUserAccount?.id || '', isAdmin ? 'owner' : '', 'me'].filter(Boolean);
+      const names = [
+        settings.profile?.displayName || '',
+        activeUserAccount?.displayName || '',
+        isAdmin ? 'Chủ Tiệm' : '',
+      ].filter(Boolean);
+      const count = local.cakes.filter(
+        (c) => !c.openedAt && isCakeAddressedToUser(c, ids, names)
+      ).length;
+      setUnreadFriendshipCakes(count);
+    };
+    computeUnread();
+    window.addEventListener(SWEET_GARDEN_EVENT, computeUnread);
+    return () => window.removeEventListener(SWEET_GARDEN_EVENT, computeUnread);
+  }, [activeUserAccount?.id, activeUserAccount?.displayName, settings.profile?.displayName, isAdmin]);
 
   const favCount = characters.filter((c) => c.favorite).length;
   const newDailyQuestCount = entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length;
@@ -120,37 +148,77 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
       <div className="mb-2 px-3 text-xs font-bold tracking-wide text-[var(--tbgm-text)]/80">
         Danh Mục Riêng · Giải Trí
       </div>
-      <button
-        type="button"
-        onClick={() => handleSelect('entertainment')}
-        className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
-          route === 'entertainment'
-            ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md'
-            : 'bg-white/75 dark:bg-black/40 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-rose-400 backdrop-blur-[2px]'
-        }`}
-      >
-        <span className="flex items-center gap-2.5 min-w-0">
-          <Gamepad2 className="w-4 h-4 shrink-0" />
-          <span className="truncate">Góc Giải Trí</span>
-        </span>
-        {newDailyQuestCount > 0 && (
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0 shadow-xs"
-            title={`${newDailyQuestCount} nhiệm vụ hàng ngày mới`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            {newDailyQuestCount}
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          onClick={() => handleSelect('entertainment')}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+            route === 'entertainment'
+              ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md'
+              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-rose-400'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Gamepad2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">Góc Giải Trí</span>
           </span>
-        )}
-      </button>
+          {newDailyQuestCount > 0 && (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0 shadow-xs"
+              title={`${newDailyQuestCount} nhiệm vụ hàng ngày mới`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              {newDailyQuestCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelect('tea-lounge')}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+            route === 'tea-lounge'
+              ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
+              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-pink-400'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base leading-none shrink-0">🫖</span>
+            <span className="truncate">Tiệc Trà &amp; Tiên Tri</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelect('sweet-garden')}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+            route === 'sweet-garden'
+              ? 'bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white shadow-md'
+              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-rose-400'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base leading-none shrink-0">🌸</span>
+            <span className="truncate">Vườn Ngọt Ngào</span>
+          </span>
+          {unreadFriendshipCakes > 0 && (
+            <span
+              className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-mono-num font-bold leading-none shrink-0"
+              title={`${unreadFriendshipCakes} Bánh Tình Bạn chưa mở`}
+            >
+              {unreadFriendshipCakes}
+            </span>
+          )}
+        </button>
+      </div>
 
       <div className="mt-2 px-3 text-[11px] leading-relaxed text-[var(--tbgm-text)]/80">
-        25+ địa điểm cày Dream, Candy &amp; Star, Candy Store, 1.025 Pokemon &amp; Điểm Danh Tháng — tách biệt hoàn toàn với Kho Nhân Vật.
+        Góc Giải Trí, Tiệc Trà &amp; Vườn Ngọt Ngào: Bánh Tình Bạn, Hộp Thư Tình, Thiết Kế Bánh, Lịch Kỷ Niệm, Cây Ước Nguyện &amp; Hũ Tâm Trạng.
       </div>
 
       {/* Bottom Bakery Cupcake Note */}
       <div className="mt-auto pt-6 pb-20 lg:pb-24">
-        <div className="rounded-2xl p-3.5 border border-[var(--tbgm-border)] bg-white/70 dark:bg-black/40 backdrop-blur-[2px] text-center">
+        <div className="rounded-2xl p-3.5 border border-[var(--tbgm-border)] bg-white/40 dark:bg-white/30 text-center">
           <div className="text-2xl mb-1" aria-hidden="true">
             🧁
           </div>

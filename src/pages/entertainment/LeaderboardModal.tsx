@@ -49,7 +49,15 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   onOpenAvatarShop,
   mode = 'modal',
 }) => {
-  const { entertainment, settings, isAdmin, pushToast, updateSettings, setRoute } = useBakery();
+  const {
+    entertainment,
+    settings,
+    isAdmin,
+    isOwnerBgLocked,
+    pushToast,
+    updateSettings,
+    setRoute,
+  } = useBakery();
   const isPage = mode === 'page';
   const [activeTab, setActiveTab] = useState<LeaderboardCategory>('visits');
   const [activePeriod, setActivePeriod] = useState<LeaderboardPeriod>('month');

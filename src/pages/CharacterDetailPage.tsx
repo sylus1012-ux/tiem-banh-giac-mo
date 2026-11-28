@@ -21,13 +21,14 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import {
   buildFullCharacterPrompt,
+  characterHasTag,
   downloadJsonFile,
   formatDateTimeVi,
   getVisibleGgaiSlotsForCharacter,
   sanitizeExternalHttpUrl,
   slugifyFilename,
 } from '../utils/helpers';
-import type { GgaiRoleLinks } from '../types';
+import type { Character, GgaiRoleLinks } from '../types';
 import { ConfirmModal } from '../components/ConfirmModal';
 
 type DetailTab =
@@ -55,6 +56,25 @@ const TABS: Array<{ id: DetailTab; label: string }> = [
   { id: 'versions', label: 'Phiên bản' },
 ];
 
+const NP_AUDIO_HIDDEN_TABS: readonly DetailTab[] = [
+  'profile',
+  'personality',
+  'backstory',
+  'relationships',
+];
+
+function isNpOrAudioChar(char?: Pick<Character, 'charMode' | 'genre' | 'tags'> | null): boolean {
+  if (!char || char.charMode === 'open_world') return false;
+  const genreNorm = (char.genre || '').trim().toLowerCase();
+  if (genreNorm === 'np' || genreNorm === 'audio') return true;
+  const tags = Array.isArray(char.tags) ? char.tags : [];
+  return (
+    characterHasTag(tags, 'NP') ||
+    characterHasTag(tags, 'Audio') ||
+    tags.some((t) => /^(?:np|audio|np\s*\/?\s*audio)$/i.test(t.trim()))
+  );
+}
+
 export const CharacterDetailPage: React.FC = () => {
   const {
     characters,
@@ -71,9 +91,13 @@ export const CharacterDetailPage: React.FC = () => {
   } = useBakery();
 
   const char = characters.find((c) => c.id === selectedCharacterId);
+  const isNpAudio = isNpOrAudioChar(char);
+  const visibleTabs = isNpAudio
+    ? TABS.filter((t) => !NP_AUDIO_HIDDEN_TABS.includes(t.id))
+    : TABS;
 
   const [tab, setTab] = useState<DetailTab>(() =>
-    char?.charMode === 'open_world' ? 'world' : 'profile'
+    char?.charMode === 'open_world' || isNpOrAudioChar(char) ? 'world' : 'profile'
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [quickNote, setQuickNote] = useState('');
@@ -94,13 +118,13 @@ export const CharacterDetailPage: React.FC = () => {
   } | null>(null);
 
   useEffect(() => {
-    setTab(char?.charMode === 'open_world' ? 'world' : 'profile');
+    setTab(char?.charMode === 'open_world' || isNpOrAudioChar(char) ? 'world' : 'profile');
     setEditingGgaiLinks(false);
     setShowIdeaPanel(false);
     setIdeaError(null);
     setGeneratedIdea(null);
     setIdeaCustomHint('');
-  }, [selectedCharacterId, char?.charMode]);
+  }, [selectedCharacterId, char?.charMode, isNpAudio]);
 
   if (!char) {
     return (
@@ -835,7 +859,17 @@ export const CharacterDetailPage: React.FC = () => {
               <div className="text-xs font-bold text-[var(--tbgm-primary)]">
                 {char.charMode === 'open_world' ? '🌍 Open World' : '🧁 Char lẻ'} · {char.genre} · {char.status}
               </div>
-              <h1 className="font-display font-bold text-2xl mt-0.5">{char.name}</h1>
+              <h1
+                className={`font-display font-bold mt-0.5 ${
+                  (char.name || '').trim().length > 52
+                    ? 'text-sm sm:text-base leading-snug'
+                    : (char.name || '').trim().length > 28
+                      ? 'text-base sm:text-lg leading-snug'
+                      : 'text-xl sm:text-2xl leading-tight'
+                }`}
+              >
+                {char.name}
+              </h1>
               {(char.aliases || char.nickname) && (
                 <div className="text-sm text-[var(--tbgm-muted)] mt-0.5">
                   {[char.aliases, char.nickname].filter(Boolean).join(' · ')}
@@ -952,7 +986,7 @@ export const CharacterDetailPage: React.FC = () => {
         {/* RIGHT TABBED CONTENT */}
         <div className="lg:col-span-8 space-y-4">
           <div className="bakery-card rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto">
-            {TABS.map((t) => (
+            {visibleTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"

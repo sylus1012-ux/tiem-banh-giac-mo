@@ -169,9 +169,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   accent: 'strawberry',
   customTheme: {
-    enabled: false,
-    primaryHex: '#d93b68',
-    customBgHex: '',
+    enabled: true,
+    primaryHex: '#c88f29',
+    customBgHex: '#fff9ed',
     savedColors: ['#d93b68', '#9b5de5', '#00bbf9', '#00f5d4', '#f15bb5', '#ff9f1c'],
   },
   customText: {
@@ -195,7 +195,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     bio: 'Nơi lưu giữ mọi nhân vật bước ra từ những giấc mơ ngọt ngào.',
   },
   randomBg: {
-    enabled: true,
+    enabled: false,
     speedSeconds: 9,
     gradientMode: true,
     sparkleEffect: true,
@@ -223,6 +223,7 @@ const RAW_GENRES_AND_TAGS: Array<{ name: string; icon: string; isGenre?: boolean
   { name: 'GB', icon: '🎀', isGenre: true },
   { name: 'TXVT', icon: '✨', isGenre: true },
   { name: 'NP', icon: '💐', isGenre: true },
+  { name: 'Audio', icon: '🎧', isGenre: true },
   { name: 'ABO', icon: '🌙', isGenre: true },
   { name: 'Open World', icon: '🌍', isGenre: true },
   { name: 'Game World', icon: '🎮', isGenre: true },

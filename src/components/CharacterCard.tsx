@@ -261,6 +261,14 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
     );
   };
 
+  const nameLen = (character.name || '').trim().length;
+  const listTitleSizeClass =
+    nameLen > 50
+      ? 'text-xs sm:text-[13px] leading-snug line-clamp-2'
+      : nameLen > 28
+        ? 'text-sm leading-snug line-clamp-2'
+        : 'text-base truncate';
+
   // List Layout
   if (layout === 'list') {
     return (
@@ -274,7 +282,9 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-display font-bold text-base truncate">{character.name}</h3>
+              <h3 className={`font-display font-bold ${listTitleSizeClass}`} title={character.name}>
+                {character.name}
+              </h3>
               {character.isDemo && (
                 <span className="text-[11px] font-bold tbgm-permanent-black">
                   · Demo
@@ -367,6 +377,14 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   }
 
   const isCompact = layout === 'grid-sm';
+  const cardOverlayTitleSizeClass =
+    nameLen > 52
+      ? 'text-[10px] sm:text-[11px] leading-[1.22] line-clamp-2'
+      : nameLen > 34
+        ? 'text-[11px] sm:text-xs leading-[1.24] line-clamp-2'
+        : nameLen > 20
+          ? 'text-xs sm:text-sm leading-tight line-clamp-2'
+          : 'text-base sm:text-lg leading-tight truncate';
 
   return (
     <article className="bakery-card char-feature-card rounded-3xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1">
@@ -390,12 +408,15 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
             settings.theme === 'dark' ? 'tbgm-img-text-white' : 'tbgm-img-text-black'
           }`}
         >
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="text-[11px] font-bold truncate">
               {character.emoji} {character.genre}
               {character.isDemo ? ' · Demo' : ''}
             </div>
-            <h3 className="font-display font-bold text-base sm:text-lg leading-tight truncate">
+            <h3
+              className={`font-display font-bold ${cardOverlayTitleSizeClass}`}
+              title={character.name}
+            >
               {character.name}
             </h3>
           </div>

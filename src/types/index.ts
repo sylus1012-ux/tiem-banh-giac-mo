@@ -10,6 +10,8 @@ export type AppRoute =
   | 'worlds'
   | 'settings'
   | 'entertainment'
+  | 'tea-lounge'
+  | 'sweet-garden'
   | 'image-vault'
   | 'prompt-vault';
 
@@ -423,6 +425,7 @@ export interface AppSettings {
     bio: string;
   };
   randomBg: RandomBgConfig;
+  themeVaultUpdatedAt?: number;
 }
 
 export type MysticalHeartFrameVariant =
@@ -810,9 +813,12 @@ export interface EntertainmentState {
   quizAutoResetMidnight: boolean;
   movies: CinemaMovie[];
   watchedMovieIds: string[];
+  favoriteMovieIds?: string[];
   activityStats: Record<string, number>;
   prompts: PromptItem[];
+  deletedPromptIds?: string[];
   customCharacterImages: CustomCharImage[];
+  deletedCustomImageIds?: string[];
   exploredPlushieLocations?: Record<string, number>;
   plushieNotebook?: Record<string, PlushieNotebookEntry>;
   memoryBadges?: Record<string, number>; // badgeId -> unlockedAt timestamp
