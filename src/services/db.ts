@@ -1310,7 +1310,20 @@ export function normalizeEntertainmentState(
     activeSpiritId: resolvedActiveSpiritId,
     gardenSpiritId: resolvedGardenSpiritId,
     musicTracks: Array.isArray(raw.musicTracks) ? raw.musicTracks : defaults.musicTracks,
-    inventory: Array.isArray(raw.inventory) ? raw.inventory : defaults.inventory,
+    inventory: (() => {
+      try {
+        if (typeof window !== 'undefined') {
+          const clearedFlag = window.localStorage.getItem('tbgm_inventory_cleared_v20261128');
+          if (!clearedFlag) {
+            window.localStorage.setItem('tbgm_inventory_cleared_v20261128', '1');
+            return [];
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return Array.isArray(raw.inventory) ? raw.inventory : defaults.inventory;
+    })(),
     farmPlots: normalizeFarmPlots(raw.farmPlots),
     ownedFarmDecors:
       raw.ownedFarmDecors && typeof raw.ownedFarmDecors === 'object'

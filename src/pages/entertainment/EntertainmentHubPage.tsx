@@ -40,7 +40,6 @@ import { MAGIC_ITEMS_BY_ID } from '../../data/magicItemsData';
 import { syncHallOfFameProfile } from '../../utils/leaderboard';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
-import { HORROR_DETECTIVE_IDEAS } from '../../data/horrorIdeasData';
 
 const MonthlyCheckInModal = lazy(() =>
   import('./MonthlyCheckInModal').then((m) => ({ default: m.MonthlyCheckInModal }))
@@ -1272,113 +1271,6 @@ export const EntertainmentHubPage: React.FC = () => {
         })}
       </div>
 
-      {/* ==================================================================== */}
-      {/* KHO 16 Ý TƯỞNG & ĐỀ XUẤT KỲ ÁN KINH DỊ / TRINH THÁM (16 KHUNG RIÊNG) */}
-      {/* ==================================================================== */}
-      <section className="space-y-4">
-        <div className="bakery-card rounded-3xl p-5 sm:p-6 border-2 border-rose-300 bg-rose-50/95 tbgm-permanent-black text-black flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-200 border border-rose-400 text-xs font-extrabold tbgm-permanent-black text-black">
-              <span>🕯️ HORROR IDEAS · 16 Ô KHUNG Ý TƯỞNG KỲ ÁN RIÊNG LẺ</span>
-            </div>
-            <h2 className="font-display font-bold text-xl sm:text-2xl tbgm-permanent-black text-black">
-              🩸 Bộ Sưu Tập 16 Ý Tưởng &amp; Cốt Truyện Kinh Dị / Trinh Thám Rùng Rợn
-            </h2>
-            <p className="text-xs sm:text-sm font-semibold tbgm-permanent-black text-black leading-relaxed max-w-3xl">
-              Mỗi ý tưởng kỳ án nằm trong một ô khung riêng biệt với chữ màu đen sắc nét. Anh có thể bấm chọn bất kỳ ô khung nào để chuyển thẳng vào <strong>Góc Kinh Dị / Trinh Thám</strong> dựng hồ sơ vụ án AI hoặc đưa vào <strong>Nhật Ký Chủ Tiệm</strong> để AI chắp bút văn phong Gothic hoa mỹ.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveEntertainmentLocation('goc-kinh-di-trinh-tham')}
-            className="h-11 px-5 rounded-full bg-rose-300 hover:bg-rose-400 border-2 border-rose-500 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 tbgm-permanent-black text-black shadow-xs"
-          >
-            <span>🕯️ Vào Góc Kinh Dị / Trinh Thám</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-          {HORROR_DETECTIVE_IDEAS.map((idea) => (
-            <div
-              key={idea.id}
-              className="bakery-card rounded-3xl p-5 border-2 border-rose-300 bg-white/95 tbgm-permanent-black text-black flex flex-col justify-between gap-3.5 shadow-sm hover:-translate-y-0.5 transition-all"
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="w-11 h-11 rounded-2xl bg-rose-100 border-2 border-rose-300 flex items-center justify-center text-2xl shrink-0">
-                    {idea.icon}
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-purple-100 border border-purple-300 text-[10px] font-extrabold text-right tbgm-permanent-black text-black">
-                    {idea.atmosphereTag}
-                  </span>
-                </div>
-
-                <h3 className="font-display font-bold text-base leading-snug tbgm-permanent-black text-black">
-                  {idea.title}
-                </h3>
-
-                <div className="text-[11px] font-extrabold px-2.5 py-1 rounded-xl bg-amber-100/90 border border-amber-300 tbgm-permanent-black text-black">
-                  📍 Hiện trường: {idea.setting}
-                </div>
-
-                <p className="text-xs font-semibold leading-relaxed tbgm-permanent-black text-black">
-                  {idea.prompt}
-                </p>
-
-                <div className="p-2.5 rounded-2xl bg-rose-50/95 border border-rose-300 text-[11px] font-bold leading-relaxed tbgm-permanent-black text-black">
-                  🔍 <strong>Manh mối mấu chốt:</strong> {idea.clueHook}
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-rose-200 flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      window.localStorage.setItem(
-                        'tbgm_selected_horror_idea_prompt',
-                        JSON.stringify({
-                          title: idea.title,
-                          prompt: idea.prompt,
-                          clueHook: idea.clueHook,
-                        })
-                      );
-                    } catch {
-                      // Ignore storage errors
-                    }
-                    bakeryAudio.playChime(523.25);
-                    pushToast(
-                      `🕯️ Đã nạp ý tưởng "${idea.title}" vào Góc Kinh Dị / Trinh Thám!`,
-                      'sparkle'
-                    );
-                    setActiveEntertainmentLocation('goc-kinh-di-trinh-tham');
-                  }}
-                  className="w-full h-9 px-3 rounded-full bg-rose-200 hover:bg-rose-300 border-2 border-rose-400 text-xs font-extrabold cursor-pointer tbgm-permanent-black text-black inline-flex items-center justify-center gap-1.5"
-                >
-                  <span>🕯️ Điều Tra Kỳ Án Này</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const fullText = `${idea.title}\nBối cảnh: ${idea.setting}\nCốt truyện: ${idea.prompt}\nManh mối: ${idea.clueHook}`;
-                    void navigator.clipboard?.writeText(fullText);
-                    pushToast(
-                      `📖 Đã sao chép cốt truyện "${idea.title}" để anh dán vào Nhật Ký hoặc AI!`,
-                      'sparkle'
-                    );
-                  }}
-                  className="w-full h-8 px-3 rounded-full bg-white hover:bg-rose-50 border border-rose-300 text-[11px] font-extrabold cursor-pointer tbgm-permanent-black text-black inline-flex items-center justify-center gap-1"
-                >
-                  <span>📋 Sao Chép Cốt Truyện Kinh Dị</span>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* MONTHLY CHECK-IN MODAL */}
       {showCheckIn && (
         <Suspense fallback={null}>
@@ -1427,12 +1319,34 @@ export const EntertainmentHubPage: React.FC = () => {
                 <div className="text-xs font-bold text-[var(--tbgm-muted)]">
                   Vật phẩm trong túi ({entertainment.inventory.length})
                 </div>
-                {unopenedGiftBoxCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-[var(--tbgm-primary)] text-[11px] font-bold">
-                    🎁 Có {unopenedGiftBoxCount} hộp quà mở nhận thưởng ngay!
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {unopenedGiftBoxCount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-[var(--tbgm-primary)] text-[11px] font-bold">
+                      🎁 Có {unopenedGiftBoxCount} hộp quà mở nhận thưởng ngay!
+                    </span>
+                  )}
+                  {entertainment.inventory.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateEntertainment((prev) => ({
+                          ...prev,
+                          inventory: [],
+                        }));
+                        pushToast('🗑️ Đã xoá sạch toàn bộ vật phẩm trong Túi Đồ cho gọn nhẹ!', 'sparkle');
+                      }}
+                      className="px-3 py-1 rounded-full bg-rose-100 hover:bg-rose-200 border border-rose-300 text-xs font-extrabold tbgm-permanent-black text-black cursor-pointer"
+                    >
+                      🗑️ Xoá Hết Vật Phẩm Trong Túi
+                    </button>
+                  )}
+                </div>
               </div>
+              {entertainment.inventory.length === 0 && (
+                <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] text-center text-xs font-bold text-[var(--tbgm-muted)]">
+                  ✨ Túi đồ đang trống hoàn toàn (0 món) — siêu gọn nhẹ và không chiếm dung lượng!
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {entertainment.inventory.map((it) => {
                   const openable = it.quantity > 0 && isOpenableGiftBox(it);

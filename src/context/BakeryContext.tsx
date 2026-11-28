@@ -1778,12 +1778,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         mergedPrompts.length !== (data.entertainment.prompts || []).length ||
         mergedCustomImages.length !== (data.entertainment.customCharacterImages || []).length;
 
+      const inventoryPurgedOnLoad =
+        cleanedEntertainment.inventory.length === 0 &&
+        (data.entertainment.inventory?.length ?? 0) > 0;
+
       if (
         shouldResetQuests ||
         needsQuestDateInit ||
         remoteMusic ||
         mergedMusic.serverMissingCustomTracks.length > 0 ||
-        permanentRecoveredFromVaultOrServer
+        permanentRecoveredFromVaultOrServer ||
+        inventoryPurgedOnLoad
       ) {
         void dbService.saveEntertainment(cleanedEntertainment);
       }

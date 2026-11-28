@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Clock, Compass, Film, Fish, MapPin, Plus, RotateCcw, ShieldAlert, Shuffle, Sparkles, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import {
@@ -26,9 +26,16 @@ import {
 import type { FarmDecorCategory, FarmZoneId, FishSpecies, ForestSubLocation, KonpeitoTier } from '../../types';
 import { TarotCardVisual } from '../../components/TarotCardVisual';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
-import { PlushieTownView } from './PlushieTownView';
-import { FoodStreetView } from './FoodStreetView';
-import { HorrorDetectiveCornerView } from './HorrorDetectiveCornerView';
+
+const PlushieTownView = React.lazy(() =>
+  import('./PlushieTownView').then((m) => ({ default: m.PlushieTownView }))
+);
+const FoodStreetView = React.lazy(() =>
+  import('./FoodStreetView').then((m) => ({ default: m.FoodStreetView }))
+);
+const HorrorDetectiveCornerView = React.lazy(() =>
+  import('./HorrorDetectiveCornerView').then((m) => ({ default: m.HorrorDetectiveCornerView }))
+);
 import {
   CandyIcon,
   DREAM_TIERS,
@@ -593,29 +600,71 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     [updateEntertainment]
   );
 
+  // 10-Second Auto-Random Question Spawner for Quiz mode
+  const [quizAutoRandom10s, setQuizAutoRandom10s] = useState<boolean>(true);
+  const [quizRandomCountdown, setQuizRandomCountdown] = useState<number>(10);
+
+  useEffect(() => {
+    if (location.mode !== 'quiz' || !quizAutoRandom10s) return;
+    const id = window.setInterval(() => {
+      setQuizRandomCountdown((prev) => {
+        if (prev <= 1) {
+          advanceToRandomQuiz(
+            entertainment.quizSolvedIds || [],
+            entertainment.quizCurrentId || QUIZ_QUESTIONS[0].id
+          );
+          return 10;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [
+    location.mode,
+    quizAutoRandom10s,
+    entertainment.quizSolvedIds,
+    entertainment.quizCurrentId,
+    advanceToRandomQuiz,
+  ]);
+
   // (Fishing 65ms cursor timer is isolated inside FishingCastWidget)
 
+  const isHorrorHeader = location.id === 'goc-kinh-di-trinh-tham';
   const HeaderBar = (
-    <div className="flex items-start justify-between gap-3">
+    <div className={`flex items-start justify-between gap-3 ${isHorrorHeader ? 'tbgm-permanent-white text-white' : ''}`}>
       <div className="min-w-0">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] mb-1 cursor-pointer"
+          className={`inline-flex items-center gap-1.5 text-xs font-bold mb-1 cursor-pointer ${
+            isHorrorHeader
+              ? 'text-amber-200 hover:text-white'
+              : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)]'
+          }`}
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Quay lại Góc Giải Trí
         </button>
         <h1 className="font-display font-bold text-2xl sm:text-3xl">
           {location.emoji} {location.name}
         </h1>
-        <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">{location.description}</p>
+        <p
+          className={`text-xs sm:text-sm mt-0.5 ${
+            isHorrorHeader ? 'text-white/90' : 'text-[var(--tbgm-muted)]'
+          }`}
+        >
+          {location.description}
+        </p>
       </div>
       <button
         type="button"
         onClick={onBack}
         aria-label="Đóng giao diện"
         title="Đóng giao diện"
-        className="w-8 h-8 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/35 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] hover:border-rose-300 hover:bg-rose-50/90 dark:hover:bg-rose-950/50 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-xs"
+        className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-xs ${
+          isHorrorHeader
+            ? 'border-amber-500/45 bg-black/55 text-white hover:bg-rose-950/80 hover:border-amber-400'
+            : 'border-[var(--tbgm-border)] bg-white/85 dark:bg-black/35 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] hover:border-rose-300 hover:bg-rose-50/90 dark:hover:bg-rose-950/50'
+        }`}
       >
         <X className="w-4 h-4" />
       </button>
@@ -1260,28 +1309,38 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // ============================================================================
   if (location.mode === 'mystery') {
     return (
-      <HorrorDetectiveCornerView
-        HeaderBar={HeaderBar}
-        locationId={location.id}
-        solvedCases={entertainment.solvedCases}
-        onMarkCaseSolved={(caseId) => {
-          if (!entertainment.solvedCases.includes(caseId)) {
-            updateEntertainment((prev) => ({
-              ...prev,
-              solvedCases: [...prev.solvedCases, caseId],
-            }));
-          }
-        }}
-        onRewardHorror={({ coins, exp, badge, toastText }) =>
-          rewardActivity({
-            locationId: location.id,
-            coins,
-            exp,
-            badge,
-            toastText,
-          })
+      <Suspense
+        fallback={
+          <div className="horror-corner-scope">
+            <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold tbgm-permanent-white text-white">
+              🕯️ Đang mở Góc Kinh Dị / Trinh Thám (850 Chương)...
+            </div>
+          </div>
         }
-      />
+      >
+        <HorrorDetectiveCornerView
+          HeaderBar={HeaderBar}
+          locationId={location.id}
+          solvedCases={entertainment.solvedCases}
+          onMarkCaseSolved={(caseId) => {
+            if (!entertainment.solvedCases.includes(caseId)) {
+              updateEntertainment((prev) => ({
+                ...prev,
+                solvedCases: [...prev.solvedCases, caseId],
+              }));
+            }
+          }}
+          onRewardHorror={({ coins, exp, badge, toastText }) =>
+            rewardActivity({
+              locationId: location.id,
+              coins,
+              exp,
+              badge,
+              toastText,
+            })
+          }
+        />
+      </Suspense>
     );
   }
 
@@ -1475,13 +1534,28 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                 <Sparkles className="w-3.5 h-3.5" />
                 Chủ đề: {activeQuestion.topic}
               </span>
-              <button
-                type="button"
-                onClick={() => advanceToRandomQuiz(solvedIds, activeQuestion.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--tbgm-border)] text-[11px] font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] hover:border-rose-300 cursor-pointer"
-              >
-                <Shuffle className="w-3 h-3" /> Đổi câu random
-              </button>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuizAutoRandom10s((v) => !v);
+                    setQuizRandomCountdown(10);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--tbgm-border)] text-[11px] font-bold bg-rose-50/80 dark:bg-rose-950/40 cursor-pointer"
+                >
+                  🎲 Random 10s: {quizAutoRandom10s ? `${quizRandomCountdown}s` : 'Tắt'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuizRandomCountdown(10);
+                    advanceToRandomQuiz(solvedIds, activeQuestion.id);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--tbgm-border)] text-[11px] font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] hover:border-rose-300 cursor-pointer"
+                >
+                  <Shuffle className="w-3 h-3" /> Đổi câu random
+                </button>
+              </div>
             </div>
 
             <h2 className="font-display font-bold text-lg sm:text-xl leading-snug">
@@ -3254,14 +3328,34 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // 7.4. PLUSHIE TOWN (16 SWEET LOCATIONS, 150 PLUSHIE RESIDENTS & PERMANENT NOTEBOOK)
   // ============================================================================
   if (location.id === 'thi-tran-thu-nhoi-bong') {
-    return <PlushieTownView location={location} HeaderBar={HeaderBar} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold">
+            🧸 Đang mở Thị Trấn Thú Nhồi Bông...
+          </div>
+        }
+      >
+        <PlushieTownView location={location} HeaderBar={HeaderBar} />
+      </Suspense>
+    );
   }
 
   // ============================================================================
   // 7.4b. FOOD STREET (21 INDEPENDENT SHOPS, 21 INDIVIDUAL MAPS & PRICED MENUS)
   // ============================================================================
   if (location.id === 'pho-am-thuc') {
-    return <FoodStreetView location={location} HeaderBar={HeaderBar} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold">
+            🍱 Đang mở Phố Ẩm Thực...
+          </div>
+        }
+      >
+        <FoodStreetView location={location} HeaderBar={HeaderBar} />
+      </Suspense>
+    );
   }
 
   // ============================================================================

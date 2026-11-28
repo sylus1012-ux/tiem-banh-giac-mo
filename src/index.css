@@ -127,6 +127,41 @@ h4,
   background-position: center !important;
 }
 
+/* Góc Kinh Dị / Trinh Thám — dark Gothic Image 1 backdrop & crisp white text across all cards */
+.entertainment-feature-scope .horror-corner-scope .bakery-card,
+.dark .entertainment-feature-scope .horror-corner-scope .bakery-card,
+.horror-corner-scope .bakery-card,
+.dark .horror-corner-scope .bakery-card {
+  background-image: var(
+    --horror-card-bg-image,
+    linear-gradient(rgba(10, 4, 6, 0.62), rgba(14, 5, 8, 0.7)),
+    url('/assets/aistudio/f5b486545950030dc1695ca327cb54e5_31ea13aa.jpg')
+  ) !important;
+  background-color: var(--horror-card-bg-color, rgba(12, 5, 8, 0.72)) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  color: #ffffff !important;
+  border-color: rgba(245, 158, 11, 0.36) !important;
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.78) !important;
+}
+
+.horror-corner-scope input,
+.horror-corner-scope textarea,
+.horror-corner-scope select,
+.dark .horror-corner-scope input,
+.dark .horror-corner-scope textarea,
+.dark .horror-corner-scope select {
+  background-color: rgba(14, 6, 9, 0.78) !important;
+  color: #ffffff !important;
+  border-color: rgba(245, 158, 11, 0.42) !important;
+}
+
+.horror-corner-scope select option,
+.dark .horror-corner-scope select option {
+  background-color: #16090c !important;
+  color: #ffffff !important;
+}
+
 /* Góc Linh Thú (bubble, popup & handbook modal) (Owner default) */
 .spirit-corner-bg,
 .dark .spirit-corner-bg {

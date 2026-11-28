@@ -61,6 +61,15 @@ export default defineConfig(() => {
             ) {
               return 'data-entertainment';
             }
+            if (id.includes('/src/data/foodStreetFullMenus')) {
+              return 'data-food-menus';
+            }
+            if (
+              id.includes('/src/data/horror850ChaptersEngine') ||
+              id.includes('/src/data/horrorIdeasData')
+            ) {
+              return 'data-horror-engine';
+            }
             if (
               id.includes('/src/data/avatarFramesData') ||
               id.includes('/src/data/foodStreetData') ||
