@@ -11,6 +11,7 @@ import {
   Heart,
   Maximize2,
   Minimize2,
+  Moon,
   Music,
   Pause,
   PictureInPicture2,
@@ -21,6 +22,7 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  Sun,
   Ticket,
   Trash2,
   Volume2,
@@ -65,6 +67,17 @@ const CATALOG_CATEGORIES: Array<'Tất cả' | SpiritCategory> = [
   'Bầu Trời & Cánh Chim',
   'Côn Trùng & Kỳ Bí',
 ];
+
+const CINEMA_SWEET_PARTICLES = [
+  { id: 'cp-1', emoji: '🍿', left: '4%', delay: '0s', duration: '4.6s' },
+  { id: 'cp-2', emoji: '✨', left: '14%', delay: '1.1s', duration: '5.2s' },
+  { id: 'cp-3', emoji: '💜', left: '84%', delay: '0.6s', duration: '4.9s' },
+  { id: 'cp-4', emoji: '⭐', left: '92%', delay: '2.0s', duration: '5.4s' },
+  { id: 'cp-5', emoji: '🍬', left: '8%', delay: '2.7s', duration: '5.0s' },
+  { id: 'cp-6', emoji: '🎀', left: '88%', delay: '3.2s', duration: '4.7s' },
+];
+
+const CINEMA_MARQUEE_BULBS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 const MUSIC_GENRE_OPTIONS: Array<{ value: MusicGenre; emoji: string }> = [
   { value: 'Nhạc Việt', emoji: '🇻🇳' },
@@ -218,6 +231,10 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   const [cinemaWinCompact, setCinemaWinCompact] = useState(false);
   const [cinemaWinPos, setCinemaWinPos] = useState<{ x: number; y: number } | null>(null);
   const [isDraggingCinemaWin, setIsDraggingCinemaWin] = useState(false);
+  const [cinemaSweetFx, setCinemaSweetFx] = useState(true);
+  const [cinemaLightsDimmed, setCinemaLightsDimmed] = useState(false);
+  const [cinemaPlayingActive, setCinemaPlayingActive] = useState(false);
+  const [cinemaCurtainKey, setCinemaCurtainKey] = useState(0);
   const [cinemaTab, setCinemaTab] = useState<'all' | 'favorites'>('all');
   const [activeMovieId, setActiveMovieId] = useState<string | null>(null);
   const [showAddMiniMovie, setShowAddMiniMovie] = useState(false);
@@ -228,6 +245,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
   const cinemaPipWindowRef = useRef<Window | null>(null);
   const cinemaDragStartRef = useRef<{ dx: number; dy: number } | null>(null);
+  const cinemaIframeHoverRef = useRef(false);
 
   const cinemaMovies = entertainment.movies;
   const favoriteMovieIds = useMemo(
@@ -321,6 +339,21 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       }
     };
   }, []);
+
+  // Auto-detect when the user clicks play inside the YouTube iframe to light up sweet theater ambiance
+  useEffect(() => {
+    if (!cinemaOpen && !cinemaWindowMode) {
+      setCinemaLightsDimmed(false);
+      return;
+    }
+    const handleWindowBlur = () => {
+      if (cinemaIframeHoverRef.current) {
+        setCinemaPlayingActive(true);
+      }
+    };
+    window.addEventListener('blur', handleWindowBlur);
+    return () => window.removeEventListener('blur', handleWindowBlur);
+  }, [cinemaOpen, cinemaWindowMode]);
 
   const handleCinemaWinDragStart = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -465,6 +498,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   const handleSelectMiniMovie = useCallback(
     (movieId: string) => {
       setActiveMovieId(movieId);
+      setCinemaPlayingActive(true);
+      setCinemaCurtainKey((k) => k + 1);
       const selected = cinemaMovies.find((m) => m.id === movieId);
       if (selected?.youtubeId) {
         if (sweetMiniPlayer.getState().isPlaying) {
@@ -492,6 +527,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
   const handleWatchMiniMovie = useCallback(
     (mov: (typeof entertainment.movies)[number]) => {
+      setCinemaPlayingActive(true);
+      setCinemaCurtainKey((k) => k + 1);
       updateEntertainment((prev) => ({
         ...prev,
         watchedMovieIds: Array.from(new Set([...prev.watchedMovieIds, mov.id])),
@@ -976,19 +1013,40 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
   return (
     <>
+      {/* Optional Starry Theater Dim-Lights Backdrop Behind Mini Cinema */}
+      {(cinemaOpen || cinemaWindowMode) && cinemaLightsDimmed && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[35] pointer-events-none animate-tbgm-cinema-vignette-in"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(28, 7, 56, 0.36) 0%, rgba(10, 2, 26, 0.76) 100%)',
+          }}
+        />
+      )}
+
       {/* Bottom-Right Corner: Permanently Locked Kuromi Con Dấu Orb */}
-      <div className="fixed bottom-3 right-3 z-40 flex items-center select-none">
+      <div className="fixed bottom-3 right-3 z-40 flex items-center tbgm-seal-touch-lock">
         <button
           type="button"
           draggable={false}
           onDragStart={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
           onClick={handleOpenSealModal}
-          className={`group relative select-none inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-visible ${
+          style={
+            settings.sealAppearance?.ringColorHex
+              ? {
+                  borderColor: settings.sealAppearance.ringColorHex,
+                  boxShadow: `0 8px 24px ${settings.sealAppearance.ringColorHex}66`,
+                }
+              : undefined
+          }
+          className={`group relative tbgm-seal-touch-lock inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white transition-colors cursor-pointer overflow-visible ${
             settings.animationsEnabled ? 'animate-tbgm-seal-orb-bob' : ''
           }`}
           aria-label={
             activeUserAccount
-              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở Con Ấn`
+              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở Con Dấu`
               : 'Con dấu Ghé tiệm mua bánh — chạm để mở'
           }
           title={
@@ -997,28 +1055,25 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               : 'Ghé tiệm mua bánh'
           }
         >
-          {/* Soft Breathing Pastel Glow Halo Behind Orb */}
-          {settings.animationsEnabled && (
-            <span
-              className="animate-tbgm-seal-idle-halo pointer-events-none -inset-1.5 absolute rounded-full blur-md bg-gradient-to-tr from-sky-300/45 via-purple-300/45 to-pink-300/45"
-              aria-hidden="true"
-            />
-          )}
-
           {/* Slowly Rotating Dashed Magic Orbit Ring */}
-          {settings.animationsEnabled && (
-            <span
-              className="animate-tbgm-seal-idle-orbit pointer-events-none absolute -inset-1.5 rounded-full border border-dashed border-purple-300/80"
-              aria-hidden="true"
-            >
-              <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-amber-300 drop-shadow-xs">
-                ✦
-              </span>
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-sky-300 drop-shadow-xs">
-                ✦
-              </span>
+          <span
+            className={`pointer-events-none absolute -inset-1.5 rounded-full border border-dashed border-purple-300/80 ${
+              settings.animationsEnabled ? 'animate-tbgm-seal-idle-orbit' : ''
+            }`}
+            style={
+              settings.sealAppearance?.ringColorHex
+                ? { borderColor: settings.sealAppearance.ringColorHex }
+                : undefined
+            }
+            aria-hidden="true"
+          >
+            <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-amber-300 drop-shadow-xs">
+              ✦
             </span>
-          )}
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-sky-300 drop-shadow-xs">
+              ✦
+            </span>
+          </span>
 
           {/* Translucent Clipped Background Layer Inside Outer Circle */}
           <span
@@ -1035,7 +1090,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
             <span className="absolute inset-0 bg-white/15 ring-1 ring-inset ring-white/55" />
           </span>
 
-          <span className="pointer-events-none relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100 group-hover:scale-105 transition-transform">
+          <span className="pointer-events-none relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100">
             <img
               src={resolveKuromiSafeAvatar(activeUserAccount?.avatarUrl)}
               alt={activeUserAccount?.displayName || 'Kuromi Con Dấu'}
@@ -1411,18 +1466,45 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               }
               className={
                 cinemaWindowMode
-                  ? `fixed z-[70] ${
+                  ? `fixed z-[70] overflow-hidden ${
                       cinemaWinCompact ? 'w-[300px]' : 'w-[410px]'
-                    } max-w-[calc(100vw-1rem)] rounded-2xl mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt p-2.5 shadow-2xl border-2 border-purple-300/85 space-y-2`
-                  : `mb-2 ${
+                    } max-w-[calc(100vw-1rem)] rounded-2xl mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt p-2.5 shadow-2xl border-2 border-purple-300/85 space-y-2 ${
+                      cinemaSweetFx && cinemaPlayingActive ? 'tbgm-cinema-screen-glow' : ''
+                    }`
+                  : `relative overflow-x-hidden mb-2 ${
                       cinemaExpanded ? 'w-[520px]' : 'w-[355px]'
-                    } max-w-[calc(100vw-1.5rem)] max-h-[80vh] overflow-y-auto rounded-3xl mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt p-4 shadow-2xl border-2 border-purple-300/75 space-y-3`
+                    } max-w-[calc(100vw-1.5rem)] max-h-[80vh] overflow-y-auto rounded-3xl mini-cinema-bg tbgm-permanent-white tbgm-text-color-exempt p-4 shadow-2xl border-2 border-purple-300/75 space-y-3 ${
+                      cinemaSweetFx && cinemaPlayingActive ? 'tbgm-cinema-screen-glow' : ''
+                    }`
               }
             >
+              {/* Sweet Floating Theater Particles Along Panel Edges When Movie Is Active */}
+              {cinemaSweetFx && activeMovie && settings.animationsEnabled && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+                >
+                  {CINEMA_SWEET_PARTICLES.map((pt) => (
+                    <span
+                      key={pt.id}
+                      className="animate-tbgm-cinema-sweet-float absolute bottom-3 select-none"
+                      style={{
+                        left: pt.left,
+                        fontSize: cinemaWindowMode ? '12px' : '14px',
+                        animationDelay: pt.delay,
+                        animationDuration: pt.duration,
+                      }}
+                    >
+                      {pt.emoji}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {/* Header (draggable title bar when in Floating Window Mode) */}
               <div
                 onPointerDown={handleCinemaWinDragStart}
-                className={`flex items-center justify-between gap-2 border-b border-purple-200/40 ${
+                className={`relative z-10 flex items-center justify-between gap-2 border-b border-purple-200/40 ${
                   cinemaWindowMode
                     ? 'pb-2 cursor-grab active:cursor-grabbing select-none touch-none'
                     : 'pb-2.5'
@@ -1461,6 +1543,24 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
                   {cinemaWindowMode ? (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCinemaLightsDimmed((v) => !v);
+                          setCinemaPlayingActive(true);
+                        }}
+                        aria-label={cinemaLightsDimmed ? 'Bật đèn rạp' : 'Tắt đèn rạp'}
+                        title={cinemaLightsDimmed ? 'Bật đèn rạp' : 'Tắt đèn rạp'}
+                        className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer hover:opacity-90 ${
+                          cinemaLightsDimmed ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                        }`}
+                      >
+                        {cinemaLightsDimmed ? (
+                          <Sun className="w-3.5 h-3.5" />
+                        ) : (
+                          <Moon className="w-3.5 h-3.5" />
+                        )}
+                      </button>
                       {activeMovie && (
                         <button
                           type="button"
@@ -1532,6 +1632,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                         onClick={() => {
                           setCinemaWindowMode(false);
                           setCinemaOpen(false);
+                          setCinemaLightsDimmed(false);
                         }}
                         aria-label="Đóng cửa sổ xem phim"
                         title="Đóng hẳn"
@@ -1578,7 +1679,10 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setCinemaOpen(false)}
+                        onClick={() => {
+                          setCinemaOpen(false);
+                          setCinemaLightsDimmed(false);
+                        }}
                         aria-label="Đóng Rạp Chiếu Phim Mini"
                         className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
                       >
@@ -1593,7 +1697,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               {!cinemaWindowMode && isAdmin && showAddMiniMovie && (
                 <form
                   onSubmit={handleAddMiniMovie}
-                  className="tbgm-cinema-surface rounded-2xl p-3 border space-y-2"
+                  className="relative z-10 tbgm-cinema-surface rounded-2xl p-3 border space-y-2"
                 >
                   <div className="text-xs font-bold">Thêm suất chiếu / trailer YouTube</div>
                   <input
@@ -1639,7 +1743,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               {/* Active Movie Stage (kept at stable tree position so iframe NEVER reloads when switching Panel <-> Floating Window) */}
               {activeMovie ? (
                 <div
-                  className={`tbgm-cinema-surface rounded-2xl border ${
+                  className={`relative z-10 tbgm-cinema-surface rounded-2xl border ${
                     cinemaWindowMode ? 'p-2 space-y-2' : 'p-3 space-y-2.5'
                   }`}
                 >
@@ -1708,30 +1812,214 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     </div>
                   </div>
 
-                  {activeMovie.youtubeId ? (
-                    <div
-                      className={`aspect-video w-full rounded-xl overflow-hidden border border-purple-200/45 bg-black ${
-                        isDraggingCinemaWin ? 'pointer-events-none' : ''
-                      }`}
-                    >
-                      <iframe
-                        key={activeMovie.youtubeId}
-                        src={`https://www.youtube.com/embed/${activeMovie.youtubeId}?playsinline=1&rel=0`}
-                        title={activeMovie.title}
-                        className="w-full h-full border-0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        allowFullScreen
-                      />
+                  {/* Theater Screen Frame with Sweet Marquee Bulbs, Velvet Curtain Reveal & Projector Glow */}
+                  <div
+                    onMouseEnter={() => {
+                      cinemaIframeHoverRef.current = true;
+                    }}
+                    onMouseLeave={() => {
+                      cinemaIframeHoverRef.current = false;
+                    }}
+                    onPointerDown={() => setCinemaPlayingActive(true)}
+                    className={`relative rounded-2xl p-1.5 border border-purple-200/55 transition-shadow ${
+                      cinemaSweetFx ? 'tbgm-cinema-screen-glow' : ''
+                    }`}
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(44, 11, 82, 0.78) 0%, rgba(16, 4, 34, 0.88) 100%)',
+                    }}
+                  >
+                    {/* Top Fairy-Tale Marquee Bulbs & Live Now Showing Strip */}
+                    {cinemaSweetFx && (
+                      <div
+                        aria-hidden="true"
+                        className="flex items-center justify-between gap-1.5 px-1.5 pb-1"
+                      >
+                        <div className="flex items-center gap-1">
+                          {CINEMA_MARQUEE_BULBS.slice(0, 4).map((idx) => (
+                            <span
+                              key={`top-l-${idx}`}
+                              className="animate-tbgm-cinema-bulb inline-block w-1.5 h-1.5 rounded-full"
+                              style={{
+                                background:
+                                  idx % 2 === 0
+                                    ? 'radial-gradient(circle, #fef08a 0%, #f472b6 100%)'
+                                    : 'radial-gradient(circle, #fbcfe8 0%, #c084fc 100%)',
+                                boxShadow: '0 0 6px rgba(251, 191, 36, 0.85)',
+                                animationDelay: `${idx * 0.25}s`,
+                              }}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 text-[9px] font-extrabold tracking-[0.14em] uppercase opacity-95">
+                          <span className="inline-flex items-end gap-[2px] h-2.5">
+                            <span
+                              className="animate-tbgm-cinema-eq inline-block w-[2px] h-full rounded-full bg-pink-300"
+                              style={{ animationDelay: '0s' }}
+                            />
+                            <span
+                              className="animate-tbgm-cinema-eq inline-block w-[2px] h-full rounded-full bg-amber-200"
+                              style={{ animationDelay: '0.2s' }}
+                            />
+                            <span
+                              className="animate-tbgm-cinema-eq inline-block w-[2px] h-full rounded-full bg-purple-200"
+                              style={{ animationDelay: '0.4s' }}
+                            />
+                          </span>
+                          <span>{cinemaPlayingActive ? 'ĐANG CHIẾU · 🍿' : 'RẠP NGỌT NGÀO ✨'}</span>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {CINEMA_MARQUEE_BULBS.slice(4, 8).map((idx) => (
+                            <span
+                              key={`top-r-${idx}`}
+                              className="animate-tbgm-cinema-bulb inline-block w-1.5 h-1.5 rounded-full"
+                              style={{
+                                background:
+                                  idx % 2 === 0
+                                    ? 'radial-gradient(circle, #fef08a 0%, #f472b6 100%)'
+                                    : 'radial-gradient(circle, #fbcfe8 0%, #c084fc 100%)',
+                                boxShadow: '0 0 6px rgba(251, 191, 36, 0.85)',
+                                animationDelay: `${idx * 0.22}s`,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Screen Viewport + Velvet Side Curtain Reveal */}
+                    <div className="relative rounded-xl overflow-hidden">
+                      {activeMovie.youtubeId ? (
+                        <div
+                          className={`aspect-video w-full overflow-hidden border border-purple-200/45 bg-black rounded-xl ${
+                            isDraggingCinemaWin ? 'pointer-events-none' : ''
+                          }`}
+                        >
+                          <iframe
+                            key={activeMovie.youtubeId}
+                            src={`https://www.youtube.com/embed/${activeMovie.youtubeId}?playsinline=1&rel=0`}
+                            title={activeMovie.title}
+                            className="w-full h-full border-0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            allowFullScreen
+                          />
+                        </div>
+                      ) : (
+                        <div className="rounded-xl p-4 border border-purple-200/35 tbgm-cinema-surface text-center space-y-1">
+                          <div className="text-3xl" aria-hidden="true">
+                            {activeMovie.emoji || '🎬'}
+                          </div>
+                          <div className="text-xs font-bold">Suất chiếu rạp Tiệm Bánh Giấc Mơ</div>
+                          <div className="text-[11px] opacity-90">
+                            Bấm nút bên dưới để xem suất chiếu và nhận vé kỷ niệm
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Parting Velvet Cinema Curtains Overlay (never blocks clicks) */}
+                      {cinemaSweetFx && settings.animationsEnabled && (
+                        <div
+                          key={`curtain-${cinemaCurtainKey}`}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 overflow-hidden z-10"
+                        >
+                          <div
+                            className="animate-tbgm-cinema-curtain-left absolute inset-y-0 left-0 w-1/2"
+                            style={{
+                              background:
+                                'repeating-linear-gradient(90deg, rgba(107, 33, 168, 0.92) 0px, rgba(168, 85, 247, 0.72) 10px, rgba(76, 29, 149, 0.94) 20px)',
+                              boxShadow: 'inset -6px 0 14px rgba(15, 3, 32, 0.75)',
+                            }}
+                          />
+                          <div
+                            className="animate-tbgm-cinema-curtain-right absolute inset-y-0 right-0 w-1/2"
+                            style={{
+                              background:
+                                'repeating-linear-gradient(90deg, rgba(76, 29, 149, 0.94) 0px, rgba(168, 85, 247, 0.72) 10px, rgba(107, 33, 168, 0.92) 20px)',
+                              boxShadow: 'inset 6px 0 14px rgba(15, 3, 32, 0.75)',
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                    <div className="rounded-xl p-4 border border-purple-200/35 tbgm-cinema-surface text-center space-y-1">
-                      <div className="text-3xl" aria-hidden="true">
-                        {activeMovie.emoji || '🎬'}
+
+                    {/* Bottom Twinkling Marquee Light Bar */}
+                    {cinemaSweetFx && (
+                      <div
+                        aria-hidden="true"
+                        className="flex items-center justify-between px-2 pt-1"
+                      >
+                        {CINEMA_MARQUEE_BULBS.map((idx) => (
+                          <span
+                            key={`bot-${idx}`}
+                            className="animate-tbgm-cinema-bulb inline-block w-1.5 h-1.5 rounded-full"
+                            style={{
+                              background:
+                                idx % 2 === 0
+                                  ? 'radial-gradient(circle, #fde68a 0%, #f472b6 100%)'
+                                  : 'radial-gradient(circle, #f5d0fe 0%, #a855f7 100%)',
+                              boxShadow: '0 0 6px rgba(244, 114, 182, 0.85)',
+                              animationDelay: `${idx * 0.18}s`,
+                            }}
+                          />
+                        ))}
                       </div>
-                      <div className="text-xs font-bold">Suất chiếu rạp Tiệm Bánh Giấc Mơ</div>
-                      <div className="text-[11px] opacity-90">
-                        Bấm nút bên dưới để xem suất chiếu và nhận vé kỷ niệm
+                    )}
+                  </div>
+
+                  {/* Sweet Theater Ambiance Quick Controls (Full Panel) */}
+                  {!cinemaWindowMode && (
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextFx = !cinemaSweetFx;
+                            setCinemaSweetFx(nextFx);
+                            if (nextFx) {
+                              setCinemaCurtainKey((k) => k + 1);
+                              setCinemaPlayingActive(true);
+                            }
+                          }}
+                          className={`h-7 px-2.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 cursor-pointer hover:opacity-95 ${
+                            cinemaSweetFx ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                          }`}
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>{cinemaSweetFx ? 'Hiệu ứng rạp: Bật' : 'Hiệu ứng rạp: Tắt'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextDim = !cinemaLightsDimmed;
+                            setCinemaLightsDimmed(nextDim);
+                            if (nextDim) {
+                              setCinemaPlayingActive(true);
+                              setCinemaCurtainKey((k) => k + 1);
+                            }
+                          }}
+                          className={`h-7 px-2.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 cursor-pointer hover:opacity-95 ${
+                            cinemaLightsDimmed
+                              ? 'tbgm-cinema-surface-active'
+                              : 'tbgm-cinema-surface'
+                          }`}
+                        >
+                          {cinemaLightsDimmed ? (
+                            <>
+                              <Sun className="w-3 h-3" />
+                              <span>Bật đèn</span>
+                            </>
+                          ) : (
+                            <>
+                              <Moon className="w-3 h-3" />
+                              <span>Tắt đèn rạp</span>
+                            </>
+                          )}
+                        </button>
                       </div>
+                      <span className="text-[10px] opacity-90">🍿 Bắp ngọt sẵn sàng</span>
                     </div>
                   )}
 
@@ -1756,9 +2044,22 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       >
                         {cinemaWinCompact ? 'Cỡ vừa' : 'Thu gọn'}
                       </button>
-                      <span className="text-[10px] opacity-90 truncate">
-                        Kéo thanh trên để di chuyển
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextFx = !cinemaSweetFx;
+                          setCinemaSweetFx(nextFx);
+                          if (nextFx) {
+                            setCinemaCurtainKey((k) => k + 1);
+                          }
+                        }}
+                        className={`h-7 px-2 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1 cursor-pointer hover:opacity-90 ${
+                          cinemaSweetFx ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>{cinemaSweetFx ? 'Đèn rạp' : 'Bật FX'}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleWatchMiniMovie(activeMovie)}
@@ -1795,14 +2096,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   )}
                 </div>
               ) : (
-                <div className="tbgm-cinema-surface rounded-2xl p-4 border text-center text-xs">
+                <div className="relative z-10 tbgm-cinema-surface rounded-2xl p-4 border text-center text-xs">
                   Chưa có suất chiếu nào trong Rạp Chiếu Phim.
                 </div>
               )}
 
               {/* Tabs & Movie List (hidden in compact Floating Window Mode) */}
               {!cinemaWindowMode && cinemaMovies.length > 0 && (
-                <div className="space-y-2">
+                <div className="relative z-10 space-y-2">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"

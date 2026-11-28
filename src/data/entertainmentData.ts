@@ -17,10 +17,13 @@ import type {
   SpiritPet,
 } from '../types';
 
+import { SWEET_CORNER_DISTRICT, SWEET_CORNER_LOCATIONS } from './sweetCornerData';
+
 export interface EntertainmentLocation {
   id: string;
   name: string;
   district:
+    | typeof SWEET_CORNER_DISTRICT
     | 'Khu Nhà & Sáng Tạo'
     | 'Pokemon World'
     | 'Khu Rừng Kỳ Ảo'
@@ -37,6 +40,7 @@ export interface EntertainmentLocation {
   rewards: string[];
   accentColor: string;
   mode:
+    | 'sweet-corner'
     | 'clean-house'
     | 'decorate-house'
     | 'pokedex'
@@ -65,6 +69,8 @@ export interface EntertainmentLocation {
 }
 
 export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
+  // Xứ Sở Kẹo Que
+  ...SWEET_CORNER_LOCATIONS,
   // Khu Nhà & Sáng Tạo
   {
     id: 'don-nha',

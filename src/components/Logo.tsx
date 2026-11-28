@@ -27,7 +27,7 @@ export const Logo: React.FC<LogoProps> = ({ compact = false, onClick }) => {
             Tiệm Bánh Giấc Mơ
           </div>
           <div className="text-[10px] sm:text-[11px] font-black tracking-wide text-black dark:text-blue-700 truncate">
-            Dream Bakery · TBGM
+            Dream Bakery
           </div>
         </div>
       )}

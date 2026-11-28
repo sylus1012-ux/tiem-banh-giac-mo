@@ -322,7 +322,7 @@ function slugifyTagName(name: string): string {
 export const DEFAULT_TAGS: TagItem[] = RAW_GENRES_AND_TAGS.map((t, idx) => ({
   id: `tag-preset-${slugifyTagName(t.name) || idx + 1}`,
   name: t.name,
-  icon: t.icon,
+  icon: '',
   isGenre: t.isGenre,
   color: TAG_COLORS[idx % TAG_COLORS.length],
 }));

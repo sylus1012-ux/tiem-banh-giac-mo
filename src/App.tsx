@@ -2,13 +2,12 @@ import React, { Component, lazy, Suspense, useState } from 'react';
 import { BakeryProvider, useBakery } from './context/BakeryContext';
 import { ToastProvider } from './context/ToastContext';
 import { SparkleBackground } from './components/SparkleBackground';
+import { MagicWeatherOverlay } from './components/MagicWeatherOverlay';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-import { FloatingBubbles } from './components/FloatingBubbles';
 import { ToastContainer } from './components/ToastContainer';
 import { SweetMissionCelebration } from './components/SweetMissionCelebration';
 import { FriendshipCakeNotifier } from './components/FriendshipCakeNotifier';
-import { SparkleMagicOverlay } from './components/SparkleMagicOverlay';
 import { HomePage } from './pages/HomePage';
 import type { AppRoute } from './types';
 
@@ -144,6 +143,12 @@ const UserAccountModal = lazyWithRetry(() =>
 const LuckyGiftShopModal = lazyWithRetry(() =>
   import('./components/LuckyGiftShopModal').then((m) => ({ default: m.LuckyGiftShopModal }))
 );
+const FloatingBubbles = lazyWithRetry(() =>
+  import('./components/FloatingBubbles').then((m) => ({ default: m.FloatingBubbles }))
+);
+const SparkleMagicOverlay = lazyWithRetry(() =>
+  import('./components/SparkleMagicOverlay').then((m) => ({ default: m.SparkleMagicOverlay }))
+);
 
 const CHAR_ROUTES = new Set<AppRoute>([
   'vault',
@@ -251,6 +256,7 @@ const AppShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col text-[var(--tbgm-text)] relative isolate">
       <SparkleBackground />
+      <MagicWeatherOverlay />
       <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
       <div className="flex-1 flex min-w-0">
@@ -268,8 +274,10 @@ const AppShell: React.FC = () => {
         </main>
       </div>
 
-      {/* Fixed Bottom-Left Stacked Bubbles: 🐉 Linh Thú directly above 🎵 Máy Nghe Nhạc */}
-      <FloatingBubbles />
+      {/* Fixed Bottom-Left Stacked Bubbles (lazy-loaded so first paint is instant) */}
+      <Suspense fallback={null}>
+        <FloatingBubbles />
+      </Suspense>
 
       {/* Modals & Toasts (loaded lazily on demand) */}
       {adminModalOpen && (
@@ -293,7 +301,9 @@ const AppShell: React.FC = () => {
         </Suspense>
       )}
       <ToastContainer />
-      <SparkleMagicOverlay />
+      <Suspense fallback={null}>
+        <SparkleMagicOverlay />
+      </Suspense>
       <SweetMissionCelebration />
       <FriendshipCakeNotifier />
     </div>

@@ -25,6 +25,7 @@ import {
 } from '../../data/entertainmentData';
 import type { FarmDecorCategory, FarmZoneId, FishSpecies, ForestSubLocation, KonpeitoTier } from '../../types';
 import { TarotCardVisual } from '../../components/TarotCardVisual';
+import { SweetFairyDust } from '../../components/SweetFairyDust';
 import { PlushieTownView } from './PlushieTownView';
 import { FoodStreetView } from './FoodStreetView';
 import {
@@ -1113,19 +1114,22 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                           pushToast(`Lá ${c.romanNumeral} chưa mở khóa — Hãy rút bài để sưu tầm nhé!`, 'info');
                         }
                       }}
-                      className={`group flex flex-col items-center text-center gap-1.5 p-2 rounded-2xl border transition-all cursor-pointer ${
+                      className={`tbgm-sweet-dust-card group flex flex-col items-center text-center gap-1.5 p-2 rounded-2xl border transition-all cursor-pointer ${
                         unlocked
                           ? 'border-[#dfc9a6] bg-[#fdfaf2] dark:bg-zinc-800/80 hover:-translate-y-0.5 hover:shadow-md'
                           : 'border-[var(--tbgm-border)] bg-zinc-50/70 dark:bg-zinc-900/40 opacity-85 hover:opacity-100'
                       }`}
                     >
-                      <TarotCardVisual card={c} locked={!unlocked} size="md" />
-                      <div className="w-full px-1 space-y-0.5">
-                        <div className="text-[11px] font-bold tbgm-permanent-black truncate">
-                          {unlocked ? c.name : `${c.romanNumeral} · Chưa mở`}
-                        </div>
-                        <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
-                          {c.rarity} · {c.frenchTitle}
+                      <SweetFairyDust compact />
+                      <div className="relative z-10 flex flex-col items-center gap-1.5 w-full">
+                        <TarotCardVisual card={c} locked={!unlocked} size="md" />
+                        <div className="w-full px-1 space-y-0.5">
+                          <div className="text-[11px] font-bold tbgm-permanent-black truncate">
+                            {unlocked ? c.name : `${c.romanNumeral} · Chưa mở`}
+                          </div>
+                          <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+                            {c.rarity} · {c.frenchTitle}
+                          </div>
                         </div>
                       </div>
                     </button>

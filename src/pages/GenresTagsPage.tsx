@@ -19,7 +19,6 @@ export const GenresTagsPage: React.FC = () => {
   const [formOpen, setFormOpen] = useState(false);
 
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState('🧁');
   const [color, setColor] = useState('#ffd6e4');
   const [isGenre, setIsGenre] = useState(true);
 
@@ -37,7 +36,6 @@ export const GenresTagsPage: React.FC = () => {
   const openCreate = () => {
     setEditingTag(null);
     setName('');
-    setIcon('🧁');
     setColor('#ffd6e4');
     setIsGenre(true);
     setFormOpen(true);
@@ -46,7 +44,6 @@ export const GenresTagsPage: React.FC = () => {
   const openEdit = (t: TagItem) => {
     setEditingTag(t);
     setName(t.name);
-    setIcon(t.icon);
     setColor(t.color);
     setIsGenre(Boolean(t.isGenre));
     setFormOpen(true);
@@ -58,7 +55,7 @@ export const GenresTagsPage: React.FC = () => {
     const ok = saveTag({
       id: editingTag ? editingTag.id : `tag-${Date.now()}`,
       name: name.trim(),
-      icon: icon.trim() || '🧁',
+      icon: '',
       color,
       isGenre,
     });
@@ -123,7 +120,6 @@ export const GenresTagsPage: React.FC = () => {
                 }}
                 className="text-left w-full cursor-pointer"
               >
-                <div className="text-2xl mb-1.5">{tag.icon}</div>
                 <div className="font-display font-bold text-sm sm:text-base truncate">
                   {tag.name}
                 </div>
@@ -183,25 +179,14 @@ export const GenresTagsPage: React.FC = () => {
                 className="w-full h-10 px-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold mb-1">Icon (Emoji)</label>
-                <input
-                  type="text"
-                  value={icon}
-                  onChange={(e) => setIcon(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Màu pastel</label>
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="w-full h-10 p-1 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 cursor-pointer"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Màu pastel</label>
+              <input
+                type="color"
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+                className="w-full h-10 p-1 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 cursor-pointer"
+              />
             </div>
             <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
               <input

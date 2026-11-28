@@ -836,11 +836,11 @@ export const CharacterEditorPage: React.FC = () => {
     const ok = await saveCharacter(
       payload,
       editingExisting
-        ? `Cập nhật hồ sơ (${activeMode === 'open_world' ? 'Open World' : isNpAudioChar ? 'Char NP / Audio' : 'Char lẻ'})`
+        ? `Cập nhật hồ sơ (${activeMode === 'open_world' ? 'Open World' : isNpAudioChar ? 'Char lẻ / Char NP / Audio' : 'Char lẻ'})`
         : activeMode === 'open_world'
           ? 'Nướng thế giới Open World mới'
           : isNpAudioChar
-            ? 'Nướng Char NP / Audio mới'
+            ? 'Nướng Char lẻ / Char NP / Audio mới'
             : 'Nướng Char lẻ mới'
     );
     if (ok) {
@@ -936,7 +936,7 @@ export const CharacterEditorPage: React.FC = () => {
       saveTag({
         id: `tag-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: t,
-        icon: '🧁',
+        icon: '',
         color: '#ffe0ec',
         isGenre: false,
       });
@@ -999,7 +999,7 @@ export const CharacterEditorPage: React.FC = () => {
               : activeMode === 'open_world'
                 ? 'Tạo Bot Open World Mới'
                 : isNpAudioChar
-                  ? 'Nướng Char NP / Audio Mới'
+                  ? 'Nướng Char lẻ / Char NP / Audio Mới'
                   : 'Nướng Char Lẻ Mới'}
           </h1>
           <div className="text-xs text-[var(--tbgm-muted)] mt-0.5 flex flex-wrap items-center gap-2">
@@ -1093,7 +1093,7 @@ export const CharacterEditorPage: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm sm:text-base leading-tight">
-              Char NP / Audio
+              Char lẻ / Char NP / Audio
             </div>
             <div
               className={`text-[11px] sm:text-xs mt-0.5 truncate ${
@@ -1150,7 +1150,7 @@ export const CharacterEditorPage: React.FC = () => {
             {pendingDraft.charMode === 'open_world'
               ? 'Open World'
               : isNpOrAudioCharacter(pendingDraft)
-                ? 'Char NP / Audio'
+                ? 'Char lẻ / Char NP / Audio'
                 : 'Char lẻ'}
             ). Khôi phục không?
           </span>
@@ -1249,24 +1249,18 @@ export const CharacterEditorPage: React.FC = () => {
         {/* Selected Tags Preview Strip */}
         {form.tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {form.tags.map((tName) => {
-              const found = tags.find((t) => t.name === tName);
-              return (
-                <button
-                  key={tName}
-                  type="button"
-                  onClick={() => toggleTagSelection(tName)}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--tbgm-primary)] text-white inline-flex items-center gap-1 cursor-pointer hover:opacity-90"
-                  title="Bấm để bỏ tag này"
-                >
-                  <span>
-                    {found?.icon ? `${found.icon} ` : ''}
-                    {tName}
-                  </span>
-                  <X className="w-3 h-3" />
-                </button>
-              );
-            })}
+            {form.tags.map((tName) => (
+              <button
+                key={tName}
+                type="button"
+                onClick={() => toggleTagSelection(tName)}
+                className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--tbgm-primary)] text-white inline-flex items-center gap-1 cursor-pointer hover:opacity-90"
+                title="Bấm để bỏ tag này"
+              >
+                <span>{tName}</span>
+                <X className="w-3 h-3" />
+              </button>
+            ))}
           </div>
         )}
 
@@ -1363,9 +1357,7 @@ export const CharacterEditorPage: React.FC = () => {
                         className="px-2.5 py-1 rounded-xl text-xs font-semibold border border-rose-400/80 dark:border-rose-700 bg-rose-50/90 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         title={`Xóa vĩnh viễn tag "${t.name}"`}
                       >
-                        <span>
-                          {t.icon} {t.name}
-                        </span>
+                        <span>{t.name}</span>
                         <X className="w-3 h-3 shrink-0" />
                       </button>
                     );
@@ -1381,7 +1373,7 @@ export const CharacterEditorPage: React.FC = () => {
                           : 'border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 hover:border-[var(--tbgm-primary)]'
                       }`}
                     >
-                      {t.icon} {t.name}
+                      {t.name}
                     </button>
                   );
                 })
@@ -1404,7 +1396,7 @@ export const CharacterEditorPage: React.FC = () => {
             <div>
               <h2 className="font-display font-bold text-base sm:text-lg flex items-center gap-2">
                 <span>💐🎧</span>
-                <span>Thẻ Bánh Char NP / Audio (Đã Ẩn Hoàn Toàn Mục 1–6 · Đánh Số Lại Mục 1–4)</span>
+                <span>Thẻ Bánh Char lẻ / Char NP / Audio (Đã Ẩn Hoàn Toàn Mục 1–6 · Đánh Số Lại Mục 1–4)</span>
               </h2>
               <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
                 Điền nhanh Tên thẻ bánh, Ảnh bìa &amp; Link GGAI tại đây — bên dưới chỉ hiển thị 4 mục chính (1. Cơ chế &amp; Trạng thái RPG · 2. Linh Hồn &amp; Prompt · 3. Tin nhắn mở đầu · 4. Quy tắc, Tag &amp; Ghi chú).
@@ -1435,7 +1427,7 @@ export const CharacterEditorPage: React.FC = () => {
                 )}
               </div>
               <div className="space-y-2 min-w-0 flex-1">
-                <div className="text-xs font-bold">Ảnh bìa Char NP / Audio</div>
+                <div className="text-xs font-bold">Ảnh bìa Char lẻ / Char NP / Audio</div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <label className="h-8 px-3 rounded-full text-[11px] font-bold bakery-btn-primary inline-flex items-center gap-1 cursor-pointer">
                     <ImagePlus className="w-3.5 h-3.5" />
@@ -1465,11 +1457,11 @@ export const CharacterEditorPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <FieldInput
-                    label="Tên Char NP / Audio"
+                    label="Tên Char lẻ / Char NP / Audio"
                     required
                     value={form.name}
                     onChange={(v) => setForm({ ...form, name: v })}
-                    placeholder="Nhập tên thẻ bánh NP / Audio..."
+                    placeholder="Nhập tên thẻ bánh Char lẻ / NP / Audio..."
                   />
                 </div>
                 <div>
@@ -1506,7 +1498,7 @@ export const CharacterEditorPage: React.FC = () => {
                 label="Mô tả ngắn hiển thị trên thẻ bánh (tùy chọn)"
                 value={form.description}
                 onChange={(v) => setForm({ ...form, description: v })}
-                placeholder="Giới thiệu ngắn gọn về kịch bản NP / Audio..."
+                placeholder="Giới thiệu ngắn gọn về kịch bản Char lẻ / NP / Audio..."
                 rows={2}
               />
             </div>
@@ -1725,7 +1717,7 @@ export const CharacterEditorPage: React.FC = () => {
                       .filter((t) => t.isGenre)
                       .map((g) => (
                         <option key={g.id} value={g.name}>
-                          {g.icon} {g.name}
+                          {g.name}
                         </option>
                       ))}
                   </select>
@@ -2393,7 +2385,7 @@ export const CharacterEditorPage: React.FC = () => {
                       .filter((t) => t.isGenre)
                       .map((g) => (
                         <option key={g.id} value={g.name}>
-                          {g.icon} {g.name}
+                          {g.name}
                         </option>
                       ))}
                   </select>
@@ -3627,9 +3619,7 @@ export const CharacterEditorPage: React.FC = () => {
                           onClick={() => handlePermanentDeleteTag(t.id, t.name)}
                           className="px-3 py-1 rounded-xl text-xs font-semibold border border-rose-400/80 dark:border-rose-700 bg-rose-50/90 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 hover:bg-rose-600 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <span>
-                            {t.icon} {t.name}
-                          </span>
+                          <span>{t.name}</span>
                           <X className="w-3 h-3" />
                         </button>
                       );
@@ -3645,7 +3635,7 @@ export const CharacterEditorPage: React.FC = () => {
                             : 'border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25'
                         }`}
                       >
-                        {t.icon} {t.name}
+                        {t.name}
                       </button>
                     );
                   })}

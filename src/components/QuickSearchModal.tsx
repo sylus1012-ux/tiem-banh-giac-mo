@@ -152,7 +152,7 @@ export const QuickSearchModal: React.FC = () => {
                     }}
                     className="px-3 py-1 rounded-xl text-xs font-semibold border border-[var(--tbgm-border)] hover:border-rose-400 bg-white/70 dark:bg-black/20 cursor-pointer"
                   >
-                    {t.icon} {t.name}
+                    {t.name}
                   </button>
                 ))}
               </div>

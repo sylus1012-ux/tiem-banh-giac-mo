@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Dices,
   ImagePlus,
   LogIn,
   LogOut,
+  Palette,
+  Plus,
   RotateCcw,
   Sparkles,
   Trash2,
+  Type,
   UserCircle2,
   UserPlus,
   Volume2,
@@ -16,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 import { AVATAR_FRAMES, AVATAR_FRAMES_BY_ID } from '../data/avatarFramesData';
+import { DEFAULT_WEB_FONT_ID, getWebFontById, WEB_FONTS, type WebFontId } from '../data/fonts';
+import { hexToHsl, hslToHex, normalizeHex, randomHexColor } from '../utils/colorTheme';
 import { bakeryAudio } from '../utils/helpers';
 import { EquippedAvatarWithFrame } from './EquippedAvatarWithFrame';
 import {
@@ -27,6 +33,17 @@ import {
   AoiHeartCrestAvatar,
   MYSTICAL_HEART_FRAMES,
 } from './AoiHeartCrestAvatar';
+
+const DEFAULT_SEAL_RING_SWATCHES = [
+  '#818cf8',
+  '#f472b6',
+  '#c084fc',
+  '#38bdf8',
+  '#34d399',
+  '#fbbf24',
+  '#fb7185',
+  '#1e293b',
+];
 
 const DEFAULT_SEAL_CAPTION = 'GHÉ TIỆM MUA BÁNH';
 
@@ -99,6 +116,8 @@ export const UserAccountModal: React.FC = () => {
     sealBgmEnabled,
     setSealBgmEnabled,
     musicVolume,
+    settings,
+    updateSettings,
   } = useBakery();
 
   const [stage, setStage] = useState<'gate' | 'account'>('gate');
@@ -116,8 +135,107 @@ export const UserAccountModal: React.FC = () => {
   const [frameId, setFrameId] = useState(activeUserAccount?.frameId || 'heart-aoi-mystic');
   const [uploading, setUploading] = useState(false);
   const [sealAudioUnlocked, setSealAudioUnlocked] = useState(() => bakeryAudio.isUnlocked());
+  const [sealStyleOpen, setSealStyleOpen] = useState(false);
+  const [sealStyleTab, setSealStyleTab] = useState<'color' | 'font'>('color');
+  const sealStylePopoverRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const knockTimerRef = useRef<number | null>(null);
+
+  const sealAppearance = settings.sealAppearance || {};
+  const activeSealRingHex = normalizeHex(sealAppearance.ringColorHex || '') || '#818cf8';
+  const hasCustomSealRing = Boolean(normalizeHex(sealAppearance.ringColorHex || ''));
+  const sealRingHsl = hexToHsl(activeSealRingHex);
+  const savedSealRingColors = Array.isArray(sealAppearance.savedRingColors)
+    ? sealAppearance.savedRingColors
+    : [];
+  const activeSealFont = getWebFontById(sealAppearance.fontId || DEFAULT_WEB_FONT_ID);
+  const [sealHexInput, setSealHexInput] = useState(activeSealRingHex);
+
+  useEffect(() => {
+    setSealHexInput(activeSealRingHex);
+  }, [activeSealRingHex]);
+
+  useEffect(() => {
+    if (!sealStyleOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        sealStylePopoverRef.current &&
+        !sealStylePopoverRef.current.contains(e.target as Node)
+      ) {
+        setSealStyleOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSealStyleOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [sealStyleOpen]);
+
+  const applySealRingColor = (hex: string) => {
+    const normalized = normalizeHex(hex);
+    if (!normalized) return;
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        ringColorHex: normalized,
+      },
+    }));
+  };
+
+  const resetSealRingColor = () => {
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        ringColorHex: '',
+      },
+    }));
+    pushToast('Đã khôi phục màu vòng tròn Con Dấu mặc định.', 'info');
+  };
+
+  const saveCurrentSealRingColor = () => {
+    updateSettings((prev) => {
+      const existing = prev.sealAppearance?.savedRingColors || [];
+      if (existing.includes(activeSealRingHex)) return prev;
+      return {
+        ...prev,
+        sealAppearance: {
+          ...(prev.sealAppearance || {}),
+          ringColorHex: activeSealRingHex,
+          savedRingColors: [activeSealRingHex, ...existing].slice(0, 14),
+        },
+      };
+    });
+    pushToast(`Đã lưu màu vòng tròn ${activeSealRingHex.toUpperCase()} ✨`, 'sparkle');
+  };
+
+  const removeSavedSealRingColor = (hex: string) => {
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        savedRingColors: (prev.sealAppearance?.savedRingColors || []).filter((c) => c !== hex),
+      },
+    }));
+  };
+
+  const applySealFont = (fontId: WebFontId) => {
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        fontId,
+      },
+    }));
+  };
 
   useEffect(() => {
     bakeryAudio.playBakeryBell('gate');
@@ -390,43 +508,364 @@ export const UserAccountModal: React.FC = () => {
         </span>
       </div>
 
-      {/* Top-Left Con Ấn Background Music Toggle */}
-      <button
-        type="button"
-        onClick={() => {
-          const next = !sealBgmEnabled;
-          setSealBgmEnabled(next);
-          if (next) {
-            void bakeryAudio.unlock().then((unlocked) => {
-              setSealAudioUnlocked(unlocked);
-            });
-            bakeryAudio.setVolume(musicVolume);
-            bakeryAudio.startSealBgm();
-          } else {
-            bakeryAudio.stopSealBgm();
-          }
-        }}
-        aria-label={sealBgmEnabled ? 'Tắt nhạc nền Con Ấn' : 'Bật nhạc nền Con Ấn'}
-        title={sealBgmEnabled ? 'Nhạc nền Con Ấn đang bật' : 'Nhạc nền Con Ấn đang tắt'}
-        className="fixed top-4 left-4 z-30 h-10 px-3.5 rounded-full bg-white/88 hover:bg-white border border-purple-200 text-[#3b1d68] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer backdrop-blur-md shadow-md transition-colors"
+      {/* Top-Left Con Dấu Controls Stack: Nhạc Con Dấu + Bảng màu, Vòng phép & Font chữ */}
+      <div
+        ref={sealStylePopoverRef}
+        className="fixed top-4 left-4 z-30 flex flex-col items-start gap-2"
       >
-        {sealBgmEnabled ? (
-          <Volume2
-            className={`w-4 h-4 text-[#6d28d9] shrink-0 ${
-              sealAudioUnlocked ? 'animate-pulse' : ''
-            }`}
+        <button
+          type="button"
+          onClick={() => {
+            const next = !sealBgmEnabled;
+            setSealBgmEnabled(next);
+            if (next) {
+              void bakeryAudio.unlock().then((unlocked) => {
+                setSealAudioUnlocked(unlocked);
+              });
+              bakeryAudio.setVolume(musicVolume);
+              bakeryAudio.startSealBgm();
+            } else {
+              bakeryAudio.stopSealBgm();
+            }
+          }}
+          aria-label={sealBgmEnabled ? 'Tắt nhạc nền Con Dấu' : 'Bật nhạc nền Con Dấu'}
+          title={sealBgmEnabled ? 'Nhạc nền Con Dấu đang bật' : 'Nhạc nền Con Dấu đang tắt'}
+          className="h-10 px-3.5 rounded-full bg-white/88 hover:bg-white border border-purple-200 text-[#3b1d68] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer backdrop-blur-md shadow-md transition-colors"
+        >
+          {sealBgmEnabled ? (
+            <Volume2
+              className={`w-4 h-4 text-[#6d28d9] shrink-0 ${
+                sealAudioUnlocked ? 'animate-pulse' : ''
+              }`}
+            />
+          ) : (
+            <VolumeX className="w-4 h-4 text-purple-400 shrink-0" />
+          )}
+          <span>
+            {!sealBgmEnabled
+              ? 'Tắt nhạc'
+              : sealAudioUnlocked
+                ? 'Nhạc Con Dấu'
+                : 'Chạm bật nhạc'}
+          </span>
+        </button>
+
+        {/* Unlimited Outer Circle Color Palette, Magic Circles & Font Button right beneath Nhạc Con Dấu */}
+        <button
+          type="button"
+          onClick={() => setSealStyleOpen((v) => !v)}
+          aria-expanded={sealStyleOpen}
+          aria-label="Mở bảng màu không giới hạn, vòng phép và font chữ Con Dấu"
+          title="Đổi màu vòng tròn Con Dấu, chọn vòng phép & font chữ"
+          className={`h-10 px-3.5 rounded-full border text-[#3b1d68] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer backdrop-blur-md shadow-md transition-colors ${
+            sealStyleOpen
+              ? 'bg-white border-purple-400 ring-2 ring-purple-300/60'
+              : 'bg-white/88 hover:bg-white border-purple-200'
+          }`}
+        >
+          <span
+            className="w-3.5 h-3.5 rounded-full border border-purple-300 shadow-xs shrink-0"
+            style={{ backgroundColor: activeSealRingHex }}
+            aria-hidden="true"
           />
-        ) : (
-          <VolumeX className="w-4 h-4 text-purple-400 shrink-0" />
+          <Palette className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
+          <span>Bảng màu &amp; Font</span>
+        </button>
+
+        {sealStyleOpen && (
+          <div className="w-[316px] sm:w-[348px] max-w-[calc(100vw-2rem)] max-h-[72dvh] overflow-y-auto rounded-3xl bg-white/95 border border-purple-200/95 p-3.5 shadow-[0_18px_48px_rgba(88,28,135,0.28)] text-[#2e1e4b] tbgm-surface-keep-colors space-y-3">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-purple-100">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Palette className="w-4 h-4 text-[#6d28d9] shrink-0" />
+                <span className="text-xs font-extrabold text-[#3b1d68] truncate">
+                  Con Dấu: Màu, Vòng phép &amp; Font
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSealStyleOpen(false)}
+                aria-label="Đóng bảng tuỳ chỉnh Con Dấu"
+                className="w-7 h-7 rounded-full bg-purple-50 hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* 3 Mode Tabs: Color, Magic Circles, Font */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
+              <button
+                type="button"
+                onClick={() => setSealStyleTab('color')}
+                className={`h-8 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  sealStyleTab === 'color'
+                    ? 'bg-[#6d28d9] text-white shadow-xs'
+                    : 'text-[#4c1d95] hover:bg-white/70'
+                }`}
+              >
+                <Palette className="w-3 h-3" />
+                <span>Màu vòng</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSealStyleTab('font')}
+                className={`h-8 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  sealStyleTab === 'font'
+                    ? 'bg-[#6d28d9] text-white shadow-xs'
+                    : 'text-[#4c1d95] hover:bg-white/70'
+                }`}
+              >
+                <Type className="w-3 h-3" />
+                <span>Font chữ</span>
+              </button>
+            </div>
+
+            {sealStyleTab === 'color' ? (
+              <div className="space-y-3">
+                {/* Unlimited Native Color Wheel + Direct Hex + Random + Save */}
+                <div className="flex items-center gap-2">
+                  <label
+                    className="relative w-10 h-10 rounded-2xl border-2 border-purple-200 overflow-hidden shadow-xs cursor-pointer shrink-0"
+                    style={{ backgroundColor: activeSealRingHex }}
+                    title="Chọn màu bất kỳ không giới hạn"
+                  >
+                    <input
+                      type="color"
+                      value={activeSealRingHex}
+                      onChange={(e) => applySealRingColor(e.target.value)}
+                      aria-label="Chọn màu vòng tròn ngoài Con Dấu"
+                      className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={sealHexInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSealHexInput(val);
+                      const norm = normalizeHex(val);
+                      if (norm) applySealRingColor(norm);
+                    }}
+                    placeholder="#818cf8"
+                    maxLength={7}
+                    aria-label="Nhập mã màu HEX"
+                    className="flex-1 min-w-0 h-9 px-2.5 rounded-xl border border-purple-200 bg-white text-xs font-mono font-bold uppercase text-[#2e1e4b] outline-none focus:border-purple-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => applySealRingColor(randomHexColor())}
+                    title="Màu ngẫu nhiên"
+                    aria-label="Chọn màu vòng tròn ngẫu nhiên"
+                    className="w-9 h-9 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Dices className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveCurrentSealRingColor}
+                    title="Lưu màu này vào bộ sưu tập"
+                    aria-label="Lưu màu vòng tròn hiện tại"
+                    className="w-9 h-9 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Unlimited HSL Sliders */}
+                <div className="space-y-2 rounded-2xl bg-purple-50/75 border border-purple-100 p-2.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
+                      <span>Sắc độ (Hue)</span>
+                      <span>{sealRingHsl.h}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={359}
+                      value={sealRingHsl.h}
+                      onChange={(e) =>
+                        applySealRingColor(
+                          hslToHex(Number(e.target.value), Math.max(20, sealRingHsl.s), sealRingHsl.l)
+                        )
+                      }
+                      aria-label="Chỉnh sắc độ màu vòng tròn Con Dấu"
+                      className="w-full h-2 rounded-full appearance-none cursor-pointer"
+                      style={{
+                        background:
+                          'linear-gradient(to right, #ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
+                      <span>Độ tươi (Saturation)</span>
+                      <span>{sealRingHsl.s}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={sealRingHsl.s}
+                      onChange={(e) =>
+                        applySealRingColor(
+                          hslToHex(sealRingHsl.h, Number(e.target.value), sealRingHsl.l)
+                        )
+                      }
+                      aria-label="Chỉnh độ tươi màu vòng tròn Con Dấu"
+                      className="w-full h-2 rounded-full appearance-none cursor-pointer"
+                      style={{
+                        background: `linear-gradient(to right, ${hslToHex(sealRingHsl.h, 0, sealRingHsl.l)}, ${hslToHex(sealRingHsl.h, 100, sealRingHsl.l)})`,
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
+                      <span>Độ sáng (Lightness)</span>
+                      <span>{sealRingHsl.l}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={12}
+                      max={88}
+                      value={sealRingHsl.l}
+                      onChange={(e) =>
+                        applySealRingColor(
+                          hslToHex(sealRingHsl.h, sealRingHsl.s, Number(e.target.value))
+                        )
+                      }
+                      aria-label="Chỉnh độ sáng màu vòng tròn Con Dấu"
+                      className="w-full h-2 rounded-full appearance-none cursor-pointer"
+                      style={{
+                        background: `linear-gradient(to right, ${hslToHex(sealRingHsl.h, sealRingHsl.s, 14)}, ${hslToHex(sealRingHsl.h, sealRingHsl.s, 52)}, ${hslToHex(sealRingHsl.h, sealRingHsl.s, 88)})`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Quick Swatches */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
+                    <span>Màu gợi ý nhanh (đồng bộ vòng phép)</span>
+                    {hasCustomSealRing && (
+                      <button
+                        type="button"
+                        onClick={resetSealRingColor}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Mặc định</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DEFAULT_SEAL_RING_SWATCHES.map((hex) => {
+                      const selected = hasCustomSealRing && activeSealRingHex === hex;
+                      return (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => applySealRingColor(hex)}
+                          title={hex.toUpperCase()}
+                          aria-label={`Chọn màu ${hex}`}
+                          className={`w-7 h-7 rounded-full border-2 flex items-center justify-center cursor-pointer transition-transform hover:scale-110 ${
+                            selected ? 'border-[#3b1d68] scale-110 shadow-sm' : 'border-white shadow-xs'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow-xs" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* User Saved Custom Colors */}
+                {savedSealRingColors.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-purple-100">
+                    <div className="text-[10px] font-bold text-[#4c1d95]">
+                      Màu đã lưu ({savedSealRingColors.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {savedSealRingColors.map((hex) => (
+                        <div key={hex} className="relative group">
+                          <button
+                            type="button"
+                            onClick={() => applySealRingColor(hex)}
+                            title={hex.toUpperCase()}
+                            className={`w-7 h-7 rounded-full border-2 flex items-center justify-center cursor-pointer transition-transform hover:scale-110 ${
+                              activeSealRingHex === hex
+                                ? 'border-[#3b1d68] scale-110'
+                                : 'border-white shadow-xs'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                          >
+                            {activeSealRingHex === hex && (
+                              <Check className="w-3.5 h-3.5 text-white drop-shadow-xs" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeSavedSealRingColor(hex)}
+                            aria-label={`Xoá màu ${hex}`}
+                            className="hidden group-hover:flex absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white items-center justify-center text-[9px] cursor-pointer shadow-xs"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
+                  <span>Đang dùng: {activeSealFont.name}</span>
+                  {activeSealFont.id !== DEFAULT_WEB_FONT_ID && (
+                    <button
+                      type="button"
+                      onClick={() => applySealFont(DEFAULT_WEB_FONT_ID)}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Mặc định</span>
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-60 overflow-y-auto space-y-1.5 pr-0.5">
+                  {WEB_FONTS.map((font) => {
+                    const selected = activeSealFont.id === font.id;
+                    return (
+                      <button
+                        key={font.id}
+                        type="button"
+                        onClick={() => applySealFont(font.id)}
+                        className={`w-full text-left px-3 py-2 rounded-2xl border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                          selected
+                            ? 'bg-purple-100/90 border-purple-400 text-[#3b1d68]'
+                            : 'bg-purple-50/55 border-purple-100 hover:bg-purple-50 text-[#2e1e4b]'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className="text-xs font-bold truncate"
+                            style={{ fontFamily: font.cssFamily }}
+                          >
+                            {gateCaption}
+                          </div>
+                          <div className="text-[10px] text-[#6b4d8a] truncate">
+                            {font.name} · {font.description}
+                          </div>
+                        </div>
+                        {selected && <Check className="w-4 h-4 text-[#6d28d9] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         )}
-        <span>
-          {!sealBgmEnabled
-            ? 'Tắt nhạc'
-            : sealAudioUnlocked
-              ? 'Nhạc Con Ấn'
-              : 'Chạm bật nhạc'}
-        </span>
-      </button>
+      </div>
 
       {/* Top-Right Close Button */}
       <button
@@ -458,14 +897,18 @@ export const UserAccountModal: React.FC = () => {
           <button
             type="button"
             onClick={handleKnockSeal}
-            className="mt-7 sm:mt-8 px-5 py-2 rounded-full bg-white/85 hover:bg-white border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase text-[#432371] hover:text-[#6d28d9] transition-all cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            style={{ fontFamily: activeSealFont.cssFamily }}
+            className="relative z-20 mt-1.5 sm:mt-2 px-5 py-2 rounded-full bg-white/85 hover:bg-white border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase text-[#432371] hover:text-[#6d28d9] transition-all cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
           >
             {gateCaption}
           </button>
 
           {/* Subtle Whisper Badge Showing Active Device Account If Already Logged In */}
           {activeUserAccount && (
-            <div className="mt-2 px-3 py-0.5 rounded-full bg-white/75 border border-purple-200/70 text-[11px] sm:text-xs font-semibold tracking-[0.08em] text-[#5b21b6] backdrop-blur-sm">
+            <div
+              style={{ fontFamily: activeSealFont.cssFamily }}
+              className="relative z-20 mt-1.5 px-3 py-0.5 rounded-full bg-white/75 border border-purple-200/70 text-[11px] sm:text-xs font-semibold tracking-[0.08em] text-[#5b21b6] backdrop-blur-sm"
+            >
               {activeUserAccount.displayName}
               {activeUserAccount.nickname
                 ? ` · @${activeUserAccount.nickname.replace(/^@/, '')}`

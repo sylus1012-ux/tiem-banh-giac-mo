@@ -34,6 +34,9 @@ export default defineConfig(() => {
       },
     },
     build: {
+      sourcemap: false,
+      cssCodeSplit: true,
+      target: 'es2020',
       rollupOptions: {
         output: {
           manualChunks(id) {
@@ -51,6 +54,21 @@ export default defineConfig(() => {
               id.includes('/src/data/spiritCatalog')
             ) {
               return 'data-catalogs';
+            }
+            if (
+              id.includes('/src/data/entertainmentData') ||
+              id.includes('/src/data/sweetCornerData')
+            ) {
+              return 'data-entertainment';
+            }
+            if (
+              id.includes('/src/data/avatarFramesData') ||
+              id.includes('/src/data/foodStreetData') ||
+              id.includes('/src/data/milkTeaData') ||
+              id.includes('/src/data/magicItemsData') ||
+              id.includes('/src/data/gardenSeasons')
+            ) {
+              return 'data-shops';
             }
           },
         },

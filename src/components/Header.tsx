@@ -9,6 +9,7 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { Logo } from './Logo';
 import { ThemePalettePopover } from './ThemePalettePopover';
+import { MagicWeatherPopover } from './MagicWeatherPopover';
 import type { AppRoute } from '../types';
 
 interface HeaderProps {
@@ -119,6 +120,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
           <kbd className="hidden lg:inline text-[10px] font-mono-num opacity-70">Ctrl K</kbd>
         </button>
 
+        <MagicWeatherPopover />
         <ThemePalettePopover />
 
         {isAdmin ? (

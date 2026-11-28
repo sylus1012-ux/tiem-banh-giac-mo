@@ -368,7 +368,6 @@ export const HomePage: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {featuredGenres.map((genreName) => {
-              const tagObj = tags.find((t) => t.name === genreName);
               const count = visibleChars.filter(
                 (c) => c.genre === genreName || c.tags.includes(genreName)
               ).length;
@@ -382,7 +381,6 @@ export const HomePage: React.FC = () => {
                   }}
                   className="p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/20 hover:border-rose-400 text-left transition-all cursor-pointer"
                 >
-                  <div className="text-xl mb-1">{tagObj?.icon || '🧁'}</div>
                   <div className="font-bold text-xs sm:text-sm truncate">{genreName}</div>
                   <div className="text-[11px] font-mono-num text-[var(--tbgm-muted)]">
                     {count} nhân vật

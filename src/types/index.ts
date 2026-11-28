@@ -405,11 +405,18 @@ export interface SquirrelThemeCustomItem {
   accessory: SquirrelAccessoryType;
 }
 
+export interface SealAppearanceConfig {
+  ringColorHex?: string;
+  savedRingColors?: string[];
+  fontId?: string;
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   accent: AccentPresetKey;
   customTheme: CustomThemeConfig;
   customText?: CustomTextStyleConfig;
+  sealAppearance?: SealAppearanceConfig;
   activeSquirrelThemeId?: string;
   squirrelThemeOverrides?: Record<string, SquirrelThemeOverride>;
   customSquirrelThemes?: SquirrelThemeCustomItem[];

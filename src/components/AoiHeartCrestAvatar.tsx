@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useBakery } from '../context/BakeryContext';
 import { AVATAR_FRAMES_BY_ID } from '../data/avatarFramesData';
+import { hexToHsl, hslToHex, normalizeHex } from '../utils/colorTheme';
 import {
   SEAL_MAGIC_EVENT,
   SWEET_CELEBRATION_EVENT,
@@ -114,6 +116,7 @@ interface AoiHeartCrestAvatarProps {
   sealKnocking?: boolean;
   onSealClick?: () => void;
   forcedSealMagic?: SealMagicBurstDetail | null;
+  customRingColor?: string | null;
   className?: string;
 }
 
@@ -194,8 +197,10 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
     sealKnocking = false,
     onSealClick,
     forcedSealMagic = null,
+    customRingColor,
     className = '',
   }) => {
+    const { settings } = useBakery();
     const uid = useId().replace(/:/g, '');
     const usingDefaultKuromi = isLegacyOrDefaultAvatar(avatarUrl);
     const resolvedAvatar = resolveKuromiSafeAvatar(avatarUrl);
@@ -205,7 +210,38 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
     const catalogFrame =
       !heartPreset && frameId ? AVATAR_FRAMES_BY_ID.get(frameId) : undefined;
     const dims = SIZE_CONFIG[size];
-    const sealTheme = heartPreset || MYSTICAL_HEART_FRAMES[0];
+    const baseSealTheme = heartPreset || MYSTICAL_HEART_FRAMES[0];
+
+    const effectiveRingHex = normalizeHex(
+      customRingColor ?? settings.sealAppearance?.ringColorHex ?? ''
+    );
+    const sealTheme = useMemo(() => {
+      if (!effectiveRingHex) {
+        return {
+          ...baseSealTheme,
+          sealRimDeep: '#312e81',
+          sealRimStroke: '#e0f2fe',
+          sealWellHighlight: '#312e81',
+        };
+      }
+      const { h, s, l } = hexToHsl(effectiveRingHex);
+      const richSat = s < 10 ? s : Math.min(100, Math.max(s, 36));
+      return {
+        ...baseSealTheme,
+        gradStart: hslToHex((h + 12) % 360, richSat, Math.min(82, Math.max(54, l + 14))),
+        gradMid: effectiveRingHex,
+        gradEnd: hslToHex((h + 344) % 360, richSat, Math.min(80, Math.max(52, l + 10))),
+        sealRimLight: hslToHex(h, Math.min(100, s + 8), Math.min(95, Math.max(78, l + 28))),
+        sealRimMid: effectiveRingHex,
+        sealRimDeep: hslToHex(h, Math.min(100, s + 10), Math.max(16, l - 22)),
+        sealRimDark: hslToHex(h, Math.min(100, s + 12), Math.max(10, l - 32)),
+        sealRimStroke: hslToHex(h, Math.min(100, s + 6), Math.min(96, Math.max(82, l + 32))),
+        sealWellHighlight: hslToHex(h, Math.min(100, s + 8), Math.max(20, l - 18)),
+        sealWellTop: hslToHex(h, Math.min(100, s + 10), Math.max(14, l - 28)),
+        sealWellBottom: hslToHex((h + 350) % 360, Math.min(100, s + 12), Math.max(9, l - 36)),
+        sealAccent: hslToHex(h, Math.min(100, s + 12), Math.min(92, Math.max(70, l + 24))),
+      };
+    }, [baseSealTheme, effectiveRingHex]);
 
     const [eventSealMagic, setEventSealMagic] = useState<SealMagicBurstDetail | null>(null);
     const magicTimerRef = useRef<number | null>(null);
@@ -270,7 +306,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
             <stop offset="0%" stopColor="#ffffff" />
             <stop offset="18%" stopColor={sealTheme.sealRimLight} />
             <stop offset="50%" stopColor={sealTheme.sealRimMid} />
-            <stop offset="82%" stopColor="#312e81" />
+            <stop offset="82%" stopColor={sealTheme.sealRimDeep} />
             <stop offset="100%" stopColor={sealTheme.sealRimDark} />
           </linearGradient>
 
@@ -283,7 +319,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
 
           {/* Deep Mystical Sapphire-Violet Inner Well */}
           <radialGradient id={`seal-well-${uid}`} cx="42%" cy="34%" r="68%">
-            <stop offset="0%" stopColor="#312e81" />
+            <stop offset="0%" stopColor={sealTheme.sealWellHighlight} />
             <stop offset="52%" stopColor={sealTheme.sealWellTop} />
             <stop offset="100%" stopColor={sealTheme.sealWellBottom} />
           </radialGradient>
@@ -293,10 +329,13 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           </clipPath>
         </defs>
 
-        {/* Outer Soft Sapphire-Violet Orbiting Glow Ring with Sparkle Glints */}
+        {/* Outer Soft Orbiting Glow Ring with Sparkle Glints */}
         <g
           className="animate-tbgm-seal-idle-orbit-reverse"
-          style={{ transformOrigin: '60px 60px' }}
+          style={{
+            transformBox: 'view-box',
+            transformOrigin: '60px 60px',
+          }}
         >
           <circle
             cx="60"
@@ -304,7 +343,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
             r="57.5"
             fill="none"
             stroke={sealTheme.gradEnd}
-            strokeOpacity="0.48"
+            strokeOpacity="0.62"
             strokeWidth="1.8"
             strokeDasharray="10 6 3 6"
           />
@@ -318,8 +357,8 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           cy="60"
           r="54"
           fill={`url(#seal-bevel-${uid})`}
-          stroke="#e0f2fe"
-          strokeOpacity="0.48"
+          stroke={sealTheme.sealRimStroke}
+          strokeOpacity="0.62"
           strokeWidth="1.2"
         />
 
@@ -351,7 +390,10 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           strokeWidth="1.4"
           strokeDasharray="3.2 4"
           className="animate-tbgm-seal-idle-orbit"
-          style={{ transformOrigin: '60px 60px' }}
+          style={{
+            transformBox: 'view-box',
+            transformOrigin: '60px 60px',
+          }}
         />
 
         {/* Top 4-Point Sparkle Star (12 o'clock) */}
@@ -359,7 +401,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           d="M 60 20.5 L 61.6 24.7 L 65.8 26.3 L 61.6 27.9 L 60 32.1 L 58.4 27.9 L 54.2 26.3 L 58.4 24.7 Z"
           fill="#f8fafc"
           className="animate-tbgm-seal-idle-twinkle"
-          style={{ transformOrigin: '60px 26.3px' }}
+          style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
         />
 
         {/* Bottom 4-Point Sparkle Star (6 o'clock) */}
@@ -367,18 +409,18 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           d="M 60 87.9 L 61.6 92.1 L 65.8 93.7 L 61.6 95.3 L 60 99.5 L 58.4 95.3 L 54.2 93.7 L 58.4 92.1 Z"
           fill="#e9d5ff"
           className="animate-tbgm-seal-idle-twinkle"
-          style={{ transformOrigin: '60px 93.7px', animationDelay: '1.2s' }}
+          style={{ transformBox: 'fill-box', transformOrigin: 'center', animationDelay: '1.2s' }}
         />
       </svg>
     );
 
     const sealCore = (
-      <div className="relative inline-flex items-center justify-center">
-        {/* Soft Luminous Breathing Backdrop Halo Behind Con Dấu */}
+      <div className="relative inline-flex items-center justify-center tbgm-seal-touch-lock">
+        {/* Soft Halo Behind Con Dấu */}
         <div
-          className="animate-tbgm-seal-idle-halo pointer-events-none absolute -inset-3.5 rounded-full blur-xl opacity-55"
+          className="animate-tbgm-seal-idle-halo pointer-events-none absolute -inset-3 rounded-full blur-lg opacity-25 z-0"
           style={{
-            background: `radial-gradient(circle, ${sealTheme.gradStart}88 0%, ${sealTheme.gradEnd}66 55%, transparent 100%)`,
+            background: `radial-gradient(circle, ${sealTheme.gradStart}55 0%, ${sealTheme.gradEnd}33 55%, transparent 100%)`,
           }}
           aria-hidden="true"
         />
@@ -424,10 +466,10 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           </div>
         )}
 
-        {/* Animated Standalone 3D Con Dấu Medallion */}
+        {/* Animated Standalone 3D Con Dấu Medallion (Locked Against Touch-Hold Displacement) */}
         <div
           key={activeSealMagic ? `seal-anim-${activeSealMagic.burstId}` : 'seal-idle'}
-          className={`relative z-10 select-none ${
+          className={`relative z-10 tbgm-seal-touch-lock ${
             activeSealMagic
               ? activeSealMagic.effect.sealAnimationClass
               : 'animate-tbgm-seal-idle-float'
@@ -438,17 +480,16 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
               type="button"
               draggable={false}
               onDragStart={(e) => e.preventDefault()}
+              onContextMenu={(e) => e.preventDefault()}
               onClick={onSealClick}
               aria-label={sealMotto || 'Ghé tiệm mua bánh'}
-              className={`group relative rounded-full cursor-pointer select-none transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
-                sealKnocking ? 'scale-90' : 'hover:scale-105 active:scale-95'
-              }`}
+              className="group relative rounded-full cursor-pointer tbgm-seal-touch-lock focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
             >
               <span
-                className={`pointer-events-none absolute -inset-2.5 rounded-full border border-sky-300/55 transition-all duration-500 ${
+                className={`pointer-events-none absolute -inset-2.5 rounded-full border border-sky-300/55 transition-colors duration-200 ${
                   sealKnocking
-                    ? 'scale-125 opacity-0'
-                    : 'group-hover:scale-110 group-hover:border-purple-300/80 opacity-65'
+                    ? 'border-purple-300/90 opacity-85'
+                    : 'group-hover:border-purple-300/80 opacity-65'
                 }`}
                 aria-hidden="true"
               />

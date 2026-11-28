@@ -390,7 +390,7 @@ export const CharacterVaultPage: React.FC = () => {
                           : 'border-[var(--tbgm-border)] bg-white/75 dark:bg-black/20 hover:border-rose-400'
                       }`}
                     >
-                      {t.icon} {t.name}
+                      {t.name}
                     </button>
                   );
                 })}

@@ -1464,6 +1464,147 @@ h4,
   will-change: transform, opacity;
 }
 
+/* Sweet Mini Cinema Theater Ambiance Effects */
+@keyframes tbgm-cinema-projector-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 18px rgba(244, 114, 182, 0.42),
+      0 0 34px rgba(192, 132, 252, 0.34),
+      inset 0 0 12px rgba(253, 230, 138, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 26px rgba(251, 146, 198, 0.62),
+      0 0 48px rgba(168, 85, 247, 0.48),
+      inset 0 0 18px rgba(254, 240, 138, 0.28);
+  }
+}
+
+@keyframes tbgm-cinema-bulb-twinkle {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes tbgm-cinema-curtain-left {
+  0% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 0.92;
+  }
+  70% {
+    transform: translate3d(-84%, 0, 0) scaleX(0.32);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-88%, 0, 0) scaleX(0.24);
+    opacity: 0.58;
+  }
+}
+
+@keyframes tbgm-cinema-curtain-right {
+  0% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 0.92;
+  }
+  70% {
+    transform: translate3d(84%, 0, 0) scaleX(0.32);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(88%, 0, 0) scaleX(0.24);
+    opacity: 0.58;
+  }
+}
+
+@keyframes tbgm-cinema-sweet-float {
+  0% {
+    transform: translate3d(0, 16px, 0) scale(0.75) rotate(-8deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.62;
+  }
+  75% {
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate3d(0, -110px, 0) scale(1.08) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-cinema-eq {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes tbgm-cinema-vignette-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tbgm-cinema-screen-glow {
+  animation: tbgm-cinema-projector-glow 3.4s ease-in-out infinite;
+}
+
+.animate-tbgm-cinema-bulb {
+  animation: tbgm-cinema-bulb-twinkle 1.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-cinema-curtain-left {
+  transform-origin: left center;
+  animation: tbgm-cinema-curtain-left 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-cinema-curtain-right {
+  transform-origin: right center;
+  animation: tbgm-cinema-curtain-right 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-cinema-sweet-float {
+  animation: tbgm-cinema-sweet-float 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-cinema-eq {
+  transform-origin: bottom center;
+  animation: tbgm-cinema-eq 0.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-tbgm-cinema-vignette-in {
+  animation: tbgm-cinema-vignette-in 280ms ease-out forwards;
+}
+
+
+.tbgm-seal-touch-lock {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tbgm-float,
   .animate-tbgm-sweet-rise,
@@ -1513,9 +1654,139 @@ h4,
   .animate-tbgm-magic-bubble,
   .animate-tbgm-magic-burst-banner,
   .animate-tbgm-lucky-box-wobble,
-  .animate-tbgm-lucky-reveal {
+  .animate-tbgm-lucky-reveal,
+  .tbgm-cinema-screen-glow,
+  .animate-tbgm-cinema-bulb,
+  .animate-tbgm-cinema-curtain-left,
+  .animate-tbgm-cinema-curtain-right,
+  .animate-tbgm-cinema-sweet-float,
+  .animate-tbgm-cinema-eq,
+  .animate-tbgm-cinema-vignette-in,
+  .tbgm-aroma-wisp,
+  .tbgm-fairy-mote {
     animation: none !important;
   }
+}
+
+/* Aromatic Fairy-Dust Hover Effect for Xứ Sở Kẹo Que & Thư Viện Kẹo Ngọt Cards (0% idle cost, GPU compositor-only) */
+@keyframes tbgm-fairy-dust-rise {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.55) rotate(0deg);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.95;
+  }
+  65% {
+    transform: translate3d(8px, -26px, 0) scale(1.08) rotate(18deg);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate3d(-6px, -54px, 0) scale(0.65) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-aroma-wisp-rise {
+  0% {
+    transform: translate3d(-4px, 14px, 0) scaleX(0.85) scaleY(0.8);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.42;
+  }
+  70% {
+    transform: translate3d(6px, -16px, 0) scaleX(1.1) scaleY(1.05);
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(-3px, -42px, 0) scaleX(1.25) scaleY(1.15);
+    opacity: 0;
+  }
+}
+
+.tbgm-sweet-dust-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease, border-color 200ms ease;
+}
+
+.tbgm-sweet-dust-card:hover,
+.tbgm-sweet-dust-card:focus-visible {
+  box-shadow: 0 10px 28px -8px rgba(244, 114, 182, 0.32), 0 0 0 1px rgba(249, 168, 212, 0.55);
+}
+
+.tbgm-sweet-dust-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.tbgm-sweet-dust-card:hover .tbgm-sweet-dust-layer,
+.tbgm-sweet-dust-card:focus-visible .tbgm-sweet-dust-layer {
+  opacity: 1;
+}
+
+.tbgm-aroma-wisp {
+  position: absolute;
+  bottom: -6px;
+  width: 66%;
+  height: 58%;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 241, 242, 0.65) 0%,
+    rgba(253, 230, 138, 0.32) 45%,
+    rgba(249, 168, 212, 0) 76%
+  );
+  animation: tbgm-aroma-wisp-rise 3.1s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.tbgm-aroma-wisp-a {
+  left: 6%;
+}
+
+.tbgm-aroma-wisp-b {
+  right: 4%;
+  animation-delay: 1.35s;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(243, 232, 255, 0.55) 0%,
+    rgba(251, 207, 232, 0.3) 48%,
+    rgba(221, 214, 254, 0) 76%
+  );
+}
+
+.tbgm-fairy-mote {
+  position: absolute;
+  border-radius: 9999px;
+  animation-name: tbgm-fairy-dust-rise;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+
+.tbgm-fairy-mote-star {
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  text-shadow: 0 0 6px currentColor;
+}
+
+.tbgm-sweet-dust-card:hover .tbgm-aroma-wisp,
+.tbgm-sweet-dust-card:focus-visible .tbgm-aroma-wisp,
+.tbgm-sweet-dust-card:hover .tbgm-fairy-mote,
+.tbgm-sweet-dust-card:focus-visible .tbgm-fairy-mote {
+  animation-play-state: running;
+  will-change: transform, opacity;
 }
 
 /* Custom pastel scrollbar */

@@ -74,7 +74,7 @@ const SparkleMotifSvg: React.FC<{
   color: string;
 }> = React.memo(({ shape, size, color }) => {
   const uid = useId();
-  const glow = { filter: `drop-shadow(0 0 5px ${color})` };
+  const glow: React.CSSProperties | undefined = undefined;
 
   switch (shape) {
     case 'heart':

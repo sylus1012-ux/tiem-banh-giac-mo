@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState } from 'react';
+
+export interface SavedFortune {
+  id: string;
+  flavorEmoji: string;
+  text: string;
+  luckyCake: string;
+  luckyNumber: number;
+  vibe: string;
+  createdAt: string;
+}
+
+export interface WishStarEntry {
+  id: string;
+  text: string;
+  colorHex: string;
+  softHex: string;
+  xPct: number;
+  yPct: number;
+  rotDeg: number;
+  createdAt: string;
+}
+
+export interface WaxSealLetter {
+  id: string;
+  to: string;
+  message: string;
+  paperId: string;
+  sealId: string;
+  createdAt: string;
+}
+
+export interface SavedCakeDesign {
+  id: string;
+  title: string;
+  bottomSponge: string;
+  midSponge: string;
+  topSponge: string;
+  drip: string;
+  topping: string;
+  createdAt: string;
+}
+
+export interface SavedLoveMatch {
+  id: string;
+  nameA: string;
+  nameB: string;
+  score: number;
+  title: string;
+  createdAt: string;
+}
+
+export interface MoodFlowerEntry {
+  id: string;
+  moodId: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface SweetCornerPersistData {
+  fortunes: SavedFortune[];
+  wishStars: WishStarEntry[];
+  clawPlushieIds: string[];
+  letters: WaxSealLetter[];
+  cakes: SavedCakeDesign[];
+  loveMatches: SavedLoveMatch[];
+  totalPops: number;
+  mochiSquishes: number;
+  bestMemoryMoves: number | null;
+  bestMeteorScore: number;
+  customWheelItems: string[];
+  moodFlowers: MoodFlowerEntry[];
+  gachaCharmCounts: Record<string, number>;
+  brewedTeaCount: number;
+  hugCount: number;
+}
+
+const STORAGE_KEY = 'tbgm_sweet_corner_v1';
+
+const DEFAULT_DATA: SweetCornerPersistData = {
+  fortunes: [],
+  wishStars: [],
+  clawPlushieIds: [],
+  letters: [],
+  cakes: [],
+  loveMatches: [],
+  totalPops: 0,
+  mochiSquishes: 0,
+  bestMemoryMoves: null,
+  bestMeteorScore: 0,
+  customWheelItems: [],
+  moodFlowers: [],
+  gachaCharmCounts: {},
+  brewedTeaCount: 0,
+  hugCount: 0,
+};
+
+function loadInitialData(): SweetCornerPersistData {
+  try {
+    if (typeof window === 'undefined') return DEFAULT_DATA;
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_DATA;
+    const parsed = JSON.parse(raw) as Partial<SweetCornerPersistData>;
+    return {
+      ...DEFAULT_DATA,
+      ...parsed,
+      fortunes: Array.isArray(parsed.fortunes) ? parsed.fortunes : [],
+      wishStars: Array.isArray(parsed.wishStars) ? parsed.wishStars : [],
+      clawPlushieIds: Array.isArray(parsed.clawPlushieIds) ? parsed.clawPlushieIds : [],
+      letters: Array.isArray(parsed.letters) ? parsed.letters : [],
+      cakes: Array.isArray(parsed.cakes) ? parsed.cakes : [],
+      loveMatches: Array.isArray(parsed.loveMatches) ? parsed.loveMatches : [],
+      customWheelItems: Array.isArray(parsed.customWheelItems) ? parsed.customWheelItems : [],
+      moodFlowers: Array.isArray(parsed.moodFlowers) ? parsed.moodFlowers : [],
+      gachaCharmCounts:
+        parsed.gachaCharmCounts && typeof parsed.gachaCharmCounts === 'object'
+          ? parsed.gachaCharmCounts
+          : {},
+    };
+  } catch {
+    return DEFAULT_DATA;
+  }
+}
+
+export function useSweetCornerStore() {
+  const [data, setData] = useState<SweetCornerPersistData>(loadInitialData);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [data]);
+
+  const updateData = useCallback(
+    (updater: (prev: SweetCornerPersistData) => SweetCornerPersistData) => {
+      setData((prev) => updater(prev));
+    },
+    []
+  );
+
+  return { data, updateData };
+}
+
+export interface SweetViewProps {
+  data: SweetCornerPersistData;
+  updateData: (updater: (prev: SweetCornerPersistData) => SweetCornerPersistData) => void;
+  onReward: (coins: number, exp: number, toastText?: string) => void;
+}

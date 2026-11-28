@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Backpack,
@@ -28,25 +28,61 @@ import {
   sumDreamDrops,
   type ShopCategoryId,
 } from '../../data/entertainmentData';
-import { MonthlyCheckInModal } from './MonthlyCheckInModal';
-import { ShopsView } from './ShopsView';
 import { EquippedAvatarWithFrame } from '../../components/EquippedAvatarWithFrame';
+import { SweetFairyDust } from '../../components/SweetFairyDust';
+import { SWEET_CORNER_DISTRICT } from '../../data/sweetCornerData';
 import { AVATAR_FRAMES_BY_ID } from '../../data/avatarFramesData';
 import { isImageAvatarSrc } from '../../utils/avatarUpload';
-import { Pokedex1025View } from './Pokedex1025View';
-import { HouseDecoratorView } from './HouseDecoratorView';
-import { ActivityLocationView } from './ActivityLocationView';
-import { MilkTeaShopView } from './MilkTeaShopView';
 import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
 import { customMilkTeaToDataUrl } from '../../utils/customMilkTeaSvg';
-import { MagicItemShopView } from './MagicItemShopView';
 import { MAGIC_ITEMS_BY_ID } from '../../data/magicItemsData';
-import { LeaderboardModal } from './LeaderboardModal';
-import { LevelRoadmapModal } from './LevelRoadmapModal';
 import { syncHallOfFameProfile } from '../../utils/leaderboard';
-import { GiftBoxModal } from './GiftBoxModal';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
+
+const MonthlyCheckInModal = lazy(() =>
+  import('./MonthlyCheckInModal').then((m) => ({ default: m.MonthlyCheckInModal }))
+);
+const ShopsView = lazy(() =>
+  import('./ShopsView').then((m) => ({ default: m.ShopsView }))
+);
+const Pokedex1025View = lazy(() =>
+  import('./Pokedex1025View').then((m) => ({ default: m.Pokedex1025View }))
+);
+const HouseDecoratorView = lazy(() =>
+  import('./HouseDecoratorView').then((m) => ({ default: m.HouseDecoratorView }))
+);
+const ActivityLocationView = lazy(() =>
+  import('./ActivityLocationView').then((m) => ({ default: m.ActivityLocationView }))
+);
+const SweetCornerFeatureShell = lazy(() =>
+  import('./SweetCornerFeatureShell').then((m) => ({ default: m.SweetCornerFeatureShell }))
+);
+const MilkTeaShopView = lazy(() =>
+  import('./MilkTeaShopView').then((m) => ({ default: m.MilkTeaShopView }))
+);
+const MagicItemShopView = lazy(() =>
+  import('./MagicItemShopView').then((m) => ({ default: m.MagicItemShopView }))
+);
+const LeaderboardModal = lazy(() =>
+  import('./LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
+);
+const LevelRoadmapModal = lazy(() =>
+  import('./LevelRoadmapModal').then((m) => ({ default: m.LevelRoadmapModal }))
+);
+const GiftBoxModal = lazy(() =>
+  import('./GiftBoxModal').then((m) => ({ default: m.GiftBoxModal }))
+);
+const KonpeitoVaultPanel = lazy(() =>
+  import('../../components/KonpeitoVaultPanel').then((m) => ({ default: m.KonpeitoVaultPanel }))
+);
+
+const SubViewFallback: React.FC = () => (
+  <div className="bakery-card rounded-3xl p-8 animate-pulse space-y-4">
+    <div className="h-7 w-52 rounded-full bg-rose-100/80 dark:bg-rose-950/40" />
+    <div className="h-64 rounded-2xl bg-rose-100/60 dark:bg-rose-950/30" />
+  </div>
+);
 import {
   CANDY_TIER_META,
   CANDY_TIERS,
@@ -70,7 +106,6 @@ import {
   STAR_TIERS,
   StarIcon,
 } from '../../components/KonpeitoIcon';
-import { KonpeitoVaultPanel } from '../../components/KonpeitoVaultPanel';
 import { bakeryAudio } from '../../utils/helpers';
 
 type QuickBuffTarget =
@@ -315,55 +350,66 @@ export const EntertainmentHubPage: React.FC = () => {
     return Array.from(groups.entries());
   }, []);
 
-  // Sub-views
+  // Sub-views (lazy-loaded on demand so Góc Giải Trí opens instantly)
   if (showShops) {
-    return <ShopsView initialShop={shopsInitialTab} onBack={() => setShowShops(false)} />;
+    return (
+      <Suspense fallback={<SubViewFallback />}>
+        <ShopsView initialShop={shopsInitialTab} onBack={() => setShowShops(false)} />
+      </Suspense>
+    );
   }
 
   if (activeEntertainmentLocation) {
     const loc = ENTERTAINMENT_LOCATIONS.find((l) => l.id === activeEntertainmentLocation);
     if (loc) {
-      if (loc.mode === 'avatar-frames') {
-        return (
+      let content: React.ReactNode;
+      if (loc.mode === 'sweet-corner') {
+        content = (
+          <SweetCornerFeatureShell
+            location={loc}
+            onBack={() => setActiveEntertainmentLocation(null)}
+            onSelectLocation={(id) => setActiveEntertainmentLocation(id)}
+          />
+        );
+      } else if (loc.mode === 'avatar-frames') {
+        content = (
           <ShopsView
             initialShop="shop-avatar-frame"
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
-      }
-      if (loc.mode === 'milk-tea-shop') {
-        return (
+      } else if (loc.mode === 'milk-tea-shop') {
+        content = (
           <MilkTeaShopView
             location={loc}
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
-      }
-      if (loc.mode === 'magic-item-shop') {
-        return (
+      } else if (loc.mode === 'magic-item-shop') {
+        content = (
           <MagicItemShopView
             location={loc}
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
-      }
-      if (loc.mode === 'pokedex') {
-        return <Pokedex1025View onBack={() => setActiveEntertainmentLocation(null)} />;
-      }
-      if (loc.mode === 'clean-house' || loc.mode === 'decorate-house') {
-        return (
+      } else if (loc.mode === 'pokedex') {
+        content = <Pokedex1025View onBack={() => setActiveEntertainmentLocation(null)} />;
+      } else if (loc.mode === 'clean-house' || loc.mode === 'decorate-house') {
+        content = (
           <HouseDecoratorView
             mode={loc.mode}
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
+      } else {
+        content = (
+          <ActivityLocationView
+            location={loc}
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
       }
-      return (
-        <ActivityLocationView
-          location={loc}
-          onBack={() => setActiveEntertainmentLocation(null)}
-        />
-      );
+      return <Suspense fallback={<SubViewFallback />}>{content}</Suspense>;
     }
   }
 
@@ -826,7 +872,9 @@ export const EntertainmentHubPage: React.FC = () => {
       })()}
 
       {/* 3-TAB KONPEITO CURRENCY VAULT (A / S / S+) & COLOR CUSTOMIZER */}
-      <KonpeitoVaultPanel />
+      <Suspense fallback={null}>
+        <KonpeitoVaultPanel />
+      </Suspense>
 
       {/* DAILY DREAM MISSION PANEL */}
       <section className="bakery-card rounded-3xl p-5 sm:p-6 space-y-3">
@@ -1028,14 +1076,19 @@ export const EntertainmentHubPage: React.FC = () => {
               {district}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {locations.map((loc) => (
+              {locations.map((loc) => {
+                const isCandyLand = district === SWEET_CORNER_DISTRICT;
+                return (
                 <button
                   key={loc.id}
                   type="button"
                   onClick={() => setActiveEntertainmentLocation(loc.id)}
-                  className="bakery-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3"
+                  className={`bakery-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                    isCandyLand ? 'tbgm-sweet-dust-card' : ''
+                  }`}
                 >
-                  <div>
+                  {isCandyLand && <SweetFairyDust />}
+                  <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <div
                         className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl"
@@ -1098,14 +1151,15 @@ export const EntertainmentHubPage: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="pt-2.5 border-t border-[var(--tbgm-border)] text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
+                  <div className="relative z-10 pt-2.5 border-t border-[var(--tbgm-border)] text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
                     Thưởng:{' '}
                     {loc.mode === 'magic-item-shop'
                       ? loc.rewards.join(', ')
                       : loc.rewards.slice(0, 3).join(' · ')}
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
         ))}
@@ -1113,7 +1167,9 @@ export const EntertainmentHubPage: React.FC = () => {
 
       {/* MONTHLY CHECK-IN MODAL */}
       {showCheckIn && (
-        <MonthlyCheckInModal open={showCheckIn} onClose={() => setShowCheckIn(false)} />
+        <Suspense fallback={null}>
+          <MonthlyCheckInModal open={showCheckIn} onClose={() => setShowCheckIn(false)} />
+        </Suspense>
       )}
 
       {/* INVENTORY & BADGES MODAL */}
@@ -1240,11 +1296,13 @@ export const EntertainmentHubPage: React.FC = () => {
       )}
 
       {bagGiftBoxId !== null && (
-        <GiftBoxModal
-          open={bagGiftBoxId !== null}
-          onClose={() => setBagGiftBoxId(null)}
-          initialBoxId={bagGiftBoxId}
-        />
+        <Suspense fallback={null}>
+          <GiftBoxModal
+            open={bagGiftBoxId !== null}
+            onClose={() => setBagGiftBoxId(null)}
+            initialBoxId={bagGiftBoxId}
+          />
+        </Suspense>
       )}
 
       {/* OWNER-ONLY QUICK BUFF MODAL WHEN CLICKING ANY RANK TILE */}
@@ -1440,16 +1498,20 @@ export const EntertainmentHubPage: React.FC = () => {
       })()}
 
       {showLeaderboard && (
-        <LeaderboardModal
-          onClose={() => setShowLeaderboard(false)}
-          onOpenAvatarShop={() => {
-            setShopsInitialTab('shop-avatar-frame');
-            setShowShops(true);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LeaderboardModal
+            onClose={() => setShowLeaderboard(false)}
+            onOpenAvatarShop={() => {
+              setShopsInitialTab('shop-avatar-frame');
+              setShowShops(true);
+            }}
+          />
+        </Suspense>
       )}
       {showLevelRoadmap && (
-        <LevelRoadmapModal open={showLevelRoadmap} onClose={() => setShowLevelRoadmap(false)} />
+        <Suspense fallback={null}>
+          <LevelRoadmapModal open={showLevelRoadmap} onClose={() => setShowLevelRoadmap(false)} />
+        </Suspense>
       )}
     </div>
   );
