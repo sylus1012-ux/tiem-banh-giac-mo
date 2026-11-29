@@ -57,6 +57,10 @@ import {
   sumDreamDrops,
 } from '../data/entertainmentData';
 import {
+  getMsUntilNextMidnight,
+  resetDailyActivityLedgerIfNewDay,
+} from '../utils/dailyReset';
+import {
   compactCharacterForSync,
   dbService,
   filterDeletedCollections,
@@ -87,7 +91,6 @@ import {
 } from '../utils/helpers';
 import { deriveCustomThemeVars, hexToHsl, normalizeHex } from '../utils/colorTheme';
 import { getWebFontById } from '../data/fonts';
-import { ensureLeaderboardBaseline } from '../utils/leaderboard';
 import {
   triggerSealMagicEffect,
   triggerSparkleMagicBurst,
@@ -100,6 +103,9 @@ import {
   MAX_ENTERTAINMENT_LEVEL,
 } from '../utils/levelSystem';
 import {
+  DEFAULT_CANDY_BALANCES,
+  DEFAULT_DREAM_BALANCES,
+  DEFAULT_STAR_BALANCES,
   DREAM_TIERS,
   mergeCandyDrops,
   mergeDreamDrops,
@@ -159,6 +165,7 @@ interface BakeryContextValue {
   loginAdminPasscode: (email: string, passcode: string) => Promise<{ ok: boolean; message: string }>;
   logoutAdmin: () => Promise<void>;
   requireAdmin: (actionLabel?: string) => boolean;
+  getAdminRequestHeaders: (extra?: Record<string, string>) => HeadersInit;
 
   // Passwordless Device User Account (IndexedDB-only, zero backend, zero localStorage, zero quota)
   userAccountStore: DeviceUserAccountStore;
@@ -593,6 +600,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     needsFirstRunClaim: false,
     envConfigured: false,
   });
+  const [adminChecked, setAdminChecked] = useState(false);
+  const [dbHydrated, setDbHydrated] = useState(false);
   const isAdminRef = useRef(false);
   isAdminRef.current = adminStatus.authenticated;
   const [adminModalOpen, setAdminModalOpen] = useState(false);
@@ -992,6 +1001,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Network offline fallback: keep current state cleanly without overwriting newer auth
     } finally {
       window.clearTimeout(timer);
+      setAdminChecked(true);
     }
   }, [getAdminRequestHeaders]);
 
@@ -1924,7 +1934,6 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setSettings(resolvedHydratedSettings);
       entertainmentRef.current = cleanedEntertainment;
       setEntertainment(cleanedEntertainment);
-      ensureLeaderboardBaseline(cleanedEntertainment);
       setBackups(data.backups);
       if (effectiveTracks.length === 0) {
         setCurrentTrackId('');
@@ -1944,6 +1953,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
       }
       dbHydratedRef.current = true;
+      setDbHydrated(true);
 
       if (validActiveId) {
         const claimedMap = cleanedEntertainment.luckyGiftClaimedAccountDates || {};
@@ -1960,6 +1970,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // Never lock guests out if browser storage is restricted; keep defaults cleanly
       dbHydratedRef.current = true;
+      setDbHydrated(true);
     } finally {
       setLoading(false);
     }
@@ -1973,21 +1984,47 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     syncPermanentProgressToServer,
   ]);
 
-  // Automatically reset Daily Mission & unlock today's Check-In every day at 00:00 local midnight (for both Admin & Guests)
+  // Automatically reset Daily Mission, Check-In, Tarot, Casino, Quiz & Daily Reset Locations every day at 00:00 local midnight (for both Admin & Guests)
   useEffect(() => {
     const checkAndResetDailyQuests = () => {
-      if (!dbHydratedRef.current) return;
       const now = new Date();
+      const didResetLedger = resetDailyActivityLedgerIfNewDay(now);
+      if (!dbHydratedRef.current) return;
+
       const todayKey = getLocalDateKey(now);
       const currentMonthKey = getCheckInMonthKey(now.getFullYear(), now.getMonth() + 1);
       const prev = entertainmentRef.current;
+
       const needsQuestReset = prev.dailyQuestsDate !== todayKey;
       const needsCheckInMonthSync = prev.checkInMonth !== currentMonthKey;
-      if (!needsQuestReset && !needsCheckInMonthSync) return;
+      const needsTarotReset = prev.tarotDate !== todayKey;
+      const needsCasinoReset = prev.casinoDate !== todayKey;
+      const quizAutoReset = prev.quizAutoResetMidnight ?? true;
+      const needsQuizReset = quizAutoReset && prev.quizDate !== todayKey;
 
-      const shouldWipe = Boolean(prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey);
+      if (
+        !needsQuestReset &&
+        !needsCheckInMonthSync &&
+        !needsTarotReset &&
+        !needsCasinoReset &&
+        !needsQuizReset
+      ) {
+        if (didResetLedger) {
+          pushToast(
+            '🌙 Đã sang 00:00 ngày mới! Lượt chơi tại các tiệm, Hồ Ước Nguyện & Xứ Sở Kẹo Que đã được reset!',
+            'sparkle'
+          );
+        }
+        return;
+      }
+
+      const shouldWipeQuests = Boolean(prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey);
+      const hadTarotDrawsBefore = Boolean(
+        prev.tarotDate && prev.tarotDate !== todayKey && (prev.tarotDrawsToday?.length || 0) > 0
+      );
       const prevByMonth = prev.checkedDaysByMonth || (prev.checkInMonth ? { [prev.checkInMonth]: prev.checkedDays || [] } : {});
       const nextCurrentDays = prevByMonth[currentMonthKey] || [];
+
       const next: EntertainmentState = {
         ...prev,
         checkInMonth: currentMonthKey,
@@ -1997,33 +2034,39 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           [currentMonthKey]: nextCurrentDays,
         },
         dailyQuestsDate: todayKey,
-        dailyQuests: shouldWipe
+        dailyQuests: shouldWipeQuests
           ? createFreshDailyQuests()
           : Array.isArray(prev.dailyQuests) && prev.dailyQuests.length > 0
             ? prev.dailyQuests
             : createFreshDailyQuests(),
+        tarotDate: needsTarotReset ? todayKey : prev.tarotDate,
+        tarotDrawsToday: needsTarotReset ? [] : prev.tarotDrawsToday,
+        casinoDate: needsCasinoReset ? todayKey : prev.casinoDate,
+        casinoPlaysToday: needsCasinoReset ? 0 : prev.casinoPlaysToday,
+        quizDate: needsQuizReset ? todayKey : prev.quizDate,
+        quizPlaysToday: needsQuizReset ? 0 : prev.quizPlaysToday,
       };
       setEntertainment(next);
       void dbService.saveEntertainment(next);
-      if (shouldWipe) {
-        pushToast('🌙 Đã sang 00:00 ngày mới! Đã reset Daily Mission & mở khóa điểm danh hôm nay!', 'sparkle');
+      if (shouldWipeQuests || hadTarotDrawsBefore || didResetLedger) {
+        pushToast(
+          '🌙 Đã sang 00:00 ngày mới! Đã reset Tarot, Daily Mission, các tiệm, Hồ Ước Nguyện & Xứ Sở Kẹo Que!',
+          'sparkle'
+        );
       }
     };
 
     checkAndResetDailyQuests();
 
-    const now = new Date();
-    const nextMidnight = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-      0,
-      0,
-      0,
-      250
-    );
-    const msUntilMidnight = Math.max(1000, nextMidnight.getTime() - now.getTime());
-    const midnightTimer = window.setTimeout(checkAndResetDailyQuests, msUntilMidnight);
+    let midnightTimer = 0;
+    const scheduleMidnight = () => {
+      midnightTimer = window.setTimeout(() => {
+        checkAndResetDailyQuests();
+        scheduleMidnight();
+      }, getMsUntilNextMidnight(new Date()));
+    };
+    scheduleMidnight();
+
     const intervalId = window.setInterval(checkAndResetDailyQuests, 15000);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -2080,6 +2123,56 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       void Promise.all([refreshPublicCatalog(false), refreshSharedMusicTracks()]);
     }
   }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
+
+  // One-time cleanup: reset all 3 currency types (Dream, Candy, Star) to 0 for non-owner guest browsers
+  // that previously cached the old hardcoded owner seed balances, while never touching the Owner's balances.
+  useEffect(() => {
+    if (!adminChecked || !dbHydrated) return;
+    if (adminStatus.authenticated || isAdminRef.current || Boolean(adminTokenRef.current)) return;
+
+    let isOwnerDevice = false;
+    let alreadyResetLocal = false;
+    try {
+      isOwnerDevice = window.localStorage.getItem('tbgm_owner_device_locked_v1') === 'true';
+      alreadyResetLocal = window.localStorage.getItem('tbgm_guest_currencies_reset_v2') === 'done';
+    } catch {
+      // ignore storage errors in restricted WebViews
+    }
+    if (isOwnerDevice) return;
+    if (alreadyResetLocal && entertainmentRef.current.guestCurrenciesZeroedV2) return;
+    if (entertainmentRef.current.guestCurrenciesZeroedV2) {
+      try {
+        window.localStorage.setItem('tbgm_guest_currencies_reset_v2', 'done');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    setEntertainment((prev) => {
+      if (prev.guestCurrenciesZeroedV2) return prev;
+      const wiped: EntertainmentState = {
+        ...prev,
+        coins: 0,
+        konpeitoS: 0,
+        konpeitoSPlus: 0,
+        dreamBalances: { ...DEFAULT_DREAM_BALANCES },
+        secondaryHeartCoins: 0,
+        candyBalances: { ...DEFAULT_CANDY_BALANCES },
+        starBalances: { ...DEFAULT_STAR_BALANCES },
+        guestCurrenciesZeroedV2: true,
+      };
+      entertainmentRef.current = wiped;
+      void dbService.saveEntertainment(wiped);
+      return wiped;
+    });
+
+    try {
+      window.localStorage.setItem('tbgm_guest_currencies_reset_v2', 'done');
+    } catch {
+      // ignore
+    }
+  }, [adminChecked, dbHydrated, adminStatus.authenticated]);
 
   const publishCatalogNow = useCallback(
     (overrides?: {
@@ -6213,6 +6306,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       loginAdminPasscode,
       logoutAdmin,
       requireAdmin,
+      getAdminRequestHeaders,
       userAccountStore,
       activeUserAccount,
       userAccountModalOpen,
@@ -6337,6 +6431,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       loginAdminPasscode,
       logoutAdmin,
       requireAdmin,
+      getAdminRequestHeaders,
       userAccountStore,
       activeUserAccount,
       userAccountModalOpen,

@@ -1,10 +1,18 @@
-import React, { lazy, Suspense, useCallback } from 'react';
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Clock, RotateCcw, Sparkles } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import type { EntertainmentLocation } from '../../data/entertainmentData';
 import { SWEET_CORNER_LOCATIONS } from '../../data/sweetCornerData';
 import { FESTIVAL_CORNER_LOCATIONS } from '../../data/seasonalFestivalData';
+import { formatMidnightCountdown, useDailyLocationReset } from '../../utils/dailyReset';
+import { MagicOvenLoader } from '../../components/MagicOvenLoader';
 import { useSweetCornerStore } from './sweetCornerStore';
+
+const HauntedStreetVaultBar = lazy(() =>
+  import('../../components/HauntedStreetVaultBar').then((m) => ({
+    default: m.HauntedStreetVaultBar,
+  }))
+);
 
 const FortuneCookieView = lazy(() =>
   import('./SweetCornerViewsA').then((m) => ({ default: m.FortuneCookieView }))
@@ -85,22 +93,44 @@ interface SweetCornerFeatureShellProps {
 }
 
 const SweetFeatureSkeleton: React.FC = () => (
-  <div className="bakery-card rounded-3xl p-8 animate-pulse space-y-4">
-    <div className="h-6 w-48 rounded-full bg-rose-100/80 dark:bg-rose-950/40" />
-    <div className="h-56 rounded-2xl bg-rose-100/60 dark:bg-rose-950/30" />
+  <div className="py-6">
+    <MagicOvenLoader
+      variant="compact"
+      message="Đang dọn bánh ngọt lên bàn..."
+    />
   </div>
 );
+
+const MidnightResetCountdown: React.FC = React.memo(() => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <>{formatMidnightCountdown(nowMs)}</>;
+});
 
 export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = ({
   location,
   onBack,
   onSelectLocation,
 }) => {
-  const { rewardActivity, isAdmin } = useBakery();
+  const { rewardActivity, isAdmin, pushToast } = useBakery();
   const { data, updateData } = useSweetCornerStore();
+  const dailyReset = useDailyLocationReset(location.id);
 
   const handleReward = useCallback(
     (coins: number, exp: number, toastText?: string) => {
+      if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
+        pushToast(
+          `🌙 Bạn đã nhận đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt thưởng hôm nay tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
+          'info'
+        );
+        return;
+      }
+      if (dailyReset.hasDailyReset) {
+        dailyReset.recordTurnUsed();
+      }
       rewardActivity({
         locationId: location.id,
         coins,
@@ -108,7 +138,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         toastText,
       });
     },
-    [location.id, rewardActivity]
+    [dailyReset, location.id, location.name, pushToast, rewardActivity]
   );
 
   const viewProps = {
@@ -239,6 +269,40 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
           </div>
         </div>
 
+        {dailyReset.hasDailyReset && (
+          <div className="pt-2.5 border-t border-[var(--tbgm-border)]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--tbgm-text)]">
+              <Clock className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
+              <span>
+                Lượt thưởng hôm nay:{' '}
+                <strong className="font-mono-num text-[var(--tbgm-primary)]">
+                  {dailyReset.usedToday}/{dailyReset.dailyLimit}
+                </strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="text-[var(--tbgm-muted)]">
+                Reset lúc 00:00 · còn{' '}
+                <strong className="font-mono-num text-[var(--tbgm-text)]">
+                  <MidnightResetCountdown />
+                </strong>
+              </span>
+              {isAdmin && dailyReset.usedToday > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dailyReset.resetNow();
+                    pushToast(`Chủ Tiệm đã làm mới lượt tại ${location.name}! ✨`, 'sparkle');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/85 hover:border-rose-400 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" /> Reset ngay
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {(() => {
           const siblingLocations = [...SWEET_CORNER_LOCATIONS, ...FESTIVAL_CORNER_LOCATIONS].filter(
             (item) =>
@@ -278,6 +342,12 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
           );
         })()}
       </section>
+
+      {isHalloweenSpooky && (
+        <Suspense fallback={null}>
+          <HauntedStreetVaultBar />
+        </Suspense>
+      )}
 
       <div className="min-h-[420px]">
         <Suspense fallback={<SweetFeatureSkeleton />}>{renderFeatureContent()}</Suspense>

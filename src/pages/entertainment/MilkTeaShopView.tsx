@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Clock,
   CupSoda,
   Flame,
   FlaskConical,
   Info,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -33,6 +35,7 @@ import {
 } from './MilkTeaCreatorStudio';
 import { BrewingRoomView } from './BrewingRoomView';
 import { CandyIcon, KonpeitoIcon, KonpeitoText, StarIcon } from '../../components/KonpeitoIcon';
+import { formatMidnightCountdown, useDailyLocationReset } from '../../utils/dailyReset';
 import { bakeryAudio } from '../../utils/helpers';
 
 interface MilkTeaShopViewProps {
@@ -40,8 +43,18 @@ interface MilkTeaShopViewProps {
   onBack: () => void;
 }
 
+const MidnightResetCountdown: React.FC = React.memo(() => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <>{formatMidnightCountdown(nowMs)}</>;
+});
+
 export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBack }) => {
-  const { entertainment, rewardActivity, updateEntertainment, pushToast } = useBakery();
+  const { entertainment, isAdmin, rewardActivity, updateEntertainment, pushToast } = useBakery();
+  const dailyReset = useDailyLocationReset(location.id);
 
   const [activeView, setActiveView] = useState<'menu' | 'brewing-room'>('menu');
   const [activeCollection, setActiveCollection] = useState<'all' | MilkTeaCollectionId>('all');
@@ -147,6 +160,16 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
   };
 
   const handleBrewDrink = (drink: MilkTeaDrink) => {
+    if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
+      pushToast(
+        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
+        'info'
+      );
+      return;
+    }
+    if (dailyReset.hasDailyReset) {
+      dailyReset.recordTurnUsed();
+    }
     bakeryAudio.playChime(987.77);
     const res = rewardActivity({
       locationId: location.id,
@@ -237,6 +260,38 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
         </button>
       </div>
 
+      {dailyReset.hasDailyReset && (
+        <div className="bakery-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs border border-[var(--tbgm-border)]">
+          <div className="flex items-center gap-2 font-semibold text-[var(--tbgm-text)]">
+            <Clock className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
+            <span>
+              Lượt hôm nay tại {location.name}:{' '}
+              <strong className="font-mono-num text-[var(--tbgm-primary)]">
+                {dailyReset.usedToday}/{dailyReset.dailyLimit}
+              </strong>{' '}
+              lượt
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-[var(--tbgm-muted)]">
+              Reset lúc 00:00 · còn <strong className="font-mono-num text-[var(--tbgm-text)]"><MidnightResetCountdown /></strong>
+            </span>
+            {isAdmin && dailyReset.usedToday > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  dailyReset.resetNow();
+                  pushToast(`Chủ Tiệm đã làm mới lượt tại ${location.name}! ✨`, 'sparkle');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[var(--tbgm-border)] hover:border-rose-400 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" /> Reset ngay
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Dedicated Primary View Switcher: Thực Đơn Tiệm vs Phòng Pha Chế */}
       <div className="bakery-card rounded-2xl p-1.5 inline-flex items-center gap-1.5 border border-[var(--tbgm-border)] w-full sm:w-auto">
         <button
@@ -269,6 +324,9 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
         <BrewingRoomView
           locationId={location.id}
           nextDrinkNumber={nextCustomDrinkNumber}
+          dailyRemaining={dailyReset.remainingToday}
+          dailyLimit={dailyReset.dailyLimit}
+          onConsumeDailyTurn={dailyReset.recordTurnUsed}
           onDrinkCreated={(_entry, logLine) => {
             setRecentLog((prev) => [logLine, ...prev.slice(0, 6)]);
           }}
@@ -649,6 +707,9 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
         initialMode={studioInitialMode}
         locationId={location.id}
         nextDrinkNumber={nextCustomDrinkNumber}
+        dailyRemaining={dailyReset.remainingToday}
+        dailyLimit={dailyReset.dailyLimit}
+        onConsumeDailyTurn={dailyReset.recordTurnUsed}
         onClose={() => setStudioOpen(false)}
         onDrinkPublished={handleDrinkPublished}
         onDrinkDeleted={(drinkId) => {
@@ -929,11 +990,16 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
 
                   <button
                     type="button"
+                    disabled={dailyReset.hasDailyReset && dailyReset.remainingToday <= 0}
                     onClick={() => handleBrewDrink(selectedDrink)}
-                    className="h-11 px-6 rounded-2xl bakery-btn-primary text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="h-11 px-6 rounded-2xl bakery-btn-primary text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
                   >
                     <CupSoda className="w-4 h-4" />
-                    <span>Pha chế &amp; Lưu vào túi</span>
+                    <span>
+                      {dailyReset.hasDailyReset && dailyReset.remainingToday <= 0
+                        ? 'Hết lượt hôm nay · Reset 00:00'
+                        : 'Pha chế & Lưu vào túi'}
+                    </span>
                   </button>
                 </div>
 

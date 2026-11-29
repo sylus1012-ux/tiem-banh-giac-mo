@@ -258,7 +258,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
     if (payCurrency === 'candy') {
       const nextCandyBalances = {
         ...DEFAULT_CANDY_BALANCES,
-        F: prev.candyBalances?.F ?? prev.secondaryHeartCoins ?? 20,
+        F: prev.candyBalances?.F ?? prev.secondaryHeartCoins ?? 0,
         ...(prev.candyBalances || {}),
       };
       nextCandyBalances[candyRank] = Math.max(0, (nextCandyBalances[candyRank] || 0) - cost);

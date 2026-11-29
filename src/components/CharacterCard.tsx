@@ -16,7 +16,6 @@ import { useBakery } from '../context/BakeryContext';
 import {
   formatDateVi,
   getVisibleGgaiSlotsForCharacter,
-  resolveImageOverlayTextColor,
   sanitizeExternalHttpUrl,
 } from '../utils/helpers';
 
@@ -43,7 +42,6 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   } = useBakery();
 
   const [imgFailed, setImgFailed] = useState(false);
-  const [overlayTextTone, setOverlayTextTone] = useState<'white' | 'black'>('white');
   const [editingLinks, setEditingLinks] = useState(false);
   const [draftLinks, setDraftLinks] = useState<GgaiRoleLinks>({});
 
@@ -272,7 +270,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   // List Layout
   if (layout === 'list') {
     return (
-      <article className="bakery-card char-feature-card rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-transform duration-150 hover:-translate-y-0.5">
+      <article className="bakery-card char-feature-card tbgm-perf-grid-card rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-transform duration-150 hover:-translate-y-0.5">
         <div
           onClick={() => openCharacterDetail(character.id)}
           className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
@@ -394,7 +392,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
           : 'text-base sm:text-lg leading-tight truncate';
 
   return (
-    <article className="bakery-card char-feature-card rounded-3xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1">
+    <article className="bakery-card char-feature-card tbgm-perf-grid-card rounded-3xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1">
       {/* Top Avatar Showcase */}
       <div
         onClick={() => openCharacterDetail(character.id)}

@@ -26,6 +26,7 @@ import {
 } from '../utils/helpers';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { EquippedAvatarWithFrame } from '../components/EquippedAvatarWithFrame';
+import { runWithMagicOven } from '../components/MagicOvenLoader';
 import { isImageAvatarSrc, processAvatarFileToDataUrl } from '../utils/avatarUpload';
 import type { AccentPresetKey, ExportPayload } from '../types';
 
@@ -71,7 +72,11 @@ export const SettingsBackupPage: React.FC = () => {
     if (!file) return;
     setUploadingAvatar(true);
     try {
-      const dataUrl = await processAvatarFileToDataUrl(file);
+      const dataUrl = await runWithMagicOven(
+        'Đang ủ phép xử lý ảnh đại diện của bạn...',
+        () => processAvatarFileToDataUrl(file),
+        { minDurationMs: 650 }
+      );
       updateSettings((p) => ({
         ...p,
         profile: { ...p.profile, avatar: dataUrl },
@@ -101,8 +106,16 @@ export const SettingsBackupPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<ExportPayload> & { character?: ExportPayload['characters'][number] };
+      const parsed = await runWithMagicOven(
+        'Đang đọc & kiểm tra gói dữ liệu nhân vật...',
+        async () => {
+          const text = await file.text();
+          return JSON.parse(text) as Partial<ExportPayload> & {
+            character?: ExportPayload['characters'][number];
+          };
+        },
+        { minDurationMs: 650 }
+      );
       if (parsed.character && parsed.character.name) {
         setImportFilePayload({ characters: [parsed.character] });
         setImportSummary(`Đã tìm thấy 1 nhân vật ("${parsed.character.name}").`);
@@ -657,7 +670,13 @@ export const SettingsBackupPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => createBackupSnapshot()}
+                onClick={() =>
+                  void runWithMagicOven(
+                    'Đang niêm phong bản sao lưu dữ liệu...',
+                    () => createBackupSnapshot(),
+                    { minDurationMs: 700 }
+                  )
+                }
                 className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Archive className="w-4 h-4" />
@@ -704,30 +723,48 @@ export const SettingsBackupPage: React.FC = () => {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      restoreFromPayload(importFilePayload, 'overwrite');
-                      setImportFilePayload(null);
-                    }}
+                    onClick={() =>
+                      void runWithMagicOven(
+                        'Đang khôi phục & ghi đè dữ liệu nhân vật...',
+                        () => {
+                          restoreFromPayload(importFilePayload, 'overwrite');
+                          setImportFilePayload(null);
+                        },
+                        { minDurationMs: 800 }
+                      )
+                    }
                     className="px-4 py-1.5 rounded-full text-xs font-bold bg-rose-600 text-white cursor-pointer"
                   >
                     Ghi đè nhân vật trùng
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      restoreFromPayload(importFilePayload, 'duplicate');
-                      setImportFilePayload(null);
-                    }}
+                    onClick={() =>
+                      void runWithMagicOven(
+                        'Đang nướng thêm bản sao dữ liệu nhân vật...',
+                        () => {
+                          restoreFromPayload(importFilePayload, 'duplicate');
+                          setImportFilePayload(null);
+                        },
+                        { minDurationMs: 800 }
+                      )
+                    }
                     className="px-4 py-1.5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
                   >
                     Tạo bản sao mới
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      restoreFromPayload(importFilePayload, 'skip');
-                      setImportFilePayload(null);
-                    }}
+                    onClick={() =>
+                      void runWithMagicOven(
+                        'Đang nhập dữ liệu nhân vật mới vào kho...',
+                        () => {
+                          restoreFromPayload(importFilePayload, 'skip');
+                          setImportFilePayload(null);
+                        },
+                        { minDurationMs: 800 }
+                      )
+                    }
                     className="px-4 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] cursor-pointer"
                   >
                     Bỏ qua trùng lặp
@@ -763,7 +800,13 @@ export const SettingsBackupPage: React.FC = () => {
                     {isAdmin && (
                       <button
                         type="button"
-                        onClick={() => restoreFromPayload(b.data, 'overwrite')}
+                        onClick={() =>
+                          void runWithMagicOven(
+                            'Đang hâm nóng & khôi phục bản sao lưu...',
+                            () => restoreFromPayload(b.data, 'overwrite'),
+                            { minDurationMs: 800 }
+                          )
+                        }
                         className="px-3 py-1.5 rounded-full font-bold border border-[var(--tbgm-border)] hover:border-rose-400 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" /> Khôi phục

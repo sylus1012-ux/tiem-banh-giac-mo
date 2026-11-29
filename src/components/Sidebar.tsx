@@ -12,7 +12,6 @@ import {
   Settings,
   Tags,
   Terminal,
-  Trophy,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
@@ -74,7 +73,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     count?: number;
   }> = [
     { id: 'home', label: 'Trang chủ', icon: <Home className="w-4 h-4" /> },
-    { id: 'hall-of-fame', label: 'Sảnh Vinh Danh', icon: <Trophy className="w-4 h-4" /> },
     { id: 'editor', label: 'Nướng Nhân Vật Mới', icon: <PlusCircle className="w-4 h-4" />, adminOnly: true },
     { id: 'vault', label: 'Kho Nhân Vật', icon: <LayoutGrid className="w-4 h-4" />, count: characters.length },
     { id: 'image-vault', label: 'Kho Ảnh Nhân Vật', icon: <ImageIcon className="w-4 h-4" />, adminOnly: true },
@@ -210,10 +208,26 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
             </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelect('crystal-chicken')}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+            route === 'crystal-chicken'
+              ? 'bg-gradient-to-r from-sky-500 via-cyan-500 to-blue-600 text-white shadow-md'
+              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-sky-300/80 dark:border-cyan-800 hover:border-sky-400'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base leading-none shrink-0">🍗</span>
+            <span className="truncate">Tiệm Gà Rán Pha Lê Xanh</span>
+          </span>
+          <span className="text-xs leading-none shrink-0">💎</span>
+        </button>
       </div>
 
       <div className="mt-2 px-3 text-[11px] leading-relaxed text-[var(--tbgm-text)]/80">
-        Góc Giải Trí, Tiệc Trà &amp; Vườn Ngọt Ngào: Bánh Tình Bạn, Hộp Thư Tình, Thiết Kế Bánh, Lịch Kỷ Niệm, Cây Ước Nguyện &amp; Hũ Tâm Trạng.
+        Góc Giải Trí, Tiệc Trà, Vườn Ngọt Ngào &amp; Tiệm Gà Rán Pha Lê Xanh đã tích hợp đầy đủ tính năng ngọt ngào, ăn đêm 00:00 &amp; Creepy-Cute.
       </div>
 
       {/* Bottom Bakery Cupcake Note */}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarHeart,
   Check,
@@ -27,7 +27,6 @@ import {
   MOOD_FLAVORS,
   type MoodJarEntry,
   RIBBON_COLORS,
-  type SeasonalLoveLetter,
   SWEET_GARDEN_EVENT,
   type SweetCountdownItem,
   type SweetGardenLocalState,
@@ -53,8 +52,25 @@ import {
 } from '../components/SweetGardenVisuals';
 import { bakeryAudio } from '../utils/helpers';
 import { triggerSparkleMagicBurst } from '../utils/confetti';
+const CozyPastelFeatures = React.lazy(() =>
+  import('./dreamnight/CozyPastelFeatures').then((m) => ({ default: m.CozyPastelFeatures }))
+);
+const CreepyCuteFeatures = React.lazy(() =>
+  import('./dreamnight/CreepyCuteFeatures').then((m) => ({ default: m.CreepyCuteFeatures }))
+);
 
-type SweetGardenTab = 'friendship' | 'letters' | 'decorator' | 'countdown' | 'wishes' | 'mood';
+type SweetGardenTab =
+  | 'friendship'
+  | 'letters'
+  | 'decorator'
+  | 'countdown'
+  | 'wishes'
+  | 'mood'
+  | 'sticker-album'
+  | 'sweet-postcard'
+  | 'cotton-cloud'
+  | 'spirit-closet'
+  | 'day-night-garden';
 
 const FRIEND_AVATAR_CHOICES = ['🐰', '🐱', '🐶', '🦊', '🐻', '🐼', '🦢', '🌸', '🍓', '🧁', '🦋', '🌙'];
 const COUNTDOWN_EMOJI_CHOICES = ['🎂', '💖', '🌸', '🎀', '⭐', '🧁', '🎉', '💍', '🌙', '🍓'];
@@ -906,6 +922,11 @@ export const SweetGardenPage: React.FC = () => {
     { id: 'countdown', label: 'Lịch Kỷ Niệm', emoji: '📅' },
     { id: 'wishes', label: 'Cây Ước Nguyện', emoji: '🌸' },
     { id: 'mood', label: 'Hũ Tâm Trạng', emoji: '🫙' },
+    { id: 'sticker-album', label: 'Sổ Sticker Tự Do', emoji: '🎀' },
+    { id: 'sweet-postcard', label: 'Bưu Điện Bồ Câu', emoji: '🕊️' },
+    { id: 'cotton-cloud', label: 'Bình Nuôi Mây', emoji: '☁️' },
+    { id: 'spirit-closet', label: 'Tủ Đồ Linh Thú', emoji: '👗' },
+    { id: 'day-night-garden', label: 'Vườn Ngày & Đêm', emoji: '🥀' },
   ];
 
   return (
@@ -918,7 +939,7 @@ export const SweetGardenPage: React.FC = () => {
               🌸 Vườn Ngọt Ngào &amp; Bánh Tình Bạn
             </h1>
             <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed">
-              Tặng bánh ảo cho bạn bè · Bóc thư tình theo mùa · Tự trang trí bánh sinh nhật · Đếm ngày kỷ niệm · Treo lụa ước nguyện · Lưu hũ kem tâm trạng.
+              Tặng bánh bạn bè · Hộp thư tình &amp; Bưu điện bồ câu · Thiết kế bánh · Sổ sticker · Bình nuôi mây kẹo bông · Tủ đồ linh thú · Vườn Hoa Hồng Gai &amp; Nấm Ngày/Đêm · Cây ước nguyện &amp; Hũ tâm trạng.
             </p>
           </div>
           <button
@@ -2303,6 +2324,14 @@ export const SweetGardenPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Suspense fallback={null}>
+        {activeTab === 'sticker-album' && <CozyPastelFeatures activeId="sticker-album" />}
+        {activeTab === 'sweet-postcard' && <CozyPastelFeatures activeId="sweet-postcard" />}
+        {activeTab === 'cotton-cloud' && <CozyPastelFeatures activeId="cotton-cloud" />}
+        {activeTab === 'spirit-closet' && <CozyPastelFeatures activeId="spirit-closet" />}
+        {activeTab === 'day-night-garden' && <CreepyCuteFeatures activeId="day-night-garden" />}
+      </Suspense>
     </div>
   );
 };

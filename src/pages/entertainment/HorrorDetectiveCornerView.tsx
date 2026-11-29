@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ChevronDown,
@@ -45,6 +45,24 @@ import {
   type HorrorWallpaperItem,
   type HorrorWallpaperState,
 } from '../../utils/horrorWallpaper';
+import { HauntedMusicArchiveBar } from '../../components/HauntedMusicArchiveBar';
+const HauntedCircusPanel = React.lazy(() =>
+  import('../../components/HauntedCircusPanel').then((m) => ({ default: m.HauntedCircusPanel }))
+);
+const SpookyMysteryFeatures = React.lazy(() =>
+  import('../dreamnight/SpookyMysteryFeatures').then((m) => ({ default: m.SpookyMysteryFeatures }))
+);
+const CreepyCuteFeatures = React.lazy(() =>
+  import('../dreamnight/CreepyCuteFeatures').then((m) => ({ default: m.CreepyCuteFeatures }))
+);
+const HorrorMinigamesPanel = React.lazy(() =>
+  import('./HorrorMinigamesPanel').then((m) => ({ default: m.HorrorMinigamesPanel }))
+);
+const HauntedStreetVaultBar = React.lazy(() =>
+  import('../../components/HauntedStreetVaultBar').then((m) => ({
+    default: m.HauntedStreetVaultBar,
+  }))
+);
 
 export interface HorrorDetectiveCornerViewProps {
   HeaderBar: React.ReactNode;
@@ -99,6 +117,55 @@ function getTimeUntilMidnightText(nowMs: number): string {
   const ss = String(diffSec % 60).padStart(2, '0');
   return `${hh}:${mm}:${ss}`;
 }
+
+const HorrorMidnightCountdown = React.memo(function HorrorMidnightCountdown() {
+  const [text, setText] = useState<string>(() => getTimeUntilMidnightText(Date.now()));
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setText(getTimeUntilMidnightText(Date.now()));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return <>{text}</>;
+});
+
+const AutoRandomRiddleCountdown = React.memo(function AutoRandomRiddleCountdown({
+  enabled,
+  isChaptersMode,
+  resetNonce,
+  onTriggerRandom,
+}: {
+  enabled: boolean;
+  isChaptersMode: boolean;
+  resetNonce: number;
+  onTriggerRandom: () => void;
+}) {
+  const [seconds, setSeconds] = useState<number>(10);
+  const triggerRef = useRef(onTriggerRandom);
+  triggerRef.current = onTriggerRandom;
+
+  useEffect(() => {
+    setSeconds(10);
+  }, [resetNonce, enabled, isChaptersMode]);
+
+  useEffect(() => {
+    if (!enabled || !isChaptersMode) return;
+    const id = window.setInterval(() => {
+      setSeconds((prev) => {
+        if (prev <= 1) {
+          window.setTimeout(() => triggerRef.current(), 0);
+          return 10;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [enabled, isChaptersMode]);
+
+  return <>{enabled ? `${seconds}s` : 'Đang dừng'}</>;
+});
 
 const CURSED_ARTIFACTS: CursedArtifact[] = [
   {
@@ -222,13 +289,33 @@ type StandaloneFeatureId =
   | 'ai-cold-case'
   | 'spiritual-vision'
   | 'cursed-vault'
-  | 'dual-ending';
+  | 'haunted-circus'
+  | 'dual-ending'
+  | 'horror-minigames'
+  | 'midnight-mode'
+  | 'cursed-mirror'
+  | 'haunted-cases'
+  | 'porcelain-dolls'
+  | 'ghost-radio'
+  | 'blood-diary'
+  | 'forbidden-door'
+  | 'shadow-theater';
 
 const STANDALONE_FEATURE_CARDS: Array<{
   id: Exclude<StandaloneFeatureId, 'all'>;
   icon: string;
   title: string;
 }> = [
+  { id: 'horror-minigames', icon: '🎮', title: '12 Minigame Kinh Dị / Trinh Thám' },
+  { id: 'midnight-mode', icon: '🕯️', title: 'Giờ Đóng Cửa 00:00 — Tiệm Bánh Nửa Đêm' },
+  { id: 'cursed-mirror', icon: '🪞', title: 'Gương Cổ Bị Nguyền (Lau Sương Mù)' },
+  { id: 'haunted-cases', icon: '🔎', title: 'Hồ Sơ Vụ Án Ma Ám (Tìm Manh Mối Hiện Trường)' },
+  { id: 'porcelain-dolls', icon: '🪆', title: 'Tủ Búp Bê Sứ Tầng Hầm (Mở Khóa Chìa Cũ)' },
+  { id: 'ghost-radio', icon: '📻', title: 'Đài Radio Tần Số Lạ (Vặn Sóng MHz)' },
+  { id: 'blood-diary', icon: '📖', title: 'Cuốn Nhật Ký Rách Trang (Sưu Tầm 6 Trang)' },
+  { id: 'forbidden-door', icon: '🚪', title: 'Cánh Cửa Không Bao Giờ Nên Mở' },
+  { id: 'shadow-theater', icon: '🎭', title: 'Rạp Chiếu Bóng Ma Nhỏ (Múa Rối Bóng)' },
+  { id: 'haunted-circus', icon: '🎪', title: 'Rạp Xiếc Quỷ Ám (Reset 00:00)' },
   { id: 'uv-flashlight', icon: '🔦', title: 'Đèn Pin Tia UV Soi Vết Máu Huỳnh Quang' },
   { id: 'evp-radio', icon: '📻', title: 'Máy Thu Thanh Tần Số Âm Giới' },
   { id: 'heartbeat-sanity', icon: '🫀', title: 'Đồng Hồ Nhịp Tim & Thanh Tỉnh Táo' },
@@ -257,9 +344,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
 }) => {
   const { characters, entertainment, settings, updateSettings, pushToast } = useBakery();
 
-  // Filter: 'all' shows all 18 separate frames individually; or pick 1 frame to focus
+  // Default to the flagship 850-chapter frame so opening Góc Kinh Dị is instant; user can still pick 'all' or any frame
   const [selectedFeatureFilter, setSelectedFeatureFilter] =
-    useState<StandaloneFeatureId>('all');
+    useState<StandaloneFeatureId>('dual-ending');
+  const [visitNonce] = useState<number>(() => Date.now());
 
   // ============================================================================
   // 🖼️ KHO ẢNH NỀN GÓC KINH DỊ RIÊNG BIỆT (KHÔNG DÙNG NỀN ĐÁNG YÊU NỮA)
@@ -463,13 +551,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
   });
 
   const [dailyResetSeedOffset, setDailyResetSeedOffset] = useState<number>(0);
-  const [midnightCountdownText, setMidnightCountdownText] = useState<string>(() =>
-    getTimeUntilMidnightText(Date.now())
-  );
 
-  // 10-Second Auto-Random Riddle Spawner
+  // 10-Second Auto-Random Riddle Spawner (countdown state isolated in AutoRandomRiddleCountdown)
   const [autoRandom10sEnabled, setAutoRandom10sEnabled] = useState<boolean>(true);
-  const [randomCountdownSec, setRandomCountdownSec] = useState<number>(10);
+  const [randomResetNonce, setRandomResetNonce] = useState<number>(0);
 
   // AI & Special Cases List
   const [casesList, setCasesList] = useState<PlayableHorrorCase[]>(BUILTIN_HORROR_CASES);
@@ -489,7 +574,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       setSolvedCurrentCase(false);
       setEndingChoice('none');
       setCaseFeedback('');
-      setRandomCountdownSec(10);
+      setRandomResetNonce((n) => n + 1);
       if (showToastNotification) {
         pushToast(
           `🎲 Đã tạo câu đố random mới: Chương ${nextChap}/${TOTAL_HORROR_CHAPTERS} · Câu đố #${nextRiddle}/${RIDDLES_PER_CHAPTER}!`,
@@ -515,15 +600,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
     }
   }, [dailyDateKey, dailySolvedCount]);
 
-  // Unified 1-second timer for both:
-  // 1) 00:00 Midnight Auto-Reset check
-  // 2) 10-Second Auto-Random Riddle Spawner countdown
+  // Lightweight 15-second 00:00 Midnight Auto-Reset check (1s UI ticks stay isolated in leaf memos)
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const nowMs = Date.now();
-      setMidnightCountdownText(getTimeUntilMidnightText(nowMs));
-
-      const currentTodayKey = getLocalDateKey(new Date(nowMs));
+      const currentTodayKey = getLocalDateKey(new Date());
       if (currentTodayKey !== dailyDateKey) {
         setDailyDateKey(currentTodayKey);
         setDailySolvedCount(0);
@@ -535,31 +615,15 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
         setChapterJumpInput(String(nextChap));
         setSolvedCurrentCase(false);
         setEndingChoice('none');
+        setRandomResetNonce((n) => n + 1);
         setCaseFeedback(
           '🕛 Đã điểm 00:00! Hệ thống tự động reset toàn bộ kho câu đố kinh dị ngày mới!'
         );
       }
-
-      if (autoRandom10sEnabled && riddleSourceMode === '850-chapters') {
-        setRandomCountdownSec((prev) => {
-          if (prev <= 1) {
-            const nextChap = 1 + Math.floor(Math.random() * TOTAL_HORROR_CHAPTERS);
-            const nextRiddle = 1 + Math.floor(Math.random() * RIDDLES_PER_CHAPTER);
-            setSelectedChapter(nextChap);
-            setSelectedRiddleNum(nextRiddle);
-            setChapterJumpInput(String(nextChap));
-            setSolvedCurrentCase(false);
-            setEndingChoice('none');
-            setCaseFeedback('');
-            return 10;
-          }
-          return prev - 1;
-        });
-      }
-    }, 1000);
+    }, 15000);
 
     return () => window.clearInterval(timer);
-  }, [autoRandom10sEnabled, dailyDateKey, riddleSourceMode]);
+  }, [dailyDateKey]);
 
   const handleManualMidnightResetNow = () => {
     const todayKey = getLocalDateKey(new Date());
@@ -643,7 +707,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       setSolvedCurrentCase(true);
       setEndingChoice('none');
       setDailySolvedCount((c) => c + 1);
-      setRandomCountdownSec(10);
+      setRandomResetNonce((n) => n + 1);
       onMarkCaseSolved(activePlayableCase.id);
       const res = onRewardHorror({
         coins: 480,
@@ -816,6 +880,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
         {HeaderBar}
       </div>
 
+      <Suspense fallback={null}>
+        <HauntedStreetVaultBar />
+      </Suspense>
+
       {showBloodHandprint && (
         <div
           aria-hidden="true"
@@ -846,13 +914,13 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-3 py-1 rounded-full bg-rose-950/80 border border-rose-500/50 text-xs font-extrabold tbgm-permanent-white text-white">
-                🕯️ 18 Ô Khung Riêng Lẻ · {TOTAL_HORROR_CHAPTERS} Chương ({ (TOTAL_HORROR_CHAPTERS * RIDDLES_PER_CHAPTER).toLocaleString('vi-VN') } Câu Đố)
+                🕯️ {STANDALONE_FEATURE_CARDS.length} Ô Khung Riêng Lẻ · {TOTAL_HORROR_CHAPTERS} Chương ({ (TOTAL_HORROR_CHAPTERS * RIDDLES_PER_CHAPTER).toLocaleString('vi-VN') } Câu Đố)
               </span>
               <span className="px-3 py-1 rounded-full bg-amber-950/80 border border-amber-500/50 text-xs font-extrabold tbgm-permanent-white text-white">
                 🗝️ Tang vật: {unlockedArtifacts.length}/{CURSED_ARTIFACTS.length}
               </span>
               <span className="px-3 py-1 rounded-full bg-purple-950/80 border border-purple-500/50 text-xs font-extrabold tbgm-permanent-white text-white">
-                🕛 Reset 00:00: {midnightCountdownText}
+                🕛 Reset 00:00: <HorrorMidnightCountdown />
               </span>
             </div>
           </div>
@@ -1088,7 +1156,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                 : 'bg-black/55 border-amber-500/35 hover:bg-rose-950/70'
             }`}
           >
-            ✨ Hiện Tất Cả 18 Ô Khung Riêng Lẻ
+            ✨ Hiện Tất Cả 19 Ô Khung Riêng Lẻ
           </button>
           {STANDALONE_FEATURE_CARDS.map((f) => (
             <button
@@ -1108,9 +1176,77 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       </div>
 
       {/* ==================================================================== */}
-      {/* LƯỚI 18 Ô KHUNG TÍNH NĂNG ĐỘC LẬP RIÊNG LẺ (MỖI TÍNH NĂNG 1 KHUNG)   */}
+      {/* KHO NHẠC MA ÁM + GẮN LINK YOUTUBE + RANDOM MỖI LẦN TRUY CẬP TÍNH NĂNG */}
+      {/* ==================================================================== */}
+      <HauntedMusicArchiveBar
+        featureAccessKey={`horror-${visitNonce}-${selectedFeatureFilter}`}
+        contextLabel="Góc Kinh Dị / Trinh Thám"
+      />
+
+      {/* ==================================================================== */}
+      {/* LƯỚI 19 Ô KHUNG TÍNH NĂNG ĐỘC LẬP RIÊNG LẺ (MỖI TÍNH NĂNG 1 KHUNG)   */}
       {/* ==================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <Suspense fallback={null}>
+          {/* 12 MINIGAME KINH DỊ / TRINH THÁM */}
+          {selectedFeatureFilter === 'horror-minigames' && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <HorrorMinigamesPanel onRewardHorror={onRewardHorror} />
+            </div>
+          )}
+          {/* 8 KHUNG MỚI: NỬA ĐÊM 00:00, GƯƠNG CỔ, VỤ ÁN MA, BÚP BÊ SỨ, RADIO LẠ, NHẬT KÝ, CỬA CẤM & RẠP BÓNG MA */}
+          {isVisible('midnight-mode') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="midnight-mode" />
+            </div>
+          )}
+          {isVisible('cursed-mirror') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="cursed-mirror" />
+            </div>
+          )}
+          {isVisible('haunted-cases') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="haunted-cases" />
+            </div>
+          )}
+          {isVisible('porcelain-dolls') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="porcelain-dolls" />
+            </div>
+          )}
+          {isVisible('ghost-radio') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="ghost-radio" />
+            </div>
+          )}
+          {isVisible('blood-diary') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="blood-diary" />
+            </div>
+          )}
+          {isVisible('forbidden-door') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <SpookyMysteryFeatures activeId="forbidden-door" />
+            </div>
+          )}
+          {isVisible('shadow-theater') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <CreepyCuteFeatures activeId="shadow-theater" />
+            </div>
+          )}
+
+          {/* KHUNG RIÊNG 19: 🎪 RẠP XIẾC QUỶ ÁM (RESET 00:00 MỖI NGÀY) */}
+          {isVisible('haunted-circus') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <HauntedCircusPanel
+                onRewardCircus={onRewardHorror}
+                onCircusChill={triggerHorrorShock}
+              />
+            </div>
+          )}
+        </Suspense>
+
         {/* KHUNG RIÊNG 18 (ĐẶT LÊN ĐẦU ĐỂ ANH DỄ DÀNG CHƠI 850 CHƯƠNG × 105 CÂU ĐỐ): */}
         {isVisible('dual-ending') && (
           <div className="bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-amber-500/45 tbgm-permanent-white text-white shadow-xl lg:col-span-2">
@@ -1163,7 +1299,12 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                     🎲 Tự Động Random Sau 10 Giây:
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-rose-900/85 border border-rose-400/60 font-mono-num text-xs font-extrabold">
-                    {autoRandom10sEnabled ? `${randomCountdownSec}s` : 'Đang dừng'}
+                    <AutoRandomRiddleCountdown
+                      enabled={autoRandom10sEnabled}
+                      isChaptersMode={riddleSourceMode === '850-chapters'}
+                      resetNonce={randomResetNonce}
+                      onTriggerRandom={() => rollRandom850Riddle(false)}
+                    />
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -1171,7 +1312,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                     type="button"
                     onClick={() => {
                       setAutoRandom10sEnabled((v) => !v);
-                      setRandomCountdownSec(10);
+                      setRandomResetNonce((n) => n + 1);
                     }}
                     className={`h-8 px-3 rounded-full text-[11px] font-extrabold border-2 inline-flex items-center gap-1 cursor-pointer tbgm-permanent-white text-white ${
                       autoRandom10sEnabled
@@ -1211,7 +1352,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                     <span>Reset Câu Đố 00:00 Mỗi Ngày:</span>
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-purple-900/85 border border-purple-400/60 font-mono-num text-xs font-extrabold">
-                    ⏳ {midnightCountdownText}
+                    ⏳ <HorrorMidnightCountdown />
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -1325,7 +1466,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                           setSolvedCurrentCase(false);
                           setEndingChoice('none');
                           setCaseFeedback('');
-                          setRandomCountdownSec(10);
+                          setRandomResetNonce((n) => n + 1);
                         }}
                         className="w-9 h-10 shrink-0 rounded-xl bg-black/60 hover:bg-rose-950/80 border-2 border-rose-500/55 text-xs font-extrabold cursor-pointer tbgm-permanent-white text-white flex items-center justify-center"
                         title="Câu đố trước"
@@ -1356,7 +1497,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                           setSolvedCurrentCase(false);
                           setEndingChoice('none');
                           setCaseFeedback('');
-                          setRandomCountdownSec(10);
+                          setRandomResetNonce((n) => n + 1);
                         }}
                         className="w-9 h-10 shrink-0 rounded-xl bg-black/60 hover:bg-rose-950/80 border-2 border-rose-500/55 text-xs font-extrabold cursor-pointer tbgm-permanent-white text-white flex items-center justify-center"
                         title="Câu đố tiếp theo"
@@ -1570,7 +1711,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                                   setSolvedCurrentCase(false);
                                   setEndingChoice('none');
                                   setCaseFeedback('');
-                                  setRandomCountdownSec(10);
+                                  setRandomResetNonce((n) => n + 1);
                                   setActivePickerSheet('none');
                                   bakeryAudio.playChime(580);
                                 }}
@@ -2873,6 +3014,15 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       </div>
 
       {/* ==================================================================== */}
+      {/* 12 MINIGAME GÓC KINH DỊ / TRINH THÁM (LUÔN HIỂN THỊ KHI CHƯA LỌC RIÊNG) */}
+      {/* ==================================================================== */}
+      {selectedFeatureFilter !== 'horror-minigames' && (
+        <Suspense fallback={null}>
+          <HorrorMinigamesPanel onRewardHorror={onRewardHorror} />
+        </Suspense>
+      )}
+
+      {/* ==================================================================== */}
       {/* KHO 16 Ô KHUNG Ý TƯỞNG & ĐỀ XUẤT KỲ ÁN KINH DỊ RIÊNG LẺ (HORROR IDEAS) */}
       {/* ==================================================================== */}
       <div className="space-y-4 pt-2">
@@ -2892,7 +3042,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
           {HORROR_DETECTIVE_IDEAS.map((idea) => (
             <div
               key={idea.id}
-              className="bakery-card rounded-3xl p-5 border-2 border-amber-500/40 tbgm-permanent-white text-white flex flex-col justify-between gap-3 shadow-xl"
+              className="bakery-card tbgm-perf-grid-card rounded-3xl p-5 border-2 border-amber-500/40 tbgm-permanent-white text-white flex flex-col justify-between gap-3 shadow-xl"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">

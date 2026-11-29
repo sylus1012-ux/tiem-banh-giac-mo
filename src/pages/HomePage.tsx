@@ -14,6 +14,7 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { HERO_BAKERY_IMAGE } from '../data/presets';
 import { CharacterCard } from '../components/CharacterCard';
+import { CharacterCatcherGame } from '../components/CharacterCatcherGame';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { getCharacterModeBadgeLabel } from '../utils/helpers';
 import type { Character } from '../types';
@@ -169,6 +170,14 @@ export const HomePage: React.FC = () => {
               <span>🌸</span>
               <span>Vườn Ngọt Ngào</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setRoute('crystal-chicken')}
+              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-sky-400/80 bg-gradient-to-r from-sky-50/95 via-cyan-50/95 to-white/95 text-slate-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
+            >
+              <span>🍗💎</span>
+              <span>Tiệm Gà Rán Pha Lê Xanh</span>
+            </button>
           </div>
         </div>
       </section>
@@ -181,7 +190,7 @@ export const HomePage: React.FC = () => {
               🫖 Góc Tiệc Trà Chiều My Melody &amp; Sổ Tay Tiên Tri ♡
             </h2>
             <p className="text-xs sm:text-sm font-semibold leading-relaxed max-w-2xl">
-              🥠 Bánh Quy Tiên Tri đầu ngày · 🧋 Tủ Pha Chế Đồ Uống Trà Chiều · 🎟️ Thẻ Tích Điểm 10 Dấu Mộc Đổi Quà · 💌 Hộp Thư Lưu Bút Giấc Mơ · 📖 Sổ Công Thức Bí Mật Tiệm Bánh.
+              🥠 Bánh Quy Tiên Tri &amp; Bánh Quy Đen 00:00 · 🧋 Tủ Pha Chế &amp; Tiệc Trà Búp Bê Ma Quái · 👩‍🍳 Xưởng Đơn Bánh Bí Ẩn · 🌙 Góc Đọc Truyện Ngủ Ngon · 👻 Lò Bánh Bóng Đêm · 🎟️ Thẻ Tích Điểm · 💌 Lưu Bút &amp; Sổ Công Thức.
             </p>
           </div>
           <button
@@ -195,7 +204,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* FEATURED NEW HUB: VƯỜN NGỌT NGÀO & BÁNH TÌNH BẠN (6 TÍNH NĂNG MỚI) */}
+      {/* FEATURED NEW HUB: VƯỜN NGỌT NGÀO & BÁNH TÌNH BẠN */}
       <section className="bakery-card rounded-3xl p-5 sm:p-6 border border-rose-300/80 dark:border-rose-900/60 bg-gradient-to-r from-rose-50/90 via-pink-50/80 to-sky-50/80 dark:from-rose-950/35 dark:via-pink-950/25 dark:to-zinc-900/70 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -203,7 +212,7 @@ export const HomePage: React.FC = () => {
               🌸 Vườn Ngọt Ngào &amp; Bánh Tình Bạn ♡
             </h2>
             <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed max-w-2xl">
-              🎂 Tặng Bánh Tình Bạn có thông báo ngọt ngào · 💌 Hộp Thư Tình theo mùa · 🧁 Tự Thiết Kế Bánh Sinh Nhật · 📅 Lịch Kỷ Niệm &amp; Đếm Ngày · 🌸 Cây Ước Nguyện Dải Lụa · 🫙 Hũ Kem Tâm Trạng.
+              🎂 Bánh Tình Bạn · 💌 Hộp Thư Tình &amp; Bưu Điện Bồ Câu PNG · 🧁 Thiết Kế Bánh · 🎀 Sổ Sticker Tự Do · ☁️ Bình Nuôi Mây Kẹo Bông · 🥀 Vườn Ngày &amp; Đêm · 👗 Tủ Đồ Linh Thú · 📅 Lịch Kỷ Niệm · 🌸 Cây Ước Nguyện · 🫙 Hũ Tâm Trạng.
             </p>
           </div>
           <button
@@ -212,6 +221,28 @@ export const HomePage: React.FC = () => {
             className="min-h-[44px] px-6 rounded-full text-sm font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-md"
           >
             <span>Ghé Vườn Ngọt Ngào</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* FEATURED NEW HUB: TIỆM GÀ RÁN PHA LÊ XANH */}
+      <section className="bakery-card rounded-3xl p-5 sm:p-6 border-2 border-sky-400/90 shadow-sm">
+        <div className="rounded-2xl bg-white/85 border border-sky-300/90 p-4 sm:p-5 tbgm-permanent-black flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl">
+              🍗💎 Tiệm Gà Rán Pha Lê Xanh · Pizza &amp; Quán Ăn Đêm ♡
+            </h2>
+            <p className="text-xs sm:text-sm font-semibold leading-relaxed max-w-2xl">
+              🍗 Thực đơn Gà Rán &amp; 🍕 Menu Pizza siêu chi tiết kèm hiệu ứng nấu ăn đáng yêu · 🔥 Lò Nướng Pizza tự chọn · 🍳 Chảo Gà Siêu Giòn · 🎁 Combo Hộp Bất Ngờ · 🎡 Vòng Quay Ăn Gì · 🛵 Shipper Tốc Hành · 🍽️ Tiệc Mukbang · 🎟️ Thẻ Tích Tem · 🕯️ Quán Gà Rán 00:00 — Nhận trọn 3 loại tiền ảo (Dream · Candy · Star)!
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoute('crystal-chicken')}
+            className="min-h-[44px] px-6 rounded-full text-sm font-extrabold bg-gradient-to-r from-sky-200 via-cyan-200 to-amber-200 border-2 border-sky-500 tbgm-permanent-black hover:brightness-95 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-sm"
+          >
+            <span>Ghé Tiệm Gà Rán Ngay</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -285,6 +316,9 @@ export const HomePage: React.FC = () => {
           </button>
         )}
       </section>
+
+      {/* CHARACTER CATCHER MINI-GAME */}
+      <CharacterCatcherGame characters={visibleChars} />
 
       {/* BÁNH VỪA RA LÒ — 3 TAB RIÊNG BIỆT: CHAR LẺ: NP | CHAR LẺ | OPEN WORLD */}
       <section className="space-y-4">

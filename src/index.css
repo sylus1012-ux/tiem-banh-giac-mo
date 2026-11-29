@@ -81,7 +81,8 @@ h4,
   background-size: cover;
   background-position: center;
   border: 1px solid var(--tbgm-border);
-  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.10);
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.10);
+  contain: layout style;
 }
 
 .dark .bakery-card {
@@ -220,7 +221,6 @@ h4,
   background-image: url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
   background-size: cover;
   background-position: center;
-  filter: brightness(1.18) contrast(1.03);
 }
 
 .tbgm-halloween-lightning-bg::before,
@@ -230,11 +230,10 @@ h4,
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(88, 28, 135, 0.30), rgba(20, 35, 52, 0.36)),
+  background-image: linear-gradient(rgba(88, 28, 135, 0.24), rgba(20, 35, 52, 0.30)),
     url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
   background-size: cover;
   background-position: center;
-  filter: brightness(1.22);
 }
 
 .tbgm-halloween-overlay-bg::before,
@@ -248,7 +247,6 @@ h4,
     url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
   background-size: cover;
   background-position: center;
-  filter: brightness(1.14) contrast(1.03);
 }
 
 /* Góc Kinh Dị / Trinh Thám — ảnh nền thẻ bên ngoài sảnh Góc Giải Trí */
@@ -259,11 +257,10 @@ h4,
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(10, 16, 24, 0.14), rgba(10, 16, 24, 0.24)),
+  background-image: linear-gradient(rgba(10, 16, 24, 0.12), rgba(10, 16, 24, 0.22)),
     url('/assets/aistudio/3a224c27b46b7ae0954f6684967764fc_b17e626e.jpg');
   background-size: cover;
   background-position: center;
-  filter: brightness(1.34) contrast(1.05);
 }
 
 .tbgm-cinema-surface,
@@ -297,6 +294,12 @@ h4,
 [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+/* Skip off-screen layout/paint work on long scrollable card grids */
+.tbgm-perf-grid-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
 }
 
 /* Permanent legible royal-blue (xanh lam) typography across ALL features in Dark Mode */
@@ -832,28 +835,24 @@ h4,
   animation-name: tbgm-season-petal-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-  will-change: transform, opacity;
 }
 
 .animate-tbgm-season-firefly-rise {
   animation-name: tbgm-season-firefly-rise;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
-  will-change: transform, opacity;
 }
 
 .animate-tbgm-season-leaf-drift {
   animation-name: tbgm-season-leaf-drift;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
-  will-change: transform, opacity;
 }
 
 .animate-tbgm-season-snow-fall {
   animation-name: tbgm-season-snow-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-  will-change: transform, opacity;
 }
 
 @keyframes tbgm-spirit-stroll {
@@ -1096,9 +1095,9 @@ h4,
 }
 
 @keyframes tbgm-seal-prism {
-  0%, 100% { transform: scale(1); filter: brightness(1); }
-  30% { transform: scale(1.19); filter: brightness(1.28) drop-shadow(0 0 14px rgba(125, 211, 252, 0.9)); }
-  62% { transform: scale(1.06); filter: brightness(1.18) drop-shadow(0 0 18px rgba(192, 132, 252, 0.9)); }
+  0%, 100% { transform: scale(1); opacity: 1; }
+  30% { transform: scale(1.16); opacity: 0.94; }
+  62% { transform: scale(1.05); opacity: 0.98; }
 }
 
 @keyframes tbgm-seal-aura {
@@ -1258,32 +1257,26 @@ h4,
 
 .animate-tbgm-seal-idle-float {
   animation: tbgm-seal-idle-float 3.8s ease-in-out infinite;
-  will-change: transform;
 }
 
 .animate-tbgm-seal-idle-orbit {
   animation: tbgm-seal-idle-orbit 14s linear infinite;
-  will-change: transform;
 }
 
 .animate-tbgm-seal-idle-orbit-reverse {
   animation: tbgm-seal-idle-orbit-reverse 18s linear infinite;
-  will-change: transform;
 }
 
 .animate-tbgm-seal-idle-halo {
   animation: tbgm-seal-idle-halo 3.2s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .animate-tbgm-seal-idle-twinkle {
   animation: tbgm-seal-idle-twinkle 2.4s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .animate-tbgm-seal-orb-bob {
   animation: tbgm-seal-orb-bob 3.6s ease-in-out infinite;
-  will-change: transform;
 }
 
 /* Phép thuật lấp lánh & Tiệm quà may mắn (compositor-only: transform & opacity) */
@@ -1540,7 +1533,6 @@ h4,
   animation-name: tbgm-magic-twinkle;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
-  will-change: transform, opacity;
 }
 
 .animate-tbgm-magic-tap-spark {
@@ -1953,17 +1945,14 @@ h4,
   0% {
     opacity: 0;
     transform: perspective(1400px) rotateY(-18deg) rotateX(6deg) scale(0.94) translateY(10px);
-    filter: drop-shadow(0 0 0 rgba(168, 85, 247, 0));
   }
   55% {
     opacity: 1;
     transform: perspective(1400px) rotateY(2.5deg) rotateX(-1deg) scale(1.01) translateY(-2px);
-    filter: drop-shadow(0 18px 34px rgba(168, 85, 247, 0.25));
   }
   100% {
     opacity: 1;
     transform: perspective(1400px) rotateY(0deg) rotateX(0deg) scale(1) translateY(0);
-    filter: drop-shadow(0 10px 24px rgba(168, 85, 247, 0.14));
   }
 }
 
@@ -2048,4 +2037,429 @@ h4,
   transform-origin: left center;
   animation: tbgm-magic-page-turn-close 0.24s cubic-bezier(0.4, 0, 0.6, 1) forwards;
 }
+
+/* ============================================================================
+   LÒ NƯỚNG PHÉP THUẬT (Magic Oven Loader Animations - Compositor-only)
+   ============================================================================ */
+
+@keyframes tbgm-oven-overlay-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tbgm-oven-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes tbgm-oven-flame {
+  0%, 100% {
+    transform: translateY(0px) scaleY(0.92) scaleX(1);
+    opacity: 0.9;
+  }
+  35% {
+    transform: translateY(-2px) scaleY(1.12) scaleX(0.94);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(-1px) scaleY(0.98) scaleX(1.05);
+    opacity: 0.94;
+  }
+}
+
+@keyframes tbgm-oven-dough-rise {
+  0%, 100% {
+    transform: translateY(4px) scale(0.92, 0.88);
+  }
+  48% {
+    transform: translateY(-3px) scale(1.06, 1.08);
+  }
+  75% {
+    transform: translateY(-1.5px) scale(1.03, 1.04);
+  }
+}
+
+@keyframes tbgm-oven-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) translateX(0px) scale(0.75);
+  }
+  28% {
+    opacity: 0.78;
+  }
+  72% {
+    opacity: 0.45;
+    transform: translateY(-12px) translateX(3px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) translateX(-2px) scale(1.24);
+  }
+}
+
+@keyframes tbgm-oven-sparkle {
+  0%, 100% {
+    opacity: 0.15;
+    transform: scale(0.65) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(22deg);
+  }
+}
+
+@keyframes tbgm-oven-dial {
+  0% {
+    transform: rotate(-38deg);
+  }
+  50% {
+    transform: rotate(42deg);
+  }
+  100% {
+    transform: rotate(-38deg);
+  }
+}
+
+@keyframes tbgm-oven-shimmer {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.tbgm-oven-enter {
+  animation: tbgm-oven-overlay-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tbgm-oven-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-glow 2.4s ease-in-out infinite;
+}
+
+.tbgm-oven-flame-1 {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tbgm-oven-flame 1.15s ease-in-out infinite;
+}
+
+.tbgm-oven-flame-2 {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tbgm-oven-flame 0.95s ease-in-out infinite 0.22s;
+}
+
+.tbgm-oven-flame-3 {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tbgm-oven-flame 1.3s ease-in-out infinite 0.45s;
+}
+
+.tbgm-oven-dough {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tbgm-oven-dough-rise 2.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.tbgm-oven-steam-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-steam 2.4s ease-out infinite;
+}
+
+.tbgm-oven-steam-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-steam 2.4s ease-out infinite 0.8s;
+}
+
+.tbgm-oven-steam-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-steam 2.4s ease-out infinite 1.6s;
+}
+
+.tbgm-oven-sparkle-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-sparkle 2.1s ease-in-out infinite;
+}
+
+.tbgm-oven-sparkle-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-sparkle 2.5s ease-in-out infinite 0.6s;
+}
+
+.tbgm-oven-sparkle-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-sparkle 1.9s ease-in-out infinite 1.1s;
+}
+
+.tbgm-oven-sparkle-4 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbgm-oven-sparkle 2.3s ease-in-out infinite 1.5s;
+}
+
+.tbgm-oven-dial-needle {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tbgm-oven-dial 3.6s ease-in-out infinite;
+}
+
+.tbgm-oven-shimmer-bar {
+  animation: tbgm-oven-shimmer 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbgm-oven-enter,
+  .tbgm-oven-glow,
+  .tbgm-oven-flame-1,
+  .tbgm-oven-flame-2,
+  .tbgm-oven-flame-3,
+  .tbgm-oven-dough,
+  .tbgm-oven-steam-1,
+  .tbgm-oven-steam-2,
+  .tbgm-oven-steam-3,
+  .tbgm-oven-sparkle-1,
+  .tbgm-oven-sparkle-2,
+  .tbgm-oven-sparkle-3,
+  .tbgm-oven-sparkle-4,
+  .tbgm-oven-dial-needle,
+  .tbgm-oven-shimmer-bar,
+  .animate-tbgm-click-ring,
+  .animate-tbgm-catcher-pop {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   GLOBAL INTERACTIVE CLICK SPARKLE RING & CHARACTER CATCHER POPUP
+   ============================================================================ */
+
+@keyframes tbgm-click-ring {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(-50%, -50%, 0) scale(0.25);
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.85);
+  }
+}
+
+@keyframes tbgm-catcher-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -35%, 0) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-50%, -65%, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -140%, 0) scale(0.95);
+  }
+}
+
+.animate-tbgm-click-ring {
+  animation: tbgm-click-ring 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-catcher-pop {
+  animation: tbgm-catcher-pop 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* ============================================================================
+   DREAM & NIGHT SUITE (Midnight Mode, 3D Flip Card, Music Box, Shadow Puppet)
+   ============================================================================ */
+
+@keyframes tbgm-midnight-flicker {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  25% {
+    opacity: 0.92;
+  }
+  45% {
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.88;
+  }
+}
+
+@keyframes tbgm-turntable-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tbgm-puppet-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1.5deg);
+  }
+}
+
+.tbgm-midnight-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    rgba(36, 10, 48, 0.32) 78%,
+    rgba(24, 5, 34, 0.62) 100%
+  );
+  animation: tbgm-midnight-flicker 5.2s ease-in-out infinite;
+}
+
+.tbgm-midnight-candle {
+  animation: tbgm-midnight-flicker 1.9s ease-in-out infinite;
+}
+
+.tbgm-turntable-spinning {
+  animation: tbgm-turntable-spin 6s linear infinite;
+}
+
+.tbgm-puppet-bob {
+  animation: tbgm-puppet-bob 2.6s ease-in-out infinite;
+}
+
+.tbgm-flip-scene {
+  perspective: 1200px;
+}
+
+.tbgm-flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tbgm-flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.tbgm-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.tbgm-flip-face-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+@keyframes tbgm-cook-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+
+@keyframes tbgm-cook-float {
+  0% {
+    transform: translateY(10px) scale(0.8);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-22px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-cook-bubble {
+  0% {
+    transform: translateY(4px) scale(0.6);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.tbgm-cook-bounce {
+  animation: tbgm-cook-bounce 1.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-cook-float-1 {
+  animation: tbgm-cook-float 1.6s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-cook-float-2 {
+  animation: tbgm-cook-float 1.9s ease-out 0.35s infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-cook-float-3 {
+  animation: tbgm-cook-float 2.1s ease-out 0.7s infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-cook-bubble-1 {
+  animation: tbgm-cook-bubble 1.1s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-cook-bubble-2 {
+  animation: tbgm-cook-bubble 1.3s ease-out 0.45s infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbgm-midnight-vignette,
+  .tbgm-midnight-candle,
+  .tbgm-turntable-spinning,
+  .tbgm-puppet-bob,
+  .tbgm-cook-bounce,
+  .tbgm-cook-float-1,
+  .tbgm-cook-float-2,
+  .tbgm-cook-float-3,
+  .tbgm-cook-bubble-1,
+  .tbgm-cook-bubble-2 {
+    animation: none !important;
+  }
+  .tbgm-flip-card {
+    transition: none !important;
+  }
+}
+
 

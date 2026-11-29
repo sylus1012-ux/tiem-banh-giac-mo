@@ -141,7 +141,6 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     interactWithSpirit,
     adoptSpirit,
     isAdmin,
-    isOwnerBgLocked,
     currentTrackId,
     isPlayingMusic,
     sealBgmActive,

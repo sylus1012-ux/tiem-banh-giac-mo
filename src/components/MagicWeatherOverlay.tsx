@@ -59,8 +59,8 @@ const FIREFLY_PALETTE = [
   { fill: '#fed7aa', glow: 'rgba(251, 146, 60, 0.44)' },
 ];
 
-// Target smooth ~32fps to keep CPU/GPU headroom ultra-light across mobile & desktop
-const FRAME_INTERVAL_MS = 31;
+// Adaptive frame pacing: ultra-smooth ~24fps desktop / ~18fps mobile for zero scroll jank
+const getFrameIntervalMs = (width: number) => (width < 768 ? 55 : 42);
 
 function getParticleCount(
   weatherId: MagicWeatherId,
@@ -69,18 +69,18 @@ function getParticleCount(
 ): number {
   const isCompact = width < 768;
   const baseMap: Record<MagicWeatherId, number> = {
-    snow: 28,
-    'autumn-leaves': 18,
-    fireflies: 22,
-    'midnight-snow': 30,
+    snow: 22,
+    'autumn-leaves': 14,
+    fireflies: 18,
+    'midnight-snow': 24,
   };
   const scaleMap: Record<MagicWeatherIntensity, number> = {
-    gentle: 0.65,
-    balanced: 0.95,
-    lush: 1.3,
+    gentle: 0.6,
+    balanced: 0.9,
+    lush: 1.2,
   };
-  const raw = Math.round(baseMap[weatherId] * scaleMap[intensity] * (isCompact ? 0.58 : 1));
-  return Math.max(8, Math.min(44, raw));
+  const raw = Math.round(baseMap[weatherId] * scaleMap[intensity] * (isCompact ? 0.5 : 1));
+  return Math.max(6, Math.min(isCompact ? 14 : 30, raw));
 }
 
 function createParticle(
@@ -258,8 +258,8 @@ export const MagicWeatherOverlay: React.FC = React.memo(() => {
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      // Cap DPR to 1 on mobile / 1.5 on desktop for near-zero GPU fill cost
-      dpr = width < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      // Keep DPR at 1 everywhere for crisp soft weather particles at 2.25x-4x lower GPU fill cost
+      dpr = 1;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -286,22 +286,34 @@ export const MagicWeatherOverlay: React.FC = React.memo(() => {
         if (particles.length > desired) {
           particles.length = desired;
         }
-      }, 140);
+      }, 160);
     };
     window.addEventListener('resize', onResize, { passive: true });
+
+    // Pause canvas repaints during active scrolling so touch/wheel scrolling stays locked at 60fps
+    let isScrolling = false;
+    let scrollResumeTimer = 0;
+    const onScroll = () => {
+      isScrolling = true;
+      window.clearTimeout(scrollResumeTimer);
+      scrollResumeTimer = window.setTimeout(() => {
+        isScrolling = false;
+      }, 180);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
 
     let rafId = 0;
     let lastRenderTs = performance.now();
 
     const tick = (nowTs: number) => {
       rafId = window.requestAnimationFrame(tick);
-      if (document.hidden) {
+      if (document.hidden || isScrolling) {
         lastRenderTs = nowTs;
         return;
       }
 
       const elapsedMs = nowTs - lastRenderTs;
-      if (elapsedMs < FRAME_INTERVAL_MS) return;
+      if (elapsedMs < getFrameIntervalMs(width)) return;
 
       const dt = Math.min(elapsedMs / 1000, 0.06);
       lastRenderTs = nowTs;
@@ -450,7 +462,9 @@ export const MagicWeatherOverlay: React.FC = React.memo(() => {
     return () => {
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(resizeTimer);
+      window.clearTimeout(scrollResumeTimer);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll);
     };
   }, [activeWeatherId, prefs.intensity, shouldRender, isDark]);
 
@@ -460,6 +474,7 @@ export const MagicWeatherOverlay: React.FC = React.memo(() => {
     <div
       aria-hidden="true"
       className="fixed inset-0 z-[25] pointer-events-none select-none overflow-hidden"
+      style={{ contain: 'strict' }}
     >
       <div
         className="absolute inset-0 transition-opacity duration-700"

@@ -314,24 +314,24 @@ export const KONPEITO_TIER_META: Record<KonpeitoTier, KonpeitoTierMeta> = {
 };
 
 export const DEFAULT_DREAM_BALANCES: Record<KonpeitoTier, number> = {
-  F: 120000000,
-  'F+': 95000000,
-  E: 85000000,
-  'E+': 75000000,
-  D: 65000000,
-  'D+': 55000000,
-  C: 50000000,
-  'C+': 45000000,
-  B: 40000000,
-  'B+': 35000000,
-  A: 350000000,
-  'A+': 60000000,
-  S: 55000000,
-  'S+': 45000000,
-  SS: 30000000,
-  'SS+': 23500000,
-  SSS: 16500000,
-  UR: 13500000,
+  F: 0,
+  'F+': 0,
+  E: 0,
+  'E+': 0,
+  D: 0,
+  'D+': 0,
+  C: 0,
+  'C+': 0,
+  B: 0,
+  'B+': 0,
+  A: 0,
+  'A+': 0,
+  S: 0,
+  'S+': 0,
+  SS: 0,
+  'SS+': 0,
+  SSS: 0,
+  UR: 0,
 };
 
 export function getDreamTierBalance(
@@ -689,14 +689,14 @@ export const SECONDARY_PASTEL_PRESETS: SecondaryPastelPreset[] = [
 ];
 
 export const DEFAULT_CANDY_BALANCES: Record<CandyTier, number> = {
-  F: 10000000,
-  E: 2500000,
-  D: 1500000,
-  C: 1000000,
-  B: 500000,
-  A: 200000,
-  S: 100000,
-  'S+': 50000,
+  F: 0,
+  E: 0,
+  D: 0,
+  C: 0,
+  B: 0,
+  A: 0,
+  S: 0,
+  'S+': 0,
 };
 
 export function getCandyTierBalance(
@@ -996,13 +996,13 @@ export const STAR_COLOR_PRESETS: SecondaryPastelPreset[] = [
 ];
 
 export const DEFAULT_STAR_BALANCES: Record<StarTier, number> = {
-  F: 30,
-  E: 15,
-  D: 10,
-  C: 5,
-  B: 3,
-  A: 2,
-  S: 1,
+  F: 0,
+  E: 0,
+  D: 0,
+  C: 0,
+  B: 0,
+  A: 0,
+  S: 0,
   'S+': 0,
 };
 

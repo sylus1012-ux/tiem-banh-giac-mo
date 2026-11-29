@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { MagicOvenLoader } from '../../components/MagicOvenLoader';
 import {
   Award,
   Backpack,
@@ -15,7 +16,6 @@ import {
   RefreshCw,
   ShoppingBag,
   Sparkles,
-  Trophy,
   Wand2,
   X,
 } from 'lucide-react';
@@ -24,11 +24,20 @@ import type { CandyTier, KonpeitoTier, StarTier } from '../../types';
 import {
   ENTERTAINMENT_LOCATIONS,
   getDaysInMonth,
+  getLocalDateKey,
   getMidnightCountdownLabel,
+  HAUNTED_STREET_DISTRICT,
   SPECIAL_QUEST_INTERVAL_MS,
   sumDreamDrops,
   type ShopCategoryId,
 } from '../../data/entertainmentData';
+import {
+  DAILY_RESET_SYNC_EVENT,
+  getDailyLocationLimit,
+  getDailyResetCountsSnapshot,
+  getMsUntilNextMidnight,
+  isDailyResetLocation,
+} from '../../utils/dailyReset';
 import { EquippedAvatarWithFrame } from '../../components/EquippedAvatarWithFrame';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
 import { SWEET_CORNER_DISTRICT, SWEET_DIARY_DISTRICT } from '../../data/sweetCornerData';
@@ -38,9 +47,33 @@ import { isImageAvatarSrc } from '../../utils/avatarUpload';
 import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
 import { customMilkTeaToDataUrl } from '../../utils/customMilkTeaSvg';
 import { MAGIC_ITEMS_BY_ID } from '../../data/magicItemsData';
-import { syncHallOfFameProfile } from '../../utils/leaderboard';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
+import hauntedCircusStageImg from '../../assets/images/haunted_circus_stage_1795933752478.jpg';
+import {
+  CANDY_TIER_META,
+  CANDY_TIERS,
+  CandyIcon,
+  DEFAULT_CANDY_BALANCES,
+  DEFAULT_DREAM_BALANCES,
+  DEFAULT_STAR_BALANCES,
+  DREAM_TIERS,
+  getCandyTierBalance,
+  getCandyTierDisplayInfo,
+  getDreamTierBalance,
+  getDreamTierDisplayInfo,
+  getStarTierBalance,
+  getStarTierDisplayInfo,
+  getTotalCandyCount,
+  getTotalDreamCount,
+  getTotalStarCount,
+  KONPEITO_TIER_META,
+  KonpeitoIcon,
+  STAR_TIER_META,
+  STAR_TIERS,
+  StarIcon,
+} from '../../components/KonpeitoIcon';
+import { bakeryAudio } from '../../utils/helpers';
 
 const MonthlyCheckInModal = lazy(() =>
   import('./MonthlyCheckInModal').then((m) => ({ default: m.MonthlyCheckInModal }))
@@ -66,9 +99,6 @@ const MilkTeaShopView = lazy(() =>
 const MagicItemShopView = lazy(() =>
   import('./MagicItemShopView').then((m) => ({ default: m.MagicItemShopView }))
 );
-const LeaderboardModal = lazy(() =>
-  import('./LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
-);
 const LevelRoadmapModal = lazy(() =>
   import('./LevelRoadmapModal').then((m) => ({ default: m.LevelRoadmapModal }))
 );
@@ -80,35 +110,13 @@ const KonpeitoVaultPanel = lazy(() =>
 );
 
 const SubViewFallback: React.FC = () => (
-  <div className="bakery-card rounded-3xl p-8 animate-pulse space-y-4">
-    <div className="h-7 w-52 rounded-full bg-rose-100/80 dark:bg-rose-950/40" />
-    <div className="h-64 rounded-2xl bg-rose-100/60 dark:bg-rose-950/30" />
+  <div className="py-6">
+    <MagicOvenLoader
+      variant="compact"
+      message="Đang hâm nóng không gian giải trí..."
+    />
   </div>
 );
-import {
-  CANDY_TIER_META,
-  CANDY_TIERS,
-  CandyIcon,
-  DEFAULT_CANDY_BALANCES,
-  DEFAULT_DREAM_BALANCES,
-  DEFAULT_STAR_BALANCES,
-  DREAM_TIERS,
-  getCandyTierBalance,
-  getCandyTierDisplayInfo,
-  getDreamTierBalance,
-  getDreamTierDisplayInfo,
-  getStarTierBalance,
-  getStarTierDisplayInfo,
-  getTotalCandyCount,
-  getTotalDreamCount,
-  getTotalStarCount,
-  KONPEITO_TIER_META,
-  KonpeitoIcon,
-  STAR_TIER_META,
-  STAR_TIERS,
-  StarIcon,
-} from '../../components/KonpeitoIcon';
-import { bakeryAudio } from '../../utils/helpers';
 
 type QuickBuffTarget =
   | { kind: 'dream'; tier: KonpeitoTier }
@@ -149,20 +157,24 @@ const HourlySpecialCountdownLabel: React.FC<{ lastCheckAt?: number }> = React.me
   }
 );
 
+const AUTO_QUEST_SPAWN_INTERVAL_SEC = 45;
+
 const NextQuestCountdownBadge: React.FC<{
   resetVersion: number;
+  paused?: boolean;
   onSpawn: () => void;
-}> = React.memo(({ resetVersion, onSpawn }) => {
-  const [secLeft, setSecLeft] = useState(5);
+}> = React.memo(({ resetVersion, paused = false, onSpawn }) => {
+  const [secLeft, setSecLeft] = useState(AUTO_QUEST_SPAWN_INTERVAL_SEC);
 
   useEffect(() => {
-    setSecLeft(5);
-    let current = 5;
+    setSecLeft(AUTO_QUEST_SPAWN_INTERVAL_SEC);
+    if (paused) return;
+    let current = AUTO_QUEST_SPAWN_INTERVAL_SEC;
     const intervalId = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       if (current <= 1) {
-        current = 5;
-        setSecLeft(5);
+        current = AUTO_QUEST_SPAWN_INTERVAL_SEC;
+        setSecLeft(AUTO_QUEST_SPAWN_INTERVAL_SEC);
         onSpawn();
       } else {
         current -= 1;
@@ -170,14 +182,20 @@ const NextQuestCountdownBadge: React.FC<{
       }
     }, 1000);
     return () => window.clearInterval(intervalId);
-  }, [resetVersion, onSpawn]);
+  }, [resetVersion, paused, onSpawn]);
 
   return (
     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50/95 dark:bg-pink-950/50 border border-pink-200/90 dark:border-pink-800/70 text-[11px] font-bold text-[var(--tbgm-text)]">
       <Sparkles className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
       <span>
-        Nhiệm vụ mới sau{' '}
-        <strong className="font-mono-num text-[var(--tbgm-primary)]">{secLeft}s</strong>
+        {paused ? (
+          'Đã đủ nhiệm vụ hôm nay'
+        ) : (
+          <>
+            Nhiệm vụ mới sau{' '}
+            <strong className="font-mono-num text-[var(--tbgm-primary)]">{secLeft}s</strong>
+          </>
+        )}
       </span>
     </div>
   );
@@ -189,6 +207,7 @@ export const EntertainmentHubPage: React.FC = () => {
     settings,
     updateEntertainment,
     isAdmin,
+    activeUserAccount,
     requireAdmin,
     pushToast,
     setRoute,
@@ -217,31 +236,7 @@ export const EntertainmentHubPage: React.FC = () => {
   const [shopsInitialTab, setShopsInitialTab] = useState<ShopCategoryId>('shop-item');
   const [showBag, setShowBag] = useState(false);
   const [bagGiftBoxId, setBagGiftBoxId] = useState<string | null>(null);
-  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showLevelRoadmap, setShowLevelRoadmap] = useState(false);
-
-  // Quietly register Owner & Guest visitors' circular avatar, equipped frame, and 8-category stats to Sảnh Vinh Danh
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void syncHallOfFameProfile({
-        entertainment,
-        settings,
-        isAdmin,
-      });
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [
-    isAdmin,
-    settings.profile?.displayName,
-    settings.profile?.avatar,
-    entertainment.equippedAvatarFrameId,
-    entertainment.ownedAvatarFrames?.length,
-    entertainment.ownedPokemonIds.length,
-    entertainment.spirits.length,
-    entertainment.checkedDays.length,
-    entertainment.coins,
-    entertainment.level,
-  ]);
   const [statsCurrencyTab, setStatsCurrencyTab] = useState<'dream' | 'candy' | 'star'>('dream');
   const [buffTarget, setBuffTarget] = useState<QuickBuffTarget | null>(null);
   const [buffAmountDraft, setBuffAmountDraft] = useState<string>('10000');
@@ -356,6 +351,40 @@ export const EntertainmentHubPage: React.FC = () => {
     return count;
   }, [entertainment.claimedLevelRewards, levelProgress.currentLevel]);
   const todayDateSnapshot = useMemo(() => new Date(), [entertainment.dailyQuestsDate, entertainment.checkInMonth]);
+  const [dailyHubTodayKey, setDailyHubTodayKey] = useState<string>(() => getLocalDateKey(new Date()));
+  const [dailyCountsSnapshot, setDailyCountsSnapshot] = useState<Record<string, number>>(() =>
+    getDailyResetCountsSnapshot()
+  );
+
+  useEffect(() => {
+    const syncHubDailyState = () => {
+      const now = new Date();
+      setDailyHubTodayKey(getLocalDateKey(now));
+      setDailyCountsSnapshot(getDailyResetCountsSnapshot(now));
+    };
+    syncHubDailyState();
+
+    let midnightTimer = 0;
+    const scheduleMidnight = () => {
+      midnightTimer = window.setTimeout(() => {
+        syncHubDailyState();
+        scheduleMidnight();
+      }, getMsUntilNextMidnight(new Date()));
+    };
+    scheduleMidnight();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncHubDailyState();
+    };
+    window.addEventListener(DAILY_RESET_SYNC_EVENT, syncHubDailyState);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.removeEventListener(DAILY_RESET_SYNC_EVENT, syncHubDailyState);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const groupedByDistrict = useMemo(() => {
     const groups = new Map<string, typeof ENTERTAINMENT_LOCATIONS>();
@@ -365,7 +394,13 @@ export const EntertainmentHubPage: React.FC = () => {
       arr.push(loc);
       groups.set(loc.district, arr);
     });
-    return Array.from(groups.entries());
+    const entries = Array.from(groups.entries());
+    const hauntedIdx = entries.findIndex(([d]) => d === HAUNTED_STREET_DISTRICT);
+    if (hauntedIdx >= 0) {
+      const [hauntedGroup] = entries.splice(hauntedIdx, 1);
+      entries.push(hauntedGroup);
+    }
+    return entries;
   }, [isAdmin]);
 
   const visibleLocationCount = useMemo(
@@ -521,14 +556,6 @@ export const EntertainmentHubPage: React.FC = () => {
                 </button>
               );
             })()}
-            <button
-              type="button"
-              onClick={() => setShowLeaderboard(true)}
-              className="h-11 px-3 sm:px-5 rounded-full text-xs sm:text-sm font-bold bg-amber-500 text-amber-950 hover:bg-amber-400 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0"
-            >
-              <Trophy className="w-4 h-4 shrink-0" />
-              <span className="truncate">Sảnh Vinh Danh</span>
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -929,6 +956,7 @@ export const EntertainmentHubPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <NextQuestCountdownBadge
               resetVersion={manualQuestResetTick}
+              paused={entertainment.dailyQuests.filter((q) => !q.claimed).length >= 6}
               onSpawn={spawnRandomDailyQuest}
             />
             <button
@@ -1097,6 +1125,7 @@ export const EntertainmentHubPage: React.FC = () => {
       <div className="space-y-8">
         {groupedByDistrict.map(([district, locations]) => {
           const isSweetDiaryFolder = district === SWEET_DIARY_DISTRICT;
+          const isHauntedStreet = district === HAUNTED_STREET_DISTRICT;
           return (
             <section
               key={district}
@@ -1108,9 +1137,18 @@ export const EntertainmentHubPage: React.FC = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-xl flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                  {isHauntedStreet ? (
+                    <span>🕯️</span>
+                  ) : (
+                    <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                  )}
                   <span>{district}</span>
                 </h2>
+                {isHauntedStreet && (
+                  <span className="text-xs font-bold text-[var(--tbgm-muted)]">
+                    Đêm Halloween · Góc Kinh Dị / Trinh Thám · Rạp Xiếc Quỷ Ám
+                  </span>
+                )}
                 {isSweetDiaryFolder && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-extrabold tbgm-permanent-black shadow-2xs">
                     <Lock className="w-3.5 h-3.5 text-purple-700" />
@@ -1123,15 +1161,19 @@ export const EntertainmentHubPage: React.FC = () => {
                 className={
                   isSweetDiaryFolder
                     ? 'grid grid-cols-1 gap-4'
-                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
+                    : isHauntedStreet
+                      ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
+                      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
                 }
               >
                 {locations.map((loc) => {
                   const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
                   const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
+                  const isCircusCard = loc.id === 'rap-xiec-quy-am';
+                  const isDarkGothicCard = isHorrorCard || isCircusCard;
                   const isCandyLand =
                     !isHalloweenCard &&
-                    !isHorrorCard &&
+                    !isDarkGothicCard &&
                     (district === SWEET_CORNER_DISTRICT ||
                       district === SWEET_DIARY_DISTRICT ||
                       district === FESTIVAL_CORNER_DISTRICT);
@@ -1209,12 +1251,23 @@ export const EntertainmentHubPage: React.FC = () => {
                       key={loc.id}
                       type="button"
                       onClick={() => setActiveEntertainmentLocation(loc.id)}
-                      className={`rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                      style={
+                        isCircusCard
+                          ? {
+                              backgroundImage: `linear-gradient(rgba(12, 4, 8, 0.52), rgba(14, 4, 8, 0.72)), url("${hauntedCircusStageImg}")`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }
+                          : undefined
+                      }
+                      className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                         isHalloweenCard
                           ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/80 tbgm-img-text-black text-black shadow-lg'
                           : isHorrorCard
                             ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
-                            : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                            : isCircusCard
+                              ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
+                              : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                       }`}
                     >
                       {isCandyLand && <SweetFairyDust compact />}
@@ -1230,7 +1283,7 @@ export const EntertainmentHubPage: React.FC = () => {
                             className={`flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 ${
                               isHalloweenCard
                                 ? 'text-black'
-                                : isHorrorCard
+                                : isDarkGothicCard
                                   ? 'text-white'
                                   : 'tbgm-permanent-black'
                             }`}
@@ -1285,7 +1338,7 @@ export const EntertainmentHubPage: React.FC = () => {
                         </div>
                         <h3
                           className={`font-display font-bold text-base mt-3 ${
-                            isHorrorCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
+                            isDarkGothicCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
                           }`}
                         >
                           {loc.name}
@@ -1294,7 +1347,7 @@ export const EntertainmentHubPage: React.FC = () => {
                           className={`text-xs mt-1 leading-relaxed ${
                             isHalloweenCard
                               ? 'text-black font-semibold'
-                              : isHorrorCard
+                              : isDarkGothicCard
                                 ? 'text-white/95'
                                 : 'text-[var(--tbgm-muted)]'
                           }`}
@@ -1304,18 +1357,74 @@ export const EntertainmentHubPage: React.FC = () => {
                       </div>
 
                       <div
-                        className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold truncate ${
+                        className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold flex items-center justify-between gap-2 flex-wrap ${
                           isHalloweenCard
                             ? 'border-slate-900/30 text-black'
-                            : isHorrorCard
+                            : isDarkGothicCard
                               ? 'border-white/30 text-white'
                               : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
                         }`}
                       >
-                        Thưởng:{' '}
-                        {loc.mode === 'magic-item-shop'
-                          ? loc.rewards.join(', ')
-                          : loc.rewards.slice(0, 3).join(' · ')}
+                        <span className="truncate">
+                          Thưởng:{' '}
+                          {loc.mode === 'magic-item-shop'
+                            ? loc.rewards.join(', ')
+                            : loc.rewards.slice(0, 3).join(' · ')}
+                        </span>
+                        {(() => {
+                          if (loc.mode === 'tarot') {
+                            const used =
+                              entertainment.tarotDate === dailyHubTodayKey
+                                ? entertainment.tarotDrawsToday?.length || 0
+                                : 0;
+                            return (
+                              <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
+                                <Clock3 className="w-3 h-3" />
+                                Reset 00:00 · {used}/3
+                              </span>
+                            );
+                          }
+                          if (loc.mode === 'quiz' && (entertainment.quizAutoResetMidnight ?? true)) {
+                            const used =
+                              entertainment.quizDate === dailyHubTodayKey
+                                ? entertainment.quizPlaysToday || 0
+                                : 0;
+                            const limit = entertainment.quizDailyLimit || 8;
+                            return (
+                              <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
+                                <Clock3 className="w-3 h-3" />
+                                Reset 00:00 · {used}/{limit}
+                              </span>
+                            );
+                          }
+                          if (loc.mode === 'casino') {
+                            const used =
+                              entertainment.casinoDate === dailyHubTodayKey
+                                ? entertainment.casinoPlaysToday || 0
+                                : 0;
+                            return (
+                              <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
+                                <Clock3 className="w-3 h-3" />
+                                Reset 00:00 · {used}/15
+                              </span>
+                            );
+                          }
+                          if (isDailyResetLocation(loc.id)) {
+                            const used = dailyCountsSnapshot[loc.id] || 0;
+                            const limit = getDailyLocationLimit(loc.id);
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1 font-mono-num font-bold shrink-0 ${
+                                  isDarkGothicCard ? 'text-amber-200' : 'text-[var(--tbgm-primary)]'
+                                }`}
+                              >
+                                <Clock3 className="w-3 h-3" />
+                                Reset 00:00 · {used}/{limit}
+                              </span>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                     </button>
                   );
@@ -1680,17 +1789,6 @@ export const EntertainmentHubPage: React.FC = () => {
         );
       })()}
 
-      {showLeaderboard && (
-        <Suspense fallback={null}>
-          <LeaderboardModal
-            onClose={() => setShowLeaderboard(false)}
-            onOpenAvatarShop={() => {
-              setShopsInitialTab('shop-avatar-frame');
-              setShowShops(true);
-            }}
-          />
-        </Suspense>
-      )}
       {showLevelRoadmap && (
         <Suspense fallback={null}>
           <LevelRoadmapModal open={showLevelRoadmap} onClose={() => setShowLevelRoadmap(false)} />

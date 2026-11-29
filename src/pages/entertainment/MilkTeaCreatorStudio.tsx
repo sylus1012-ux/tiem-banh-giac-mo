@@ -145,6 +145,9 @@ interface MilkTeaCreatorStudioProps {
   initialMode?: 'design' | 'manage';
   locationId: string;
   nextDrinkNumber: number;
+  dailyRemaining?: number;
+  dailyLimit?: number;
+  onConsumeDailyTurn?: () => void;
   onClose: () => void;
   onDrinkPublished: (entry: CustomMilkTeaEntry, logLine: string) => void;
   onDrinkDeleted?: (drinkId: string, drinkName: string) => void;
@@ -172,6 +175,9 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
   initialMode = 'design',
   locationId,
   nextDrinkNumber,
+  dailyRemaining,
+  dailyLimit,
+  onConsumeDailyTurn,
   onClose,
   onDrinkPublished,
   onDrinkDeleted,
@@ -319,7 +325,15 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
   };
 
   const handleCraftStepItem = (step: CraftStepMeta) => {
+    if (dailyRemaining !== undefined && dailyRemaining <= 0) {
+      pushToast(
+        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyLimit ?? 10}/${dailyLimit ?? 10} lượt tại Tiệm Trà Sữa Ánh Trăng! Lượt mới sẽ tự động reset lúc 00:00.`,
+        'info'
+      );
+      return;
+    }
     bakeryAudio.playChime(920);
+    onConsumeDailyTurn?.();
     const res = rewardActivity({
       locationId,
       coins: 420,
@@ -413,6 +427,23 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
     }));
 
     bakeryAudio.playChime(1174.66);
+    const timeStr = new Date().toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    if (dailyRemaining !== undefined && dailyRemaining <= 0) {
+      pushToast(
+        `Đã lưu "${newEntry.name}" (#${String(newEntry.number).padStart(2, '0')}) vào thực đơn! (Đã hết ${dailyLimit ?? 10}/${dailyLimit ?? 10} lượt nhận thưởng hôm nay — reset lúc 00:00)`,
+        'info'
+      );
+      const logLine = `${timeStr} · Sáng tạo & bổ sung vĩnh viễn "${newEntry.name}" (#${String(newEntry.number).padStart(2, '0')}) vào thực đơn!`;
+      onDrinkPublished(newEntry, logLine);
+      onClose();
+      return;
+    }
+
+    onConsumeDailyTurn?.();
     const res = rewardActivity({
       locationId,
       coins: 500,
@@ -428,10 +459,6 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
       toastText: `Đã hoàn thành "${newEntry.name}" (#${String(newEntry.number).padStart(2, '0')}) — tự động thêm vĩnh viễn vào thực đơn Tiệm Trà Sữa!`,
     });
 
-    const timeStr = new Date().toLocaleTimeString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
     const logLine = `${timeStr} · Sáng tạo & bổ sung vĩnh viễn "${newEntry.name}" (#${String(newEntry.number).padStart(2, '0')}) vào thực đơn! (+${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy & +${res.starTotal} Star)`;
 
     onDrinkPublished(newEntry, logLine);

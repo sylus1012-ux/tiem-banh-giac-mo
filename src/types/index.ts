@@ -1,6 +1,5 @@
 export type AppRoute =
   | 'home'
-  | 'hall-of-fame'
   | 'vault'
   | 'editor'
   | 'detail'
@@ -12,6 +11,7 @@ export type AppRoute =
   | 'entertainment'
   | 'tea-lounge'
   | 'sweet-garden'
+  | 'crystal-chicken'
   | 'image-vault'
   | 'prompt-vault';
 
@@ -774,6 +774,7 @@ export interface EntertainmentState {
   customStarNames?: Partial<Record<StarTier, string>>;
   customStarSwatches?: string[];
   activeStarTier?: StarTier;
+  guestCurrenciesZeroedV2?: boolean;
   exploredForestSpots?: Record<string, number>;
   exp: number;
   level: number;

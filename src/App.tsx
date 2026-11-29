@@ -1,13 +1,15 @@
-import React, { Component, lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { BakeryProvider, useBakery } from './context/BakeryContext';
 import { ToastProvider } from './context/ToastContext';
 import { SparkleBackground } from './components/SparkleBackground';
-import { MagicWeatherOverlay } from './components/MagicWeatherOverlay';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ToastContainer } from './components/ToastContainer';
-import { SweetMissionCelebration } from './components/SweetMissionCelebration';
-import { FriendshipCakeNotifier } from './components/FriendshipCakeNotifier';
+import {
+  MagicOvenLoader,
+  MagicOvenOverlay,
+  runWithMagicOven,
+} from './components/MagicOvenLoader';
 import { HomePage } from './pages/HomePage';
 import type { AppRoute } from './types';
 
@@ -15,90 +17,32 @@ function lazyWithRetry<T extends React.ComponentType<{}>>(
   importer: () => Promise<{ default: T }>
 ) {
   return lazy(async () => {
-    try {
-      return await importer();
-    } catch (firstErr) {
-      await new Promise((resolve) => setTimeout(resolve, 350));
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         return await importer();
-      } catch {
-        try {
-          const lastReload = Number(window.sessionStorage.getItem('tbgm_chunk_reload_at') || 0);
-          if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15000) {
-            window.sessionStorage.setItem('tbgm_chunk_reload_at', String(Date.now()));
-            window.location.reload();
-          }
-        } catch {
-          // Ignore storage restrictions in constrained WebViews
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
         }
-        throw firstErr;
       }
     }
+    try {
+      const lastReload = Number(window.sessionStorage.getItem('tbgm_chunk_reload_at') || 0);
+      if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15000) {
+        window.sessionStorage.setItem('tbgm_chunk_reload_at', String(Date.now()));
+        window.location.reload();
+        return await new Promise<never>(() => {});
+      }
+    } catch {
+      // Ignore storage restrictions in constrained WebViews
+    }
+    throw lastErr;
   });
 }
 
-class AppErrorBoundary extends Component<
-  { children: React.ReactNode },
-  { hasError: boolean; message: string }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, message: '' };
-  }
-
-  static getDerivedStateFromError(error: unknown) {
-    return {
-      hasError: true,
-      message: error instanceof Error ? error.message : 'Lỗi tải giao diện',
-    };
-  }
-
-  componentDidCatch(error: unknown) {
-    const msg = error instanceof Error ? error.message : String(error || '');
-    const isStaleModuleMismatch =
-      /Invalid hook call|Cannot read properties of null \(reading '(?:useState|useEffect|useContext|useRef|useMemo|useCallback)'\)|Failed to fetch dynamically imported module|Importing a module script failed/i.test(
-        msg
-      );
-    if (!isStaleModuleMismatch) return;
-    try {
-      const last = Number(window.sessionStorage.getItem('tbgm_hook_reload_at') || 0);
-      if (!Number.isFinite(last) || Date.now() - last > 15000) {
-        window.sessionStorage.setItem('tbgm_hook_reload_at', String(Date.now()));
-        window.location.reload();
-      }
-    } catch {
-      // Ignore storage restrictions
-    }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-rose-50 text-rose-950">
-          <div className="max-w-md w-full rounded-3xl bg-white/95 border border-rose-200 shadow-xl p-8 text-center space-y-4">
-            <div className="text-5xl">🧁</div>
-            <h1 className="font-display font-bold text-xl">
-              Tiệm Bánh Giấc Mơ đang tải lại...
-            </h1>
-            <p className="text-sm text-rose-700/80">
-              Kết nối vừa chập chờn nhẹ trong trình duyệt. Bấm nút bên dưới để mở lại tiệm bánh ngay nhé!
-            </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="h-11 px-7 rounded-full text-sm font-bold bg-rose-500 hover:bg-rose-600 text-white shadow-md cursor-pointer transition"
-            >
-              Tải lại trang
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-// Lazy-load secondary routes & heavy modals so guests download a tiny initial bundle
+// Lazy-load secondary routes, modals & deferred overlays to keep initial entry bundle lean
 const CharacterVaultPage = lazyWithRetry(() =>
   import('./pages/CharacterVaultPage').then((m) => ({ default: m.CharacterVaultPage }))
 );
@@ -144,9 +88,14 @@ const SweetGardenPage = lazyWithRetry(() =>
     default: m.SweetGardenPage,
   }))
 );
-const HallOfFamePage = lazyWithRetry(() =>
-  import('./pages/entertainment/LeaderboardModal').then((m) => ({
-    default: m.HallOfFamePage,
+const CrystalChickenShopPage = lazyWithRetry(() =>
+  import('./pages/CrystalChickenShopPage').then((m) => ({
+    default: m.CrystalChickenShopPage,
+  }))
+);
+const MidnightCursedOverlay = lazyWithRetry(() =>
+  import('./components/MidnightCursedOverlay').then((m) => ({
+    default: m.MidnightCursedOverlay,
   }))
 );
 const AdminAuthModal = lazyWithRetry(() =>
@@ -161,11 +110,24 @@ const UserAccountModal = lazyWithRetry(() =>
 const LuckyGiftShopModal = lazyWithRetry(() =>
   import('./components/LuckyGiftShopModal').then((m) => ({ default: m.LuckyGiftShopModal }))
 );
+const MagicWeatherOverlay = lazyWithRetry(() =>
+  import('./components/MagicWeatherOverlay').then((m) => ({ default: m.MagicWeatherOverlay }))
+);
 const FloatingBubbles = lazyWithRetry(() =>
   import('./components/FloatingBubbles').then((m) => ({ default: m.FloatingBubbles }))
 );
 const SparkleMagicOverlay = lazyWithRetry(() =>
   import('./components/SparkleMagicOverlay').then((m) => ({ default: m.SparkleMagicOverlay }))
+);
+const SweetMissionCelebration = lazyWithRetry(() =>
+  import('./components/SweetMissionCelebration').then((m) => ({
+    default: m.SweetMissionCelebration,
+  }))
+);
+const FriendshipCakeNotifier = lazyWithRetry(() =>
+  import('./components/FriendshipCakeNotifier').then((m) => ({
+    default: m.FriendshipCakeNotifier,
+  }))
 );
 
 const CHAR_ROUTES = new Set<AppRoute>([
@@ -180,25 +142,21 @@ const CHAR_ROUTES = new Set<AppRoute>([
   'prompt-vault',
 ]);
 
-const BakerySkeleton: React.FC = () => (
-  <div className="space-y-6 animate-pulse">
-    <div className="h-56 rounded-3xl bg-rose-100/70 dark:bg-rose-950/40" />
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      {[1, 2, 3, 4].map((n) => (
-        <div key={n} className="h-24 rounded-3xl bg-rose-100/60 dark:bg-rose-950/30" />
-      ))}
-    </div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-      {[1, 2, 3, 4].map((n) => (
-        <div key={n} className="rounded-3xl border border-rose-200/60 dark:border-rose-900 p-4 space-y-3">
-          <div className="aspect-[4/3] rounded-2xl bg-rose-100/70 dark:bg-rose-950/40" />
-          <div className="h-4 w-2/3 rounded-full bg-rose-100/80 dark:bg-rose-950/50" />
-          <div className="h-3 w-full rounded-full bg-rose-100/60 dark:bg-rose-950/30" />
-        </div>
-      ))}
-    </div>
-  </div>
-);
+const getRouteOvenMessage = (route: AppRoute): string => {
+  if (route === 'detail') return 'Đang nướng hồ sơ chi tiết nhân vật...';
+  if (route === 'editor') return 'Đang nhóm lửa bàn nướng nhân vật...';
+  if (route === 'vault' || route === 'favorites' || route === 'collections') {
+    return 'Đang bày dữ liệu nhân vật lên kệ bánh...';
+  }
+  if (CHAR_ROUTES.has(route)) return 'Đang chuẩn bị dữ liệu nhân vật phép thuật...';
+  if (route === 'crystal-chicken') {
+    return 'Đang làm nóng chảo dầu & lò pizza Pha Lê Xanh...';
+  }
+  if (route === 'entertainment' || route === 'tea-lounge' || route === 'sweet-garden') {
+    return 'Đang hâm nóng góc giải trí ngọt ngào...';
+  }
+  return 'Đang chuẩn bị dữ liệu Tiệm Bánh Giấc Mơ...';
+};
 
 const AppShell: React.FC = () => {
   const {
@@ -214,8 +172,17 @@ const AppShell: React.FC = () => {
   } = useBakery();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const ovenMessage = getRouteOvenMessage(route);
+
   const renderPage = () => {
-    if (loading) return <BakerySkeleton />;
+    if (loading) {
+      return (
+        <MagicOvenLoader
+          variant="page"
+          message="Đang nướng dữ liệu nhân vật và kho bánh..."
+        />
+      );
+    }
     if (dbError) {
       return (
         <div className="bakery-card rounded-3xl p-10 text-center max-w-md mx-auto my-12 space-y-3">
@@ -226,7 +193,13 @@ const AppShell: React.FC = () => {
           </p>
           <button
             type="button"
-            onClick={() => void reloadData()}
+            onClick={() =>
+              void runWithMagicOven(
+                'Đang hâm nóng lại dữ liệu tiệm bánh...',
+                () => reloadData(),
+                { minDurationMs: 750 }
+              )
+            }
             className="h-10 px-6 rounded-full text-sm font-bold bakery-btn-primary cursor-pointer"
           >
             Thử lại
@@ -238,8 +211,6 @@ const AppShell: React.FC = () => {
     switch (route) {
       case 'home':
         return <HomePage />;
-      case 'hall-of-fame':
-        return <HallOfFamePage />;
       case 'vault':
         return <CharacterVaultPage />;
       case 'editor':
@@ -266,6 +237,8 @@ const AppShell: React.FC = () => {
         return <SweetTeaLoungePage />;
       case 'sweet-garden':
         return <SweetGardenPage />;
+      case 'crystal-chicken':
+        return <CrystalChickenShopPage />;
       default:
         return <HomePage />;
     }
@@ -274,7 +247,6 @@ const AppShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col text-[var(--tbgm-text)] relative isolate">
       <SparkleBackground />
-      <MagicWeatherOverlay />
       <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
       <div className="flex-1 flex min-w-0">
@@ -288,54 +260,44 @@ const AppShell: React.FC = () => {
                 : ''
           }`}
         >
-          <Suspense fallback={<BakerySkeleton />}>{renderPage()}</Suspense>
+          <Suspense fallback={<MagicOvenLoader variant="page" message={ovenMessage} />}>
+            {renderPage()}
+          </Suspense>
         </main>
       </div>
 
-      {/* Fixed Bottom-Left Stacked Bubbles (lazy-loaded so first paint is instant) */}
+      {/* Deferred non-critical overlays, weather effects & background notifiers */}
       <Suspense fallback={null}>
+        <MagicWeatherOverlay />
         <FloatingBubbles />
+        <SparkleMagicOverlay />
+        <SweetMissionCelebration />
+        <FriendshipCakeNotifier />
+        <MidnightCursedOverlay />
       </Suspense>
 
-      {/* Modals & Toasts (loaded lazily on demand) */}
-      {adminModalOpen && (
+      {/* On-demand Modals */}
+      {(adminModalOpen || quickSearchOpen || userAccountModalOpen || luckyGiftModalOpen) && (
         <Suspense fallback={null}>
-          <AdminAuthModal />
+          {adminModalOpen && <AdminAuthModal />}
+          {quickSearchOpen && <QuickSearchModal />}
+          {userAccountModalOpen && <UserAccountModal />}
+          {luckyGiftModalOpen && <LuckyGiftShopModal />}
         </Suspense>
       )}
-      {quickSearchOpen && (
-        <Suspense fallback={null}>
-          <QuickSearchModal />
-        </Suspense>
-      )}
-      {userAccountModalOpen && (
-        <Suspense fallback={null}>
-          <UserAccountModal />
-        </Suspense>
-      )}
-      {luckyGiftModalOpen && (
-        <Suspense fallback={null}>
-          <LuckyGiftShopModal />
-        </Suspense>
-      )}
+
+      <MagicOvenOverlay />
       <ToastContainer />
-      <Suspense fallback={null}>
-        <SparkleMagicOverlay />
-      </Suspense>
-      <SweetMissionCelebration />
-      <FriendshipCakeNotifier />
     </div>
   );
 };
 
 export default function App() {
   return (
-    <AppErrorBoundary>
-      <ToastProvider>
-        <BakeryProvider>
-          <AppShell />
-        </BakeryProvider>
-      </ToastProvider>
-    </AppErrorBoundary>
+    <ToastProvider>
+      <BakeryProvider>
+        <AppShell />
+      </BakeryProvider>
+    </ToastProvider>
   );
 }

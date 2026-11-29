@@ -64,6 +64,9 @@ interface BrewingRevealResult {
 interface BrewingRoomViewProps {
   locationId: string;
   nextDrinkNumber: number;
+  dailyRemaining?: number;
+  dailyLimit?: number;
+  onConsumeDailyTurn?: () => void;
   onDrinkCreated: (entry: CustomMilkTeaEntry, logLine: string) => void;
   onInspectDrinkInMenu: (drinkId: string) => void;
   onOpenSixStepStudio: () => void;
@@ -72,6 +75,9 @@ interface BrewingRoomViewProps {
 export const BrewingRoomView: React.FC<BrewingRoomViewProps> = ({
   locationId,
   nextDrinkNumber,
+  dailyRemaining,
+  dailyLimit,
+  onConsumeDailyTurn,
   onDrinkCreated,
   onInspectDrinkInMenu,
   onOpenSixStepStudio,
@@ -287,6 +293,13 @@ export const BrewingRoomView: React.FC<BrewingRoomViewProps> = ({
 
   const handleCombineAndBrew = () => {
     if (isBrewing) return;
+    if (dailyRemaining !== undefined && dailyRemaining <= 0) {
+      pushToast(
+        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyLimit ?? 10}/${dailyLimit ?? 10} lượt tại Tiệm Trà Sữa Ánh Trăng! Lượt mới sẽ tự động reset lúc 00:00.`,
+        'info'
+      );
+      return;
+    }
     if (selectedItemsResolved.length < 2) {
       pushToast('Hãy chọn ít nhất 2 nguyên liệu hoặc vật phẩm vào bình lắc để kết hợp nhé!', 'error');
       return;
@@ -354,6 +367,7 @@ export const BrewingRoomView: React.FC<BrewingRoomViewProps> = ({
 
       // 2. Grant brewing + sweet effect bonus rewards & add brewed cup into Túi Đồ
       bakeryAudio.playChime(1174.66);
+      onConsumeDailyTurn?.();
       const rewardRes = rewardActivity({
         locationId,
         coins: 450 + sweetEffect.bonusDream,

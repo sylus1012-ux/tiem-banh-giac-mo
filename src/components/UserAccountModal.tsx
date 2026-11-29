@@ -118,6 +118,7 @@ export const UserAccountModal: React.FC = () => {
     musicVolume,
     settings,
     updateSettings,
+    isAdmin,
   } = useBakery();
 
   const [stage, setStage] = useState<'gate' | 'account'>('gate');
@@ -390,7 +391,9 @@ export const UserAccountModal: React.FC = () => {
       return;
     }
 
-    const cleanMotto = sealMotto.trim() || DEFAULT_SEAL_CAPTION;
+    const cleanMotto = isAdmin
+      ? sealMotto.trim() || DEFAULT_SEAL_CAPTION
+      : DEFAULT_SEAL_CAPTION;
 
     if (activeUserAccount && !creatingNew) {
       updateActiveDeviceAccount({
@@ -929,10 +932,14 @@ export const UserAccountModal: React.FC = () => {
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span>Xem Con Dấu</span>
             </button>
-            <div className="text-xs font-bold tracking-[0.14em] uppercase text-[#4c1d95] truncate">
-              {activeUserAccount && !creatingNew ? 'Hồ Sơ Thiết Bị' : 'Ghé Tiệm Mua Bánh'}
-            </div>
-            <div className="w-[72px] sm:w-[92px] shrink-0" aria-hidden="true" />
+            {activeUserAccount && !creatingNew && (
+              <>
+                <div className="text-xs font-bold tracking-[0.14em] uppercase text-[#4c1d95] truncate">
+                  Hồ Sơ Thiết Bị
+                </div>
+                <div className="w-[72px] sm:w-[92px] shrink-0" aria-hidden="true" />
+              </>
+            )}
           </div>
 
           {/* Live Circular Halo + 3D Con Dấu Preview Header */}
@@ -1018,7 +1025,7 @@ export const UserAccountModal: React.FC = () => {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:items-end">
                     <div className="space-y-1.5">
                       <label
                         htmlFor="device-account-nickname"
@@ -1036,64 +1043,91 @@ export const UserAccountModal: React.FC = () => {
                         className="w-full h-11 px-3.5 rounded-xl border border-purple-200/90 bg-white/88 text-sm text-[#2e1e4b] placeholder:text-purple-400 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-300/40"
                       />
                     </div>
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="device-account-motto"
-                        className="block text-xs font-bold text-[#3b1d68]"
+                    {isAdmin ? (
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="device-account-motto"
+                          className="block text-xs font-bold text-[#3b1d68]"
+                        >
+                          Dòng chữ dưới Con Dấu
+                        </label>
+                        <input
+                          id="device-account-motto"
+                          type="text"
+                          value={sealMotto}
+                          onChange={(e) => setSealMotto(e.target.value)}
+                          placeholder={DEFAULT_SEAL_CAPTION}
+                          maxLength={46}
+                          className="w-full h-11 px-3.5 rounded-xl border border-purple-200/90 bg-white/88 text-sm text-[#2e1e4b] placeholder:text-purple-400 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-300/40"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="submit"
+                        className="w-full min-h-[44px] h-11 px-3.5 rounded-xl bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500 hover:from-violet-600 hover:via-purple-600 hover:to-pink-600 text-white text-xs sm:text-[13px] font-bold shadow-md shadow-purple-400/30 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap"
                       >
-                        Dòng chữ dưới Con Dấu
-                      </label>
-                      <input
-                        id="device-account-motto"
-                        type="text"
-                        value={sealMotto}
-                        onChange={(e) => setSealMotto(e.target.value)}
-                        placeholder={DEFAULT_SEAL_CAPTION}
-                        maxLength={46}
-                        className="w-full h-11 px-3.5 rounded-xl border border-purple-200/90 bg-white/88 text-sm text-[#2e1e4b] placeholder:text-purple-400 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-300/40"
-                      />
-                    </div>
+                        {activeUserAccount && !creatingNew ? (
+                          <>
+                            <Check className="w-4 h-4 shrink-0" />
+                            <span>Lưu &amp; Ghé Tiệm Mua Bánh</span>
+                          </>
+                        ) : (
+                          <>
+                            <LogIn className="w-4 h-4 shrink-0" />
+                            <span>Ghé Tiệm Mua Bánh · Lưu Thiết Bị</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="submit"
-                      className="flex-1 min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500 hover:from-violet-600 hover:via-purple-600 hover:to-pink-600 text-white text-sm font-bold shadow-md shadow-purple-400/30 inline-flex items-center justify-center gap-2 cursor-pointer transition-all whitespace-nowrap"
-                    >
-                      {activeUserAccount && !creatingNew ? (
-                        <>
-                          <Check className="w-4 h-4 shrink-0" />
-                          <span>Lưu &amp; Ghé Tiệm Mua Bánh</span>
-                        </>
-                      ) : (
-                        <>
-                          <LogIn className="w-4 h-4 shrink-0" />
-                          <span>Ghé Tiệm Mua Bánh · Lưu Thiết Bị</span>
-                        </>
+                  {(isAdmin || activeUserAccount) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {isAdmin && (
+                        <button
+                          type="submit"
+                          className="flex-1 min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500 hover:from-violet-600 hover:via-purple-600 hover:to-pink-600 text-white text-sm font-bold shadow-md shadow-purple-400/30 inline-flex items-center justify-center gap-2 cursor-pointer transition-all whitespace-nowrap"
+                        >
+                          {activeUserAccount && !creatingNew ? (
+                            <>
+                              <Check className="w-4 h-4 shrink-0" />
+                              <span>Lưu &amp; Ghé Tiệm Mua Bánh</span>
+                            </>
+                          ) : (
+                            <>
+                              <LogIn className="w-4 h-4 shrink-0" />
+                              <span>Ghé Tiệm Mua Bánh · Lưu Thiết Bị</span>
+                            </>
+                          )}
+                        </button>
                       )}
-                    </button>
 
-                    {activeUserAccount && !creatingNew && (
-                      <button
-                        type="button"
-                        onClick={logoutDeviceAccount}
-                        className="min-h-[44px] px-4 rounded-xl border border-purple-200 bg-white/88 hover:bg-white text-[#4c1d95] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-                      >
-                        <LogOut className="w-3.5 h-3.5 shrink-0" />
-                        <span>Đăng xuất</span>
-                      </button>
-                    )}
+                      {activeUserAccount && !creatingNew && (
+                        <button
+                          type="button"
+                          onClick={logoutDeviceAccount}
+                          className={`min-h-[44px] px-4 rounded-xl border border-purple-200 bg-white/88 hover:bg-white text-[#4c1d95] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                            !isAdmin ? 'w-full sm:w-auto' : ''
+                          }`}
+                        >
+                          <LogOut className="w-3.5 h-3.5 shrink-0" />
+                          <span>Đăng xuất</span>
+                        </button>
+                      )}
 
-                    {creatingNew && activeUserAccount && (
-                      <button
-                        type="button"
-                        onClick={() => setCreatingNew(false)}
-                        className="min-h-[44px] px-4 rounded-xl border border-purple-200 bg-white/88 hover:bg-white text-[#4c1d95] text-xs font-bold cursor-pointer whitespace-nowrap"
-                      >
-                        Quay lại hồ sơ
-                      </button>
-                    )}
-                  </div>
+                      {creatingNew && activeUserAccount && (
+                        <button
+                          type="button"
+                          onClick={() => setCreatingNew(false)}
+                          className={`min-h-[44px] px-4 rounded-xl border border-purple-200 bg-white/88 hover:bg-white text-[#4c1d95] text-xs font-bold cursor-pointer whitespace-nowrap ${
+                            !isAdmin ? 'w-full sm:w-auto' : ''
+                          }`}
+                        >
+                          Quay lại hồ sơ
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </form>
 
                 {/* Saved Device Accounts List */}

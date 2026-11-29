@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -41,13 +41,19 @@ import {
   MEMORY_BADGES,
   type MemoryBadgeCategory,
 } from '../../data/memoryBadgesData';
+const CozyPastelFeatures = React.lazy(() =>
+  import('../dreamnight/CozyPastelFeatures').then((m) => ({ default: m.CozyPastelFeatures }))
+);
+const CreepyCuteFeatures = React.lazy(() =>
+  import('../dreamnight/CreepyCuteFeatures').then((m) => ({ default: m.CreepyCuteFeatures }))
+);
 
 interface PlushieTownViewProps {
   location: EntertainmentLocation;
   HeaderBar: React.ReactNode;
 }
 
-type PlushieTab = 'locations' | 'residents' | 'notebook' | 'badges';
+type PlushieTab = 'locations' | 'residents' | 'notebook' | 'badges' | 'music-box' | 'haunted-claw';
 type RarityFilter = 'all' | 'Huyền Thoại' | 'Sử Thi' | 'Hiếm' | 'Thường';
 type StatusFilter = 'all' | 'unlocked' | 'locked' | 'favorite';
 type BadgeFilterMode = 'all' | 'unlocked' | 'locked' | MemoryBadgeCategory;
@@ -615,8 +621,8 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
           </div>
         </div>
 
-        {/* 4 Main Navigation Tabs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+        {/* 6 Main Navigation Tabs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
           <button
             type="button"
             onClick={() => {
@@ -681,8 +687,37 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
               🏅 Huy Hiệu Kỷ Niệm ({unlockedMemoryBadgeCount}/{MEMORY_BADGES.length})
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('music-box')}
+            className={`h-11 px-4 rounded-2xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+              activeTab === 'music-box'
+                ? 'bakery-btn-primary border-transparent shadow-sm'
+                : 'bg-white/85 dark:bg-zinc-900/75 border-[var(--tbgm-border)] hover:border-rose-300'
+            }`}
+          >
+            <span className="truncate">🎵 Tủ Kính Hộp Nhạc Gấu Bông</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('haunted-claw')}
+            className={`h-11 px-4 rounded-2xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+              activeTab === 'haunted-claw'
+                ? 'bg-gradient-to-r from-purple-700 to-rose-600 text-white border-transparent shadow-sm'
+                : 'bg-white/85 dark:bg-zinc-900/75 border-[var(--tbgm-border)] hover:border-purple-400'
+            }`}
+          >
+            <span className="truncate">🪝 Máy Gắp Gấu Bông Bị Ám</span>
+          </button>
         </div>
       </section>
+
+      <Suspense fallback={null}>
+        {activeTab === 'music-box' && <CozyPastelFeatures activeId="music-box" />}
+        {activeTab === 'haunted-claw' && <CreepyCuteFeatures activeId="haunted-claw" />}
+      </Suspense>
 
       {/* ========================================================================
           TAB 1: 16 ĐỊA ĐIỂM NGỌT NGÀO ĐÁNG YÊU TRONG THỊ TRẤN THÚ NHỒI BÔNG

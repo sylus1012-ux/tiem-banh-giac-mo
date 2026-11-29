@@ -1,0 +1,275 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Reusable Hardened Primitives (Expression-Budget Optimized)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        (request.auth.token.email == 'sylus1012@gmail.com' ||
+          request.auth.token.email.lower() == 'sylus1012@gmail.com');
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidScoreVal(v) {
+      return v is number && v >= 0 && v <= 999999999999;
+    }
+
+    // Strict 3-key map check: size() == 3 + validating week/month/all forbids missing or shadow keys
+    function isValidScoreTriple(t) {
+      return t is map &&
+        t.size() == 3 &&
+        isValidScoreVal(t.week) &&
+        isValidScoreVal(t.month) &&
+        isValidScoreVal(t.all);
+    }
+
+    // Strict 8-key map check: size() == 8 + validating all 8 category keys forbids missing or shadow keys
+    function isValidScoresMap(s) {
+      return s is map &&
+        s.size() == 8 &&
+        isValidScoreTriple(s.visits) &&
+        s.visits.all >= 1 &&
+        isValidScoreTriple(s.quests) &&
+        isValidScoreTriple(s.dream_bank) &&
+        isValidScoreTriple(s.avatar_frames) &&
+        isValidScoreTriple(s.pokemon) &&
+        isValidScoreTriple(s.spirits) &&
+        isValidScoreTriple(s.farm) &&
+        isValidScoreTriple(s.fishing);
+    }
+
+    // Strict 3-key map check for Moonlight Bank currencies
+    function isValidBankCurrencies(b) {
+      return b is map &&
+        b.size() == 3 &&
+        isValidScoreVal(b.dream) &&
+        isValidScoreVal(b.candy) &&
+        isValidScoreVal(b.star);
+    }
+
+    function isValidTitlesList(t) {
+      return t is list &&
+        t.size() >= 1 &&
+        t.size() <= 2 &&
+        t[0] is string &&
+        t[0].size() >= 1 &&
+        t[0].size() <= 80 &&
+        (t.size() == 1 || (t[1] is string && t[1].size() >= 1 && t[1].size() <= 80));
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'createdAt']) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == uid &&
+        data.role is string &&
+        (data.role == 'owner' || data.role == 'admin') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHallOfFameVisitor(data, visitorId) {
+      let vid = data.visitorId;
+      let role = data.role;
+      let frame = data.frameId;
+      return data.keys().hasAll([
+          'visitorId',
+          'role',
+          'isPublic',
+          'name',
+          'avatarUrl',
+          'avatarEmoji',
+          'frameId',
+          'level',
+          'subtitle',
+          'titles',
+          'scores',
+          'bankCurrencies',
+          'weekKey',
+          'monthKey',
+          'firstVisitedAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'visitorId',
+          'role',
+          'isPublic',
+          'name',
+          'avatarUrl',
+          'avatarEmoji',
+          'frameId',
+          'level',
+          'subtitle',
+          'titles',
+          'scores',
+          'bankCurrencies',
+          'weekKey',
+          'monthKey',
+          'firstVisitedAt',
+          'updatedAt'
+        ]) &&
+        vid is string &&
+        vid.size() >= 10 &&
+        vid.size() <= 64 &&
+        vid == visitorId &&
+        role is string &&
+        ((vid == 'owner-bakery' && role == 'owner') ||
+          (vid != 'owner-bakery' && role == 'guest')) &&
+        data.isPublic is bool &&
+        data.isPublic == true &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 40 &&
+        data.avatarUrl is string &&
+        data.avatarUrl.size() <= 50000 &&
+        data.avatarEmoji is string &&
+        data.avatarEmoji.size() >= 1 &&
+        data.avatarEmoji.size() <= 16 &&
+        frame is string &&
+        frame.size() <= 80 &&
+        (frame == '' || frame.matches('^[a-zA-Z0-9_\\-]+$')) &&
+        data.level is number &&
+        data.level >= 1 &&
+        data.level <= 999999 &&
+        data.subtitle is string &&
+        data.subtitle.size() <= 60 &&
+        isValidTitlesList(data.titles) &&
+        isValidScoresMap(data.scores) &&
+        isValidBankCurrencies(data.bankCurrencies) &&
+        data.weekKey is string &&
+        data.weekKey.size() <= 10 &&
+        data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
+        data.monthKey is string &&
+        data.monthKey.size() <= 10 &&
+        data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.firstVisitedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /admins/{uid}
+    // Strictly isolated admin role lookup table
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedOwner());
+      allow list: if isBootstrappedOwner() && resource.data.role in ['owner', 'admin'];
+      allow create: if isBootstrappedOwner() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().createdAt == request.time;
+      allow update: if isBootstrappedOwner() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role']);
+      allow delete: if isBootstrappedOwner() && isValidId(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /hall_of_fame_visitors/{visitorId}
+    // Public non-PII Hall of Fame cards for the Bakery Owner & all web guests
+    // -------------------------------------------------------------------------
+    match /hall_of_fame_visitors/{visitorId} {
+      allow get: if isValidId(visitorId) && (resource == null || existing().isPublic == true);
+      allow list: if resource.data.isPublic == true;
+
+      allow create: if isValidId(visitorId) &&
+        isValidHallOfFameVisitor(incoming(), visitorId) &&
+        incoming().firstVisitedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Verified Owner/Admin may create the exclusive owner-bakery record
+          (isAdmin() && visitorId == 'owner-bakery' && incoming().role == 'owner') ||
+          // Tier 2: Public web visitors auto-register their own guest-... card (never owner)
+          (visitorId.matches('^guest-[a-zA-Z0-9_\\-]{4,56}$') && incoming().role == 'guest')
+        );
+
+      allow update: if isValidId(visitorId) &&
+        isValidHallOfFameVisitor(incoming(), visitorId) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().firstVisitedAt == existing().firstVisitedAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Verified Owner/Admin can update owner-bakery or moderate guest cards
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'avatarUrl',
+              'avatarEmoji',
+              'frameId',
+              'level',
+              'subtitle',
+              'titles',
+              'scores',
+              'bankCurrencies',
+              'weekKey',
+              'monthKey',
+              'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Guest profile/stats sync on their own guest-... card (immutable role & identity)
+          (
+            visitorId.matches('^guest-[a-zA-Z0-9_\\-]{4,56}$') &&
+            existing().role == 'guest' &&
+            incoming().role == 'guest' &&
+            incoming().isPublic == existing().isPublic &&
+            incoming().level >= existing().level &&
+            incoming().scores.visits.all >= existing().scores.visits.all &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'avatarUrl',
+              'avatarEmoji',
+              'frameId',
+              'level',
+              'subtitle',
+              'titles',
+              'scores',
+              'bankCurrencies',
+              'weekKey',
+              'monthKey',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(visitorId);
+    }
+  }
+}

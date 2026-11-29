@@ -1625,8 +1625,6 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
   // ============================================================================
   // VIEW 1: PHỐ ẨM THỰC — 21 SMALL FRAMED SHOP MAP TILES (FARM-PLOT GRID STYLE)
   // ============================================================================
-  const activeCurrencySummary = getActiveCurrencySummary();
-
   return (
     <div className="space-y-5 pb-10">
       {HeaderBar}

@@ -875,6 +875,71 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
   }
 }
 
+interface PendingDebouncedWrite {
+  timer: number;
+  value: unknown;
+  resolvers: Array<() => void>;
+}
+
+const pendingDebouncedWrites = new Map<string, PendingDebouncedWrite>();
+let debouncedFlushListenersRegistered = false;
+
+function flushAllDebouncedIdbWrites(): void {
+  if (pendingDebouncedWrites.size === 0) return;
+  const entries = Array.from(pendingDebouncedWrites.entries());
+  pendingDebouncedWrites.clear();
+  for (const [key, pending] of entries) {
+    window.clearTimeout(pending.timer);
+    void idbSet(key, pending.value).finally(() => {
+      pending.resolvers.forEach((resolve) => resolve());
+    });
+  }
+}
+
+function ensureDebouncedFlushListeners(): void {
+  if (debouncedFlushListenersRegistered || typeof window === 'undefined') return;
+  debouncedFlushListenersRegistered = true;
+  window.addEventListener('pagehide', flushAllDebouncedIdbWrites);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushAllDebouncedIdbWrites();
+    }
+  });
+}
+
+function scheduleDebouncedIdbWrite<T>(
+  key: string,
+  value: T,
+  delayMs = 320
+): Promise<void> {
+  if (typeof window === 'undefined') {
+    return idbSet(key, value);
+  }
+  ensureDebouncedFlushListeners();
+
+  return new Promise<void>((resolve) => {
+    const existing = pendingDebouncedWrites.get(key);
+    const resolvers = existing ? [...existing.resolvers, resolve] : [resolve];
+    if (existing) {
+      window.clearTimeout(existing.timer);
+    }
+    const timer = window.setTimeout(() => {
+      const current = pendingDebouncedWrites.get(key);
+      if (!current) return;
+      pendingDebouncedWrites.delete(key);
+      void idbSet(key, current.value).finally(() => {
+        current.resolvers.forEach((done) => done());
+      });
+    }, delayMs);
+
+    pendingDebouncedWrites.set(key, {
+      timer,
+      value,
+      resolvers,
+    });
+  });
+}
+
 async function idbSetMany(entries: Array<[string, unknown]>): Promise<void> {
   if (entries.length === 0) return;
   entries.forEach(([key, value]) => {
@@ -1061,55 +1126,60 @@ export function normalizeEntertainmentState(
     };
   }
 
-  const defaultCandyF = defaults.candyBalances?.F ?? 10000000;
+  const defaultCandyF = defaults.candyBalances?.F ?? 0;
   const legacyF =
     typeof raw.secondaryHeartCoins === 'number' && Number.isFinite(raw.secondaryHeartCoins)
-      ? raw.secondaryHeartCoins
+      ? Math.max(0, Math.floor(raw.secondaryHeartCoins))
       : defaultCandyF;
 
-  let mergedCandyBalances: NonNullable<EntertainmentState['candyBalances']> = {
+  const rawCandyBalances =
+    raw.candyBalances && typeof raw.candyBalances === 'object' ? raw.candyBalances : {};
+  const mergedCandyBalances: NonNullable<EntertainmentState['candyBalances']> = {
     ...(defaults.candyBalances || {}),
     F: legacyF,
-    ...(raw.candyBalances && typeof raw.candyBalances === 'object' ? raw.candyBalances : {}),
+    ...Object.fromEntries(
+      Object.entries(rawCandyBalances).map(([k, v]) => [
+        k,
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0,
+      ])
+    ),
   };
 
-  const totalCandySum = Object.values(mergedCandyBalances).reduce(
-    (sum, v) => sum + (typeof v === 'number' && Number.isFinite(v) ? v : 0),
-    0
-  );
-  if (totalCandySum < 15850000 && defaults.candyBalances) {
-    mergedCandyBalances = { ...defaults.candyBalances };
-  }
-
-  const mergedStarBalances = {
+  const rawStarBalances =
+    raw.starBalances && typeof raw.starBalances === 'object' ? raw.starBalances : {};
+  const mergedStarBalances: NonNullable<EntertainmentState['starBalances']> = {
     ...(defaults.starBalances || {}),
-    ...(raw.starBalances && typeof raw.starBalances === 'object' ? raw.starBalances : {}),
+    ...Object.fromEntries(
+      Object.entries(rawStarBalances).map(([k, v]) => [
+        k,
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0,
+      ])
+    ),
   };
 
-  let mergedDreamBalances: NonNullable<EntertainmentState['dreamBalances']> = {
+  const rawDreamBalances =
+    raw.dreamBalances && typeof raw.dreamBalances === 'object' ? raw.dreamBalances : {};
+  const mergedDreamBalances: NonNullable<EntertainmentState['dreamBalances']> = {
     ...(defaults.dreamBalances || {}),
     A:
       typeof raw.coins === 'number' && Number.isFinite(raw.coins)
-        ? raw.coins
-        : defaults.coins,
+        ? Math.max(0, Math.floor(raw.coins))
+        : (defaults.coins ?? 0),
     S:
       typeof raw.konpeitoS === 'number' && Number.isFinite(raw.konpeitoS)
-        ? raw.konpeitoS
-        : (defaults.konpeitoS ?? 55000000),
+        ? Math.max(0, Math.floor(raw.konpeitoS))
+        : (defaults.konpeitoS ?? 0),
     'S+':
       typeof raw.konpeitoSPlus === 'number' && Number.isFinite(raw.konpeitoSPlus)
-        ? raw.konpeitoSPlus
-        : (defaults.konpeitoSPlus ?? 45000000),
-    ...(raw.dreamBalances && typeof raw.dreamBalances === 'object' ? raw.dreamBalances : {}),
+        ? Math.max(0, Math.floor(raw.konpeitoSPlus))
+        : (defaults.konpeitoSPlus ?? 0),
+    ...Object.fromEntries(
+      Object.entries(rawDreamBalances).map(([k, v]) => [
+        k,
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0,
+      ])
+    ),
   };
-
-  const totalDreamSum = Object.values(mergedDreamBalances).reduce(
-    (sum, v) => sum + (typeof v === 'number' && Number.isFinite(v) ? v : 0),
-    0
-  );
-  if (totalDreamSum < 1000000000 && defaults.dreamBalances) {
-    mergedDreamBalances = { ...defaults.dreamBalances };
-  }
 
   const baseKonpeitoColors = defaults.konpeitoTierColors || {};
   const isLegacy3Tier = !raw.dreamBalances;
@@ -1273,13 +1343,15 @@ export function normalizeEntertainmentState(
     checkedDays: normalizedCheckedDays,
     checkedDaysByMonth: sanitizedByMonth,
     checkInStreak: resolvedCheckInStreak,
-    coins: mergedDreamBalances.A ?? defaults.coins,
-    konpeitoS: mergedDreamBalances.S ?? (defaults.konpeitoS ?? 20),
-    konpeitoSPlus: mergedDreamBalances['S+'] ?? (defaults.konpeitoSPlus ?? 5),
+    coins: mergedDreamBalances.A ?? 0,
+    konpeitoS: mergedDreamBalances.S ?? 0,
+    konpeitoSPlus: mergedDreamBalances['S+'] ?? 0,
     dreamBalances: mergedDreamBalances,
-    secondaryHeartCoins: mergedCandyBalances.F,
+    secondaryHeartCoins: mergedCandyBalances.F ?? 0,
     candyBalances: mergedCandyBalances,
     starBalances: mergedStarBalances,
+    guestCurrenciesZeroedV2:
+      typeof raw.guestCurrenciesZeroedV2 === 'boolean' ? raw.guestCurrenciesZeroedV2 : false,
     konpeitoTierColors: mergedKonpeitoColors,
     candyTierColors: {
       ...(defaults.candyTierColors || {}),
@@ -1746,9 +1818,10 @@ export const dbService = {
   saveChats: (data: ChatSession[]) => idbSet('chats', data),
   saveSettings: (data: AppSettings) => {
     writeThemeVault(data, data.themeVaultUpdatedAt);
-    return idbSet('settings', data);
+    return scheduleDebouncedIdbWrite('settings', data, 320);
   },
-  saveEntertainment: (data: EntertainmentState) => idbSet('entertainment', data),
+  saveEntertainment: (data: EntertainmentState) =>
+    scheduleDebouncedIdbWrite('entertainment', data, 360),
   saveBackups: (data: BackupSnapshot[]) => idbSet('backups', data),
 
   saveEditorDraft: (draft: Character | null) => idbSet('editor_draft', draft),

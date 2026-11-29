@@ -10,15 +10,19 @@ import {
   History,
   Link2,
   Loader2,
+  Moon,
   RotateCcw,
   Save,
   Sparkles,
   Star,
+  Sun,
   Trash2,
   Wand2,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import { MagicOvenLoader } from '../components/MagicOvenLoader';
+import { useDreamNightState } from '../utils/dreamNightStore';
 import {
   buildFullCharacterPrompt,
   characterHasTag,
@@ -104,6 +108,12 @@ export const CharacterDetailPage: React.FC = () => {
   const [editingNote, setEditingNote] = useState(false);
   const [editingGgaiLinks, setEditingGgaiLinks] = useState(false);
   const [draftGgaiLinks, setDraftGgaiLinks] = useState<GgaiRoleLinks>({});
+  const [dreamNightState, updateDreamNightState] = useDreamNightState();
+  const [darkPersonaFlipped, setDarkPersonaFlipped] = useState(false);
+  const [editingDarkLore, setEditingDarkLore] = useState(false);
+  const [darkTitleDraft, setDarkTitleDraft] = useState('');
+  const [darkQuoteDraft, setDarkQuoteDraft] = useState('');
+  const [darkLoreDraft, setDarkLoreDraft] = useState('');
 
   // Gemini AI 'Gợi ý ý tưởng' (Personality & Mini-Lore based on character tags)
   const [showIdeaPanel, setShowIdeaPanel] = useState(false);
@@ -120,6 +130,8 @@ export const CharacterDetailPage: React.FC = () => {
   useEffect(() => {
     setTab(char?.charMode === 'open_world' || isNpOrAudioChar(char) ? 'world' : 'profile');
     setEditingGgaiLinks(false);
+    setDarkPersonaFlipped(false);
+    setEditingDarkLore(false);
     setShowIdeaPanel(false);
     setIdeaError(null);
     setGeneratedIdea(null);
@@ -496,12 +508,14 @@ export const CharacterDetailPage: React.FC = () => {
             </div>
           )}
 
-          {ideaLoading && !generatedIdea && (
-            <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20 text-center space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin text-[var(--tbgm-primary)] mx-auto" />
-              <p className="text-xs font-bold text-[var(--tbgm-muted)]">
-                Gemini AI đang phân tích tổ hợp tag ({char.tags.join(', ') || char.genre}) để sáng tác mô tả tính cách và câu chuyện nhỏ (lore)...
-              </p>
+          {ideaLoading && (
+            <div className="py-2">
+              <MagicOvenLoader
+                variant="compact"
+                title="Lò Nướng Ý Tưởng Phép Thuật"
+                message={`Đang nướng tính cách & câu chuyện cho ${char.name}...`}
+                subtitle={`Phân tích tổ hợp tag (${char.tags.slice(0, 4).join(', ') || char.genre}) để dệt nên chiều sâu nhân vật...`}
+              />
             </div>
           )}
 
@@ -836,23 +850,174 @@ export const CharacterDetailPage: React.FC = () => {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT STICKY PORTRAIT PANEL */}
+        {/* LEFT STICKY PORTRAIT PANEL (with 3D Sweet vs. Dark Persona Flip) */}
         <aside className="lg:col-span-4 bakery-card rounded-3xl overflow-hidden lg:sticky lg:top-20">
-          <div className="aspect-[4/4] w-full bg-rose-100/70 dark:bg-rose-950/40 overflow-hidden relative">
-            {char.avatar ? (
-              <img
-                src={char.avatar}
-                alt={char.name}
-                referrerPolicy="no-referrer"
-                style={{ objectPosition: char.avatarPosition || 'center top' }}
-                className={`w-full h-full object-${char.avatarFit || 'cover'}`}
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center">
-                <span className="text-6xl">{char.emoji || '🧁'}</span>
-              </div>
-            )}
-          </div>
+          {(() => {
+            const customDark = dreamNightState.darkPersonas[char.id];
+            const darkTitle = customDark?.title || `${char.name} · Bóng Đêm Nửa Đêm`;
+            const darkQuote =
+              customDark?.quote ||
+              `“Sau 00:00, khi ánh đèn tiệm bánh tắt hết, chỉ còn mình ta nhớ rõ mọi bí mật của ngươi...”`;
+            const darkLore =
+              customDark?.lore ||
+              `Phiên bản hắc hóa ẩn giấu sau nụ cười ngọt ngào của ${char.name}${char.world ? ` tại ${char.world}` : ''}. Bề ngoài dịu dàng như kem vani, nhưng trong đêm khuya lại mang một trái tim chiếm hữu và đầy bí ẩn.`;
+
+            return (
+              <>
+                <div className="aspect-[4/4] w-full tbgm-flip-scene relative">
+                  <div className={`tbgm-flip-card w-full h-full ${darkPersonaFlipped ? 'is-flipped' : ''}`}>
+                    {/* FRONT FACE: Sweet Normal Portrait */}
+                    <div className="tbgm-flip-face w-full h-full bg-rose-100/70 dark:bg-rose-950/40 overflow-hidden">
+                      {char.avatar ? (
+                        <img
+                          src={char.avatar}
+                          alt={char.name}
+                          referrerPolicy="no-referrer"
+                          style={{ objectPosition: char.avatarPosition || 'center top' }}
+                          className={`w-full h-full object-${char.avatarFit || 'cover'}`}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center">
+                          <span className="text-6xl">{char.emoji || '🧁'}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* BACK FACE: Dark Persona Gothic Lore */}
+                    <div className="tbgm-flip-face tbgm-flip-face-back w-full h-full bg-gradient-to-br from-[#160722] via-[#2a0c38] to-[#120418] text-purple-100 p-5 flex flex-col justify-between overflow-y-auto border-b border-fuchsia-500/40">
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-14 rounded-2xl overflow-hidden border border-fuchsia-400/50 bg-black/50 shrink-0 flex items-center justify-center">
+                          {char.avatar ? (
+                            <img
+                              src={char.avatar}
+                              alt={`${char.name} dark`}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover grayscale contrast-125 brightness-90"
+                            />
+                          ) : (
+                            <span className="text-2xl">🥀</span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-fuchsia-300">
+                            Nhân Cách Thứ Hai · 00:00
+                          </div>
+                          <div className="font-display font-extrabold text-sm sm:text-base text-white leading-snug line-clamp-2">
+                            {darkTitle}
+                          </div>
+                        </div>
+                      </div>
+
+                      <blockquote className="my-3 px-3 py-2.5 rounded-2xl bg-black/40 border border-fuchsia-500/35 text-xs italic text-rose-200 leading-relaxed">
+                        {darkQuote}
+                      </blockquote>
+
+                      <div className="space-y-2">
+                        <p className="text-xs text-purple-100/90 leading-relaxed line-clamp-5">
+                          {darkLore}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDarkTitleDraft(customDark?.title || darkTitle);
+                            setDarkQuoteDraft(customDark?.quote || darkQuote);
+                            setDarkLoreDraft(customDark?.lore || darkLore);
+                            setEditingDarkLore((prev) => !prev);
+                          }}
+                          className="text-[11px] font-bold text-fuchsia-300 hover:text-fuchsia-200 underline underline-offset-2 cursor-pointer"
+                        >
+                          {editingDarkLore ? 'Đóng chỉnh sửa Dark Lore' : '✏️ Viết / Chỉnh sửa Dark Lore ngay'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {editingDarkLore && (
+                  <div className="mx-4 mt-3 p-3 rounded-2xl bg-[#1b0829] text-purple-100 border border-fuchsia-500/45 space-y-2">
+                    <div className="text-[11px] font-extrabold text-fuchsia-300">
+                      🌙 Chỉnh sửa Nhân Cách Thứ Hai ({char.name})
+                    </div>
+                    <input
+                      type="text"
+                      value={darkTitleDraft}
+                      onChange={(e) => setDarkTitleDraft(e.target.value)}
+                      placeholder="Danh hiệu hắc hóa..."
+                      className="w-full h-8 px-2.5 rounded-lg bg-black/45 border border-purple-500/40 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={darkQuoteDraft}
+                      onChange={(e) => setDarkQuoteDraft(e.target.value)}
+                      placeholder="Câu thoại nửa đêm..."
+                      className="w-full h-8 px-2.5 rounded-lg bg-black/45 border border-purple-500/40 text-xs text-white"
+                    />
+                    <textarea
+                      rows={3}
+                      value={darkLoreDraft}
+                      onChange={(e) => setDarkLoreDraft(e.target.value)}
+                      placeholder="Cốt truyện bí mật ẩn sau nụ cười..."
+                      className="w-full p-2 rounded-lg bg-black/45 border border-purple-500/40 text-xs text-white resize-none"
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingDarkLore(false)}
+                        className="h-7 px-2.5 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-white/20 cursor-pointer"
+                      >
+                        Huỷ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateDreamNightState((prev) => ({
+                            ...prev,
+                            darkPersonas: {
+                              ...prev.darkPersonas,
+                              [char.id]: {
+                                title: darkTitleDraft.trim() || undefined,
+                                quote: darkQuoteDraft.trim() || undefined,
+                                lore: darkLoreDraft.trim() || undefined,
+                              },
+                            },
+                          }));
+                          setEditingDarkLore(false);
+                          pushToast(`🌙 Đã lưu Nhân Cách Thứ Hai cho ${char.name}!`, 'sparkle');
+                        }}
+                        className="h-7 px-3 rounded-lg text-[11px] font-extrabold bg-fuchsia-600 hover:bg-fuchsia-500 text-white cursor-pointer"
+                      >
+                        Lưu Dark Lore
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="px-4 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setDarkPersonaFlipped((prev) => !prev)}
+                    className={`w-full h-9 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      darkPersonaFlipped
+                        ? 'bg-amber-100 text-amber-950 border border-amber-300 hover:bg-amber-200'
+                        : 'bg-[#250b36] text-fuchsia-100 border border-fuchsia-500/45 hover:bg-[#34114c]'
+                    }`}
+                  >
+                    {darkPersonaFlipped ? (
+                      <>
+                        <Sun className="w-3.5 h-3.5" />
+                        <span>Trở Về Mặt Ngọt Ngào</span>
+                      </>
+                    ) : (
+                      <>
+                        <Moon className="w-3.5 h-3.5 text-fuchsia-300" />
+                        <span>Lật Thẻ Nhân Cách Thứ Hai (3D)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
+            );
+          })()}
 
           <div className="p-5 space-y-4">
             <div>

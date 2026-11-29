@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted admin account record granting Bakery Owner permissions in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"],
+          "description": "Administrative role level."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "HallOfFameVisitor": {
+      "title": "HallOfFameVisitor",
+      "description": "Permanent public Hall of Fame (Sảnh Vinh Danh) visitor profile and 8-category ranking scores. Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "visitorId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "pattern": "^(owner-bakery|guest-[a-zA-Z0-9_\\-]{4,56})$",
+          "description": "Stable unique visitor identifier (owner-bakery or guest-...)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "guest"],
+          "description": "Role badge for Hall of Fame display."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Explicit public leaderboard visibility flag (must be true)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public display nickname shown on the framed leaderboard card."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Optional public asset path, HTTPS URL, or small compressed WebP/JPEG data URL thumbnail."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "description": "Fallback emoji icon."
+        },
+        "frameId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Equipped avatar frame ID or Con Dấu ring ID (empty string if none)."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Visitor entertainment level (1 to 999999)."
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Short public role subtitle."
+        },
+        "titles": {
+          "type": "array",
+          "description": "Up to 2 bakery badge titles displayed on the card."
+        },
+        "scores": {
+          "type": "object",
+          "description": "8-category score map (visits, quests, dream_bank, avatar_frames, pokemon, spirits, farm, fishing), each containing integer { week, month, all }."
+        },
+        "bankCurrencies": {
+          "type": "object",
+          "description": "Moonlight Bank currency breakdown { dream, candy, star }."
+        },
+        "weekKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-W[0-9]{2}$",
+          "description": "ISO week key for weekly ranking comparison."
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Year-month key for monthly ranking comparison."
+        },
+        "firstVisitedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of the visitor's first recorded visit."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest synced stats update."
+        }
+      },
+      "required": [
+        "visitorId",
+        "role",
+        "isPublic",
+        "name",
+        "avatarUrl",
+        "avatarEmoji",
+        "frameId",
+        "level",
+        "subtitle",
+        "titles",
+        "scores",
+        "bankCurrencies",
+        "weekKey",
+        "monthKey",
+        "firstVisitedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted administrator lookup table (no public access)."
+    },
+    "/hall_of_fame_visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/HallOfFameVisitor" },
+      "description": "Permanent public Hall of Fame cards for the Bakery Owner and all web visitors."
+    }
+  }
+}

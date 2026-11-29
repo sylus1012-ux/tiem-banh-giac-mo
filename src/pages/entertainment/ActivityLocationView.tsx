@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Clock, Compass, Film, Fish, MapPin, Plus, RotateCcw, ShieldAlert, Shuffle, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock, Compass, Film, MapPin, Plus, RotateCcw, Shuffle, Sparkles, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import {
   computeFarmSweetness,
@@ -13,7 +13,6 @@ import {
   GEMSTONE_PONDS,
   getGardenSweetnessTier,
   getLocalDateKey,
-  MYSTERY_CASES,
   normalizeFarmPlots,
   QUIZ_QUESTIONS,
   rollQuestCandyCount,
@@ -36,6 +35,24 @@ const FoodStreetView = React.lazy(() =>
 const HorrorDetectiveCornerView = React.lazy(() =>
   import('./HorrorDetectiveCornerView').then((m) => ({ default: m.HorrorDetectiveCornerView }))
 );
+const HauntedCircusPanel = React.lazy(() =>
+  import('../../components/HauntedCircusPanel').then((m) => ({ default: m.HauntedCircusPanel }))
+);
+const CreepyCuteFeatures = React.lazy(() =>
+  import('../dreamnight/CreepyCuteFeatures').then((m) => ({ default: m.CreepyCuteFeatures }))
+);
+const ChickenSauceView = React.lazy(() =>
+  import('./ChickenSauceView').then((m) => ({ default: m.ChickenSauceView }))
+);
+const TwelveMinigamesView = React.lazy(() =>
+  import('./TwelveMinigamesView').then((m) => ({ default: m.TwelveMinigamesView }))
+);
+import { HauntedMusicArchiveBar } from '../../components/HauntedMusicArchiveBar';
+const HauntedStreetVaultBar = React.lazy(() =>
+  import('../../components/HauntedStreetVaultBar').then((m) => ({
+    default: m.HauntedStreetVaultBar,
+  }))
+);
 import {
   CandyIcon,
   DREAM_TIERS,
@@ -53,6 +70,11 @@ import {
   StarIcon,
 } from '../../components/KonpeitoIcon';
 import { triggerSweetHarvestEffect } from '../../utils/confetti';
+import {
+  getMsUntilNextMidnight,
+  isDailyResetLocation,
+  useDailyLocationReset,
+} from '../../utils/dailyReset';
 import { extractSafeYoutubeId } from '../../utils/helpers';
 import { GardenSeasonalStage } from '../../components/GardenSeasonalBackdrop';
 import { GardenSpiritStroll } from '../../components/GardenSpiritStroll';
@@ -228,10 +250,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   const [tarotUnlockFilter, setTarotUnlockFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [tarotPageIdx, setTarotPageIdx] = useState<number>(0);
   const [isShufflingTarot, setIsShufflingTarot] = useState<boolean>(false);
-
-  // Mystery state
-  const [activeCaseIdx, setActiveCaseIdx] = useState(0);
-  const [mysteryMsg, setMysteryMsg] = useState('');
+  const dailyReset = useDailyLocationReset(location.id);
 
   // Quiz state
   const [quizFeedback, setQuizFeedback] = useState<{ type: 'correct' | 'wrong'; text: string } | null>(null);
@@ -515,11 +534,35 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       const t = window.setInterval(() => setNowTick(Date.now()), 2000);
       return () => window.clearInterval(t);
     }
-    if (location.mode !== 'quiz' && location.mode !== 'tarot') return;
+    const needsMidnightWatch =
+      location.mode === 'quiz' ||
+      location.mode === 'tarot' ||
+      location.mode === 'casino' ||
+      isDailyResetLocation(location.id);
+    if (!needsMidnightWatch) return;
+
+    let midnightTimer = 0;
+    const scheduleMidnight = () => {
+      midnightTimer = window.setTimeout(() => {
+        setNowTick(Date.now());
+        scheduleMidnight();
+      }, getMsUntilNextMidnight(new Date()));
+    };
+    scheduleMidnight();
+
     // Only check date rollover every 30s; live 1s countdown is isolated inside MidnightCountdownText
     const t = window.setInterval(() => setNowTick(Date.now()), 30_000);
-    return () => window.clearInterval(t);
-  }, [location.mode, hasGrowingFarmPlot]);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setNowTick(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [location.mode, location.id, hasGrowingFarmPlot]);
 
   useEffect(() => {
     setSelectedForestSpotId(null);
@@ -582,6 +625,21 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     pushToast,
   ]);
 
+  // Automatically reset daily Tarot turns (Sáng · Chiều · Tối) at 00:00 local midnight
+  useEffect(() => {
+    if (location.mode !== 'tarot') return;
+    if (entertainment.tarotDate === localTodayKey) return;
+    const hadPreviousDate = Boolean(entertainment.tarotDate);
+    updateEntertainment((prev) => ({
+      ...prev,
+      tarotDate: localTodayKey,
+      tarotDrawsToday: [],
+    }));
+    if (hadPreviousDate) {
+      pushToast('🌙 Đã sang 00:00 ngày mới! 3 lượt rút bài Tarot (Sáng · Chiều · Tối) đã được làm mới!', 'sparkle');
+    }
+  }, [location.mode, localTodayKey, entertainment.tarotDate, updateEntertainment, pushToast]);
+
   const advanceToRandomQuiz = useCallback(
     (solvedIdsAfter: string[], prevQuestionId: string) => {
       if (autoNextTimerRef.current) {
@@ -629,7 +687,8 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
 
   // (Fishing 65ms cursor timer is isolated inside FishingCastWidget)
 
-  const isHorrorHeader = location.id === 'goc-kinh-di-trinh-tham';
+  const isHorrorHeader =
+    location.id === 'goc-kinh-di-trinh-tham' || location.id === 'rap-xiec-quy-am';
   const HeaderBar = (
     <div className={`flex items-start justify-between gap-3 ${isHorrorHeader ? 'tbgm-permanent-white text-white' : ''}`}>
       <div className="min-w-0">
@@ -675,7 +734,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // 1. SÒNG BẠC (INTERNAL KONPEITO ONLY, 15 PLAYS/DAY)
   // ============================================================================
   if (location.mode === 'casino') {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateKey(new Date(nowTick));
     const playsToday = entertainment.casinoDate === today ? entertainment.casinoPlaysToday : 0;
     const limit = 15;
     const symbols = ['🍓', '🧁', '🍒', '🌟', '🎀', '🍰'];
@@ -763,7 +822,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       <div className="space-y-6 pb-16">
         {HeaderBar}
         <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200">
-          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Giới hạn {playsToday}/{limit} lượt mỗi ngày. Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+) &amp; +150~200 Star (F → S+).
+          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Giới hạn {playsToday}/{limit} lượt mỗi ngày · Reset lúc 00:00 (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>). Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+) &amp; +150~200 Star (F → S+).
         </div>
 
         <div className="bakery-card rounded-3xl p-8 text-center max-w-xl mx-auto space-y-6">
@@ -930,8 +989,25 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                   <span>Sổ Tay Tarot ({totalTarotUnlocked}/{totalTarotCards.toLocaleString('vi-VN')})</span>
                 </button>
                 <span className="text-xs font-semibold text-[var(--tbgm-muted)]">
-                  Lượt hôm nay: {drawsToday.length}/3 phiên
+                  Lượt hôm nay: <span className="font-mono-num font-bold">{drawsToday.length}/3</span> phiên · Reset 00:00
                 </span>
+                {isAdmin && drawsToday.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateEntertainment((prev) => ({
+                        ...prev,
+                        tarotDate: todayKey,
+                        tarotDrawsToday: [],
+                      }));
+                      pushToast('Chủ Tiệm đã làm mới 3 lượt rút Tarot hôm nay! ✨', 'sparkle');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] hover:border-rose-400 cursor-pointer"
+                    title="Chủ Tiệm làm mới lượt Tarot ngay"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Reset ngay
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1300,6 +1376,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
             </div>
           </div>
         )}
+
+        {/* BÓI BÀI TAROT BÚP BÊ & BÁNH QUY ĐEN NỬA ĐÊM */}
+        <Suspense fallback={null}>
+          <CreepyCuteFeatures activeId="midnight-cookie" />
+        </Suspense>
       </div>
     );
   }
@@ -1341,6 +1422,48 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           }
         />
       </Suspense>
+    );
+  }
+
+  // ============================================================================
+  // 3B. RẠP XIẾC QUỶ ÁM (RESET 00:00 MỖI NGÀY + KHO NHẠC MA ÁM RANDOM)
+  // ============================================================================
+  if (location.mode === 'haunted-circus') {
+    return (
+      <div className="horror-corner-scope space-y-6 pb-16 tbgm-permanent-white text-white">
+        <div className="bakery-card rounded-3xl p-4 sm:p-5 border-2 border-amber-500/40 tbgm-permanent-white text-white shadow-xl">
+          {HeaderBar}
+        </div>
+
+        <Suspense fallback={null}>
+          <HauntedStreetVaultBar />
+        </Suspense>
+
+        <HauntedMusicArchiveBar
+          featureAccessKey={`circus-${location.id}`}
+          contextLabel="Rạp Xiếc Quỷ Ám"
+        />
+
+        <Suspense
+          fallback={
+            <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold tbgm-permanent-white text-white">
+              🎪 Đang kéo màn nhung Rạp Xiếc Quỷ Ám...
+            </div>
+          }
+        >
+          <HauntedCircusPanel
+            onRewardCircus={({ coins, exp, badge, toastText }) =>
+              rewardActivity({
+                locationId: location.id,
+                coins,
+                exp,
+                badge,
+                toastText,
+              })
+            }
+          />
+        </Suspense>
+      </div>
     );
   }
 
@@ -3320,6 +3443,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
             </div>
           ))}
         </div>
+
+        {/* RẠP CHIẾU BÓNG MA NHỎ (MÚA RỐI BÓNG NGỌT NGÀO PHA MA QUÁI) */}
+        <Suspense fallback={null}>
+          <CreepyCuteFeatures activeId="shadow-theater" />
+        </Suspense>
       </div>
     );
   }
@@ -3359,6 +3487,40 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   }
 
   // ============================================================================
+  // 7.4c. NẤU SỐT GÀ RÁN PHA LÊ XANH (PHỐ ẨM THỰC TRONG GÓC GIẢI TRÍ)
+  // ============================================================================
+  if (location.mode === 'chicken-sauce') {
+    return (
+      <Suspense
+        fallback={
+          <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold tbgm-permanent-black">
+            🍯 Đang mở Bếp Nấu Sốt Gà Rán...
+          </div>
+        }
+      >
+        <ChickenSauceView location={location} HeaderBar={HeaderBar} />
+      </Suspense>
+    );
+  }
+
+  // ============================================================================
+  // 7.4d. 12 MINIGAME GÓC GIẢI TRÍ (KHU MINIGAME MAY MẮN & TRÍ TUỆ)
+  // ============================================================================
+  if (location.mode === 'minigame-arcade') {
+    return (
+      <Suspense
+        fallback={
+          <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold tbgm-permanent-black">
+            🎮 Đang mở khu Minigame...
+          </div>
+        }
+      >
+        <TwelveMinigamesView location={location} HeaderBar={HeaderBar} />
+      </Suspense>
+    );
+  }
+
+  // ============================================================================
   // 7.5. FOREST MAP (12 SMALL SUB-LOCATIONS PER FOREST FEATURE)
   // ============================================================================
   const forestSpots: ForestSubLocation[] = FOREST_SUB_LOCATIONS.filter(
@@ -3371,10 +3533,22 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     const activeSpot = forestSpots.find((s) => s.id === selectedForestSpotId) || null;
 
     const runForestSpotActivity = (spot: ForestSubLocation, activityName: string) => {
+      if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
+        pushToast(
+          `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
+          'info'
+        );
+        return;
+      }
+
       const drop =
         location.dropPool.length > 0 && Math.random() > 0.25
           ? location.dropPool[Math.floor(Math.random() * location.dropPool.length)]
           : undefined;
+
+      if (dailyReset.hasDailyReset) {
+        dailyReset.recordTurnUsed();
+      }
 
       updateEntertainment((prev) => ({
         ...prev,
@@ -3403,9 +3577,42 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       ]);
     };
 
+    const dailyResetBanner = dailyReset.hasDailyReset ? (
+      <div className="bakery-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs border border-[var(--tbgm-border)]">
+        <div className="flex items-center gap-2 font-semibold text-[var(--tbgm-text)]">
+          <Clock className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
+          <span>
+            Lượt hôm nay:{' '}
+            <strong className="font-mono-num text-[var(--tbgm-primary)]">
+              {dailyReset.usedToday}/{dailyReset.dailyLimit}
+            </strong>{' '}
+            lượt
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-[var(--tbgm-muted)]">
+            Reset 00:00 · còn <strong className="font-mono-num text-[var(--tbgm-text)]"><MidnightCountdownText /></strong>
+          </span>
+          {isAdmin && dailyReset.usedToday > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                dailyReset.resetNow();
+                pushToast(`Chủ Tiệm đã làm mới lượt tại ${location.name}! ✨`, 'sparkle');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[var(--tbgm-border)] hover:border-rose-400 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" /> Reset ngay
+            </button>
+          )}
+        </div>
+      </div>
+    ) : null;
+
     return (
       <div className="space-y-6 pb-16">
         {HeaderBar}
+        {dailyResetBanner}
 
         {!activeSpot ? (
           <div className="space-y-5">
@@ -3579,6 +3786,14 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // 8. ALL OTHER LOCATIONS (Adventure / Foraging / Pet Academy / 6 Artisan Shops)
   // ============================================================================
   const runActivity = (activityName: string) => {
+    if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
+      pushToast(
+        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
+        'info'
+      );
+      return;
+    }
+
     const drop =
       location.dropPool.length > 0 && Math.random() > 0.3
         ? location.dropPool[Math.floor(Math.random() * location.dropPool.length)]
@@ -3590,6 +3805,10 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       'vuon-thu-cung',
       'san-choi-thu-cung',
     ].includes(location.id);
+
+    if (dailyReset.hasDailyReset) {
+      dailyReset.recordTurnUsed();
+    }
 
     const res = rewardActivity({
       locationId: location.id,
@@ -3614,6 +3833,38 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     <div className="space-y-6 pb-16">
       {HeaderBar}
 
+      {dailyReset.hasDailyReset && (
+        <div className="bakery-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs border border-[var(--tbgm-border)]">
+          <div className="flex items-center gap-2 font-semibold text-[var(--tbgm-text)]">
+            <Clock className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
+            <span>
+              Lượt hôm nay tại {location.name}:{' '}
+              <strong className="font-mono-num text-[var(--tbgm-primary)]">
+                {dailyReset.usedToday}/{dailyReset.dailyLimit}
+              </strong>{' '}
+              lượt
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-[var(--tbgm-muted)]">
+              Reset lúc 00:00 · còn <strong className="font-mono-num text-[var(--tbgm-text)]"><MidnightCountdownText /></strong>
+            </span>
+            {isAdmin && dailyReset.usedToday > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  dailyReset.resetNow();
+                  pushToast(`Chủ Tiệm đã làm mới lượt tại ${location.name}! ✨`, 'sparkle');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[var(--tbgm-border)] hover:border-rose-400 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" /> Reset ngay
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="bakery-card rounded-3xl p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -3627,13 +3878,20 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           </div>
         </div>
 
+        {dailyReset.hasDailyReset && dailyReset.remainingToday <= 0 && (
+          <div className="p-4 rounded-2xl bg-rose-50/85 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-center text-[var(--tbgm-text)]">
+            🌙 Bạn đã hoàn thành đủ {dailyReset.dailyLimit}/{dailyReset.dailyLimit} lượt hôm nay tại {location.name}! Lượt mới sẽ tự động mở lại lúc <strong className="text-[var(--tbgm-primary)]">00:00</strong> (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>).
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {location.activities.map((act) => (
             <button
               key={act}
               type="button"
+              disabled={dailyReset.hasDailyReset && dailyReset.remainingToday <= 0}
               onClick={() => runActivity(act)}
-              className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-rose-400 hover:-translate-y-0.5 transition-all text-left cursor-pointer"
+              className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-rose-400 hover:-translate-y-0.5 transition-all text-left cursor-pointer disabled:opacity-55 disabled:hover:translate-y-0 disabled:cursor-not-allowed"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-2xl">{location.emoji}</span>
@@ -3654,7 +3912,10 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
               </div>
               <div className="font-bold text-sm mt-2">{act}</div>
               <div className="text-[11px] text-[var(--tbgm-muted)] mt-1 inline-flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-amber-500" /> Nhấn để thực hiện ngay
+                <Sparkles className="w-3 h-3 text-amber-500" />{' '}
+                {dailyReset.hasDailyReset && dailyReset.remainingToday <= 0
+                  ? 'Chờ reset 00:00 ngày mới'
+                  : 'Nhấn để thực hiện ngay'}
               </div>
             </button>
           ))}

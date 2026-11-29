@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Edit3, ExternalLink, Folder, Image as ImageIcon, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import { runWithMagicOven } from '../components/MagicOvenLoader';
 import type { CustomCharImage } from '../types';
 
 export const CharacterImageVaultPage: React.FC = () => {
@@ -9,7 +10,6 @@ export const CharacterImageVaultPage: React.FC = () => {
     entertainment,
     isAdmin,
     pushToast,
-    openCharacterDetail,
     saveCustomCharImage,
     deleteCustomCharImage,
     setAdminModalOpen,
@@ -133,12 +133,21 @@ export const CharacterImageVaultPage: React.FC = () => {
     setFormOpen(true);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const res = event.target?.result as string;
+    try {
+      const res = await runWithMagicOven(
+        'Đang ủ phép xử lý ảnh cho Kho Ảnh Nhân Vật...',
+        () =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (event) => resolve(String(event.target?.result || ''));
+            reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh này.'));
+            reader.readAsDataURL(file);
+          }),
+        { minDurationMs: 600 }
+      );
       if (res) {
         setImageUrl(res);
         if (!title.trim()) {
@@ -146,8 +155,9 @@ export const CharacterImageVaultPage: React.FC = () => {
         }
         pushToast('Đã tải ảnh từ máy thành công! 🌸', 'sparkle');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Không thể đọc tệp ảnh này.', 'error');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {

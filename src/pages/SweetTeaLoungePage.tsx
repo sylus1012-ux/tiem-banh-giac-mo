@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -24,7 +24,25 @@ import {
 } from '../components/KonpeitoIcon';
 import { useBakery } from '../context/BakeryContext';
 
-type TeaLoungeTab = 'all' | 'fortune' | 'teabar' | 'guestbook' | 'stampcard' | 'recipes';
+const CozyPastelFeatures = React.lazy(() =>
+  import('./dreamnight/CozyPastelFeatures').then((m) => ({ default: m.CozyPastelFeatures }))
+);
+const CreepyCuteFeatures = React.lazy(() =>
+  import('./dreamnight/CreepyCuteFeatures').then((m) => ({ default: m.CreepyCuteFeatures }))
+);
+
+type TeaLoungeTab =
+  | 'all'
+  | 'fortune'
+  | 'teabar'
+  | 'guestbook'
+  | 'stampcard'
+  | 'recipes'
+  | 'bakery-orders'
+  | 'bedtime-corner'
+  | 'gothic-tea'
+  | 'midnight-cookie'
+  | 'shadow-oven';
 
 const MAX_DAILY_FORTUNES = 3;
 
@@ -828,12 +846,17 @@ export const SweetTeaLoungePage: React.FC = () => {
           {/* Filter Tabs */}
           <div className="mt-4 pt-3 border-t border-pink-300/60 flex flex-wrap items-center gap-1.5">
             {[
-              { id: 'all', label: '✨ Tất cả 5 tính năng' },
+              { id: 'all', label: '✨ Tất cả 10 tính năng' },
               { id: 'fortune', label: `🥠 Bánh Cầu Phúc (${todayFortuneCount}/${MAX_DAILY_FORTUNES})` },
               { id: 'teabar', label: '🧋 Tủ Pha Chế Trà Chiều' },
               { id: 'stampcard', label: '🎟️ Thẻ Tích Điểm Đổi Quà' },
               { id: 'guestbook', label: '💌 Lưu Bút Giấc Mơ' },
               { id: 'recipes', label: '📖 Sổ Công Thức Bí Mật' },
+              { id: 'bakery-orders', label: '👩‍🍳 Xưởng Đơn Bánh Bí Ẩn' },
+              { id: 'bedtime-corner', label: '🌙 Góc Đọc Truyện Ngủ Ngon' },
+              { id: 'gothic-tea', label: '🎀 Tiệc Trà Búp Bê Ma Quái' },
+              { id: 'midnight-cookie', label: '🥠 Bánh Quy Đen 00:00' },
+              { id: 'shadow-oven', label: '👻 Lò Bánh Bóng Đêm' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -855,7 +878,7 @@ export const SweetTeaLoungePage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* 1. BÁNH QUY CẦU PHÚC & TIÊN TRI (MAX 3/DAY, RESET 00:00, WITH HISTORY) */}
         {(activeTab === 'all' || activeTab === 'fortune') && (
-          <section className="lg:col-span-6 bakery-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg flex flex-col justify-between gap-4">
+          <section className="lg:col-span-6 bakery-card tbgm-perf-grid-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg flex flex-col justify-between gap-4">
             <div className={translucentFrameClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-extrabold text-lg flex items-center gap-2">
@@ -1010,7 +1033,7 @@ export const SweetTeaLoungePage: React.FC = () => {
 
         {/* 2. THẺ TÍCH ĐIỂM ĐỔI QUÀ TIỆM BÁNH (ALL 3 VIRTUAL CURRENCIES) */}
         {(activeTab === 'all' || activeTab === 'stampcard') && (
-          <section className="lg:col-span-6 bakery-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg flex flex-col justify-between gap-4">
+          <section className="lg:col-span-6 bakery-card tbgm-perf-grid-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg flex flex-col justify-between gap-4">
             <div className={translucentFrameClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-extrabold text-lg flex items-center gap-2">
@@ -1092,7 +1115,7 @@ export const SweetTeaLoungePage: React.FC = () => {
 
         {/* 3. TỦ PHA CHẾ ĐỒ UỐNG & TRÀ CHIỀU (ALL 3 VIRTUAL CURRENCIES) */}
         {(activeTab === 'all' || activeTab === 'teabar') && (
-          <section className="lg:col-span-7 bakery-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg space-y-4">
+          <section className="lg:col-span-7 bakery-card tbgm-perf-grid-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg space-y-4">
             <div className={translucentFrameClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-extrabold text-lg flex items-center gap-2">
@@ -1215,7 +1238,7 @@ export const SweetTeaLoungePage: React.FC = () => {
 
         {/* 4. SỔ CÔNG THỨC BÍ MẬT (ALL 3 VIRTUAL CURRENCIES) */}
         {(activeTab === 'all' || activeTab === 'recipes') && (
-          <section className="lg:col-span-5 bakery-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg space-y-4">
+          <section className="lg:col-span-5 bakery-card tbgm-perf-grid-card sweet-tea-bg rounded-3xl p-5 border-2 border-pink-300/80 shadow-lg space-y-4">
             <div className={translucentFrameClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-extrabold text-lg flex items-center gap-2">
@@ -1284,7 +1307,7 @@ export const SweetTeaLoungePage: React.FC = () => {
 
         {/* 5. HỘP THƯ NHỎ GỬI TIỆM BÁNH (LƯU BÚT GIẤC MƠ — OLD NOTES PERMANENTLY REMOVED + 3 CURRENCIES) */}
         {(activeTab === 'all' || activeTab === 'guestbook') && (
-          <section className="lg:col-span-12 bakery-card sweet-tea-bg rounded-3xl p-5 sm:p-6 border-2 border-pink-300/80 shadow-lg">
+          <section className="lg:col-span-12 bakery-card tbgm-perf-grid-card sweet-tea-bg rounded-3xl p-5 sm:p-6 border-2 border-pink-300/80 shadow-lg">
             <div className={translucentFrameClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1445,6 +1468,51 @@ export const SweetTeaLoungePage: React.FC = () => {
                 </div>
               )}
             </div>
+          </section>
+        )}
+
+        {/* 6. XƯỞNG LÀM BÁNH THEO ĐƠN KHÁCH BÍ ẨN */}
+        {(activeTab === 'all' || activeTab === 'bakery-orders') && (
+          <section className="lg:col-span-12 tbgm-perf-grid-card">
+            <Suspense fallback={null}>
+              <CozyPastelFeatures activeId="bakery-orders" />
+            </Suspense>
+          </section>
+        )}
+
+        {/* 7. GÓC ĐỌC TRUYỆN CHÚC NGỦ NGON */}
+        {(activeTab === 'all' || activeTab === 'bedtime-corner') && (
+          <section className="lg:col-span-12 tbgm-perf-grid-card">
+            <Suspense fallback={null}>
+              <CozyPastelFeatures activeId="bedtime-corner" />
+            </Suspense>
+          </section>
+        )}
+
+        {/* 8. TIỆC TRÀ BÚP BÊ MA QUÁI */}
+        {(activeTab === 'all' || activeTab === 'gothic-tea') && (
+          <section className="lg:col-span-12 tbgm-perf-grid-card">
+            <Suspense fallback={null}>
+              <CreepyCuteFeatures activeId="gothic-tea" />
+            </Suspense>
+          </section>
+        )}
+
+        {/* 9. BÁNH QUY ĐEN NỬA ĐÊM & TAROT BÚP BÊ */}
+        {(activeTab === 'all' || activeTab === 'midnight-cookie') && (
+          <section className="lg:col-span-12 tbgm-perf-grid-card">
+            <Suspense fallback={null}>
+              <CreepyCuteFeatures activeId="midnight-cookie" />
+            </Suspense>
+          </section>
+        )}
+
+        {/* 10. LÒ NƯỚNG PHÉP THUẬT — CHẾ ĐỘ BÁNH BÓNG ĐÊM */}
+        {(activeTab === 'all' || activeTab === 'shadow-oven') && (
+          <section className="lg:col-span-12 tbgm-perf-grid-card">
+            <Suspense fallback={null}>
+              <CreepyCuteFeatures activeId="shadow-oven" />
+            </Suspense>
           </section>
         )}
       </div>

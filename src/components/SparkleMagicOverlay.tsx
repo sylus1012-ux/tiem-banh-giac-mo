@@ -35,19 +35,60 @@ interface ActiveMagicParticle {
   rotateDeg: number;
 }
 
+interface ActiveClickRing {
+  id: number;
+  x: number;
+  y: number;
+  color: string;
+  size: number;
+}
+
+export const CLICK_SPARKLE_EVENT = 'tbgm-click-sparkle';
+
+export interface ClickSparkleEventDetail {
+  x: number;
+  y: number;
+  variant?: 'default' | 'gold' | 'boost';
+}
+
+export function triggerClickSparkleAt(
+  x: number,
+  y: number,
+  variant: 'default' | 'gold' | 'boost' = 'default'
+): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<ClickSparkleEventDetail>(CLICK_SPARKLE_EVENT, {
+      detail: { x, y, variant },
+    })
+  );
+}
+
+const INTERACTIVE_CLICK_SELECTOR =
+  'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="switch"], label, select, summary, input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"], [data-sparkle-click], .cursor-pointer';
+
+const CLICK_SPARKLE_SHAPES: SparkleShapeKind[] = [
+  'star',
+  'heart',
+  'konpeito',
+  'sakura',
+  'star',
+  'crescent',
+];
+
+const CLICK_VARIANT_COLORS: Record<'default' | 'gold' | 'boost', string[]> = {
+  default: ['#fde047', '#f472b6', '#c084fc', '#38bdf8', '#fb7185', '#fef08a'],
+  gold: ['#fde047', '#fbbf24', '#f59e0b', '#fef08a', '#fb7185'],
+  boost: ['#38bdf8', '#c084fc', '#f472b6', '#fde047', '#34d399'],
+};
+
 const AMBIENT_SPARKLES: AmbientSparkleNode[] = [
-  { id: 1, leftPct: 7, topPct: 16, sizePx: 14, durationSec: 3.6, delaySec: 0.1, color: '#fde047', shape: 'star' },
-  { id: 2, leftPct: 19, topPct: 32, sizePx: 12, durationSec: 4.4, delaySec: 1.2, color: '#f9a8d4', shape: 'sakura' },
-  { id: 3, leftPct: 31, topPct: 12, sizePx: 13, durationSec: 3.9, delaySec: 0.7, color: '#c084fc', shape: 'crescent' },
-  { id: 4, leftPct: 44, topPct: 24, sizePx: 12, durationSec: 4.8, delaySec: 2.0, color: '#38bdf8', shape: 'konpeito' },
-  { id: 5, leftPct: 62, topPct: 14, sizePx: 15, durationSec: 3.7, delaySec: 0.5, color: '#fde047', shape: 'star' },
-  { id: 6, leftPct: 78, topPct: 22, sizePx: 13, durationSec: 4.2, delaySec: 1.6, color: '#f472b6', shape: 'heart' },
-  { id: 7, leftPct: 90, topPct: 36, sizePx: 14, durationSec: 3.8, delaySec: 0.9, color: '#c4b5fd', shape: 'butterfly' },
-  { id: 8, leftPct: 12, topPct: 68, sizePx: 13, durationSec: 4.5, delaySec: 1.8, color: '#a5f3fc', shape: 'bubble' },
-  { id: 9, leftPct: 27, topPct: 82, sizePx: 12, durationSec: 3.5, delaySec: 0.4, color: '#fde047', shape: 'konpeito' },
-  { id: 10, leftPct: 54, topPct: 74, sizePx: 13, durationSec: 4.1, delaySec: 1.1, color: '#fda4af', shape: 'heart' },
-  { id: 11, leftPct: 73, topPct: 62, sizePx: 12, durationSec: 4.7, delaySec: 2.3, color: '#86efac', shape: 'clover' },
-  { id: 12, leftPct: 88, topPct: 78, sizePx: 15, durationSec: 3.9, delaySec: 0.3, color: '#fbcfe8', shape: 'ribbon' },
+  { id: 1, leftPct: 8, topPct: 16, sizePx: 13, durationSec: 4.0, delaySec: 0.1, color: '#fde047', shape: 'star' },
+  { id: 2, leftPct: 26, topPct: 28, sizePx: 12, durationSec: 4.6, delaySec: 1.1, color: '#f9a8d4', shape: 'sakura' },
+  { id: 3, leftPct: 62, topPct: 14, sizePx: 14, durationSec: 4.1, delaySec: 0.5, color: '#fde047', shape: 'star' },
+  { id: 4, leftPct: 88, topPct: 32, sizePx: 13, durationSec: 4.4, delaySec: 1.5, color: '#c4b5fd', shape: 'crescent' },
+  { id: 5, leftPct: 16, topPct: 74, sizePx: 12, durationSec: 4.3, delaySec: 0.8, color: '#fda4af', shape: 'heart' },
+  { id: 6, leftPct: 84, topPct: 76, sizePx: 13, durationSec: 4.5, delaySec: 1.9, color: '#38bdf8', shape: 'konpeito' },
 ];
 
 const MOTION_CLASS_BY_KIND: Record<SparkleMotionKind, string> = {
@@ -300,12 +341,14 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
     entertainment.sparkleMagicEnabled !== false && settings.animationsEnabled;
 
   const [particles, setParticles] = useState<ActiveMagicParticle[]>([]);
+  const [clickRings, setClickRings] = useState<ActiveClickRing[]>([]);
   const [burstBanner, setBurstBanner] = useState<{
     id: number;
     label: string;
   } | null>(null);
   const particleIdRef = useRef(0);
   const lastTapAtRef = useRef(0);
+  const lastClickSparkAtRef = useRef(0);
   const lastBurstEffectRef = useRef<{
     shapes: SparkleShapeKind[];
     colors: string[];
@@ -330,11 +373,128 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
     timersRef.current.push(id);
   };
 
-  // Interactive tap/click cute sparkle motes whenever Phép thuật lấp lánh is active
+  const spawnLocalizedClickSparkle = (
+    x: number,
+    y: number,
+    variant: 'default' | 'gold' | 'boost' = 'default'
+  ) => {
+    const now = Date.now();
+    if (variant === 'default' && now - lastClickSparkAtRef.current < 55) return;
+    lastClickSparkAtRef.current = now;
+
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+
+    const recentEffect =
+      variant === 'default' &&
+      lastBurstEffectRef.current &&
+      lastBurstEffectRef.current.expiresAt > now
+        ? lastBurstEffectRef.current
+        : null;
+
+    const palette = recentEffect ? recentEffect.colors : CLICK_VARIANT_COLORS[variant];
+    const shapePool = recentEffect ? recentEffect.shapes : CLICK_SPARKLE_SHAPES;
+    const count = variant === 'default' ? 5 : 7;
+    const maxDist = variant === 'default' ? 40 : 56;
+    const minDist = variant === 'default' ? 14 : 22;
+
+    const spawned: ActiveMagicParticle[] = [];
+    for (let i = 0; i < count; i += 1) {
+      particleIdRef.current += 1;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const dist = minDist + Math.random() * (maxDist - minDist);
+
+      spawned.push({
+        id: particleIdRef.current,
+        x,
+        y,
+        dx: Math.round(Math.cos(angle) * dist),
+        dy: Math.round(Math.sin(angle) * dist - 8),
+        size: (variant === 'default' ? 10 : 12) + Math.floor(Math.random() * 6),
+        color: palette[Math.floor(Math.random() * palette.length)],
+        shape: shapePool[Math.floor(Math.random() * shapePool.length)],
+        motion: 'radial',
+        delayMs: Math.floor(Math.random() * 25),
+        rotateDeg: Math.round((Math.random() - 0.5) * 32),
+      });
+    }
+
+    particleIdRef.current += 1;
+    const ring: ActiveClickRing = {
+      id: particleIdRef.current,
+      x,
+      y,
+      color: variant === 'gold' ? '#fbbf24' : variant === 'boost' ? '#38bdf8' : '#f472b6',
+      size: variant === 'default' ? 28 : 40,
+    };
+
+    setParticles((prev) => [...prev.slice(-14), ...spawned]);
+    setClickRings((prev) => [...prev.slice(-3), ring]);
+
+    scheduleCleanup(760, () => {
+      const ids = new Set(spawned.map((p) => p.id));
+      setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
+    });
+    scheduleCleanup(480, () => {
+      setClickRings((prev) => prev.filter((r) => r.id !== ring.id));
+    });
+  };
+
+  // Global localized click sparkle whenever any button or interactive element is clicked
+  useEffect(() => {
+    if (!settings.animationsEnabled) return;
+
+    const handleInteractiveClick = (e: MouseEvent) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const interactive = target.closest(INTERACTIVE_CLICK_SELECTOR);
+      if (!interactive) return;
+      if (
+        interactive instanceof HTMLButtonElement &&
+        interactive.disabled
+      ) {
+        return;
+      }
+
+      let x = e.clientX;
+      let y = e.clientY;
+      // Fallback for keyboard-triggered clicks (Enter/Space on focused buttons)
+      if (x === 0 && y === 0) {
+        const rect = interactive.getBoundingClientRect();
+        x = Math.round(rect.left + rect.width / 2);
+        y = Math.round(rect.top + rect.height / 2);
+      }
+      spawnLocalizedClickSparkle(x, y, 'default');
+    };
+
+    const handleProgrammaticSparkle = (e: Event) => {
+      const detail = (e as CustomEvent<ClickSparkleEventDetail>).detail;
+      if (!detail || !Number.isFinite(detail.x) || !Number.isFinite(detail.y)) return;
+      spawnLocalizedClickSparkle(detail.x, detail.y, detail.variant || 'default');
+    };
+
+    document.addEventListener('click', handleInteractiveClick, { capture: true, passive: true });
+    window.addEventListener(CLICK_SPARKLE_EVENT, handleProgrammaticSparkle);
+    return () => {
+      document.removeEventListener('click', handleInteractiveClick, { capture: true });
+      window.removeEventListener(CLICK_SPARKLE_EVENT, handleProgrammaticSparkle);
+    };
+  }, [settings.animationsEnabled]);
+
+  // Ambient tap/click cute sparkle motes on non-interactive surfaces when Phép thuật lấp lánh is active
   useEffect(() => {
     if (!isAmbientEnabled) return;
 
     const handlePointerDown = (e: PointerEvent) => {
+      // Skip interactive elements since the global click sparkle handler already bursts richly on them
+      if (e.target instanceof Element && e.target.closest(INTERACTIVE_CLICK_SELECTOR)) {
+        return;
+      }
       const now = Date.now();
       if (now - lastTapAtRef.current < 85) return;
       lastTapAtRef.current = now;
@@ -398,7 +558,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
       const cx = Math.round(detail.origin.x * vw);
       const cy = Math.round(detail.origin.y * vh);
-      const count = detail.intensity === 'grand' ? 28 : 20;
+      const count = detail.intensity === 'grand' ? 16 : 12;
       const spawned: ActiveMagicParticle[] = [];
 
       for (let i = 0; i < count; i += 1) {
@@ -492,14 +652,15 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
     return () => window.removeEventListener(SPARKLE_MAGIC_EVENT, handleBurst);
   }, []);
 
-  if (!isAmbientEnabled && particles.length === 0 && !burstBanner) {
+  if (!isAmbientEnabled && particles.length === 0 && clickRings.length === 0 && !burstBanner) {
     return null;
   }
 
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-[70] pointer-events-none overflow-hidden select-none"
+      className="fixed inset-0 z-[110] pointer-events-none overflow-hidden select-none"
+      style={{ contain: 'strict' }}
     >
       {/* Ambient twinkling starlight & sweet motif motes */}
       {isAmbientEnabled &&
@@ -512,13 +673,30 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
               top: `${node.topPct}%`,
               animationDuration: `${node.durationSec}s`,
               animationDelay: `${node.delaySec}s`,
+              willChange: 'transform, opacity',
             }}
           >
             <SparkleMotifSvg shape={node.shape} size={node.sizePx} color={node.color} />
           </div>
         ))}
 
-      {/* Tap & randomized sweet burst particles */}
+      {/* Localized interactive click stardust ripple rings */}
+      {clickRings.map((ring) => (
+        <div
+          key={ring.id}
+          className="fixed rounded-full animate-tbgm-click-ring"
+          style={{
+            left: ring.x,
+            top: ring.y,
+            width: ring.size,
+            height: ring.size,
+            border: `2px solid ${ring.color}`,
+            willChange: 'transform, opacity',
+          }}
+        />
+      ))}
+
+      {/* Tap, interactive click & randomized sweet burst particles */}
       {particles.map((p) => (
         <div
           key={p.id}

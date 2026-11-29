@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 import { SweetMiniMusicBar } from '../components/SweetMiniMusicBar';
+import { runWithMagicOven } from '../components/MagicOvenLoader';
 import { createDefaultOpenWorldData, createEmptyCharacter } from '../data/presets';
 import { dbService } from '../services/db';
 import {
@@ -514,19 +515,28 @@ export const CharacterEditorPage: React.FC = () => {
         ? form.greetings.find((g) => g.id === targetGreetingId)
         : undefined;
       const fullContext = buildFullCharacterPrompt(form);
-      const res = await generateOpeningScene({
-        charMode: activeMode,
-        name: form.name.trim() || form.world.trim(),
-        characterContext: fullContext,
-        tone: openingTone,
-        routeTag: openingRoute,
-        customIdea: openingCustomIdea.trim() || undefined,
-        statusBarTemplate:
-          activeMode === 'open_world'
-            ? openWorldData.statusBarTemplate?.trim() || undefined
-            : undefined,
-        existingGreeting: existingCard?.content?.trim() || undefined,
-      });
+      const res = await runWithMagicOven(
+        'Đang nướng cốt truyện mở đầu cho nhân vật...',
+        () =>
+          generateOpeningScene({
+            charMode: activeMode,
+            name: form.name.trim() || form.world.trim(),
+            characterContext: fullContext,
+            tone: openingTone,
+            routeTag: openingRoute,
+            customIdea: openingCustomIdea.trim() || undefined,
+            statusBarTemplate:
+              activeMode === 'open_world'
+                ? openWorldData.statusBarTemplate?.trim() || undefined
+                : undefined,
+            existingGreeting: existingCard?.content?.trim() || undefined,
+          }),
+        {
+          title: 'Lò Nướng Cốt Truyện',
+          subtitle: 'Đang ủ kịch bản nhập vai sống động và khớp giọng điệu...',
+          minDurationMs: 650,
+        }
+      );
 
       if (res.ok === false) {
         setOpeningGenError(res.error);
@@ -833,18 +843,32 @@ export const CharacterEditorPage: React.FC = () => {
             charMode: 'single',
           };
 
-    const ok = await saveCharacter(
-      payload,
+    const ok = await runWithMagicOven(
       editingExisting
-        ? `Cập nhật hồ sơ (${activeMode === 'open_world' ? 'Open World' : isNpAudioChar ? 'Char lẻ / Char NP / Audio' : 'Char lẻ'})`
-        : activeMode === 'open_world'
-          ? 'Nướng thế giới Open World mới'
-          : isNpAudioChar
-            ? 'Nướng Char lẻ / Char NP / Audio mới'
-            : 'Nướng Char lẻ mới'
+        ? `Đang hâm nóng & cập nhật hồ sơ "${payload.name}"...`
+        : `Đang nướng nhân vật "${payload.name}" ra lò...`,
+      async () => {
+        const saved = await saveCharacter(
+          payload,
+          editingExisting
+            ? `Cập nhật hồ sơ (${activeMode === 'open_world' ? 'Open World' : isNpAudioChar ? 'Char lẻ / Char NP / Audio' : 'Char lẻ'})`
+            : activeMode === 'open_world'
+              ? 'Nướng thế giới Open World mới'
+              : isNpAudioChar
+                ? 'Nướng Char lẻ / Char NP / Audio mới'
+                : 'Nướng Char lẻ mới'
+        );
+        if (saved && !editingExisting) {
+          await dbService.saveEditorDraft(null);
+        }
+        return saved;
+      },
+      {
+        title: 'Lò Nướng Phép Thuật',
+        minDurationMs: 850,
+      }
     );
     if (ok) {
-      if (!editingExisting) await dbService.saveEditorDraft(null);
       openCharacterDetail(payload.id);
     }
   }, [form, activeMode, isNpAudioChar, editingExisting, saveCharacter, openCharacterDetail]);
@@ -916,7 +940,13 @@ export const CharacterEditorPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await processAvatarUpload(file);
+      const dataUrl = await runWithMagicOven(
+        activeMode === 'open_world'
+          ? 'Đang ủ phép xử lý ảnh bìa Open World...'
+          : 'Đang ủ phép xử lý ảnh đại diện nhân vật...',
+        () => processAvatarUpload(file),
+        { minDurationMs: 650 }
+      );
       setForm((prev) => ({ ...prev, avatar: dataUrl }));
       pushToast(
         activeMode === 'open_world'

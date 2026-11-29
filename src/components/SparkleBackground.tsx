@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useBakery } from '../context/BakeryContext';
 import { GLOBAL_SITE_BG_IMAGE } from '../data/presets';
+import hauntedCircusStageImg from '../assets/images/haunted_circus_stage_1795933752478.jpg';
 import {
   HORROR_WALLPAPER_CHANGE_EVENT,
   readHorrorWallpaperState,
@@ -14,6 +15,8 @@ export const SparkleBackground: React.FC = React.memo(() => {
 
   const isHorrorCorner =
     route === 'entertainment' && activeEntertainmentLocation === 'goc-kinh-di-trinh-tham';
+  const isHauntedCircus =
+    route === 'entertainment' && activeEntertainmentLocation === 'rap-xiec-quy-am';
   const isHalloweenCorner =
     route === 'entertainment' && activeEntertainmentLocation === 'dem-halloween-ma-quai';
 
@@ -39,37 +42,34 @@ export const SparkleBackground: React.FC = React.memo(() => {
   const viewportBgSrc =
     isHorrorCorner && activeHorrorWallpaper?.url
       ? activeHorrorWallpaper.url
-      : isHalloweenCorner
-        ? '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
-        : GLOBAL_SITE_BG_IMAGE;
+      : isHauntedCircus
+        ? hauntedCircusStageImg
+        : isHalloweenCorner
+          ? '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
+          : GLOBAL_SITE_BG_IMAGE;
 
   return (
     <div
       aria-hidden="true"
       className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
+      style={{ contain: 'strict', transform: 'translateZ(0)' }}
     >
-      {/* Crisp full-viewport edge-to-edge wallpaper without GPU-heavy full-screen blur filters */}
+      {/* Crisp full-viewport edge-to-edge wallpaper on an isolated compositor layer (zero filter repaints) */}
       <img
         src={viewportBgSrc}
         alt=""
         decoding="async"
         referrerPolicy="no-referrer"
-        className={`absolute inset-0 w-full h-full object-cover object-center ${
-          isHorrorCorner
-            ? 'brightness-[1.24] contrast-[1.03]'
-            : isHalloweenCorner
-              ? 'brightness-[1.15] contrast-[1.02]'
-              : ''
-        }`}
+        className="absolute inset-0 w-full h-full object-cover object-center"
       />
 
-      {isHorrorCorner ? (
-        /* Soft Gothic vignette keeping the Horror wallpaper bright and atmospheric */
+      {isHorrorCorner || isHauntedCircus ? (
+        /* Soft Gothic vignette keeping the Horror / Circus wallpaper bright and atmospheric */
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 50% 25%, rgba(25, 4, 14, 0.04) 0%, rgba(12, 2, 10, 0.16) 100%)',
+              'radial-gradient(circle at 50% 25%, rgba(25, 4, 14, 0.08) 0%, rgba(12, 2, 10, 0.28) 100%)',
           }}
         />
       ) : isHalloweenCorner ? (
@@ -86,7 +86,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
       )}
 
       {/* Subtle decorative motifs — gothic candles/moon in Horror Corner, bakery motifs elsewhere */}
-      {showMotifs && !isHorrorCorner && !isHalloweenCorner && (
+      {showMotifs && !isHorrorCorner && !isHauntedCircus && !isHalloweenCorner && (
         <div className="absolute inset-0 opacity-[0.14] dark:opacity-[0.10] select-none text-rose-400">
           <span
             className={`absolute top-[12%] left-[8%] text-2xl ${animationsEnabled ? 'animate-tbgm-float' : ''}`}

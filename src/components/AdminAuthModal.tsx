@@ -121,7 +121,7 @@ export const AdminAuthModal: React.FC = () => {
                 Đang khóa cố định toàn quyền Chủ Tiệm (Chủ Sở Hữu)
               </div>
               <p className="text-xs font-bold mt-2 leading-relaxed">
-                Chỉ riêng bạn mới nhìn thấy và toàn quyền quản lý mục Nướng nhân vật mới, Kho Ảnh Nhân Vật, Kho Lưu Trữ Lệnh, Thể loại/Tag, Bộ sưu tập, Lò nướng Thế giới, Góc Giải Trí, Sảnh Vinh Danh, Tiệc Trà &amp; Tiên Tri (Bánh Quy Tiên Tri, Tủ Pha Chế Trà Chiều, ghim/xóa Lưu Bút Giấc Mơ, Thẻ Tích Điểm Đổi Quà, Sổ Công Thức Bí Mật), Tiệm Quà May Mắn, Sổ Tay Linh Thú, Bảng màu &amp; Font chữ vô hạn, Studio màu nền, sao lưu JSON và thêm/xóa nhạc YouTube. Quyền quản lý đã được khóa cố định vĩnh viễn cho bạn, không chuyển về chế độ Khách.
+                Chỉ riêng bạn mới nhìn thấy và toàn quyền quản lý mục Nướng nhân vật mới, Kho Ảnh Nhân Vật, Kho Lưu Trữ Lệnh, Thể loại/Tag, Bộ sưu tập, Lò nướng Thế giới, Góc Giải Trí, Tiệc Trà &amp; Tiên Tri (Bánh Quy Tiên Tri, Tủ Pha Chế Trà Chiều, ghim/xóa Lưu Bút Giấc Mơ, Thẻ Tích Điểm Đổi Quà, Sổ Công Thức Bí Mật), Tiệm Quà May Mắn, Sổ Tay Linh Thú, Bảng màu &amp; Font chữ vô hạn, Studio màu nền, sao lưu JSON và thêm/xóa nhạc YouTube. Quyền quản lý đã được khóa cố định vĩnh viễn cho bạn, không chuyển về chế độ Khách.
               </p>
             </div>
 

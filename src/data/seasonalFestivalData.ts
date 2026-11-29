@@ -83,22 +83,6 @@ export const FESTIVAL_CORNER_LOCATIONS: EntertainmentLocation[] = [
     baseExp: 32,
     dropPool: [],
   },
-  {
-    id: 'dem-halloween-ma-quai',
-    name: 'Đêm Halloween & Bí Ngô Ma Quái',
-    district: FESTIVAL_CORNER_DISTRICT,
-    emoji: '🎃',
-    tagline: 'Khắc đèn bí ngô ma mị, gõ cửa Trick or Treat & nấu vạc thuốc phù thủy',
-    description:
-      'Bước vào đêm lễ hội ma quái rùng rợn: tự tay khắc khuôn mặt đèn bí ngô phát sáng, gõ cửa nhận kẹo hay thử thách và khuấy vạc thuốc phù thủy.',
-    activities: ['Khắc đèn Bí Ngô 3D', 'Gõ cửa Trick or Treat', 'Nấu Vạc Phù Thủy'],
-    rewards: ['Dream', 'Candy', 'Star', 'Kẹo Ma Quái'],
-    accentColor: '#2e1065',
-    mode: 'sweet-corner',
-    baseCoins: 480,
-    baseExp: 35,
-    dropPool: [],
-  },
 ];
 
 // 1. Bốc Quẻ Socola 14/2

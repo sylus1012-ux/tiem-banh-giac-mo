@@ -1081,6 +1081,158 @@ class BakerySynthEngine {
     }
   }
 
+  // ============================================================================
+  // HAUNTED MUSIC ARCHIVE SYNTH COMPOSITIONS (6 distinct eerie melodies)
+  // ============================================================================
+  private hauntedMelodyPlaying = false;
+  private hauntedMelodyTimer: number | null = null;
+  private hauntedMelodyStep = 0;
+  private hauntedMelodyStyle:
+    | 'circus-waltz'
+    | 'gothic-organ'
+    | 'porcelain-box'
+    | 'manor-piano'
+    | 'crypt-violin'
+    | 'midnight-clock' = 'circus-waltz';
+
+  private playNextHauntedMelodyStep() {
+    if (!this.hauntedMelodyPlaying) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const step = this.hauntedMelodyStep;
+    const style = this.hauntedMelodyStyle;
+
+    if (style === 'circus-waltz') {
+      // Cursed carnival 3/4 waltz in D minor with eerie detuned calliope overtone
+      const notes = [293.66, 440.0, 466.16, 293.66, 523.25, 466.16, 261.63, 415.3, 440.0, 220.0, 349.23, 329.63];
+      const freq = notes[step % notes.length];
+      const isDownbeat = step % 3 === 0;
+      this.playBellPartial(ctx, freq, 0, isDownbeat ? 0.042 : 0.026, isDownbeat ? 0.85 : 0.55, 'triangle');
+      this.playBellPartial(ctx, freq * 1.009, 0.02, 0.015, 0.48, 'sine');
+      if (isDownbeat) {
+        this.playBellPartial(ctx, freq * 0.5, 0, 0.03, 0.9, 'sine');
+      }
+    } else if (style === 'gothic-organ') {
+      // Deep brooding cathedral organ in C# minor / diminished
+      const roots = [138.59, 138.59, 123.47, 116.54, 103.83, 123.47];
+      const root = roots[step % roots.length];
+      this.playBellPartial(ctx, root, 0, 0.045, 1.35, 'sawtooth');
+      this.playBellPartial(ctx, root * 1.5, 0.04, 0.024, 1.15, 'triangle');
+      this.playBellPartial(ctx, root * 2.378, 0.08, 0.018, 1.1, 'sine');
+    } else if (style === 'porcelain-box') {
+      // Broken porcelain music box lullaby with ghost dissonance
+      const notes = [659.25, 783.99, 739.99, 659.25, 587.33, 622.25, 493.88, 659.25];
+      const freq = notes[step % notes.length];
+      this.playBellPartial(ctx, freq, 0, 0.032, 1.05, 'sine');
+      this.playBellPartial(ctx, freq * 2.004, 0.01, 0.014, 0.75, 'sine');
+      if (step % 4 === 3) {
+        this.playBellPartial(ctx, freq * 0.943, 0.14, 0.014, 0.9, 'triangle');
+      }
+    } else if (style === 'manor-piano') {
+      // Slow phantom manor arpeggio
+      const arp = [220.0, 261.63, 329.63, 415.3, 329.63, 261.63, 196.0, 246.94, 293.66, 369.99, 293.66, 246.94];
+      const freq = arp[step % arp.length];
+      this.playBellPartial(ctx, freq, 0, 0.036, 1.15, 'triangle');
+      this.playBellPartial(ctx, freq * 0.5, 0, 0.022, 1.2, 'sine');
+    } else if (style === 'crypt-violin') {
+      // Mournful bowed string drone + eerie pulse
+      const chords = [196.0, 233.08, 220.0, 185.0, 174.61, 164.81];
+      const f = chords[step % chords.length];
+      this.playBellPartial(ctx, f, 0, 0.028, 1.45, 'sawtooth');
+      this.playBellPartial(ctx, f * 1.498, 0.08, 0.02, 1.35, 'triangle');
+      if (step % 2 === 0) {
+        this.playHorrorHeartbeatAndGhostChimeNow(ctx);
+      }
+    } else {
+      // midnight-clock: grandfather chime + distant wind/creak
+      if (step % 4 === 0) {
+        this.playHorrorWindGustNow(ctx, 2.2);
+      } else if (step % 4 === 2) {
+        this.playHorrorFloorCreakNow(ctx);
+      }
+      const clockNotes = [440.0, 392.0, 349.23, 329.63];
+      const f = clockNotes[step % clockNotes.length];
+      this.playBellPartial(ctx, f, 0.05, 0.032, 1.4, 'sine');
+      this.playBellPartial(ctx, f * 0.5, 0.06, 0.024, 1.4, 'triangle');
+    }
+
+    this.hauntedMelodyStep++;
+  }
+
+  startHauntedMelody(
+    style:
+      | 'circus-waltz'
+      | 'gothic-organ'
+      | 'porcelain-box'
+      | 'manor-piano'
+      | 'crypt-violin'
+      | 'midnight-clock'
+  ) {
+    this.stopHauntedMelody();
+    this.hauntedMelodyPlaying = true;
+    this.hauntedMelodyStyle = style;
+    this.hauntedMelodyStep = 0;
+
+    const intervalMs =
+      style === 'circus-waltz'
+        ? 440
+        : style === 'porcelain-box'
+          ? 520
+          : style === 'manor-piano'
+            ? 560
+            : style === 'gothic-organ'
+              ? 950
+              : style === 'crypt-violin'
+                ? 1100
+                : 1200;
+
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      this.playNextHauntedMelodyStep();
+    } else {
+      void this.unlock().then((ok) => {
+        if (ok && this.hauntedMelodyPlaying) {
+          this.playNextHauntedMelodyStep();
+        }
+      });
+    }
+
+    this.hauntedMelodyTimer = window.setInterval(() => {
+      this.playNextHauntedMelodyStep();
+    }, intervalMs);
+  }
+
+  stopHauntedMelody() {
+    this.hauntedMelodyPlaying = false;
+    if (this.hauntedMelodyTimer !== null) {
+      window.clearInterval(this.hauntedMelodyTimer);
+      this.hauntedMelodyTimer = null;
+    }
+  }
+
+  playHauntedCircusFanfare() {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const run = () => {
+        const notes = [293.66, 349.23, 440.0, 415.3, 587.33];
+        notes.forEach((f, idx) => {
+          this.playBellPartial(ctx, f, idx * 0.085, 0.04, 0.55, 'triangle');
+        });
+      };
+      if (ctx.state === 'running') {
+        run();
+      } else {
+        void ctx.resume().then(() => {
+          if (ctx.state === 'running') run();
+        }).catch(() => {});
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
   stopSealBgm() {
     this.sealPlaying = false;
     if (this.sealTimer !== null) {
