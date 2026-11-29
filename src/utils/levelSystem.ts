@@ -419,9 +419,9 @@ export const EXP_EARNING_GUIDE: Array<{ icon: string; title: string; expText: st
   },
   {
     icon: '🎡',
-    title: '26 Địa Điểm Góc Giải Trí',
+    title: '50+ Địa Điểm Góc Giải Trí',
     expText: '+15 ~ +80 EXP / lượt',
-    detail: 'Chơi Sòng Bạc, Nông Trại, Câu Cá, Rừng Phép Thuật, Đố Vui, Tarot, Phá Án, Dọn Nhà...',
+    detail: 'Chơi Bốc Quẻ Socola 14/2, Lễ Hội Hoa Đăng, Noel, Valentine, Halloween, Phá Án, Nông Trại, Câu Cá...',
   },
   {
     icon: '⚡',

@@ -14,6 +14,8 @@ export const SparkleBackground: React.FC = React.memo(() => {
 
   const isHorrorCorner =
     route === 'entertainment' && activeEntertainmentLocation === 'goc-kinh-di-trinh-tham';
+  const isHalloweenCorner =
+    route === 'entertainment' && activeEntertainmentLocation === 'dem-halloween-ma-quai';
 
   const [horrorBgState, setHorrorBgState] = useState<HorrorWallpaperState>(() =>
     readHorrorWallpaperState()
@@ -37,7 +39,9 @@ export const SparkleBackground: React.FC = React.memo(() => {
   const viewportBgSrc =
     isHorrorCorner && activeHorrorWallpaper?.url
       ? activeHorrorWallpaper.url
-      : GLOBAL_SITE_BG_IMAGE;
+      : isHalloweenCorner
+        ? '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
+        : GLOBAL_SITE_BG_IMAGE;
 
   return (
     <div
@@ -50,16 +54,30 @@ export const SparkleBackground: React.FC = React.memo(() => {
         alt=""
         decoding="async"
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-center"
+        className={`absolute inset-0 w-full h-full object-cover object-center ${
+          isHorrorCorner
+            ? 'brightness-[1.24] contrast-[1.03]'
+            : isHalloweenCorner
+              ? 'brightness-[1.15] contrast-[1.02]'
+              : ''
+        }`}
       />
 
       {isHorrorCorner ? (
-        /* Moody Gothic vignette so Góc Kinh Dị never looks like the cute pastel bakery */
+        /* Soft Gothic vignette keeping the Horror wallpaper bright and atmospheric */
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 50% 25%, rgba(25, 4, 14, 0.14) 0%, rgba(12, 2, 10, 0.42) 100%)',
+              'radial-gradient(circle at 50% 25%, rgba(25, 4, 14, 0.04) 0%, rgba(12, 2, 10, 0.16) 100%)',
+          }}
+        />
+      ) : isHalloweenCorner ? (
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 35%, rgba(16, 33, 46, 0.02) 0%, rgba(12, 24, 36, 0.14) 100%)',
           }}
         />
       ) : (
@@ -68,7 +86,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
       )}
 
       {/* Subtle decorative motifs — gothic candles/moon in Horror Corner, bakery motifs elsewhere */}
-      {showMotifs && !isHorrorCorner && (
+      {showMotifs && !isHorrorCorner && !isHalloweenCorner && (
         <div className="absolute inset-0 opacity-[0.14] dark:opacity-[0.10] select-none text-rose-400">
           <span
             className={`absolute top-[12%] left-[8%] text-2xl ${animationsEnabled ? 'animate-tbgm-float' : ''}`}

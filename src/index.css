@@ -134,15 +134,16 @@ h4,
 .dark .horror-corner-scope .bakery-card {
   background-image: var(
     --horror-card-bg-image,
-    linear-gradient(rgba(10, 4, 6, 0.62), rgba(14, 5, 8, 0.7)),
+    linear-gradient(rgba(10, 4, 6, 0.30), rgba(14, 5, 8, 0.38)),
     url('/assets/aistudio/f5b486545950030dc1695ca327cb54e5_31ea13aa.jpg')
   ) !important;
-  background-color: var(--horror-card-bg-color, rgba(12, 5, 8, 0.72)) !important;
+  background-color: var(--horror-card-bg-color, rgba(12, 5, 8, 0.42)) !important;
   background-size: cover !important;
   background-position: center !important;
   color: #ffffff !important;
-  border-color: rgba(245, 158, 11, 0.36) !important;
-  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.78) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+  border-color: rgba(245, 158, 11, 0.42) !important;
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.72) !important;
 }
 
 .horror-corner-scope input,
@@ -185,6 +186,84 @@ h4,
     url('/assets/aistudio/d829e3cdba51383a91f733827569f534_e00f8163.jpg') !important;
   background-size: cover !important;
   background-position: center !important;
+}
+
+/* Đêm Hội Halloween & Bí Ngô Ma Quái */
+.tbgm-halloween-bg,
+.dark .tbgm-halloween-bg,
+.tbgm-halloween-lightning-bg,
+.dark .tbgm-halloween-lightning-bg,
+.tbgm-halloween-overlay-bg,
+.dark .tbgm-halloween-overlay-bg,
+.tbgm-horror-outer-card-bg,
+.dark .tbgm-horror-outer-card-bg {
+  position: relative;
+  overflow: hidden;
+  background-image: none !important;
+}
+
+.tbgm-halloween-bg > *,
+.tbgm-halloween-lightning-bg > *,
+.tbgm-halloween-overlay-bg > *,
+.tbgm-horror-outer-card-bg > * {
+  position: relative;
+  z-index: 1;
+}
+
+.tbgm-halloween-bg::before,
+.dark .tbgm-halloween-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
+  background-size: cover;
+  background-position: center;
+  filter: brightness(1.18) contrast(1.03);
+}
+
+.tbgm-halloween-lightning-bg::before,
+.dark .tbgm-halloween-lightning-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgba(88, 28, 135, 0.30), rgba(20, 35, 52, 0.36)),
+    url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
+  background-size: cover;
+  background-position: center;
+  filter: brightness(1.22);
+}
+
+.tbgm-halloween-overlay-bg::before,
+.dark .tbgm-halloween-overlay-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgba(15, 29, 42, 0.24), rgba(15, 29, 42, 0.34)),
+    url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
+  background-size: cover;
+  background-position: center;
+  filter: brightness(1.28) contrast(1.04);
+}
+
+/* Góc Kinh Dị / Trinh Thám — ảnh nền thẻ bên ngoài sảnh Góc Giải Trí */
+.tbgm-horror-outer-card-bg::before,
+.dark .tbgm-horror-outer-card-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgba(10, 16, 24, 0.14), rgba(10, 16, 24, 0.24)),
+    url('/assets/aistudio/3a224c27b46b7ae0954f6684967764fc_b17e626e.jpg');
+  background-size: cover;
+  background-position: center;
+  filter: brightness(1.34) contrast(1.05);
 }
 
 .tbgm-cinema-surface,
@@ -1748,6 +1827,10 @@ h4,
     transform: translate3d(-3px, -42px, 0) scaleX(1.25) scaleY(1.15);
     opacity: 0;
   }
+}
+
+.tbgm-perf-section {
+  contain: layout style;
 }
 
 .tbgm-sweet-dust-card {

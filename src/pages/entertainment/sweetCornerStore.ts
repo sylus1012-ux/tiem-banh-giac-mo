@@ -57,6 +57,46 @@ export interface MoodFlowerEntry {
   createdAt: string;
 }
 
+export interface SavedChocolateFortune {
+  id: string;
+  flavorName: string;
+  flavorEmoji: string;
+  title: string;
+  message: string;
+  dateTip: string;
+  sweetRate: number;
+  createdAt: string;
+}
+
+export interface ReleasedLantern {
+  id: string;
+  seasonId: string;
+  wish: string;
+  colorHex: string;
+  xPct: number;
+  yPct: number;
+  createdAt: string;
+}
+
+export interface CraftedChocolateBox {
+  id: string;
+  baseName: string;
+  moldName: string;
+  toppingName: string;
+  baseColor: string;
+  recipientName: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface ValentineLoveLock {
+  id: string;
+  pairLabel: string;
+  chocolateKind: 'chan-ai' | 'nghia-vu';
+  note: string;
+  createdAt: string;
+}
+
 export interface SweetCornerPersistData {
   fortunes: SavedFortune[];
   wishStars: WishStarEntry[];
@@ -73,6 +113,15 @@ export interface SweetCornerPersistData {
   gachaCharmCounts: Record<string, number>;
   brewedTeaCount: number;
   hugCount: number;
+  chocolateFortunes: SavedChocolateFortune[];
+  festivalLanterns: ReleasedLantern[];
+  craftedChocolates: CraftedChocolateBox[];
+  noelOrnaments: string[];
+  noelAdventOpened: number[];
+  valentineLocks: ValentineLoveLock[];
+  halloweenCandies: number;
+  halloweenBrewCount: number;
+  halloweenSavedPumpkins: number;
 }
 
 const STORAGE_KEY = 'tbgm_sweet_corner_v1';
@@ -93,6 +142,15 @@ const DEFAULT_DATA: SweetCornerPersistData = {
   gachaCharmCounts: {},
   brewedTeaCount: 0,
   hugCount: 0,
+  chocolateFortunes: [],
+  festivalLanterns: [],
+  craftedChocolates: [],
+  noelOrnaments: ['star', 'bell'],
+  noelAdventOpened: [],
+  valentineLocks: [],
+  halloweenCandies: 0,
+  halloweenBrewCount: 0,
+  halloweenSavedPumpkins: 0,
 };
 
 function loadInitialData(): SweetCornerPersistData {
@@ -116,6 +174,12 @@ function loadInitialData(): SweetCornerPersistData {
         parsed.gachaCharmCounts && typeof parsed.gachaCharmCounts === 'object'
           ? parsed.gachaCharmCounts
           : {},
+      chocolateFortunes: Array.isArray(parsed.chocolateFortunes) ? parsed.chocolateFortunes : [],
+      festivalLanterns: Array.isArray(parsed.festivalLanterns) ? parsed.festivalLanterns : [],
+      craftedChocolates: Array.isArray(parsed.craftedChocolates) ? parsed.craftedChocolates : [],
+      noelOrnaments: Array.isArray(parsed.noelOrnaments) ? parsed.noelOrnaments : ['star', 'bell'],
+      noelAdventOpened: Array.isArray(parsed.noelAdventOpened) ? parsed.noelAdventOpened : [],
+      valentineLocks: Array.isArray(parsed.valentineLocks) ? parsed.valentineLocks : [],
     };
   } catch {
     return DEFAULT_DATA;

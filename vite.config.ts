@@ -2,7 +2,10 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'url';
 import {defineConfig} from 'vite';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
@@ -32,6 +35,18 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'canvas-confetti',
+      ],
     },
     build: {
       sourcemap: false,
@@ -50,14 +65,44 @@ export default defineConfig(() => {
               return 'vendor-motion';
             }
             if (
+              id.includes('node_modules/canvas-confetti') ||
+              id.includes('/src/utils/confetti') ||
+              id.includes('/src/utils/sparkleEffects') ||
+              id.includes('/src/utils/seasonalEffects')
+            ) {
+              return 'fx-confetti';
+            }
+            if (
+              id.includes('/src/data/presets') ||
+              id.includes('/src/data/fonts')
+            ) {
+              return 'data-presets';
+            }
+            if (id.includes('/src/data/seasonalFestivalData')) {
+              return 'data-seasonal';
+            }
+            if (id.includes('/src/data/avatarFramesData')) {
+              return 'data-frames';
+            }
+            if (id.includes('/src/data/spiritCatalog')) {
+              return 'data-spirits';
+            }
+            if (
               id.includes('/src/data/pokemonCatalog') ||
-              id.includes('/src/data/spiritCatalog')
+              id.includes('/src/data/pokemon1025') ||
+              id.includes('/src/data/plushieTownData')
             ) {
               return 'data-catalogs';
             }
+            if (id.includes('/src/data/sweetCornerData')) {
+              return 'data-sweet-corner';
+            }
+            if (id.includes('/src/data/luckyGiftShopData')) {
+              return 'data-lucky-gift';
+            }
             if (
               id.includes('/src/data/entertainmentData') ||
-              id.includes('/src/data/sweetCornerData')
+              id.includes('/src/data/memoryBadgesData')
             ) {
               return 'data-entertainment';
             }
@@ -71,7 +116,6 @@ export default defineConfig(() => {
               return 'data-horror-engine';
             }
             if (
-              id.includes('/src/data/avatarFramesData') ||
               id.includes('/src/data/foodStreetData') ||
               id.includes('/src/data/milkTeaData') ||
               id.includes('/src/data/magicItemsData') ||

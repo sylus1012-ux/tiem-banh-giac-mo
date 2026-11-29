@@ -174,11 +174,17 @@ export function readPromptsVault(): PermanentPromptsVault | null {
   }
 }
 
+let lastWrittenPromptsRef: PromptItem[] | null = null;
+let lastWrittenDeletedPromptIdsRef: string[] | null = null;
+
 export function writePromptsVault(
   prompts: PromptItem[],
   deletedPromptIds: string[] = []
 ): void {
   if (typeof window === 'undefined') return;
+  if (prompts === lastWrittenPromptsRef && deletedPromptIds === lastWrittenDeletedPromptIdsRef) {
+    return;
+  }
   try {
     const cleanDeleted = sanitizeIdList(deletedPromptIds, 1000);
     const deletedSet = new Set(cleanDeleted);
@@ -193,6 +199,8 @@ export function writePromptsVault(
       updatedAt: Date.now(),
     };
     window.localStorage.setItem(PERMANENT_PROMPTS_VAULT_KEY, JSON.stringify(payload));
+    lastWrittenPromptsRef = prompts;
+    lastWrittenDeletedPromptIdsRef = deletedPromptIds;
   } catch {
     // ignore storage quota errors
   }
@@ -641,6 +649,8 @@ export function readPermanentProgressVault(): PermanentProgressVault | null {
   }
 }
 
+let lastProgressVaultCache: { sig: string; vault: PermanentProgressVault } | null = null;
+
 export function writePermanentProgressVault(
   data: {
     ownedAvatarFrames?: unknown[];
@@ -652,6 +662,12 @@ export function writePermanentProgressVault(
   },
   options?: { explicitEquip?: boolean }
 ): PermanentProgressVault {
+  const quickSig = !options?.explicitEquip
+    ? `${Array.isArray(data.ownedAvatarFrames) ? data.ownedAvatarFrames.length : 0}|${String(data.equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${String(data.checkInStreak ?? 0)}`
+    : '';
+  if (quickSig && lastProgressVaultCache && lastProgressVaultCache.sig === quickSig) {
+    return lastProgressVaultCache.vault;
+  }
   const prev = readPermanentProgressVault();
   const incomingFrames = Array.isArray(data.ownedAvatarFrames)
     ? data.ownedAvatarFrames
@@ -745,6 +761,11 @@ export function writePermanentProgressVault(
       // ignore storage quota errors cleanly
     }
   }
+
+  lastProgressVaultCache = {
+    sig: `${ownedAvatarFrames.length}|${String(equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${checkInStreak}`,
+    vault: nextVault,
+  };
 
   return nextVault;
 }
@@ -1727,12 +1748,7 @@ export const dbService = {
     writeThemeVault(data, data.themeVaultUpdatedAt);
     return idbSet('settings', data);
   },
-  saveEntertainment: (data: EntertainmentState) => {
-    if (Array.isArray(data.prompts)) {
-      writePromptsVault(data.prompts, data.deletedPromptIds || []);
-    }
-    return idbSet('entertainment', data);
-  },
+  saveEntertainment: (data: EntertainmentState) => idbSet('entertainment', data),
   saveBackups: (data: BackupSnapshot[]) => idbSet('backups', data),
 
   saveEditorDraft: (draft: Character | null) => idbSet('editor_draft', draft),

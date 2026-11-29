@@ -22,6 +22,10 @@ import {
   SWEET_CORNER_LOCATIONS,
   SWEET_DIARY_DISTRICT,
 } from './sweetCornerData';
+import {
+  FESTIVAL_CORNER_DISTRICT,
+  FESTIVAL_CORNER_LOCATIONS,
+} from './seasonalFestivalData';
 
 export interface EntertainmentLocation {
   id: string;
@@ -29,6 +33,7 @@ export interface EntertainmentLocation {
   district:
     | typeof SWEET_DIARY_DISTRICT
     | typeof SWEET_CORNER_DISTRICT
+    | typeof FESTIVAL_CORNER_DISTRICT
     | 'Khu Nhà & Sáng Tạo'
     | 'Pokemon World'
     | 'Khu Rừng Kỳ Ảo'
@@ -76,6 +81,8 @@ export interface EntertainmentLocation {
 export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   // Xứ Sở Kẹo Que
   ...SWEET_CORNER_LOCATIONS,
+  // Lễ Hội & Mùa Yêu Thương (Bốc quẻ socola 14/2, Lễ hội, Socola, Noel, 14/2, Halloween)
+  ...FESTIVAL_CORNER_LOCATIONS,
   // Khu Nhà & Sáng Tạo
   {
     id: 'don-nha',

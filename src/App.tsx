@@ -53,6 +53,24 @@ class AppErrorBoundary extends Component<
     };
   }
 
+  componentDidCatch(error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error || '');
+    const isStaleModuleMismatch =
+      /Invalid hook call|Cannot read properties of null \(reading '(?:useState|useEffect|useContext|useRef|useMemo|useCallback)'\)|Failed to fetch dynamically imported module|Importing a module script failed/i.test(
+        msg
+      );
+    if (!isStaleModuleMismatch) return;
+    try {
+      const last = Number(window.sessionStorage.getItem('tbgm_hook_reload_at') || 0);
+      if (!Number.isFinite(last) || Date.now() - last > 15000) {
+        window.sessionStorage.setItem('tbgm_hook_reload_at', String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+
   render() {
     if (this.state.hasError) {
       return (

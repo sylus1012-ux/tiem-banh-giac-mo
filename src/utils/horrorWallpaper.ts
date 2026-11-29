@@ -42,7 +42,7 @@ const DEFAULT_HORROR_WALLPAPER_STATE: HorrorWallpaperState = {
   items: [],
   activeId: BUILTIN_HORROR_WALLPAPERS[0].id,
   cardDisplayMode: 'wallpaper-cards',
-  cardVeilOpacity: 62,
+  cardVeilOpacity: 34,
 };
 
 export function readHorrorWallpaperState(): HorrorWallpaperState {
@@ -61,7 +61,7 @@ export function readHorrorWallpaperState(): HorrorWallpaperState {
         parsed.cardDisplayMode === 'frosted' ? 'frosted' : 'wallpaper-cards';
       const cardVeilOpacity =
         typeof parsed.cardVeilOpacity === 'number'
-          ? Math.min(92, Math.max(35, parsed.cardVeilOpacity))
+          ? Math.min(92, Math.max(18, parsed.cardVeilOpacity))
           : DEFAULT_HORROR_WALLPAPER_STATE.cardVeilOpacity;
 
       return {

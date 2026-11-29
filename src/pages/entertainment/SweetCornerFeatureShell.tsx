@@ -3,6 +3,7 @@ import { ArrowLeft, Sparkles } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import type { EntertainmentLocation } from '../../data/entertainmentData';
 import { SWEET_CORNER_LOCATIONS } from '../../data/sweetCornerData';
+import { FESTIVAL_CORNER_LOCATIONS } from '../../data/seasonalFestivalData';
 import { useSweetCornerStore } from './sweetCornerStore';
 
 const FortuneCookieView = lazy(() =>
@@ -57,6 +58,24 @@ const MagicGiftLibraryView = lazy(() =>
 );
 const OwnerDiaryView = lazy(() =>
   import('./OwnerDiaryView').then((m) => ({ default: m.OwnerDiaryView }))
+);
+const ChocolateFortune142View = lazy(() =>
+  import('./SeasonalFestivalViewsA').then((m) => ({ default: m.ChocolateFortune142View }))
+);
+const FestivalLanternView = lazy(() =>
+  import('./SeasonalFestivalViewsA').then((m) => ({ default: m.FestivalLanternView }))
+);
+const ChocolateAtelierView = lazy(() =>
+  import('./SeasonalFestivalViewsA').then((m) => ({ default: m.ChocolateAtelierView }))
+);
+const NoelWonderlandView = lazy(() =>
+  import('./SeasonalFestivalViewsB').then((m) => ({ default: m.NoelWonderlandView }))
+);
+const ValentineParadiseView = lazy(() =>
+  import('./SeasonalFestivalViewsB').then((m) => ({ default: m.ValentineParadiseView }))
+);
+const HalloweenSpookyView = lazy(() =>
+  import('./SeasonalFestivalViewsB').then((m) => ({ default: m.HalloweenSpookyView }))
 );
 
 interface SweetCornerFeatureShellProps {
@@ -134,30 +153,62 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <MagicGiftLibraryView {...viewProps} />;
       case 'nhat-ky-chu-tiem':
         return <OwnerDiaryView {...viewProps} />;
+      case 'boc-que-socola-14-2':
+        return <ChocolateFortune142View {...viewProps} />;
+      case 'le-hoi-den-long':
+        return <FestivalLanternView {...viewProps} />;
+      case 'xuong-socola-nghe-thuat':
+        return <ChocolateAtelierView {...viewProps} />;
+      case 'dem-noel-tuyet-roi':
+        return <NoelWonderlandView {...viewProps} />;
+      case 'valentine-14-2-lang-man':
+        return <ValentineParadiseView {...viewProps} />;
+      case 'dem-halloween-ma-quai':
+        return <HalloweenSpookyView {...viewProps} />;
       default:
         return <FortuneCookieView {...viewProps} />;
     }
   };
 
+  const isHalloweenSpooky = location.id === 'dem-halloween-ma-quai';
+
   return (
     <div className="space-y-5 pb-20">
       <section
-        className="bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border border-[var(--tbgm-border)]"
-        style={{
-          background: `linear-gradient(135deg, ${location.accentColor}44 0%, rgba(255,255,255,0.88) 100%)`,
-        }}
+        className={`rounded-3xl p-5 sm:p-6 space-y-4 border-2 ${
+          isHalloweenSpooky
+            ? 'tbgm-halloween-overlay-bg border-orange-400/70 tbgm-permanent-white text-white shadow-xl'
+            : 'bakery-card border-[var(--tbgm-border)]'
+        }`}
+        style={
+          isHalloweenSpooky
+            ? undefined
+            : {
+                background: `linear-gradient(135deg, ${location.accentColor}44 0%, rgba(255,255,255,0.88) 100%)`,
+              }
+        }
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-[var(--tbgm-border)] bg-white/90 dark:bg-black/35 text-sm font-semibold text-[var(--tbgm-text)] hover:border-rose-300 hover:text-[var(--tbgm-primary)] transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              isHalloweenSpooky
+                ? 'border-orange-500/60 bg-black/60 text-white hover:bg-orange-950/80'
+                : 'border-[var(--tbgm-border)] bg-white/90 text-[var(--tbgm-text)] hover:border-rose-300 hover:text-[var(--tbgm-primary)]'
+            }`}
           >
             <ArrowLeft className="w-4 h-4" />
             Quay lại Góc Giải Trí
           </button>
 
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--tbgm-primary)] bg-white/80 dark:bg-black/30 px-3 py-1.5 rounded-xl border border-rose-200/80 whitespace-nowrap shrink-0">
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border whitespace-nowrap shrink-0 ${
+              isHalloweenSpooky
+                ? 'text-orange-200 bg-black/60 border-orange-500/50'
+                : 'text-[var(--tbgm-primary)] bg-white/80 border-rose-200/80'
+            }`}
+          >
             <Sparkles className="w-3.5 h-3.5" />
             {location.district}
           </span>
@@ -171,17 +222,25 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
             {location.emoji}
           </div>
           <div className="min-w-0 space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-[var(--tbgm-text)] leading-tight">
+            <h1
+              className={`text-xl sm:text-2xl font-bold leading-tight ${
+                isHalloweenSpooky ? 'text-white' : 'text-[var(--tbgm-text)]'
+              }`}
+            >
               {location.name}
             </h1>
-            <p className="text-sm text-[var(--tbgm-muted)] leading-relaxed">
+            <p
+              className={`text-sm leading-relaxed ${
+                isHalloweenSpooky ? 'text-orange-100/85' : 'text-[var(--tbgm-muted)]'
+              }`}
+            >
               {location.description}
             </p>
           </div>
         </div>
 
         {(() => {
-          const siblingLocations = SWEET_CORNER_LOCATIONS.filter(
+          const siblingLocations = [...SWEET_CORNER_LOCATIONS, ...FESTIVAL_CORNER_LOCATIONS].filter(
             (item) =>
               item.district === location.district &&
               (isAdmin || item.id !== 'nhat-ky-chu-tiem')
@@ -199,8 +258,12 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
                       onClick={() => onSelectLocation(item.id)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
                         active
-                          ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-sm'
-                          : 'bg-white/80 dark:bg-black/25 text-[var(--tbgm-text)] border-[var(--tbgm-border)] hover:border-rose-300'
+                          ? isHalloweenSpooky
+                            ? 'bg-orange-600 text-white border-orange-300 shadow-sm'
+                            : 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-sm'
+                          : isHalloweenSpooky
+                            ? 'bg-black/60 text-orange-100 border-orange-500/40 hover:bg-orange-950/70'
+                            : 'bg-white/80 text-[var(--tbgm-text)] border-[var(--tbgm-border)] hover:border-rose-300'
                       }`}
                     >
                       <span>{item.emoji}</span>

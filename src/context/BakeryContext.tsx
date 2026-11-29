@@ -958,8 +958,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast]
   );
 
-  // Dynamic Random Background Color Engine
-  const [bgIndex, setBgIndex] = useState(0);
+  // Static fallback token kept in context API without triggering full-tree timer re-renders
 
   const refreshAdminStatus = useCallback(async () => {
     const seq = ++adminAuthSeqRef.current;
@@ -2350,73 +2349,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     settings.customSquirrelThemes,
   ]);
 
-  // Continuous Random Background Color Cycling
-  useEffect(() => {
-    if (!settings.randomBg.enabled || !settings.animationsEnabled) return;
-    const intervalMs = Math.max(3, settings.randomBg.speedSeconds) * 1000;
-    const timer = window.setInterval(() => {
-      setBgIndex((prev) => prev + 1);
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [settings.randomBg.enabled, settings.randomBg.speedSeconds, settings.animationsEnabled]);
-
-  const activeDynamicBg = useMemo(() => {
-    const featureKey =
-      route === 'entertainment' && activeEntertainmentLocation
-        ? `loc:${activeEntertainmentLocation}`
-        : `route:${route}`;
-    const override = settings.randomBg.featureOverrides[featureKey];
-    if (override) return override;
-
-    // When user picks a Squirrel theme or custom color from the unlimited palette, harmonize the full page background immediately
-    if (settings.customTheme?.enabled && settings.customTheme.primaryHex) {
-      const derived = deriveCustomThemeVars(
-        settings.customTheme.primaryHex,
-        settings.theme === 'dark',
-        settings.customTheme.customBgHex
-      );
-      return derived.bgGradient;
-    }
-
-    if (!settings.randomBg.enabled) {
-      const preset = ACCENT_PRESETS[settings.accent] || ACCENT_PRESETS.strawberry;
-      const isDark = settings.theme === 'dark';
-      const derived = deriveCustomThemeVars(
-        preset.primary,
-        isDark,
-        isDark ? preset.bgDark : preset.bgLight
-      );
-      return derived.bgGradient;
-    }
-
-    const palette = settings.randomBg.customPalette;
-    if (palette.length > 0 && bgIndex % 2 === 0) {
-      return palette[bgIndex % palette.length];
-    }
-
-    // Unlimited smooth procedural pastel/dreamy color generation!
-    const hue1 = (bgIndex * 47 + 335) % 360;
-    const hue2 = (hue1 + 38) % 360;
-    const hue3 = (hue1 + 85) % 360;
-    if (settings.theme === 'dark') {
-      if (settings.randomBg.gradientMode) {
-        return `linear-gradient(135deg, hsl(${hue1}, 32%, 13%) 0%, hsl(${hue2}, 30%, 16%) 55%, hsl(${hue3}, 28%, 14%) 100%)`;
-      }
-      return `hsl(${hue1}, 30%, 14%)`;
-    }
-    if (settings.randomBg.gradientMode) {
-      return `linear-gradient(135deg, hsl(${hue1}, 95%, 97%) 0%, hsl(${hue2}, 90%, 95%) 55%, hsl(${hue3}, 92%, 97%) 100%)`;
-    }
-    return `hsl(${hue1}, 90%, 96%)`;
-  }, [
-    route,
-    activeEntertainmentLocation,
-    settings.customTheme,
-    settings.accent,
-    settings.randomBg,
-    settings.theme,
-    bgIndex,
-  ]);
+  const activeDynamicBg = settings.theme === 'dark' ? '#141c30' : '#fff8fa';
 
   // Global Keyboard Shortcuts (Ctrl/Cmd + K, Esc)
   useEffect(() => {

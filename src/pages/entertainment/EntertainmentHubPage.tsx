@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Backpack,
@@ -32,6 +32,7 @@ import {
 import { EquippedAvatarWithFrame } from '../../components/EquippedAvatarWithFrame';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
 import { SWEET_CORNER_DISTRICT, SWEET_DIARY_DISTRICT } from '../../data/sweetCornerData';
+import { FESTIVAL_CORNER_DISTRICT } from '../../data/seasonalFestivalData';
 import { AVATAR_FRAMES_BY_ID } from '../../data/avatarFramesData';
 import { isImageAvatarSrc } from '../../utils/avatarUpload';
 import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
@@ -148,6 +149,40 @@ const HourlySpecialCountdownLabel: React.FC<{ lastCheckAt?: number }> = React.me
   }
 );
 
+const NextQuestCountdownBadge: React.FC<{
+  resetVersion: number;
+  onSpawn: () => void;
+}> = React.memo(({ resetVersion, onSpawn }) => {
+  const [secLeft, setSecLeft] = useState(5);
+
+  useEffect(() => {
+    setSecLeft(5);
+    let current = 5;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (current <= 1) {
+        current = 5;
+        setSecLeft(5);
+        onSpawn();
+      } else {
+        current -= 1;
+        setSecLeft(current);
+      }
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [resetVersion, onSpawn]);
+
+  return (
+    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50/95 dark:bg-pink-950/50 border border-pink-200/90 dark:border-pink-800/70 text-[11px] font-bold text-[var(--tbgm-text)]">
+      <Sparkles className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
+      <span>
+        Nhiệm vụ mới sau{' '}
+        <strong className="font-mono-num text-[var(--tbgm-primary)]">{secLeft}s</strong>
+      </span>
+    </div>
+  );
+});
+
 export const EntertainmentHubPage: React.FC = () => {
   const {
     entertainment,
@@ -175,26 +210,7 @@ export const EntertainmentHubPage: React.FC = () => {
     [entertainment.dailyQuests]
   );
 
-  // Automatic 5-second random new quest generator while viewing Daily Mission board
-  const [nextQuestInSec, setNextQuestInSec] = useState(5);
-  const nextQuestSecRef = useRef(5);
-  useEffect(() => {
-    if (activeEntertainmentLocation) return;
-    nextQuestSecRef.current = 5;
-    setNextQuestInSec(5);
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      if (nextQuestSecRef.current <= 1) {
-        nextQuestSecRef.current = 5;
-        setNextQuestInSec(5);
-        spawnRandomDailyQuest();
-      } else {
-        nextQuestSecRef.current -= 1;
-        setNextQuestInSec(nextQuestSecRef.current);
-      }
-    }, 1000);
-    return () => window.clearInterval(intervalId);
-  }, [activeEntertainmentLocation, spawnRandomDailyQuest]);
+  const [manualQuestResetTick, setManualQuestResetTick] = useState(0);
 
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showShops, setShowShops] = useState(false);
@@ -352,6 +368,11 @@ export const EntertainmentHubPage: React.FC = () => {
     return Array.from(groups.entries());
   }, [isAdmin]);
 
+  const visibleLocationCount = useMemo(
+    () => groupedByDistrict.reduce((sum, [, locs]) => sum + locs.length, 0),
+    [groupedByDistrict]
+  );
+
   // Sub-views (lazy-loaded on demand so Góc Giải Trí opens instantly)
   if (showShops) {
     return (
@@ -469,7 +490,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 🍰 Góc Giải Trí — Tiệm Bánh Giấc Mơ
               </h1>
               <p className="text-sm text-[var(--tbgm-muted)] mt-1.5 max-w-2xl leading-relaxed">
-                Thế giới giải trí phép thuật với 46 địa điểm giải trí thú vị ngọt ngào, 8 cửa hàng (gồm Shop Khung Avatar), Bách Khoa Toàn Thư 1.025 Pokemon và Điểm Danh Tháng. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
+                Thế giới giải trí phép thuật với {visibleLocationCount} địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
               </p>
             </div>
           </div>
@@ -906,21 +927,15 @@ export const EntertainmentHubPage: React.FC = () => {
             )}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50/95 dark:bg-pink-950/50 border border-pink-200/90 dark:border-pink-800/70 text-[11px] font-bold text-[var(--tbgm-text)]">
-              <Sparkles className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
-              <span>
-                Nhiệm vụ mới sau{' '}
-                <strong className="font-mono-num text-[var(--tbgm-primary)]">
-                  {nextQuestInSec}s
-                </strong>
-              </span>
-            </div>
+            <NextQuestCountdownBadge
+              resetVersion={manualQuestResetTick}
+              onSpawn={spawnRandomDailyQuest}
+            />
             <button
               type="button"
               onClick={() => {
                 suggestNewDailyQuest();
-                nextQuestSecRef.current = 5;
-                setNextQuestInSec(5);
+                setManualQuestResetTick((n) => n + 1);
               }}
               disabled={!entertainment.dailyQuests.some((q) => !q.claimed && q.progress < q.target)}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
@@ -1087,8 +1102,8 @@ export const EntertainmentHubPage: React.FC = () => {
               key={district}
               className={
                 isSweetDiaryFolder
-                  ? 'bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-purple-300/90 dark:border-purple-800/80 bg-gradient-to-br from-purple-50/90 via-rose-50/85 to-amber-50/75 dark:from-purple-950/45 dark:via-rose-950/35 dark:to-slate-900/65 shadow-sm'
-                  : 'space-y-3.5'
+                  ? 'tbgm-perf-section bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-purple-300/90 dark:border-purple-800/80 bg-gradient-to-br from-purple-50/90 via-rose-50/85 to-amber-50/75 dark:from-purple-950/45 dark:via-rose-950/35 dark:to-slate-900/65 shadow-sm'
+                  : 'tbgm-perf-section space-y-3.5'
               }
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1112,8 +1127,14 @@ export const EntertainmentHubPage: React.FC = () => {
                 }
               >
                 {locations.map((loc) => {
+                  const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
+                  const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
                   const isCandyLand =
-                    district === SWEET_CORNER_DISTRICT || district === SWEET_DIARY_DISTRICT;
+                    !isHalloweenCard &&
+                    !isHorrorCard &&
+                    (district === SWEET_CORNER_DISTRICT ||
+                      district === SWEET_DIARY_DISTRICT ||
+                      district === FESTIVAL_CORNER_DISTRICT);
 
                   if (isSweetDiaryFolder) {
                     return (
@@ -1188,11 +1209,15 @@ export const EntertainmentHubPage: React.FC = () => {
                       key={loc.id}
                       type="button"
                       onClick={() => setActiveEntertainmentLocation(loc.id)}
-                      className={`bakery-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                        isCandyLand ? 'tbgm-sweet-dust-card' : ''
+                      className={`rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                        isHalloweenCard
+                          ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/70 tbgm-permanent-white text-white shadow-lg'
+                          : isHorrorCard
+                            ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
+                            : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                       }`}
                     >
-                      {isCandyLand && <SweetFairyDust />}
+                      {isCandyLand && <SweetFairyDust compact />}
                       <div className="relative z-10">
                         <div className="flex items-center justify-between gap-2">
                           <div
@@ -1201,7 +1226,15 @@ export const EntertainmentHubPage: React.FC = () => {
                           >
                             {loc.emoji}
                           </div>
-                          <div className="flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 tbgm-permanent-black">
+                          <div
+                            className={`flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 ${
+                              isHalloweenCard
+                                ? 'text-orange-200'
+                                : isHorrorCard
+                                  ? 'text-white'
+                                  : 'tbgm-permanent-black'
+                            }`}
+                          >
                             {loc.mode === 'avatar-frames' ? (
                               <>
                                 <span className="inline-flex items-center gap-1">
@@ -1250,13 +1283,35 @@ export const EntertainmentHubPage: React.FC = () => {
                             )}
                           </div>
                         </div>
-                        <h3 className="font-display font-bold text-base mt-3">{loc.name}</h3>
-                        <p className="text-xs text-[var(--tbgm-muted)] mt-1 leading-relaxed">
+                        <h3
+                          className={`font-display font-bold text-base mt-3 ${
+                            isHalloweenCard || isHorrorCard ? 'text-white' : ''
+                          }`}
+                        >
+                          {loc.name}
+                        </h3>
+                        <p
+                          className={`text-xs mt-1 leading-relaxed ${
+                            isHalloweenCard
+                              ? 'text-orange-100/85'
+                              : isHorrorCard
+                                ? 'text-white/95'
+                                : 'text-[var(--tbgm-muted)]'
+                          }`}
+                        >
                           {loc.tagline}
                         </p>
                       </div>
 
-                      <div className="relative z-10 pt-2.5 border-t border-[var(--tbgm-border)] text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
+                      <div
+                        className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold truncate ${
+                          isHalloweenCard
+                            ? 'border-orange-500/35 text-orange-200'
+                            : isHorrorCard
+                              ? 'border-white/30 text-white'
+                              : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
+                        }`}
+                      >
                         Thưởng:{' '}
                         {loc.mode === 'magic-item-shop'
                           ? loc.rewards.join(', ')

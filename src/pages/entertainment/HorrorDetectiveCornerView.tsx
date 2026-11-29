@@ -315,7 +315,11 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       for (let i = 0; i < Math.min(files.length, 4); i++) {
         const file = files[i];
         const webpDataUrl = await processAvatarUpload(file);
-        const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 32) || 'Ảnh nền kinh dị';
+        const rawBaseName = file.name.replace(/\.[^/.]+$/, '').trim();
+        const looksLikeHashId = /^[a-f0-9_-]{12,}$/i.test(rawBaseName);
+        const cleanName = (!rawBaseName || looksLikeHashId)
+          ? 'Ảnh nền kinh dị'
+          : rawBaseName.slice(0, 32);
         newlyAdded.push({
           id: `custom-horror-bg-${Date.now()}-${i}`,
           name: `🖼️ ${cleanName}`,
@@ -787,11 +791,12 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
     selectedFeatureFilter === 'all' || selectedFeatureFilter === id;
 
   const veilAlpha = wallpaperState.cardVeilOpacity / 100;
+  const brightVeil = Math.max(0.18, veilAlpha * 0.56);
   const cardBgCssImage =
     wallpaperState.cardDisplayMode === 'wallpaper-cards' && activeWallpaper.url
-      ? `linear-gradient(rgba(10, 4, 6, ${veilAlpha}), rgba(14, 5, 8, ${Math.min(0.92, veilAlpha + 0.08)})), url("${activeWallpaper.url}")`
-      : `linear-gradient(rgba(10, 4, 6, ${Math.min(0.92, veilAlpha + 0.1)}), rgba(14, 5, 8, ${Math.min(0.95, veilAlpha + 0.14)}))`;
-  const cardBgCssColor = `rgba(12, 5, 8, ${Math.min(0.92, veilAlpha + 0.1)})`;
+      ? `linear-gradient(rgba(10, 4, 6, ${brightVeil}), rgba(14, 5, 8, ${Math.min(0.76, brightVeil + 0.06)})), url("${activeWallpaper.url}")`
+      : `linear-gradient(rgba(10, 4, 6, ${Math.min(0.78, brightVeil + 0.14)}), rgba(14, 5, 8, ${Math.min(0.84, brightVeil + 0.18)}))`;
+  const cardBgCssColor = `rgba(12, 5, 8, ${Math.min(0.72, brightVeil + 0.08)})`;
 
   return (
     <div
@@ -850,9 +855,6 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                 🕛 Reset 00:00: {midnightCountdownText}
               </span>
             </div>
-            <p className="text-xs font-semibold tbgm-permanent-white text-white">
-              Nền Gothic riêng biệt 100% chữ trắng dễ đọc (đã xoá toàn bộ nền cũ &amp; phủ nền lên mọi vùng trắng). Đang dùng: <strong>{activeWallpaper.name}</strong>.
-            </p>
           </div>
 
           {/* Quick Action Buttons: Custom Wallpaper Gallery + Ambient Horror Audio */}

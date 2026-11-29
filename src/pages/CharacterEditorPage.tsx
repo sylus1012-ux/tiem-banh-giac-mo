@@ -1057,16 +1057,7 @@ export const CharacterEditorPage: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm sm:text-base leading-tight">
-              Char lẻ
-            </div>
-            <div
-              className={`text-[11px] sm:text-xs mt-0.5 truncate ${
-                activeMode === 'single' && !isNpAudioChar
-                  ? 'text-white/85'
-                  : 'text-[var(--tbgm-muted)]'
-              }`}
-            >
-              1 nhân vật độc lập (Mục 1–10)
+              CHAR LẺ
             </div>
           </div>
         </button>
@@ -1093,16 +1084,7 @@ export const CharacterEditorPage: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm sm:text-base leading-tight">
-              Char lẻ / Char NP / Audio
-            </div>
-            <div
-              className={`text-[11px] sm:text-xs mt-0.5 truncate ${
-                activeMode === 'single' && isNpAudioChar
-                  ? 'text-white/85'
-                  : 'text-[var(--tbgm-muted)]'
-              }`}
-            >
-              Ẩn mục 1–6 · Chỉ gồm 4 mục 1–4
+              CHAR LẺ: NP
             </div>
           </div>
         </button>
@@ -1129,14 +1111,7 @@ export const CharacterEditorPage: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm sm:text-base leading-tight">
-              Open World
-            </div>
-            <div
-              className={`text-[11px] sm:text-xs mt-0.5 truncate ${
-                activeMode === 'open_world' ? 'text-white/85' : 'text-[var(--tbgm-muted)]'
-              }`}
-            >
-              Thế giới mở, dàn NPC & RPG
+              OPEN WORLD
             </div>
           </div>
         </button>
