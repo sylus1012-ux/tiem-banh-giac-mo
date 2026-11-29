@@ -15,7 +15,7 @@ export type SweetCornerFeatureId =
   | 'dem-sao-bang-uoc-nguyen'
   | 'quay-trung-gacha-keo'
   | 'pha-tra-hoa-chua-lanh'
-  | 'goc-tho-ngay-va-om-ap'
+  | 'xuong-keo-deo'
   | 'thu-vien-qua-tang-phep-thuat'
   | 'nhat-ky-chu-tiem';
 
@@ -249,18 +249,18 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
   {
-    id: 'goc-tho-ngay-va-om-ap',
-    name: 'Góc Ôm Ấp & Thở Bình Yên',
+    id: 'xuong-keo-deo',
+    name: 'Xưởng Kẹo Dẻo',
     district: SWEET_CORNER_DISTRICT,
-    emoji: '🫂',
-    tagline: 'Hít thở nhịp 4-4-4 cùng bông hoa nở & nhận cái ôm ấm áp mỗi khi mệt',
-    description: 'Chốn nhỏ bình yên giúp bạn thả lỏng vai, hít thở đều theo vòng hoa chuyển động và nhận những cái ôm ngọt ngào không giới hạn.',
-    activities: ['Nhịp thở 4-4-4 thư giãn', 'Nút Gửi Cái Ôm Ấm Áp', 'Lời thì thầm vỗ về'],
-    rewards: ['Dream', 'Candy', 'Star', 'Cái Ôm Bình Yên'],
-    accentColor: '#ffe8f0',
+    emoji: '🍬',
+    tagline: 'Nấu siro trái cây 2 tầng vị, đổ khuôn kẹo gấu núng nính & phủ đường lấp lánh',
+    description: 'Tự tay pha chế siro trái cây tươi, chọn khuôn gấu bông, trái tim hay ngôi sao, canh độ dẻo dai và đóng hũ kẹo dẻo thủ công mang về.',
+    activities: ['Pha siro 6 vị trái cây', 'Đổ khuôn 6 hình kẹo dẻo', 'Phủ đường chua & đóng hũ'],
+    rewards: ['Dream', 'Candy', 'Star', 'Hũ Kẹo Dẻo Thủ Công'],
+    accentColor: '#ffd6e8',
     mode: 'sweet-corner',
-    baseCoins: 380,
-    baseExp: 22,
+    baseCoins: 400,
+    baseExp: 25,
     dropPool: [],
   },
   {
@@ -583,16 +583,34 @@ export const TEA_BLESSINGS = [
   'Chúc đôi tay bạn luôn ấm, đôi mắt luôn lấp lánh và giấc mơ đêm nay thật ngọt ngào.',
 ];
 
-/* ================= Feature 15: Cozy Hug & Breathing ================= */
-export const COZY_HUG_WHISPERS = [
-  'Ôm thật chặt một cái nào! Mọi chuyện rồi sẽ ổn thôi nhé 🫂',
-  'Bạn đã làm rất tốt hôm nay rồi, tự hào về bạn lắm luôn 💖',
-  'Gửi một chiếc ôm mềm như gấu bông vừa phơi nắng sớm ☀️',
-  'Mệt quá thì tựa vào đây nghỉ một lát, không cần vội đâu nha 🌸',
-  'Chúc trái tim nhỏ bé của bạn lúc nào cũng ấm áp và bình an 💜',
-  'Thả lỏng hai vai xuống nhé, hít một hơi thật sâu — bạn an toàn và được yêu thương ✨',
-  'Thêm một cái ôm siêu to khổng lồ tặng riêng người dễ thương nhất tiệm bánh 🧸',
-  'Dù hôm nay bầu trời có hơi xám, ở đây luôn có ánh đèn hồng chờ bạn về 🌙',
-  'Cảm ơn bạn vì đã luôn dịu dàng với thế giới này, nhớ dịu dàng với cả chính mình nữa nha 🌷',
-  'Ôm nạp đầy 100% pin ngọt ngào rồi nè! Chúc bạn mỉm cười thật tươi 🍓',
-];
+/* ================= Feature 15: Gummy Candy Factory (Xưởng Kẹo Dẻo) ================= */
+export const GUMMY_FLAVORS = [
+  { id: 'strawberry', name: 'Dâu Tây Mật', emoji: '🍓', color: '#fb7185', soft: '#ffe4e6', note: 'Ngọt thanh mọng nước' },
+  { id: 'peach', name: 'Đào Tiên Sữa', emoji: '🍑', color: '#fb923c', soft: '#ffedd5', note: 'Thơm dịu êm đầu lưỡi' },
+  { id: 'grape', name: 'Nho Tím Hoàng Gia', emoji: '🍇', color: '#a855f7', soft: '#f3e8ff', note: 'Đậm đà hương nho chín' },
+  { id: 'apple', name: 'Táo Xanh Bạc Hà', emoji: '🍏', color: '#22c55e', soft: '#dcfce7', note: 'Mát lành thanh khiết' },
+  { id: 'yuzu', name: 'Chanh Yuzu Vàng', emoji: '🍋', color: '#eab308', soft: '#fef9c3', note: 'Chua nhẹ bừng tỉnh' },
+  { id: 'blueberry', name: 'Việt Quất Mây', emoji: '🫐', color: '#3b82f6', soft: '#dbeafe', note: 'Ngọt dịu mát lịm' },
+] as const;
+
+export const GUMMY_MOLDS = [
+  { id: 'bear', name: 'Gấu Bông', emoji: '🧸' },
+  { id: 'heart', name: 'Trái Tim', emoji: '💖' },
+  { id: 'star', name: 'Ngôi Sao', emoji: '⭐' },
+  { id: 'bunny', name: 'Thỏ Mây', emoji: '🐰' },
+  { id: 'sakura', name: 'Hoa Đào', emoji: '🌸' },
+  { id: 'cat', name: 'Mèo Con', emoji: '🐱' },
+] as const;
+
+export const GUMMY_COATINGS = [
+  { id: 'crystal-sugar', name: 'Đường Pha Lê', emoji: '✨', desc: 'Hạt đường mịn lấp lánh ngọt dịu' },
+  { id: 'sour-powder', name: 'Bột Chua Ngọt', emoji: '🍋', desc: 'Áo bột chanh tuyết kích thích vị giác' },
+  { id: 'rainbow-sprinkles', name: 'Cầu Vồng Giòn', emoji: '🌈', desc: 'Cốm đường bảy sắc vui mắt' },
+  { id: 'glossy-clear', name: 'Trong Veo Tự Nhiên', emoji: '💧', desc: 'Bóng mịn như viên thạch pha lê' },
+] as const;
+
+export const GUMMY_TEXTURES = [
+  { id: 'soft', name: 'Mềm Tan Nhẹ', bounceDesc: 'Mềm mịn tan ngay đầu lưỡi' },
+  { id: 'bouncy', name: 'Dẻo Núng Nính', bounceDesc: 'Đàn hồi nảy tưng cực vui tay' },
+  { id: 'chewy', name: 'Dai Giòn Sần Sật', bounceDesc: 'Dẻo dai nhai vui miệng suốt buổi' },
+] as const;

@@ -50,8 +50,8 @@ const GachaCapsuleView = lazy(() =>
 const FloralTeaAtelierView = lazy(() =>
   import('./SweetCornerViewsC').then((m) => ({ default: m.FloralTeaAtelierView }))
 );
-const CozyHugBreathingView = lazy(() =>
-  import('./SweetCornerViewsC').then((m) => ({ default: m.CozyHugBreathingView }))
+const GummyCandyFactoryView = lazy(() =>
+  import('./SweetCornerViewsC').then((m) => ({ default: m.GummyCandyFactoryView }))
 );
 const MagicGiftLibraryView = lazy(() =>
   import('./MagicGiftLibraryView').then((m) => ({ default: m.MagicGiftLibraryView }))
@@ -147,8 +147,8 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <GachaCapsuleView {...viewProps} />;
       case 'pha-tra-hoa-chua-lanh':
         return <FloralTeaAtelierView {...viewProps} />;
-      case 'goc-tho-ngay-va-om-ap':
-        return <CozyHugBreathingView {...viewProps} />;
+      case 'xuong-keo-deo':
+        return <GummyCandyFactoryView {...viewProps} />;
       case 'thu-vien-qua-tang-phep-thuat':
         return <MagicGiftLibraryView {...viewProps} />;
       case 'nhat-ky-chu-tiem':
@@ -177,7 +177,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
       <section
         className={`rounded-3xl p-5 sm:p-6 space-y-4 border-2 ${
           isHalloweenSpooky
-            ? 'tbgm-halloween-overlay-bg border-orange-400/70 tbgm-permanent-white text-white shadow-xl'
+            ? 'tbgm-halloween-overlay-bg border-orange-400/80 shadow-xl'
             : 'bakery-card border-[var(--tbgm-border)]'
         }`}
         style={
@@ -194,7 +194,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
             onClick={onBack}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               isHalloweenSpooky
-                ? 'border-orange-500/60 bg-black/60 text-white hover:bg-orange-950/80'
+                ? 'border-orange-400/70 bg-white/85 text-black tbgm-permanent-black hover:bg-white'
                 : 'border-[var(--tbgm-border)] bg-white/90 text-[var(--tbgm-text)] hover:border-rose-300 hover:text-[var(--tbgm-primary)]'
             }`}
           >
@@ -205,7 +205,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
           <span
             className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border whitespace-nowrap shrink-0 ${
               isHalloweenSpooky
-                ? 'text-orange-200 bg-black/60 border-orange-500/50'
+                ? 'text-black tbgm-permanent-black bg-white/85 border-orange-400/70'
                 : 'text-[var(--tbgm-primary)] bg-white/80 border-rose-200/80'
             }`}
           >
@@ -221,17 +221,17 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
           >
             {location.emoji}
           </div>
-          <div className="min-w-0 space-y-1">
+          <div className={`min-w-0 space-y-1 ${isHalloweenSpooky ? 'tbgm-img-text-black text-black' : ''}`}>
             <h1
               className={`text-xl sm:text-2xl font-bold leading-tight ${
-                isHalloweenSpooky ? 'text-white' : 'text-[var(--tbgm-text)]'
+                isHalloweenSpooky ? 'text-black' : 'text-[var(--tbgm-text)]'
               }`}
             >
               {location.name}
             </h1>
             <p
               className={`text-sm leading-relaxed ${
-                isHalloweenSpooky ? 'text-orange-100/85' : 'text-[var(--tbgm-muted)]'
+                isHalloweenSpooky ? 'text-black font-semibold' : 'text-[var(--tbgm-muted)]'
               }`}
             >
               {location.description}
@@ -262,7 +262,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
                             ? 'bg-orange-600 text-white border-orange-300 shadow-sm'
                             : 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-sm'
                           : isHalloweenSpooky
-                            ? 'bg-black/60 text-orange-100 border-orange-500/40 hover:bg-orange-950/70'
+                            ? 'bg-white/85 text-black tbgm-permanent-black border-orange-400/60 hover:bg-white'
                             : 'bg-white/80 text-[var(--tbgm-text)] border-[var(--tbgm-border)] hover:border-rose-300'
                       }`}
                     >

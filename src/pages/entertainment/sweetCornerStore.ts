@@ -97,6 +97,20 @@ export interface ValentineLoveLock {
   createdAt: string;
 }
 
+export interface CraftedGummyBatch {
+  id: string;
+  jarName: string;
+  flavorName: string;
+  secondaryFlavorName: string | null;
+  primaryColor: string;
+  secondaryColor: string | null;
+  moldEmoji: string;
+  moldName: string;
+  coatingName: string;
+  textureName: string;
+  createdAt: string;
+}
+
 export interface SweetCornerPersistData {
   fortunes: SavedFortune[];
   wishStars: WishStarEntry[];
@@ -122,6 +136,8 @@ export interface SweetCornerPersistData {
   halloweenCandies: number;
   halloweenBrewCount: number;
   halloweenSavedPumpkins: number;
+  craftedGummies: CraftedGummyBatch[];
+  gummySquishes: number;
 }
 
 const STORAGE_KEY = 'tbgm_sweet_corner_v1';
@@ -151,6 +167,8 @@ const DEFAULT_DATA: SweetCornerPersistData = {
   halloweenCandies: 0,
   halloweenBrewCount: 0,
   halloweenSavedPumpkins: 0,
+  craftedGummies: [],
+  gummySquishes: 0,
 };
 
 function loadInitialData(): SweetCornerPersistData {
@@ -180,6 +198,8 @@ function loadInitialData(): SweetCornerPersistData {
       noelOrnaments: Array.isArray(parsed.noelOrnaments) ? parsed.noelOrnaments : ['star', 'bell'],
       noelAdventOpened: Array.isArray(parsed.noelAdventOpened) ? parsed.noelAdventOpened : [],
       valentineLocks: Array.isArray(parsed.valentineLocks) ? parsed.valentineLocks : [],
+      craftedGummies: Array.isArray(parsed.craftedGummies) ? parsed.craftedGummies : [],
+      gummySquishes: typeof parsed.gummySquishes === 'number' ? parsed.gummySquishes : 0,
     };
   } catch {
     return DEFAULT_DATA;

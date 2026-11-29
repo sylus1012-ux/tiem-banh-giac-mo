@@ -1211,7 +1211,7 @@ export const EntertainmentHubPage: React.FC = () => {
                       onClick={() => setActiveEntertainmentLocation(loc.id)}
                       className={`rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                         isHalloweenCard
-                          ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/70 tbgm-permanent-white text-white shadow-lg'
+                          ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/80 tbgm-img-text-black text-black shadow-lg'
                           : isHorrorCard
                             ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
                             : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
@@ -1229,7 +1229,7 @@ export const EntertainmentHubPage: React.FC = () => {
                           <div
                             className={`flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 ${
                               isHalloweenCard
-                                ? 'text-orange-200'
+                                ? 'text-black'
                                 : isHorrorCard
                                   ? 'text-white'
                                   : 'tbgm-permanent-black'
@@ -1285,7 +1285,7 @@ export const EntertainmentHubPage: React.FC = () => {
                         </div>
                         <h3
                           className={`font-display font-bold text-base mt-3 ${
-                            isHalloweenCard || isHorrorCard ? 'text-white' : ''
+                            isHorrorCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
                           }`}
                         >
                           {loc.name}
@@ -1293,7 +1293,7 @@ export const EntertainmentHubPage: React.FC = () => {
                         <p
                           className={`text-xs mt-1 leading-relaxed ${
                             isHalloweenCard
-                              ? 'text-orange-100/85'
+                              ? 'text-black font-semibold'
                               : isHorrorCard
                                 ? 'text-white/95'
                                 : 'text-[var(--tbgm-muted)]'
@@ -1306,7 +1306,7 @@ export const EntertainmentHubPage: React.FC = () => {
                       <div
                         className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold truncate ${
                           isHalloweenCard
-                            ? 'border-orange-500/35 text-orange-200'
+                            ? 'border-slate-900/30 text-black'
                             : isHorrorCard
                               ? 'border-white/30 text-white'
                               : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'

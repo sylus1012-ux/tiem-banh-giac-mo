@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Candy,
   Coffee,
   Flower2,
   Gift,
-  Heart,
   Play,
-  RotateCcw,
   Sparkles,
   Square,
   Trash2,
 } from 'lucide-react';
 import {
-  COZY_HUG_WHISPERS,
   GACHA_CHARMS,
+  GUMMY_COATINGS,
+  GUMMY_FLAVORS,
+  GUMMY_MOLDS,
+  GUMMY_TEXTURES,
   MOOD_FLOWERS,
   TEA_ADDONS,
   TEA_BASES,
@@ -20,7 +22,7 @@ import {
   type GachaCharm,
 } from '../../data/sweetCornerData';
 import { bakeryAudio } from '../../utils/helpers';
-import type { SweetViewProps } from './sweetCornerStore';
+import type { CraftedGummyBatch, SweetViewProps } from './sweetCornerStore';
 
 /* =========================================================================
    11. Nhật Ký Hoa Cảm Xúc (Mood Flower Garden)
@@ -579,145 +581,405 @@ export const FloralTeaAtelierView: React.FC<SweetViewProps> = ({ data, updateDat
 };
 
 /* =========================================================================
-   15. Góc Ôm Ấp & Hít Thở Bình Yên (Cozy Hug & 4-4-4 Breathing Corner)
+   15. Xưởng Kẹo Dẻo Thủ Công (Interactive Gummy Candy Factory)
    ========================================================================= */
-const BREATH_PHASES = [
-  { label: 'Hít vào thật êm...', scale: 'scale-125', seconds: 4 },
-  { label: 'Giữ nhẹ nhịp thở...', scale: 'scale-125', seconds: 4 },
-  { label: 'Thở ra hết âu lo...', scale: 'scale-90', seconds: 4 },
-] as const;
+const GUMMY_TRAY_POSITIONS = [0, 1, 2, 3, 4, 5] as const;
 
-export const CozyHugBreathingView: React.FC<SweetViewProps> = ({ data, updateData, onReward }) => {
-  const [breathing, setBreathing] = useState(false);
-  const [phaseIdx, setPhaseIdx] = useState(0);
-  const [secLeft, setSecLeft] = useState(4);
-  const [whisper, setWhisper] = useState<string>(COZY_HUG_WHISPERS[0]);
-  const [hugBurst, setHugBurst] = useState(false);
+export const GummyCandyFactoryView: React.FC<SweetViewProps> = ({ data, updateData, onReward }) => {
+  const [primaryFlavorId, setPrimaryFlavorId] = useState<(typeof GUMMY_FLAVORS)[number]['id']>('strawberry');
+  const [secondaryFlavorId, setSecondaryFlavorId] = useState<(typeof GUMMY_FLAVORS)[number]['id'] | null>('peach');
+  const [moldId, setMoldId] = useState<(typeof GUMMY_MOLDS)[number]['id']>('bear');
+  const [coatingId, setCoatingId] = useState<(typeof GUMMY_COATINGS)[number]['id']>('crystal-sugar');
+  const [textureId, setTextureId] = useState<(typeof GUMMY_TEXTURES)[number]['id']>('bouncy');
+  const [jarName, setJarName] = useState('');
+  const [molding, setMolding] = useState(false);
+  const [squishedIdx, setSquishedIdx] = useState<number | null>(null);
+  const [lastBatchMsg, setLastBatchMsg] = useState<string | null>(null);
 
-  const secLeftRef = useRef(4);
+  const primaryFlavor = GUMMY_FLAVORS.find((f) => f.id === primaryFlavorId) || GUMMY_FLAVORS[0];
+  const secondaryFlavor = secondaryFlavorId
+    ? GUMMY_FLAVORS.find((f) => f.id === secondaryFlavorId) || null
+    : null;
+  const mold = GUMMY_MOLDS.find((m) => m.id === moldId) || GUMMY_MOLDS[0];
+  const coating = GUMMY_COATINGS.find((c) => c.id === coatingId) || GUMMY_COATINGS[0];
+  const texture = GUMMY_TEXTURES.find((t) => t.id === textureId) || GUMMY_TEXTURES[1];
 
-  useEffect(() => {
-    if (!breathing) {
-      secLeftRef.current = 4;
-      setSecLeft(4);
-      return;
+  const gummyFill = secondaryFlavor
+    ? `linear-gradient(145deg, ${primaryFlavor.color} 0%, ${secondaryFlavor.color} 100%)`
+    : `linear-gradient(145deg, ${primaryFlavor.color} 0%, ${primaryFlavor.soft} 135%)`;
+
+  const handleSquishGummy = (idx: number) => {
+    setSquishedIdx(idx);
+    const pitches = [523.25, 587.33, 659.25, 698.46, 783.99, 880];
+    bakeryAudio.playChime(pitches[idx % pitches.length]);
+    const nextSquishes = data.gummySquishes + 1;
+    updateData((prev) => ({ ...prev, gummySquishes: prev.gummySquishes + 1 }));
+    if (nextSquishes % 6 === 0) {
+      onReward(135, 12, '🍬 Kẹo dẻo núng nính siêu êm tay! Thưởng thêm điểm ngọt ngào!');
     }
-    secLeftRef.current = 4;
-    setSecLeft(4);
-    const id = window.setInterval(() => {
-      if (secLeftRef.current <= 1) {
-        secLeftRef.current = 4;
-        setSecLeft(4);
-        setPhaseIdx((p) => (p + 1) % BREATH_PHASES.length);
-      } else {
-        secLeftRef.current -= 1;
-        setSecLeft(secLeftRef.current);
-      }
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [breathing]);
-
-  const handleSendHug = () => {
-    setHugBurst(true);
-    const nextWhisper = COZY_HUG_WHISPERS[Math.floor(Math.random() * COZY_HUG_WHISPERS.length)];
-    setWhisper(nextWhisper);
-    bakeryAudio.playSparkleMagicChime();
-    const nextHugs = data.hugCount + 1;
-    updateData((prev) => ({ ...prev, hugCount: prev.hugCount + 1 }));
-    if (nextHugs % 5 === 0 || nextHugs === 1) {
-      onReward(140, 14, '🫂 Gửi bạn một cái ôm thật ấm áp kèm quà bình yên!');
-    }
-    window.setTimeout(() => setHugBurst(false), 420);
+    window.setTimeout(() => {
+      setSquishedIdx((cur) => (cur === idx ? null : cur));
+    }, 240);
   };
 
-  const phase = BREATH_PHASES[phaseIdx];
+  const handleCraftBatch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (molding) return;
+    setMolding(true);
+    bakeryAudio.playChime(659.25);
+
+    window.setTimeout(() => {
+      const defaultTitle = secondaryFlavor
+        ? `Kẹo ${mold.name} ${primaryFlavor.name} × ${secondaryFlavor.name}`
+        : `Kẹo ${mold.name} ${primaryFlavor.name}`;
+      const batch: CraftedGummyBatch = {
+        id: `gummy-${Date.now()}`,
+        jarName: jarName.trim() || defaultTitle,
+        flavorName: primaryFlavor.name,
+        secondaryFlavorName: secondaryFlavor ? secondaryFlavor.name : null,
+        primaryColor: primaryFlavor.color,
+        secondaryColor: secondaryFlavor ? secondaryFlavor.color : null,
+        moldEmoji: mold.emoji,
+        moldName: mold.name,
+        coatingName: coating.name,
+        textureName: texture.name,
+        createdAt: new Date().toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
+
+      updateData((prev) => ({
+        ...prev,
+        craftedGummies: [batch, ...prev.craftedGummies].slice(0, 24),
+      }));
+      setJarName('');
+      setMolding(false);
+      setLastBatchMsg(
+        `Đã ra lò hũ "${batch.jarName}" (${texture.name} · ${coating.name})!`
+      );
+      bakeryAudio.playSparkleMagicChime();
+      onReward(185, 18, `🍬 Ra lò mẻ ${batch.jarName} thơm dẻo ngọt lịm!`);
+    }, 480);
+  };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Guided 4-4-4 Breathing Flower */}
-      <div className="lg:col-span-6 bakery-card rounded-3xl p-6 flex flex-col items-center justify-between gap-5 text-center">
-        <div>
-          <h2 className="font-display font-bold text-xl">Vòng Hoa Hít Thở 4-4-4</h2>
-          <p className="text-xs text-[var(--tbgm-muted)]">
-            Hít thở chậm theo nhịp hoa nở để thả lỏng vai và dịu lại tâm trí.
-          </p>
-        </div>
-
-        <div className="h-52 flex items-center justify-center">
-          <div
-            className={`w-36 h-36 rounded-full bg-gradient-to-br from-pink-200 via-purple-200 to-sky-200 dark:from-pink-900/60 dark:to-purple-900/60 border-2 border-white/90 shadow-md flex flex-col items-center justify-center transition-transform duration-[3800ms] ease-in-out ${
-              breathing ? phase.scale : 'scale-100'
-            }`}
-          >
-            <span className="text-3xl">🪷</span>
-            <span className="text-xs font-extrabold text-slate-900 dark:text-white mt-1">
-              {breathing ? `${secLeft}s` : 'Sẵn sàng'}
-            </span>
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Gummy Recipe & Molding Controls */}
+        <form onSubmit={handleCraftBatch} className="lg:col-span-7 bakery-card rounded-3xl p-6 space-y-5">
+          <div className="space-y-1">
+            <h2 className="font-display font-bold text-xl">Pha Siro &amp; Đổ Khuôn Kẹo Dẻo</h2>
+            <p className="text-xs text-[var(--tbgm-muted)]">
+              Chọn 1 vị chủ đạo (hoặc phối thêm vị thứ 2 cho viên kẹo 2 màu), chọn khuôn hình và lớp áo đường.
+            </p>
           </div>
-        </div>
 
-        <div className="space-y-2.5 w-full">
-          <div className="text-sm font-bold text-[var(--tbgm-primary)]">
-            {breathing ? phase.label : 'Bấm bắt đầu để tập thở bình yên'}
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setBreathing((b) => !b);
-                setPhaseIdx(0);
-                setSecLeft(4);
-              }}
-              className="px-6 py-2.5 rounded-full bakery-btn-primary text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {breathing ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{breathing ? 'Tạm dừng' : 'Bắt đầu hít thở'}</span>
-            </button>
-            {breathing && (
+          {/* Step 1: Flavors */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-bold text-[var(--tbgm-muted)]">1. Vị siro chính</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {GUMMY_FLAVORS.map((fl) => {
+                const active = fl.id === primaryFlavorId;
+                return (
+                  <button
+                    key={fl.id}
+                    type="button"
+                    onClick={() => {
+                      setPrimaryFlavorId(fl.id);
+                      if (secondaryFlavorId === fl.id) setSecondaryFlavorId(null);
+                    }}
+                    className={`p-2.5 rounded-2xl border text-left flex items-center gap-2.5 cursor-pointer transition-colors ${
+                      active
+                        ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40 shadow-xs'
+                        : 'border-[var(--tbgm-border)] hover:border-rose-300'
+                    }`}
+                  >
+                    <span
+                      className="w-8 h-8 rounded-xl flex items-center justify-center text-lg shrink-0 border border-white/80"
+                      style={{ backgroundColor: fl.soft }}
+                    >
+                      {fl.emoji}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{fl.name}</div>
+                      <div className="text-[10px] text-[var(--tbgm-muted)] truncate">{fl.note}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-1 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-[var(--tbgm-muted)] mr-1">
+                Phối thêm vị 2:
+              </span>
               <button
                 type="button"
-                onClick={() => {
-                  setPhaseIdx(0);
-                  setSecLeft(4);
-                }}
-                className="px-3.5 py-2.5 rounded-full border border-[var(--tbgm-border)] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                onClick={() => setSecondaryFlavorId(null)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                  secondaryFlavorId === null
+                    ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40 text-[var(--tbgm-primary)]'
+                    : 'border-[var(--tbgm-border)]'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Đặt lại
+                1 màu đơn
               </button>
-            )}
+              {GUMMY_FLAVORS.filter((f) => f.id !== primaryFlavorId).map((fl) => {
+                const active = secondaryFlavorId === fl.id;
+                return (
+                  <button
+                    key={fl.id}
+                    type="button"
+                    onClick={() => setSecondaryFlavorId(fl.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                      active
+                        ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40 text-[var(--tbgm-primary)]'
+                        : 'border-[var(--tbgm-border)]'
+                    }`}
+                  >
+                    {fl.emoji} {fl.name.split(' ')[0]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 2: Molds */}
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-[var(--tbgm-muted)]">2. Chọn khuôn silicon</div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {GUMMY_MOLDS.map((md) => {
+                const active = md.id === moldId;
+                return (
+                  <button
+                    key={md.id}
+                    type="button"
+                    onClick={() => setMoldId(md.id)}
+                    className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                      active
+                        ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40'
+                        : 'border-[var(--tbgm-border)] hover:border-rose-300'
+                    }`}
+                  >
+                    <span className="text-2xl">{md.emoji}</span>
+                    <span className="text-[11px] font-bold whitespace-nowrap">{md.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 3: Texture & Coating */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-[var(--tbgm-muted)]">3. Độ dẻo dai</div>
+              <div className="flex flex-col gap-1.5">
+                {GUMMY_TEXTURES.map((tx) => {
+                  const active = tx.id === textureId;
+                  return (
+                    <button
+                      key={tx.id}
+                      type="button"
+                      onClick={() => setTextureId(tx.id)}
+                      className={`px-3 py-2 rounded-xl border text-left cursor-pointer transition-colors ${
+                        active
+                          ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40'
+                          : 'border-[var(--tbgm-border)]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{tx.name}</div>
+                      <div className="text-[10px] text-[var(--tbgm-muted)]">{tx.bounceDesc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-[var(--tbgm-muted)]">4. Lớp áo đường</div>
+              <div className="flex flex-col gap-1.5">
+                {GUMMY_COATINGS.map((ct) => {
+                  const active = ct.id === coatingId;
+                  return (
+                    <button
+                      key={ct.id}
+                      type="button"
+                      onClick={() => setCoatingId(ct.id)}
+                      className={`px-3 py-2 rounded-xl border text-left cursor-pointer transition-colors ${
+                        active
+                          ? 'border-[var(--tbgm-primary)] bg-amber-50 dark:bg-amber-950/40'
+                          : 'border-[var(--tbgm-border)]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">
+                        {ct.emoji} {ct.name}
+                      </div>
+                      <div className="text-[10px] text-[var(--tbgm-muted)]">{ct.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Name & Craft Button */}
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <input
+              type="text"
+              value={jarName}
+              onChange={(e) => setJarName(e.target.value)}
+              maxLength={48}
+              placeholder="Đặt tên hũ kẹo (tuỳ chọn)..."
+              className="flex-1 h-11 px-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 text-sm focus:outline-none focus:border-[var(--tbgm-primary)]"
+            />
+            <button
+              type="submit"
+              disabled={molding}
+              className="h-11 px-5 rounded-full bakery-btn-primary text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 whitespace-nowrap shrink-0"
+            >
+              <Candy className="w-4 h-4" />
+              <span>{molding ? 'Đang làm lạnh khuôn...' : 'Đổ Khuôn & Đóng Hũ'}</span>
+            </button>
+          </div>
+
+          {lastBatchMsg && (
+            <div className="rounded-2xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs font-semibold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
+              <span>{lastBatchMsg}</span>
+            </div>
+          )}
+        </form>
+
+        {/* Right: Live Silicone Mold Tray & Interactive Squish Preview */}
+        <div className="lg:col-span-5 bakery-card rounded-3xl p-6 flex flex-col justify-between gap-5 text-center">
+          <div className="space-y-1">
+            <h3 className="font-display font-bold text-lg">Khay Kẹo Dẻo Thử Độ Nảy</h3>
+            <p className="text-xs text-[var(--tbgm-muted)] font-mono-num">
+              Đã đóng: {data.craftedGummies.length} hũ · Lượt nắn thử: {data.gummySquishes}
+            </p>
+          </div>
+
+          <div className="rounded-3xl border-2 border-dashed border-pink-200 dark:border-pink-800/70 bg-gradient-to-br from-pink-50/80 via-white/75 to-amber-50/80 dark:from-slate-900/60 dark:to-purple-950/40 p-5 space-y-4">
+            <div className="grid grid-cols-3 gap-3">
+              {GUMMY_TRAY_POSITIONS.map((idx) => {
+                const isSquished = squishedIdx === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSquishGummy(idx)}
+                    aria-label={`Nắn thử viên kẹo ${mold.name} số ${idx + 1}`}
+                    className={`relative h-20 rounded-2xl border-2 border-white/85 shadow-md flex flex-col items-center justify-center cursor-pointer select-none transition-transform duration-200 ${
+                      molding
+                        ? 'scale-90 opacity-75'
+                        : isSquished
+                          ? 'scale-110 -translate-y-1'
+                          : 'hover:scale-105'
+                    }`}
+                    style={{ background: gummyFill }}
+                  >
+                    {/* Glossy candy shine */}
+                    <span className="pointer-events-none absolute top-1.5 left-2.5 w-6 h-2 rounded-full bg-white/55 rotate-[-14deg]" />
+                    <span className="text-3xl leading-none drop-shadow-sm">{mold.emoji}</span>
+                    {coatingId !== 'glossy-clear' && (
+                      <span className="pointer-events-none absolute bottom-1 right-1.5 text-[11px] opacity-90">
+                        {coating.emoji}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-xs text-[var(--tbgm-muted)]">
+              Chạm vào từng viên kẹo để nghe tiếng nảy &amp; kiểm tra độ{' '}
+              <strong className="text-[var(--tbgm-text)]">{texture.name.toLowerCase()}</strong>.
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 p-3.5 text-left space-y-1 text-xs">
+            <div className="font-bold">Công thức hiện tại</div>
+            <div className="text-[var(--tbgm-muted)]">
+              {primaryFlavor.emoji} {primaryFlavor.name}
+              {secondaryFlavor ? ` + ${secondaryFlavor.emoji} ${secondaryFlavor.name}` : ''}
+              {' · '}
+              {mold.emoji} {mold.name}
+            </div>
+            <div className="text-[var(--tbgm-muted)]">
+              {texture.name} · {coating.name}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Warm Hug Dispenser */}
-      <div className="lg:col-span-6 bakery-card rounded-3xl p-6 flex flex-col items-center justify-center text-center gap-5">
-        <div className="space-y-1">
-          <h3 className="font-display font-bold text-xl">Trạm Ôm Ấp Không Giới Hạn</h3>
-          <p className="text-xs text-[var(--tbgm-muted)] font-mono-num">
-            Số cái ôm đã nhận: <strong className="text-[var(--tbgm-primary)]">{data.hugCount} cái ôm</strong>
+      {/* Bottom: Saved Gummy Jars Shelf */}
+      <div className="bakery-card rounded-3xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display font-bold text-lg font-mono-num">
+            Tủ Kẹo Dẻo Thủ Công ({data.craftedGummies.length})
+          </h3>
+          {data.craftedGummies.length > 0 && (
+            <button
+              type="button"
+              onClick={() => updateData((prev) => ({ ...prev, craftedGummies: [] }))}
+              className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+            >
+              Dọn tủ kẹo
+            </button>
+          )}
+        </div>
+
+        {data.craftedGummies.length === 0 ? (
+          <p className="text-sm text-[var(--tbgm-muted)] py-8 text-center">
+            Chưa có hũ kẹo dẻo nào trên kệ — hãy chọn vị trái cây và bấm “Đổ Khuôn &amp; Đóng Hũ” nhé!
           </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSendHug}
-          className={`w-36 h-36 rounded-full bg-gradient-to-br from-rose-300 via-pink-300 to-purple-300 border-4 border-white shadow-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-transform duration-200 ${
-            hugBurst ? 'scale-110' : 'hover:scale-105'
-          }`}
-        >
-          <span className="text-5xl leading-none">🫂</span>
-          <span className="text-xs font-extrabold text-slate-900">Ôm cái nào!</span>
-        </button>
-
-        <div className="w-full rounded-2xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 p-4 text-sm font-medium leading-relaxed flex items-start gap-2 text-left">
-          <Heart className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-          <span>{whisper}</span>
-        </div>
-
-        <div className="text-xs text-[var(--tbgm-muted)] inline-flex items-center gap-1">
-          <Sparkles className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
-          <span>Mỗi 5 cái ôm tặng thêm Dream, Candy &amp; Star ngọt ngào</span>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.craftedGummies.map((jar) => (
+              <div
+                key={jar.id}
+                className="rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 p-3.5 flex items-start gap-3"
+              >
+                <div
+                  className="w-12 h-12 rounded-2xl border-2 border-white shadow-sm flex items-center justify-center text-2xl shrink-0"
+                  style={{
+                    background: jar.secondaryColor
+                      ? `linear-gradient(145deg, ${jar.primaryColor}, ${jar.secondaryColor})`
+                      : jar.primaryColor,
+                  }}
+                >
+                  {jar.moldEmoji}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-xs font-bold truncate">{jar.jarName}</div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateData((prev) => ({
+                          ...prev,
+                          craftedGummies: prev.craftedGummies.filter((x) => x.id !== jar.id),
+                        }))
+                      }
+                      aria-label="Xoá hũ kẹo dẻo"
+                      className="text-[var(--tbgm-muted)] hover:text-rose-600 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-[var(--tbgm-muted)]">
+                    {jar.flavorName}
+                    {jar.secondaryFlavorName ? ` + ${jar.secondaryFlavorName}` : ''} · {jar.moldName}
+                  </div>
+                  <div className="text-[10px] text-[var(--tbgm-muted)] font-mono-num">
+                    {jar.textureName} · {jar.coatingName} · {jar.createdAt}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

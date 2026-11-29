@@ -244,11 +244,11 @@ h4,
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(15, 29, 42, 0.24), rgba(15, 29, 42, 0.34)),
+  background-image: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.22)),
     url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
   background-size: cover;
   background-position: center;
-  filter: brightness(1.28) contrast(1.04);
+  filter: brightness(1.14) contrast(1.03);
 }
 
 /* Góc Kinh Dị / Trinh Thám — ảnh nền thẻ bên ngoài sảnh Góc Giải Trí */
