@@ -752,6 +752,37 @@ export interface GiftBoxOpenHistoryEntry {
   openedAt: string;
 }
 
+export interface PokemonNotebookEntry {
+  id: string;
+  pokemonId: number;
+  name: string;
+  nickname?: string;
+  shiny?: boolean;
+  caughtBallId: string;
+  caughtLocationId: string;
+  caughtLocationName: string;
+  caughtAt: string;
+  level: number;
+  nature: string;
+  ability: string;
+  types: string[];
+  ivs: {
+    hp: number;
+    atk: number;
+    def: number;
+    spa: number;
+    spd: number;
+    spe: number;
+  };
+  moves: string[];
+  friendship: number;
+  heightM?: number;
+  weightKg?: number;
+  stats?: Array<{ label: string; value: number }>;
+  trainerNote?: string;
+  favorite?: boolean;
+}
+
 export interface EntertainmentState {
   coins: number;
   konpeitoS?: number;
@@ -793,6 +824,10 @@ export interface EntertainmentState {
   lastSpecialQuestSpawnAt?: number;
   ownedPokemonIds: number[];
   favoritePokemonIds: number[];
+  pokeballBag?: Record<string, number>;
+  pokemonNotebook?: PokemonNotebookEntry[];
+  pokemonWildCatchesTotal?: number;
+  pokemonWildDailyFreeClaimDate?: string;
   spirits: SpiritPet[];
   activeSpiritId: string;
   gardenSpiritId?: string | null;

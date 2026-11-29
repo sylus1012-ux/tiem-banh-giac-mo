@@ -4015,6 +4015,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const nextQuests = baseQuests.map((q) => {
           if (
             q.locationId === locationId ||
+            ((q.locationId === 'bach-khoa-pokemon' || q.locationId === 'pokemon-world') &&
+              (locationId === 'bach-khoa-pokemon' ||
+                locationId === 'pokemon-world' ||
+                locationId.startsWith('hoang-da-'))) ||
             (q.id === 'dq-2' &&
               ['rung-nam-than-tien', 'khu-rung-keo-deo', 'thac-nuoc-sua-dau', 'ho-uoc-nguyen'].includes(
                 locationId

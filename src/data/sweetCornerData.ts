@@ -1,4 +1,5 @@
 import type { EntertainmentLocation } from './entertainmentData';
+import { SWEET_PARADISE_EXTRA_LOCATIONS } from './sweetParadiseExtrasData';
 
 export type SweetCornerFeatureId =
   | 'banh-quy-may-man'
@@ -278,6 +279,7 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
     baseExp: 26,
     dropPool: [],
   },
+  ...SWEET_PARADISE_EXTRA_LOCATIONS,
 ];
 
 export const SWEET_CORNER_IDS = new Set<string>(SWEET_CORNER_LOCATIONS.map((l) => l.id));

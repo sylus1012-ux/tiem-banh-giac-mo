@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Play, RotateCcw, Snowflake, Sparkles, Star, Trophy, Zap } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
-import { triggerClickSparkleAt } from './SparkleMagicOverlay';
+import { triggerClickSparkleAt } from '../utils/sparkleMagicBus';
 import type { Character } from '../types';
 
 type CatcherKind = 'normal' | 'golden' | 'slow' | 'bonus-time';

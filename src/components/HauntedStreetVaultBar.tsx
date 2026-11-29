@@ -37,7 +37,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Trăng Đêm Huyết Nguyệt',
     emoji: '🌕',
     particles: ['🌙', '🌑', '🦇'],
-    overlayClass: 'from-slate-950/95 via-indigo-950/95 to-zinc-950/95 border-indigo-400/70',
+    overlayClass: 'from-slate-950/35 via-indigo-950/25 to-zinc-950/35 border-indigo-300/65',
     lore: 'Ánh trăng lạnh lẽo phủ kín mái ngói Khu Phố Ma Ám mỗi khi đồng hồ điểm 00:00.',
     soundStyle: 'gothic-organ',
     sfxKind: 'wind',
@@ -48,7 +48,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Sương Mù Nghĩa Địa Cổ',
     emoji: '🌫️',
     particles: ['👻', '🌫️', '🕯️'],
-    overlayClass: 'from-slate-950/95 via-slate-900/95 to-indigo-950/95 border-slate-400/65',
+    overlayClass: 'from-slate-950/35 via-slate-900/25 to-indigo-950/35 border-slate-300/65',
     lore: 'Làn sương trắng đục bò sát mặt đá cuội mang theo tiếng thì thầm từ những ngôi mộ cổ.',
     soundStyle: 'manor-piano',
     sfxKind: 'wind',
@@ -59,7 +59,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Đồng Hồ Dừng Lúc 03:33',
     emoji: '🕰️',
     particles: ['🕰️', '⏳', '👁️'],
-    overlayClass: 'from-zinc-950/95 via-slate-900/95 to-amber-950/90 border-amber-400/70',
+    overlayClass: 'from-zinc-950/35 via-slate-900/25 to-amber-950/30 border-amber-300/65',
     lore: 'Kim giây đông cứng ở khung giờ quỷ dữ 03:33, chỉ còn tiếng quả lắc vọng từ tầng hầm.',
     soundStyle: 'midnight-clock',
     sfxKind: 'heartbeat',
@@ -70,7 +70,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Ánh Nhìn Búp Bê Sứ',
     emoji: '🪆',
     particles: ['🪆', '🪡', '🤍'],
-    overlayClass: 'from-slate-950/95 via-purple-950/92 to-indigo-950/95 border-purple-400/70',
+    overlayClass: 'from-slate-950/35 via-purple-950/25 to-indigo-950/35 border-purple-300/65',
     lore: 'Đôi mắt thủy tinh của con búp bê khâu miệng khẽ liếc nhìn theo từng bước chân bạn.',
     soundStyle: 'porcelain-box',
     sfxKind: 'creak',
@@ -81,7 +81,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Ngọn Lửa Bí Ngô Ma Quái',
     emoji: '🎃',
     particles: ['🎃', '🔥', '🕷️'],
-    overlayClass: 'from-slate-950/95 via-zinc-900/95 to-orange-950/90 border-orange-400/75',
+    overlayClass: 'from-slate-950/35 via-zinc-900/25 to-orange-950/30 border-orange-300/70',
     lore: 'Hàng chục chiếc đèn bí ngô tự bùng lửa xanh tím dẫn lối vào ngõ cụt Halloween.',
     soundStyle: 'circus-waltz',
     sfxKind: 'wind',
@@ -92,7 +92,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Gương Cổ Nứt Đôi',
     emoji: '🪞',
     particles: ['🪞', '🕸️', '🖤'],
-    overlayClass: 'from-purple-950/95 via-slate-950/95 to-zinc-950/95 border-violet-400/70',
+    overlayClass: 'from-purple-950/35 via-slate-950/25 to-zinc-950/35 border-violet-300/65',
     lore: 'Phản chiếu trong gương luôn chậm hơn chuyển động thật của bạn đúng nửa nhịp tim.',
     soundStyle: 'crypt-violin',
     sfxKind: 'creak',
@@ -103,7 +103,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Nhiễu Sóng Radio 66.6 MHz',
     emoji: '📻',
     particles: ['📻', '⚡', '📡'],
-    overlayClass: 'from-emerald-950/92 via-slate-950/95 to-zinc-950/95 border-emerald-400/65',
+    overlayClass: 'from-emerald-950/30 via-slate-950/25 to-zinc-950/35 border-emerald-300/65',
     lore: 'Tiếng rè rè đứt quãng phát ra mật mã kêu cứu từ căn phòng số 13 đã bị khóa kín.',
     soundStyle: 'midnight-clock',
     sfxKind: 'heartbeat',
@@ -114,7 +114,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Lều Xiếc Chú Hề Bóng Đêm',
     emoji: '🎪',
     particles: ['🎪', '🤡', '🎭'],
-    overlayClass: 'from-indigo-950/95 via-purple-950/92 to-slate-950/95 border-amber-400/75',
+    overlayClass: 'from-indigo-950/35 via-purple-950/25 to-slate-950/35 border-amber-300/70',
     lore: 'Tiếng kèn gọi khách méo mó vang lên giữa rạp xiếc bỏ hoang suốt nửa thế kỷ.',
     soundStyle: 'circus-waltz',
     sfxKind: 'creak',
@@ -125,7 +125,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: '5 Ngọn Nến Đen Cầu Hồn',
     emoji: '🕯️',
     particles: ['🕯️', '✨', '💀'],
-    overlayClass: 'from-zinc-950/95 via-slate-950/95 to-amber-950/90 border-amber-400/70',
+    overlayClass: 'from-zinc-950/35 via-slate-950/25 to-amber-950/30 border-amber-300/65',
     lore: 'Ngọn lửa nến đứng thẳng tắp dù gió lạnh buốt thổi tung rèm cửa sổ.',
     soundStyle: 'gothic-organ',
     sfxKind: 'wind',
@@ -136,7 +136,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Cuộn Băng VHS Tầng Hầm',
     emoji: '📼',
     particles: ['📼', '📺', '👁️'],
-    overlayClass: 'from-cyan-950/92 via-slate-950/95 to-indigo-950/95 border-cyan-400/65',
+    overlayClass: 'from-cyan-950/30 via-slate-950/25 to-indigo-950/35 border-cyan-300/65',
     lore: 'Mỗi lần tua lại khung hình thứ 13, bóng đen cao lêu nghêu lại tiến sát ống kính hơn.',
     soundStyle: 'manor-piano',
     sfxKind: 'heartbeat',
@@ -147,7 +147,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Mạng Nhện Phủ Kín Lối Đi',
     emoji: '🕸️',
     particles: ['🕸️', '🕷️', '🗝️'],
-    overlayClass: 'from-stone-950/95 via-zinc-900/95 to-slate-950/95 border-zinc-400/65',
+    overlayClass: 'from-stone-950/35 via-zinc-900/25 to-slate-950/35 border-zinc-300/65',
     lore: 'Những sợi tơ bạc giăng ngang hành lang rung lên mỗi khi có vật vô hình lướt qua.',
     soundStyle: 'crypt-violin',
     sfxKind: 'creak',
@@ -158,7 +158,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Mưa Tro Tàn Đêm Bão',
     emoji: '🌧️',
     particles: ['🌧️', '🥀', '⛈️'],
-    overlayClass: 'from-slate-950/95 via-indigo-950/95 to-zinc-900/95 border-sky-400/65',
+    overlayClass: 'from-slate-950/35 via-indigo-950/25 to-zinc-900/35 border-sky-300/65',
     lore: 'Từng giọt mưa lạnh buốt rơi lộp độp trên mái tôn như tiếng gõ cửa đòi chuộc lời hứa cũ.',
     soundStyle: 'gothic-organ',
     sfxKind: 'wind',
@@ -169,7 +169,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Cái Bóng Không Chủ Nhân',
     emoji: '👤',
     particles: ['👤', '👣', '🌑'],
-    overlayClass: 'from-slate-950/95 via-purple-950/92 to-zinc-950/95 border-indigo-400/70',
+    overlayClass: 'from-slate-950/35 via-purple-950/25 to-zinc-950/35 border-indigo-300/65',
     lore: 'Dưới ánh đèn đường vàng vọt, có tới hai cái bóng đang đứng ngay dưới chân bạn.',
     soundStyle: 'manor-piano',
     sfxKind: 'heartbeat',
@@ -180,7 +180,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Lọ Độc Dược Belladonna Tím',
     emoji: '🧪',
     particles: ['🧪', '☠️', '💜'],
-    overlayClass: 'from-purple-950/95 via-indigo-950/92 to-slate-950/95 border-fuchsia-400/65',
+    overlayClass: 'from-purple-950/35 via-indigo-950/25 to-slate-950/35 border-fuchsia-300/65',
     lore: 'Hương hoa cà độc dược ngọt ngào đến mê muội bốc lên từ chiếc vạc đồng cổ.',
     soundStyle: 'porcelain-box',
     sfxKind: 'wind',
@@ -191,7 +191,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Cánh Cửa Phòng Số 13 Hé Mở',
     emoji: '🚪',
     particles: ['🚪', '🗝️', '👀'],
-    overlayClass: 'from-zinc-950/95 via-slate-950/95 to-indigo-950/95 border-amber-400/70',
+    overlayClass: 'from-zinc-950/35 via-slate-950/25 to-indigo-950/35 border-amber-300/65',
     lore: 'Tiếng bản lề rỉ sét kẽo kẹt vang lên dù ổ khóa đồng vẫn còn nguyên vẹn bên ngoài.',
     soundStyle: 'midnight-clock',
     sfxKind: 'creak',
@@ -202,7 +202,7 @@ export const HAUNTED_16_EFFECTS: HauntedEffectPreset[] = [
     name: 'Bầy Dơi Hầm Rượu Thức Giấc',
     emoji: '🦇',
     particles: ['🦇', '🌙', '🔪'],
-    overlayClass: 'from-indigo-950/95 via-slate-950/95 to-zinc-950/95 border-indigo-400/75',
+    overlayClass: 'from-indigo-950/35 via-slate-950/25 to-zinc-950/35 border-indigo-300/70',
     lore: 'Hàng trăm đôi cánh đen rợp trời bay túa ra từ tháp chuông cổ khi đêm vừa buông.',
     soundStyle: 'crypt-violin',
     sfxKind: 'wind',
@@ -392,24 +392,24 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
     <div className="space-y-3 tbgm-permanent-white text-white">
       {/* Compact Haunted Controls Toolbar inside Khu Phố Ma Ám */}
       <div
-        className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br ${activeEffect.overlayClass} p-3.5 space-y-3 shadow-md transition-all duration-500`}
+        className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br ${activeEffect.overlayClass} backdrop-blur-[2px] p-3.5 space-y-3 shadow-md transition-all duration-500`}
       >
-        <span className="pointer-events-none select-none absolute top-2 right-3 text-xl opacity-45 tbgm-cook-float-1">
+        <span className="pointer-events-none select-none absolute top-2 right-3 text-xl opacity-55 tbgm-cook-float-1">
           {activeEffect.particles[0]}
         </span>
-        <span className="pointer-events-none select-none absolute bottom-2 right-10 text-base opacity-35 tbgm-cook-float-2">
+        <span className="pointer-events-none select-none absolute bottom-2 right-10 text-base opacity-45 tbgm-cook-float-2">
           {activeEffect.particles[1]}
         </span>
-        <span className="pointer-events-none select-none absolute top-1/2 right-6 text-base opacity-30 tbgm-cook-float-3">
+        <span className="pointer-events-none select-none absolute top-1/2 right-6 text-base opacity-40 tbgm-cook-float-3">
           {activeEffect.particles[2]}
         </span>
-        <div className="relative z-10 space-y-2.5">
+        <div className="relative z-10 space-y-2.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
           <div className="min-w-0 pr-8">
             <div className="text-[11px] font-extrabold text-amber-200 flex items-center gap-1.5">
               <span>{activeEffect.emoji}</span>
               <span>Hiệu ứng: {activeEffect.name}</span>
             </div>
-            <p className="text-xs text-white/90 font-medium leading-relaxed">
+            <p className="text-xs text-white/95 font-medium leading-relaxed">
               {activeEffect.lore}
             </p>
           </div>
@@ -418,7 +418,7 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
             <button
               type="button"
               onClick={() => triggerRandomEffect(true)}
-              className="h-9 px-3 rounded-xl bg-indigo-800/90 hover:bg-indigo-700 border border-amber-300/75 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-indigo-700/55 hover:bg-indigo-600/70 backdrop-blur-xs border border-amber-300/75 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5" />
               <span>Random Hiệu Ứng</span>
@@ -427,10 +427,10 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
             <button
               type="button"
               onClick={() => setAutoShuffle((v) => !v)}
-              className={`h-9 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+              className={`h-9 px-3 rounded-xl border backdrop-blur-xs text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
                 autoShuffle
-                  ? 'bg-amber-700/90 border-amber-300'
-                  : 'bg-slate-900/80 hover:bg-indigo-950 border-indigo-400/45'
+                  ? 'bg-amber-600/65 border-amber-300'
+                  : 'bg-slate-950/35 hover:bg-indigo-950/55 border-indigo-300/45'
               }`}
             >
               <Flame className="w-3.5 h-3.5" />
@@ -440,7 +440,7 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
             <button
               type="button"
               onClick={() => setNotebookOpen(true)}
-              className="h-9 px-3.5 rounded-xl bg-purple-900/90 hover:bg-purple-800 border border-amber-300/80 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-purple-800/55 hover:bg-purple-700/70 backdrop-blur-xs border border-amber-300/80 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Sổ Tay Ma Ám</span>
@@ -449,14 +449,14 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
         </div>
 
         {/* Spooky Audio Synth Strip */}
-        <div className="relative z-10 pt-2.5 border-t border-indigo-400/30 flex flex-wrap items-center gap-2">
+        <div className="relative z-10 pt-2.5 border-t border-white/20 flex flex-wrap items-center gap-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
           <button
             type="button"
             onClick={toggleHauntedBgm}
-            className={`h-9 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`h-9 px-3 rounded-xl border backdrop-blur-xs text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
               soundPlaying
-                ? 'bg-emerald-900/90 border-emerald-400'
-                : 'bg-slate-900/75 hover:bg-indigo-950/90 border-indigo-400/45'
+                ? 'bg-emerald-700/65 border-emerald-300'
+                : 'bg-slate-950/35 hover:bg-indigo-950/55 border-indigo-300/45'
             }`}
           >
             {soundPlaying ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -466,10 +466,10 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
           <button
             type="button"
             onClick={toggleAmbient}
-            className={`h-9 px-3 rounded-xl border text-xs font-extrabold cursor-pointer ${
+            className={`h-9 px-3 rounded-xl border backdrop-blur-xs text-xs font-extrabold cursor-pointer ${
               ambientOn
-                ? 'bg-purple-900/90 border-purple-400'
-                : 'bg-slate-900/75 hover:bg-indigo-950/90 border-indigo-400/45'
+                ? 'bg-purple-700/65 border-purple-300'
+                : 'bg-slate-950/35 hover:bg-indigo-950/55 border-indigo-300/45'
             }`}
           >
             {ambientOn ? '🔊 Đang Bật Tiếng Hiện Trường' : '🌫️ Tiếng Gió & Nhịp Tim'}
@@ -478,28 +478,28 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
           <button
             type="button"
             onClick={() => bakeryAudio.playHorrorSampleOnce('wind')}
-            className="h-9 px-2.5 rounded-xl bg-slate-900/75 hover:bg-indigo-950/90 border border-indigo-400/40 text-xs font-bold cursor-pointer"
+            className="h-9 px-2.5 rounded-xl bg-slate-950/35 hover:bg-indigo-950/55 backdrop-blur-xs border border-indigo-300/40 text-xs font-bold cursor-pointer"
           >
             🌬️ Gió Hú
           </button>
           <button
             type="button"
             onClick={() => bakeryAudio.playHorrorSampleOnce('creak')}
-            className="h-9 px-2.5 rounded-xl bg-slate-900/75 hover:bg-indigo-950/90 border border-indigo-400/40 text-xs font-bold cursor-pointer"
+            className="h-9 px-2.5 rounded-xl bg-slate-950/35 hover:bg-indigo-950/55 backdrop-blur-xs border border-indigo-300/40 text-xs font-bold cursor-pointer"
           >
             🚪 Cót Két
           </button>
           <button
             type="button"
             onClick={() => bakeryAudio.playHorrorSampleOnce('heartbeat')}
-            className="h-9 px-2.5 rounded-xl bg-slate-900/75 hover:bg-indigo-950/90 border border-indigo-400/40 text-xs font-bold cursor-pointer"
+            className="h-9 px-2.5 rounded-xl bg-slate-950/35 hover:bg-indigo-950/55 backdrop-blur-xs border border-indigo-300/40 text-xs font-bold cursor-pointer"
           >
             🫀 Nhịp Tim 00:00
           </button>
           <button
             type="button"
             onClick={playRandomSfx}
-            className="h-9 px-2.5 rounded-xl bg-slate-900/75 hover:bg-indigo-950/90 border border-indigo-400/40 text-xs font-bold cursor-pointer"
+            className="h-9 px-2.5 rounded-xl bg-slate-950/35 hover:bg-indigo-950/55 backdrop-blur-xs border border-indigo-300/40 text-xs font-bold cursor-pointer"
           >
             🎲 Random Tiếng Ma
           </button>
@@ -509,12 +509,12 @@ export const HauntedStreetVaultBar: React.FC<HauntedStreetVaultBarProps> = ({
       {/* SỔ TAY MA ÁM MODAL */}
       {notebookOpen && (
         <div
-          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/80"
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Sổ Tay Ma Ám Khu Phố Ma Ám"
         >
-          <div className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-3xl border-2 border-indigo-400/70 bg-gradient-to-b from-slate-950 via-indigo-950 to-zinc-950 p-5 sm:p-6 space-y-5 tbgm-permanent-white text-white shadow-2xl">
+          <div className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-3xl border-2 border-indigo-300/65 bg-gradient-to-b from-slate-950/80 via-indigo-950/75 to-zinc-950/80 backdrop-blur-md p-5 sm:p-6 space-y-5 tbgm-permanent-white text-white shadow-2xl">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-indigo-400/35">
               <div>
                 <h3 className="font-display font-bold text-xl flex items-center gap-2">

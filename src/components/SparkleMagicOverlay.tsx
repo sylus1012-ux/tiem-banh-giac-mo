@@ -43,26 +43,11 @@ interface ActiveClickRing {
   size: number;
 }
 
-export const CLICK_SPARKLE_EVENT = 'tbgm-click-sparkle';
-
-export interface ClickSparkleEventDetail {
-  x: number;
-  y: number;
-  variant?: 'default' | 'gold' | 'boost';
-}
-
-export function triggerClickSparkleAt(
-  x: number,
-  y: number,
-  variant: 'default' | 'gold' | 'boost' = 'default'
-): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<ClickSparkleEventDetail>(CLICK_SPARKLE_EVENT, {
-      detail: { x, y, variant },
-    })
-  );
-}
+import {
+  CLICK_SPARKLE_EVENT,
+  type ClickSparkleEventDetail,
+} from '../utils/sparkleMagicBus';
+export { CLICK_SPARKLE_EVENT, triggerClickSparkleAt, type ClickSparkleEventDetail } from '../utils/sparkleMagicBus';
 
 const INTERACTIVE_CLICK_SELECTOR =
   'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="switch"], label, select, summary, input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"], [data-sparkle-click], .cursor-pointer';

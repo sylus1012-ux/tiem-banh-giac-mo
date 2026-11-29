@@ -1,7 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { MagicOvenLoader } from '../../components/MagicOvenLoader';
 import {
-  Award,
   Backpack,
   CalendarHeart,
   CheckCircle2,
@@ -44,9 +43,6 @@ import { SWEET_CORNER_DISTRICT, SWEET_DIARY_DISTRICT } from '../../data/sweetCor
 import { FESTIVAL_CORNER_DISTRICT } from '../../data/seasonalFestivalData';
 import { AVATAR_FRAMES_BY_ID } from '../../data/avatarFramesData';
 import { isImageAvatarSrc } from '../../utils/avatarUpload';
-import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
-import { customMilkTeaToDataUrl } from '../../utils/customMilkTeaSvg';
-import { MAGIC_ITEMS_BY_ID } from '../../data/magicItemsData';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
 import hauntedCircusStageImg from '../../assets/images/haunted_circus_stage_1795933752478.jpg';
@@ -81,8 +77,8 @@ const MonthlyCheckInModal = lazy(() =>
 const ShopsView = lazy(() =>
   import('./ShopsView').then((m) => ({ default: m.ShopsView }))
 );
-const Pokedex1025View = lazy(() =>
-  import('./Pokedex1025View').then((m) => ({ default: m.Pokedex1025View }))
+const PokemonWorldHubView = lazy(() =>
+  import('./PokemonWorldHubView').then((m) => ({ default: m.PokemonWorldHubView }))
 );
 const HouseDecoratorView = lazy(() =>
   import('./HouseDecoratorView').then((m) => ({ default: m.HouseDecoratorView }))
@@ -104,6 +100,9 @@ const LevelRoadmapModal = lazy(() =>
 );
 const GiftBoxModal = lazy(() =>
   import('./GiftBoxModal').then((m) => ({ default: m.GiftBoxModal }))
+);
+const EntertainmentBagModal = lazy(() =>
+  import('./EntertainmentBagModal').then((m) => ({ default: m.EntertainmentBagModal }))
 );
 const KonpeitoVaultPanel = lazy(() =>
   import('../../components/KonpeitoVaultPanel').then((m) => ({ default: m.KonpeitoVaultPanel }))
@@ -157,7 +156,7 @@ const HourlySpecialCountdownLabel: React.FC<{ lastCheckAt?: number }> = React.me
   }
 );
 
-const AUTO_QUEST_SPAWN_INTERVAL_SEC = 45;
+const AUTO_QUEST_SPAWN_INTERVAL_SEC = 5;
 
 const NextQuestCountdownBadge: React.FC<{
   resetVersion: number;
@@ -200,6 +199,334 @@ const NextQuestCountdownBadge: React.FC<{
     </div>
   );
 });
+
+interface EntertainmentDistrictsSectionProps {
+  groupedByDistrict: Array<[string, typeof ENTERTAINMENT_LOCATIONS]>;
+  dailyHubTodayKey: string;
+  dailyCountsSnapshot: Record<string, number>;
+  tarotUsedToday: number;
+  quizUsedToday: number;
+  quizDailyLimit: number;
+  quizAutoResetMidnight: boolean;
+  casinoPlaysToday: number;
+  onSelectLocation: (id: string) => void;
+}
+
+const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps> = React.memo(
+  ({
+    groupedByDistrict,
+    dailyHubTodayKey: _dailyHubTodayKey,
+    dailyCountsSnapshot,
+    tarotUsedToday,
+    quizUsedToday,
+    quizDailyLimit,
+    quizAutoResetMidnight,
+    casinoPlaysToday,
+    onSelectLocation,
+  }) => (
+    <div className="space-y-8">
+      {groupedByDistrict.map(([district, locations]) => {
+        const isSweetDiaryFolder = district === SWEET_DIARY_DISTRICT;
+        const isHauntedStreet = district === HAUNTED_STREET_DISTRICT;
+        return (
+          <section
+            key={district}
+            className={
+              isSweetDiaryFolder
+                ? 'tbgm-perf-section bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-purple-300/90 dark:border-purple-800/80 bg-gradient-to-br from-purple-50/90 via-rose-50/85 to-amber-50/75 dark:from-purple-950/45 dark:via-rose-950/35 dark:to-slate-900/65 shadow-sm'
+                : 'tbgm-perf-section space-y-3.5'
+            }
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display font-bold text-xl flex items-center gap-2">
+                {isHauntedStreet ? (
+                  <span>🕯️</span>
+                ) : (
+                  <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                )}
+                <span>{district}</span>
+              </h2>
+              {isHauntedStreet && (
+                <span className="text-xs font-bold text-[var(--tbgm-muted)]">
+                  Đêm Halloween · Góc Kinh Dị / Trinh Thám · Rạp Xiếc Quỷ Ám
+                </span>
+              )}
+              {isSweetDiaryFolder && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-extrabold tbgm-permanent-black shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-purple-700" />
+                  <span>THƯ MỤC TÍNH NĂNG RIÊNG · CHỈ MÌNH CHỦ TIỆM THẤY</span>
+                </span>
+              )}
+            </div>
+
+            <div
+              className={
+                isSweetDiaryFolder
+                  ? 'grid grid-cols-1 gap-4'
+                  : isHauntedStreet
+                    ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
+                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
+              }
+            >
+              {locations.map((loc) => {
+                const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
+                const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
+                const isCircusCard = loc.id === 'rap-xiec-quy-am';
+                const isDarkGothicCard = isHorrorCard || isCircusCard;
+                const isCandyLand =
+                  !isHalloweenCard &&
+                  !isDarkGothicCard &&
+                  (district === SWEET_CORNER_DISTRICT ||
+                    district === SWEET_DIARY_DISTRICT ||
+                    district === FESTIVAL_CORNER_DISTRICT);
+
+                if (isSweetDiaryFolder) {
+                  return (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() => onSelectLocation(loc.id)}
+                      className="tbgm-sweet-dust-card bakery-card rounded-3xl p-5 sm:p-6 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-5 border-2 border-purple-300/90 dark:border-purple-700/80"
+                    >
+                      <SweetFairyDust />
+                      <div className="relative z-10 flex items-start sm:items-center gap-4 min-w-0">
+                        <div
+                          className="w-16 h-16 rounded-3xl flex items-center justify-center text-3xl shrink-0 border-2 border-white shadow-md"
+                          style={{ backgroundColor: loc.accentColor }}
+                        >
+                          {loc.emoji}
+                        </div>
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2.5 py-0.5 rounded-full bg-purple-100 border border-purple-300 text-[10px] font-extrabold tbgm-permanent-black">
+                              📖 SỔ TAY PHÉP THUẬT 3D
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-[10px] font-extrabold tbgm-permanent-black">
+                              💜 KỶ NIỆM &amp; LỜI THOẠI CHATBOT
+                            </span>
+                          </div>
+                          <h3 className="font-display font-bold text-lg sm:text-xl">
+                            {loc.name}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed max-w-2xl">
+                            {loc.tagline}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {loc.activities.map((act) => (
+                              <span
+                                key={act}
+                                className="px-2.5 py-1 rounded-xl bg-white/85 dark:bg-black/30 border border-[var(--tbgm-border)] text-[11px] font-bold"
+                              >
+                                ✦ {act}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="relative z-10 flex flex-row md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[var(--tbgm-border)]">
+                        <div className="flex flex-col items-start md:items-end gap-0.5 text-[11px] font-mono-num font-bold tbgm-permanent-black">
+                          <span className="inline-flex items-center gap-1">
+                            <span>+350~500 Dream</span>
+                            <KonpeitoIcon size="xs" />
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span>+150~200 Candy</span>
+                            <CandyIcon size="xs" />
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span>+150~200 Star</span>
+                            <StarIcon size="xs" />
+                          </span>
+                        </div>
+                        <span className="h-10 px-5 rounded-full bakery-btn-primary text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap">
+                          <span>Mở Sổ Nhật Ký Kẹo Ngọt</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => onSelectLocation(loc.id)}
+                    style={
+                      isCircusCard
+                        ? {
+                            backgroundImage: `linear-gradient(rgba(12, 4, 8, 0.52), rgba(14, 4, 8, 0.72)), url("${hauntedCircusStageImg}")`,
+                            backgroundSize: 'cover',
+                            backgroundPosition: 'center',
+                          }
+                        : undefined
+                    }
+                    className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
+                      isHalloweenCard
+                        ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/80 tbgm-img-text-black text-black shadow-lg'
+                        : isHorrorCard
+                          ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
+                          : isCircusCard
+                            ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
+                            : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                    }`}
+                  >
+                    {isCandyLand && <SweetFairyDust compact />}
+                    <div className="relative z-10">
+                      <div className="flex items-center justify-between gap-2">
+                        <div
+                          className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl"
+                          style={{ backgroundColor: loc.accentColor }}
+                        >
+                          {loc.emoji}
+                        </div>
+                        <div
+                          className={`flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 ${
+                            isHalloweenCard
+                              ? 'text-black'
+                              : isDarkGothicCard
+                                ? 'text-white'
+                                : 'tbgm-permanent-black'
+                          }`}
+                        >
+                          {loc.mode === 'avatar-frames' ? (
+                            <>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ 1.500+ Dream</span>
+                                <KonpeitoIcon size="xs" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ 1.500+ Candy</span>
+                                <CandyIcon size="xs" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ 1.500+ Star</span>
+                                <StarIcon size="xs" />
+                              </span>
+                            </>
+                          ) : loc.mode === 'magic-item-shop' ? (
+                            <>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ 2.500+ Dream</span>
+                                <KonpeitoIcon size="xs" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ 2.500+ Candy</span>
+                                <CandyIcon size="xs" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ 2.500+ Star</span>
+                                <StarIcon size="xs" />
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="inline-flex items-center gap-1">
+                                <span>+350~500 Dream</span>
+                                <KonpeitoIcon size="xs" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>+150~200 Candy</span>
+                                <CandyIcon size="xs" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span>+150~200 Star</span>
+                                <StarIcon size="xs" />
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <h3
+                        className={`font-display font-bold text-base mt-3 ${
+                          isDarkGothicCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
+                        }`}
+                      >
+                        {loc.name}
+                      </h3>
+                      <p
+                        className={`text-xs mt-1 leading-relaxed ${
+                          isHalloweenCard
+                            ? 'text-black font-semibold'
+                            : isDarkGothicCard
+                              ? 'text-white/95'
+                              : 'text-[var(--tbgm-muted)]'
+                        }`}
+                      >
+                        {loc.tagline}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold flex items-center justify-between gap-2 flex-wrap ${
+                        isHalloweenCard
+                          ? 'border-slate-900/30 text-black'
+                          : isDarkGothicCard
+                            ? 'border-white/30 text-white'
+                            : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
+                      }`}
+                    >
+                      <span className="truncate">
+                        Thưởng:{' '}
+                        {loc.mode === 'magic-item-shop'
+                          ? loc.rewards.join(', ')
+                          : loc.rewards.slice(0, 3).join(' · ')}
+                      </span>
+                      {(() => {
+                        if (loc.mode === 'tarot') {
+                          return (
+                            <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
+                              <Clock3 className="w-3 h-3" />
+                              Reset 00:00 · {tarotUsedToday}/3
+                            </span>
+                          );
+                        }
+                        if (loc.mode === 'quiz' && quizAutoResetMidnight) {
+                          return (
+                            <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
+                              <Clock3 className="w-3 h-3" />
+                              Reset 00:00 · {quizUsedToday}/{quizDailyLimit}
+                            </span>
+                          );
+                        }
+                        if (loc.mode === 'casino') {
+                          return (
+                            <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
+                              <Clock3 className="w-3 h-3" />
+                              Reset 00:00 · {casinoPlaysToday}/15
+                            </span>
+                          );
+                        }
+                        if (isDailyResetLocation(loc.id)) {
+                          const used = dailyCountsSnapshot[loc.id] || 0;
+                          const limit = getDailyLocationLimit(loc.id);
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 font-mono-num font-bold shrink-0 ${
+                                isDarkGothicCard ? 'text-amber-200' : 'text-[var(--tbgm-primary)]'
+                              }`}
+                            >
+                              <Clock3 className="w-3 h-3" />
+                              Reset 00:00 · {used}/{limit}
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  )
+);
+
+EntertainmentDistrictsSection.displayName = 'EntertainmentDistrictsSection';
 
 export const EntertainmentHubPage: React.FC = () => {
   const {
@@ -418,6 +745,25 @@ export const EntertainmentHubPage: React.FC = () => {
   }
 
   if (activeEntertainmentLocation) {
+    const isPokemonPortalRoute =
+      activeEntertainmentLocation === 'pokemon-world' ||
+      activeEntertainmentLocation === 'bach-khoa-pokemon' ||
+      activeEntertainmentLocation === 'kho-pokeball-pokemon' ||
+      activeEntertainmentLocation === 'so-tay-pokemon' ||
+      activeEntertainmentLocation === 'dao-pokemon' ||
+      activeEntertainmentLocation.startsWith('hoang-da-');
+
+    if (isPokemonPortalRoute) {
+      return (
+        <Suspense fallback={<SubViewFallback />}>
+          <PokemonWorldHubView
+            initialLocationId={activeEntertainmentLocation}
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        </Suspense>
+      );
+    }
+
     const loc = ENTERTAINMENT_LOCATIONS.find((l) => l.id === activeEntertainmentLocation);
     if (loc) {
       let content: React.ReactNode;
@@ -450,8 +796,17 @@ export const EntertainmentHubPage: React.FC = () => {
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
-      } else if (loc.mode === 'pokedex') {
-        content = <Pokedex1025View onBack={() => setActiveEntertainmentLocation(null)} />;
+      } else if (
+        loc.mode === 'pokemon-wild' ||
+        loc.mode === 'pokemon-balls' ||
+        loc.mode === 'pokemon-notebook'
+      ) {
+        content = (
+          <PokemonWorldHubView
+            initialLocationId={loc.id}
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
       } else if (loc.mode === 'clean-house' || loc.mode === 'decorate-house') {
         content = (
           <HouseDecoratorView
@@ -956,7 +1311,16 @@ export const EntertainmentHubPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <NextQuestCountdownBadge
               resetVersion={manualQuestResetTick}
-              paused={entertainment.dailyQuests.filter((q) => !q.claimed).length >= 6}
+              paused={
+                entertainment.dailyQuests.length >= 9 &&
+                !entertainment.dailyQuests.some(
+                  (q) =>
+                    q.claimed ||
+                    (q.questCategory !== 'holiday' &&
+                      q.questCategory !== 'surprise' &&
+                      q.progress === 0)
+                )
+              }
               onSpawn={spawnRandomDailyQuest}
             />
             <button
@@ -1121,319 +1485,30 @@ export const EntertainmentHubPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ALL LOCATIONS GROUPED BY DISTRICT (WITH DEDICATED NHẬT KÝ KẸO NGỌT FOLDER RIGHT ABOVE XỨ SỞ KẸO QUE) */}
-      <div className="space-y-8">
-        {groupedByDistrict.map(([district, locations]) => {
-          const isSweetDiaryFolder = district === SWEET_DIARY_DISTRICT;
-          const isHauntedStreet = district === HAUNTED_STREET_DISTRICT;
-          return (
-            <section
-              key={district}
-              className={
-                isSweetDiaryFolder
-                  ? 'tbgm-perf-section bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-purple-300/90 dark:border-purple-800/80 bg-gradient-to-br from-purple-50/90 via-rose-50/85 to-amber-50/75 dark:from-purple-950/45 dark:via-rose-950/35 dark:to-slate-900/65 shadow-sm'
-                  : 'tbgm-perf-section space-y-3.5'
-              }
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display font-bold text-xl flex items-center gap-2">
-                  {isHauntedStreet ? (
-                    <span>🕯️</span>
-                  ) : (
-                    <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)]" />
-                  )}
-                  <span>{district}</span>
-                </h2>
-                {isHauntedStreet && (
-                  <span className="text-xs font-bold text-[var(--tbgm-muted)]">
-                    Đêm Halloween · Góc Kinh Dị / Trinh Thám · Rạp Xiếc Quỷ Ám
-                  </span>
-                )}
-                {isSweetDiaryFolder && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-extrabold tbgm-permanent-black shadow-2xs">
-                    <Lock className="w-3.5 h-3.5 text-purple-700" />
-                    <span>THƯ MỤC TÍNH NĂNG RIÊNG · CHỈ MÌNH CHỦ TIỆM THẤY</span>
-                  </span>
-                )}
-              </div>
-
-              <div
-                className={
-                  isSweetDiaryFolder
-                    ? 'grid grid-cols-1 gap-4'
-                    : isHauntedStreet
-                      ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
-                      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
-                }
-              >
-                {locations.map((loc) => {
-                  const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
-                  const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
-                  const isCircusCard = loc.id === 'rap-xiec-quy-am';
-                  const isDarkGothicCard = isHorrorCard || isCircusCard;
-                  const isCandyLand =
-                    !isHalloweenCard &&
-                    !isDarkGothicCard &&
-                    (district === SWEET_CORNER_DISTRICT ||
-                      district === SWEET_DIARY_DISTRICT ||
-                      district === FESTIVAL_CORNER_DISTRICT);
-
-                  if (isSweetDiaryFolder) {
-                    return (
-                      <button
-                        key={loc.id}
-                        type="button"
-                        onClick={() => setActiveEntertainmentLocation(loc.id)}
-                        className="tbgm-sweet-dust-card bakery-card rounded-3xl p-5 sm:p-6 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-5 border-2 border-purple-300/90 dark:border-purple-700/80"
-                      >
-                        <SweetFairyDust />
-                        <div className="relative z-10 flex items-start sm:items-center gap-4 min-w-0">
-                          <div
-                            className="w-16 h-16 rounded-3xl flex items-center justify-center text-3xl shrink-0 border-2 border-white shadow-md"
-                            style={{ backgroundColor: loc.accentColor }}
-                          >
-                            {loc.emoji}
-                          </div>
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="px-2.5 py-0.5 rounded-full bg-purple-100 border border-purple-300 text-[10px] font-extrabold tbgm-permanent-black">
-                                📖 SỔ TAY PHÉP THUẬT 3D
-                              </span>
-                              <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-[10px] font-extrabold tbgm-permanent-black">
-                                💜 KỶ NIỆM &amp; LỜI THOẠI CHATBOT
-                              </span>
-                            </div>
-                            <h3 className="font-display font-bold text-lg sm:text-xl">
-                              {loc.name}
-                            </h3>
-                            <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed max-w-2xl">
-                              {loc.tagline}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              {loc.activities.map((act) => (
-                                <span
-                                  key={act}
-                                  className="px-2.5 py-1 rounded-xl bg-white/85 dark:bg-black/30 border border-[var(--tbgm-border)] text-[11px] font-bold"
-                                >
-                                  ✦ {act}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="relative z-10 flex flex-row md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[var(--tbgm-border)]">
-                          <div className="flex flex-col items-start md:items-end gap-0.5 text-[11px] font-mono-num font-bold tbgm-permanent-black">
-                            <span className="inline-flex items-center gap-1">
-                              <span>+350~500 Dream</span>
-                              <KonpeitoIcon size="xs" />
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <span>+150~200 Candy</span>
-                              <CandyIcon size="xs" />
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <span>+150~200 Star</span>
-                              <StarIcon size="xs" />
-                            </span>
-                          </div>
-                          <span className="h-10 px-5 rounded-full bakery-btn-primary text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap">
-                            <span>Mở Sổ Nhật Ký Kẹo Ngọt</span>
-                            <ChevronRight className="w-4 h-4" />
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  }
-
-                  return (
-                    <button
-                      key={loc.id}
-                      type="button"
-                      onClick={() => setActiveEntertainmentLocation(loc.id)}
-                      style={
-                        isCircusCard
-                          ? {
-                              backgroundImage: `linear-gradient(rgba(12, 4, 8, 0.52), rgba(14, 4, 8, 0.72)), url("${hauntedCircusStageImg}")`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
-                            }
-                          : undefined
-                      }
-                      className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                        isHalloweenCard
-                          ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/80 tbgm-img-text-black text-black shadow-lg'
-                          : isHorrorCard
-                            ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
-                            : isCircusCard
-                              ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
-                              : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
-                      }`}
-                    >
-                      {isCandyLand && <SweetFairyDust compact />}
-                      <div className="relative z-10">
-                        <div className="flex items-center justify-between gap-2">
-                          <div
-                            className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl"
-                            style={{ backgroundColor: loc.accentColor }}
-                          >
-                            {loc.emoji}
-                          </div>
-                          <div
-                            className={`flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 ${
-                              isHalloweenCard
-                                ? 'text-black'
-                                : isDarkGothicCard
-                                  ? 'text-white'
-                                  : 'tbgm-permanent-black'
-                            }`}
-                          >
-                            {loc.mode === 'avatar-frames' ? (
-                              <>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>Từ 1.500+ Dream</span>
-                                  <KonpeitoIcon size="xs" />
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>Từ 1.500+ Candy</span>
-                                  <CandyIcon size="xs" />
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>Từ 1.500+ Star</span>
-                                  <StarIcon size="xs" />
-                                </span>
-                              </>
-                            ) : loc.mode === 'magic-item-shop' ? (
-                              <>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>Từ 2.500+ Dream</span>
-                                  <KonpeitoIcon size="xs" />
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>Từ 2.500+ Candy</span>
-                                  <CandyIcon size="xs" />
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>Từ 2.500+ Star</span>
-                                  <StarIcon size="xs" />
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>+350~500 Dream</span>
-                                  <KonpeitoIcon size="xs" />
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>+150~200 Candy</span>
-                                  <CandyIcon size="xs" />
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <span>+150~200 Star</span>
-                                  <StarIcon size="xs" />
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <h3
-                          className={`font-display font-bold text-base mt-3 ${
-                            isDarkGothicCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
-                          }`}
-                        >
-                          {loc.name}
-                        </h3>
-                        <p
-                          className={`text-xs mt-1 leading-relaxed ${
-                            isHalloweenCard
-                              ? 'text-black font-semibold'
-                              : isDarkGothicCard
-                                ? 'text-white/95'
-                                : 'text-[var(--tbgm-muted)]'
-                          }`}
-                        >
-                          {loc.tagline}
-                        </p>
-                      </div>
-
-                      <div
-                        className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold flex items-center justify-between gap-2 flex-wrap ${
-                          isHalloweenCard
-                            ? 'border-slate-900/30 text-black'
-                            : isDarkGothicCard
-                              ? 'border-white/30 text-white'
-                              : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
-                        }`}
-                      >
-                        <span className="truncate">
-                          Thưởng:{' '}
-                          {loc.mode === 'magic-item-shop'
-                            ? loc.rewards.join(', ')
-                            : loc.rewards.slice(0, 3).join(' · ')}
-                        </span>
-                        {(() => {
-                          if (loc.mode === 'tarot') {
-                            const used =
-                              entertainment.tarotDate === dailyHubTodayKey
-                                ? entertainment.tarotDrawsToday?.length || 0
-                                : 0;
-                            return (
-                              <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
-                                <Clock3 className="w-3 h-3" />
-                                Reset 00:00 · {used}/3
-                              </span>
-                            );
-                          }
-                          if (loc.mode === 'quiz' && (entertainment.quizAutoResetMidnight ?? true)) {
-                            const used =
-                              entertainment.quizDate === dailyHubTodayKey
-                                ? entertainment.quizPlaysToday || 0
-                                : 0;
-                            const limit = entertainment.quizDailyLimit || 8;
-                            return (
-                              <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
-                                <Clock3 className="w-3 h-3" />
-                                Reset 00:00 · {used}/{limit}
-                              </span>
-                            );
-                          }
-                          if (loc.mode === 'casino') {
-                            const used =
-                              entertainment.casinoDate === dailyHubTodayKey
-                                ? entertainment.casinoPlaysToday || 0
-                                : 0;
-                            return (
-                              <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[var(--tbgm-primary)] shrink-0">
-                                <Clock3 className="w-3 h-3" />
-                                Reset 00:00 · {used}/15
-                              </span>
-                            );
-                          }
-                          if (isDailyResetLocation(loc.id)) {
-                            const used = dailyCountsSnapshot[loc.id] || 0;
-                            const limit = getDailyLocationLimit(loc.id);
-                            return (
-                              <span
-                                className={`inline-flex items-center gap-1 font-mono-num font-bold shrink-0 ${
-                                  isDarkGothicCard ? 'text-amber-200' : 'text-[var(--tbgm-primary)]'
-                                }`}
-                              >
-                                <Clock3 className="w-3 h-3" />
-                                Reset 00:00 · {used}/{limit}
-                              </span>
-                            );
-                          }
-                          return null;
-                        })()}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+      {/* ALL LOCATIONS GROUPED BY DISTRICT (MEMOIZED SO 5S QUEST UPDATES NEVER RE-DIFF 100+ CARDS) */}
+      <EntertainmentDistrictsSection
+        groupedByDistrict={groupedByDistrict}
+        dailyHubTodayKey={dailyHubTodayKey}
+        dailyCountsSnapshot={dailyCountsSnapshot}
+        tarotUsedToday={
+          entertainment.tarotDate === dailyHubTodayKey
+            ? entertainment.tarotDrawsToday?.length || 0
+            : 0
+        }
+        quizUsedToday={
+          entertainment.quizDate === dailyHubTodayKey
+            ? entertainment.quizPlaysToday || 0
+            : 0
+        }
+        quizDailyLimit={entertainment.quizDailyLimit || 8}
+        quizAutoResetMidnight={entertainment.quizAutoResetMidnight ?? true}
+        casinoPlaysToday={
+          entertainment.casinoDate === dailyHubTodayKey
+            ? entertainment.casinoPlaysToday || 0
+            : 0
+        }
+        onSelectLocation={setActiveEntertainmentLocation}
+      />
 
       {/* MONTHLY CHECK-IN MODAL */}
       {showCheckIn && (
@@ -1442,149 +1517,16 @@ export const EntertainmentHubPage: React.FC = () => {
         </Suspense>
       )}
 
-      {/* INVENTORY & BADGES MODAL */}
+      {/* INVENTORY & BADGES MODAL (LAZY-LOADED) */}
       {showBag && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
-          onClick={() => setShowBag(false)}
-        >
-          <div
-            className="w-full max-w-2xl max-h-[84vh] overflow-y-auto rounded-3xl bakery-card p-6 border-2 border-rose-200 dark:border-rose-800 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--tbgm-border)]">
-              <h2 className="font-display font-bold text-xl flex items-center gap-2">
-                <Backpack className="w-5 h-5 text-[var(--tbgm-primary)]" />
-                Túi Vật Phẩm & Huy Hiệu
-              </h2>
-              <button type="button" onClick={() => setShowBag(false)} className="cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div>
-              <div className="text-xs font-bold text-[var(--tbgm-muted)] mb-2 flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-amber-500" /> Huy hiệu đã mở khóa ({entertainment.badges.length})
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {entertainment.badges.map((b) => (
-                  <span
-                    key={b}
-                    className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-bold"
-                  >
-                    {b}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div className="text-xs font-bold text-[var(--tbgm-muted)]">
-                  Vật phẩm trong túi ({entertainment.inventory.length})
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {unopenedGiftBoxCount > 0 && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-[var(--tbgm-primary)] text-[11px] font-bold">
-                      🎁 Có {unopenedGiftBoxCount} hộp quà mở nhận thưởng ngay!
-                    </span>
-                  )}
-                  {entertainment.inventory.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateEntertainment((prev) => ({
-                          ...prev,
-                          inventory: [],
-                        }));
-                        pushToast('🗑️ Đã xoá sạch toàn bộ vật phẩm trong Túi Đồ cho gọn nhẹ!', 'sparkle');
-                      }}
-                      className="px-3 py-1 rounded-full bg-rose-100 hover:bg-rose-200 border border-rose-300 text-xs font-extrabold tbgm-permanent-black text-black cursor-pointer"
-                    >
-                      🗑️ Xoá Hết Vật Phẩm Trong Túi
-                    </button>
-                  )}
-                </div>
-              </div>
-              {entertainment.inventory.length === 0 && (
-                <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] text-center text-xs font-bold text-[var(--tbgm-muted)]">
-                  ✨ Túi đồ đang trống hoàn toàn (0 món) — siêu gọn nhẹ và không chiếm dung lượng!
-                </div>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {entertainment.inventory.map((it) => {
-                  const openable = it.quantity > 0 && isOpenableGiftBox(it);
-                  if (openable) {
-                    return (
-                      <button
-                        key={it.id}
-                        type="button"
-                        onClick={() => setBagGiftBoxId(it.id)}
-                        className="p-3 rounded-2xl border-2 border-rose-300 dark:border-rose-700 bg-gradient-to-br from-rose-50/90 to-amber-50/80 dark:from-rose-950/40 dark:to-amber-950/30 hover:border-[var(--tbgm-primary)] transition-all flex items-center gap-3 text-left cursor-pointer shadow-xs"
-                      >
-                        <span className="text-2xl shrink-0">{it.emoji}</span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold truncate flex items-center gap-1.5">
-                            <span className="truncate">{it.name}</span>
-                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--tbgm-primary)] text-white text-[10px] font-mono-num leading-none shrink-0">
-                              ×{it.quantity}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
-                            {it.rarity} · Bấm để mở xem &amp; nhận quà ngẫu nhiên
-                          </div>
-                          <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--tbgm-primary)] text-white text-[10px] font-bold">
-                            <Sparkles className="w-3 h-3" />
-                            <span>Mở Xem &amp; Nhận Quà 🎁</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  }
-                  const milkTeaDrink = MILK_TEA_DRINKS_BY_ID.get(it.id);
-                  const customMilkTea = (entertainment.customMilkTeas || []).find(
-                    (c) => c.id === it.id
-                  );
-                  const magicItem = MAGIC_ITEMS_BY_ID.get(it.id);
-                  const customImgSrc =
-                    milkTeaDrink?.image ||
-                    (customMilkTea
-                      ? customMilkTeaToDataUrl(customMilkTea.design, `bag-${customMilkTea.id}`)
-                      : null) ||
-                    magicItem?.image ||
-                    null;
-                  const customImgAlt =
-                    milkTeaDrink?.name || customMilkTea?.name || magicItem?.name || it.name;
-                  return (
-                    <div
-                      key={it.id}
-                      className="p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 flex items-center gap-3"
-                    >
-                      {customImgSrc ? (
-                        <img
-                          src={customImgSrc}
-                          alt={customImgAlt}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-10 object-contain shrink-0 drop-shadow-xs"
-                        />
-                      ) : (
-                        <span className="text-2xl">{it.emoji}</span>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-bold truncate">
-                          {it.name} ×{it.quantity}
-                        </div>
-                        <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
-                          {it.rarity} · {it.description}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
+        <Suspense fallback={null}>
+          <EntertainmentBagModal
+            open={showBag}
+            onClose={() => setShowBag(false)}
+            unopenedGiftBoxCount={unopenedGiftBoxCount}
+            onOpenGiftBox={(boxId) => setBagGiftBoxId(boxId)}
+          />
+        </Suspense>
       )}
 
       {bagGiftBoxId !== null && (

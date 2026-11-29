@@ -16,9 +16,15 @@ import {
 
 interface Pokedex1025ViewProps {
   onBack: () => void;
+  onOpenWildLocation?: (locationId: string) => void;
+  embedded?: boolean;
 }
 
-export const Pokedex1025View: React.FC<Pokedex1025ViewProps> = ({ onBack }) => {
+export const Pokedex1025View: React.FC<Pokedex1025ViewProps> = ({
+  onBack,
+  onOpenWildLocation,
+  embedded = false,
+}) => {
   const { entertainment, updateEntertainment, rewardActivity } = useBakery();
 
   const [nameMap, setNameMap] = useState<Record<number, string>>({});
@@ -146,25 +152,21 @@ export const Pokedex1025View: React.FC<Pokedex1025ViewProps> = ({ onBack }) => {
     POKEMON_TYPE_LABELS_VI[modalTypes[0] || 'Fairy'] || POKEMON_TYPE_LABELS_VI.Fairy;
 
   return (
-    <div className="space-y-5 pb-16">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] mb-1 cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Quay lại Góc Giải Trí
-          </button>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl">
-            📖 Bách Khoa Toàn Thư Pokemon
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
-            Sở hữu <strong className="font-mono-num text-[var(--tbgm-primary)]">{entertainment.ownedPokemonIds.length}/1.025</strong> loài ({progressPct}%) · Hình ảnh chính thức từ Gen 1 đến Gen 9.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <div className={embedded ? 'space-y-5' : 'space-y-5 pb-16'}>
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display font-bold text-lg sm:text-xl">
+              📖 Bách Khoa Toàn Thư Pokemon (1.025 Loài)
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
+              Sở hữu{' '}
+              <strong className="font-mono-num text-[var(--tbgm-primary)]">
+                {entertainment.ownedPokemonIds.length}/1.025
+              </strong>{' '}
+              loài ({progressPct}%) · Hình ảnh chính thức từ Gen 1 đến Gen 9.
+            </p>
+          </div>
           <button
             type="button"
             onClick={handleCatchMission}
@@ -181,17 +183,83 @@ export const Pokedex1025View: React.FC<Pokedex1025ViewProps> = ({ onBack }) => {
               <span>&amp; Pokemon)</span>
             </span>
           </button>
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Đóng Pokédex"
-            title="Đóng giao diện"
-            className="w-8 h-8 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/35 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] hover:border-rose-300 hover:bg-rose-50/90 dark:hover:bg-rose-950/50 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-xs"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] mb-1 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Quay lại Góc Giải Trí
+            </button>
+            <h1 className="font-display font-bold text-2xl sm:text-3xl">
+              📖 Bách Khoa Toàn Thư Pokemon
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
+              Sở hữu{' '}
+              <strong className="font-mono-num text-[var(--tbgm-primary)]">
+                {entertainment.ownedPokemonIds.length}/1.025
+              </strong>{' '}
+              loài ({progressPct}%) · Hình ảnh chính thức từ Gen 1 đến Gen 9.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenWildLocation && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenWildLocation('hoang-da-thao-nguyen-viridian')}
+                  className="h-10 px-3.5 rounded-xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:border-rose-400 text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  🎯 18 Vùng Hoang Dã
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenWildLocation('kho-pokeball-pokemon')}
+                  className="h-10 px-3.5 rounded-xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:border-rose-400 text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  🔴 Kho Pokéball
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenWildLocation('so-tay-pokemon')}
+                  className="h-10 px-3.5 rounded-xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:border-rose-400 text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  📓 Sổ Tay Pokemon
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleCatchMission}
+              className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span className="inline-flex items-center gap-1 flex-wrap">
+                <span>Nhiệm Vụ Sưu Tầm (+350~500</span>
+                <KonpeitoIcon size="xs" />
+                <span>· +150~200</span>
+                <CandyIcon size="xs" />
+                <span>· +150~200</span>
+                <StarIcon size="xs" />
+                <span>&amp; Pokemon)</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Đóng Pokédex"
+              title="Đóng giao diện"
+              className="w-8 h-8 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/35 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] hover:border-rose-300 hover:bg-rose-50/90 dark:hover:bg-rose-950/50 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-xs"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Collection Progress Bar */}
       <div className="bakery-card rounded-2xl p-4">

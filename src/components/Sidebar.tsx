@@ -21,6 +21,7 @@ import {
   SWEET_GARDEN_EVENT,
 } from '../services/sweetGardenStore';
 import type { AppRoute } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -243,6 +244,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
             <BookHeart className="w-3.5 h-3.5" />
             <span>{isAdmin ? 'Chế độ Chủ Tiệm (Đang mở)' : 'Tiệm Bánh Giấc Mơ · TBGM'}</span>
           </div>
+          <PWAInstallButton />
         </div>
       </div>
     </div>

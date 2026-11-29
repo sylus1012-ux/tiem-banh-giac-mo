@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff1f5" />
+      <stop offset="50%" stop-color="#ffe4ee" />
+      <stop offset="100%" stop-color="#fbcfe8" />
+    </linearGradient>
+    <linearGradient id="icingGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#e11d48" />
+    </linearGradient>
+    <linearGradient id="cupGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f9a8d4" />
+      <stop offset="100%" stop-color="#ec4899" />
+    </linearGradient>
+    <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <circle cx="256" cy="256" r="196" fill="#ffffff" fill-opacity="0.58" />
+
+  <!-- Decorative sparkles -->
+  <circle cx="116" cy="148" r="10" fill="#f43f5e" fill-opacity="0.55" />
+  <circle cx="394" cy="136" r="12" fill="#f59e0b" fill-opacity="0.7" />
+  <circle cx="408" cy="340" r="8" fill="#ec4899" fill-opacity="0.55" />
+  <circle cx="104" cy="356" r="9" fill="#a855f7" fill-opacity="0.45" />
+
+  <!-- Cupcake wrapper -->
+  <path
+    d="M158 278 L354 278 L328 394 C324 408 312 418 297 418 L215 418 C200 418 188 408 184 394 Z"
+    fill="url(#cupGrad)"
+    stroke="#be185d"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+  <path d="M206 278 L220 418 M256 278 L256 418 M306 278 L292 418" stroke="#fdf2f8" stroke-width="8" stroke-linecap="round" opacity="0.65" />
+
+  <!-- Fluffy frosting swirl -->
+  <path
+    d="M144 268 C134 222 170 192 206 196 C210 156 244 134 268 140 C294 146 312 168 316 196 C352 194 382 224 368 268 C362 288 342 294 324 286 C308 298 286 298 272 286 C260 298 244 298 232 286 C216 298 194 298 180 286 C164 294 148 288 144 268 Z"
+    fill="url(#icingGrad)"
+    stroke="#9f1239"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+
+  <!-- Creamy highlight & sprinkles -->
+  <path d="M188 228 Q216 206 248 214" fill="none" stroke="#ffe4e6" stroke-width="10" stroke-linecap="round" opacity="0.85" />
+  <circle cx="204" cy="248" r="8" fill="#fef08a" />
+  <circle cx="308" cy="242" r="8" fill="#bae6fd" />
+  <circle cx="260" cy="252" r="8" fill="#bbf7d0" />
+
+  <!-- Golden dream star topper -->
+  <path
+    d="M256 88 L272 122 L309 127 L282 153 L289 190 L256 172 L223 190 L230 153 L203 127 L240 122 Z"
+    fill="url(#starGrad)"
+    stroke="#b45309"
+    stroke-width="8"
+    stroke-linejoin="round"
+  />
+</svg>

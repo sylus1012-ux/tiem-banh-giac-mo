@@ -927,9 +927,17 @@ function scheduleDebouncedIdbWrite<T>(
       const current = pendingDebouncedWrites.get(key);
       if (!current) return;
       pendingDebouncedWrites.delete(key);
-      void idbSet(key, current.value).finally(() => {
-        current.resolvers.forEach((done) => done());
-      });
+      const runWrite = () => {
+        void idbSet(key, current.value).finally(() => {
+          current.resolvers.forEach((done) => done());
+        });
+      };
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+      if (typeof ric === 'function') {
+        ric(runWrite, { timeout: 2000 });
+      } else {
+        runWrite();
+      }
     }, delayMs);
 
     pendingDebouncedWrites.set(key, {
@@ -1434,6 +1442,34 @@ export function normalizeEntertainmentState(
     favoritePokemonIds: Array.isArray(raw.favoritePokemonIds)
       ? raw.favoritePokemonIds
       : defaults.favoritePokemonIds,
+    pokeballBag: (() => {
+      const merged: Record<string, number> = { ...(defaults.pokeballBag || {}) };
+      if (raw.pokeballBag && typeof raw.pokeballBag === 'object') {
+        for (const [k, v] of Object.entries(raw.pokeballBag)) {
+          if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+            merged[k] = Math.floor(v);
+          }
+        }
+      }
+      return merged;
+    })(),
+    pokemonNotebook: Array.isArray(raw.pokemonNotebook)
+      ? raw.pokemonNotebook.filter(
+          (entry) =>
+            entry &&
+            typeof entry === 'object' &&
+            typeof entry.id === 'string' &&
+            typeof entry.pokemonId === 'number'
+        )
+      : [],
+    pokemonWildCatchesTotal:
+      typeof raw.pokemonWildCatchesTotal === 'number' && Number.isFinite(raw.pokemonWildCatchesTotal)
+        ? Math.max(0, Math.floor(raw.pokemonWildCatchesTotal))
+        : 0,
+    pokemonWildDailyFreeClaimDate:
+      typeof raw.pokemonWildDailyFreeClaimDate === 'string'
+        ? raw.pokemonWildDailyFreeClaimDate
+        : '',
     favoriteTrackIds: Array.isArray(raw.favoriteTrackIds)
       ? raw.favoriteTrackIds
       : defaults.favoriteTrackIds,

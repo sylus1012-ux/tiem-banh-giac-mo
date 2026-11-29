@@ -14,7 +14,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
-import { triggerClickSparkleAt } from '../../components/SparkleMagicOverlay';
+import { triggerClickSparkleAt } from '../../utils/sparkleMagicBus';
 import {
   playDoorKnockSound,
   playRadioStaticBlip,

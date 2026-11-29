@@ -2454,12 +2454,131 @@ h4,
   .tbgm-cook-float-2,
   .tbgm-cook-float-3,
   .tbgm-cook-bubble-1,
-  .tbgm-cook-bubble-2 {
+  .tbgm-cook-bubble-2,
+  .tbgm-pokeball-throw,
+  .tbgm-pokeball-wobble,
+  .tbgm-poke-float,
+  .tbgm-poke-ring-shrink,
+  .tbgm-poke-sweet-burst {
     animation: none !important;
   }
   .tbgm-flip-card {
     transition: none !important;
   }
 }
+
+/* Pokemon Wild Catching Arena animations (compositor-only: transform & opacity) */
+@keyframes tbgm-pokeball-throw {
+  0% {
+    transform: translate3d(0, 110px, 0) scale(1.25) rotate(0deg);
+    opacity: 0.9;
+  }
+  45% {
+    transform: translate3d(0, -48px, 0) scale(0.95) rotate(220deg);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(0, 8px, 0) scale(0.86) rotate(360deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(360deg);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-pokeball-wobble {
+  0%, 100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  20% {
+    transform: rotate(-18deg) translate3d(-6px, -2px, 0);
+  }
+  40% {
+    transform: rotate(18deg) translate3d(6px, -2px, 0);
+  }
+  60% {
+    transform: rotate(-10deg) translate3d(-3px, 0, 0);
+  }
+  80% {
+    transform: rotate(8deg) translate3d(3px, 0, 0);
+  }
+}
+
+@keyframes tbgm-poke-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) scale(1.02);
+  }
+}
+
+@keyframes tbgm-poke-ring-shrink {
+  0% {
+    transform: scale(1);
+    border-color: #f43f5e;
+  }
+  38% {
+    border-color: #f59e0b;
+  }
+  72% {
+    border-color: #10b981;
+  }
+  100% {
+    transform: scale(0.28);
+    border-color: #10b981;
+  }
+}
+
+@keyframes tbgm-poke-sweet-burst {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.3) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(
+        calc(-50% + var(--poke-dx, 0px)),
+        calc(-50% + var(--poke-dy, -60px)),
+        0
+      )
+      scale(1.18)
+      rotate(var(--poke-rot, 25deg));
+    opacity: 0;
+  }
+}
+
+.tbgm-pokeball-throw {
+  animation: tbgm-pokeball-throw 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tbgm-pokeball-wobble {
+  animation: tbgm-pokeball-wobble 720ms ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-poke-float {
+  animation: tbgm-poke-float 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-poke-ring-shrink {
+  animation: tbgm-poke-ring-shrink 1.9s linear infinite;
+  will-change: transform;
+}
+
+.tbgm-poke-sweet-burst {
+  animation: tbgm-poke-sweet-burst 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+
 
 

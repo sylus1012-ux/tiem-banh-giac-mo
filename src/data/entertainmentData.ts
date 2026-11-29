@@ -26,6 +26,7 @@ import {
   FESTIVAL_CORNER_DISTRICT,
   FESTIVAL_CORNER_LOCATIONS,
 } from './seasonalFestivalData';
+import { DEFAULT_POKEBALL_BAG } from './pokemonWildData';
 
 export const HAUNTED_STREET_DISTRICT = 'Khu Phố Ma Ám' as const;
 
@@ -57,6 +58,9 @@ export interface EntertainmentLocation {
     | 'clean-house'
     | 'decorate-house'
     | 'pokedex'
+    | 'pokemon-wild'
+    | 'pokemon-balls'
+    | 'pokemon-notebook'
     | 'casino'
     | 'tarot'
     | 'mystery'
@@ -123,20 +127,20 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     baseExp: 25,
     dropPool: [],
   },
-  // Pokemon World
+  // Pokemon World (All-in-one unified portal)
   {
-    id: 'bach-khoa-pokemon',
-    name: 'Bách Khoa Toàn Thư Pokemon',
+    id: 'pokemon-world',
+    name: 'Pokemon World',
     district: 'Pokemon World',
-    emoji: '📖',
-    tagline: 'Đủ 1.025 loài Pokemon từ Gen 1 đến Gen 9',
-    description: 'Tra cứu đầy đủ 1.025 loài Pokemon, lọc theo hệ, thế hệ, sở hữu, yêu thích và hoàn thành nhiệm vụ sưu tầm.',
-    activities: ['Tra cứu 1.025 loài', 'Lọc hệ & thế hệ', 'Sưu tầm & Yêu thích', 'Nhiệm vụ Pokédex'],
-    rewards: ['Dream', 'Candy', 'Star', 'Pokemon', 'Item Pokemon'],
+    emoji: '⚡',
+    tagline: '18 địa điểm hoang dã bắt Pokemon · Kho 29 Pokéball · Sổ Tay & Bách Khoa 1.025 loài',
+    description: 'Toàn bộ thế giới Pokemon gọn gàng trong 1 cổng: ném bóng bắt Pokemon tại 18 vùng hoang dã kèm hiệu ứng ngọt ngào, quản lý kho 29 Pokéball, ghi chép Sổ Tay Huấn Luyện Viên và tra cứu Bách Khoa 1.025 loài Gen 1–9.',
+    activities: ['18 Vùng Hoang Dã', 'Kho 29 Pokéball', 'Sổ Tay Pokemon', 'Bách Khoa 1.025 Loài'],
+    rewards: ['Dream', 'Candy', 'Star', 'Pokemon', '29 Pokéball'],
     accentColor: '#ffe4e6',
-    mode: 'pokedex',
+    mode: 'pokemon-wild',
     baseCoins: 440,
-    baseExp: 30,
+    baseExp: 32,
     dropPool: [],
   },
   // Khu Rừng Kỳ Ảo
@@ -5385,8 +5389,8 @@ const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
   {
     category: 'surprise',
     eventName: 'Pokemon Hiếm Ghé Thăm Đảo',
-    title: '⚡ Bất Ngờ: Ghé Đảo Pokemon tìm Pokemon bí ẩn',
-    locationId: 'dao-pokemon',
+    title: '⚡ Bất Ngờ: Ghé Đảo Huyền Ảo tìm Pokemon bí ẩn',
+    locationId: 'hoang-da-dao-huyen-ao',
     target: 2,
     rewardExp: 315,
     bonusItem: {
@@ -5582,6 +5586,10 @@ export function createDefaultEntertainmentState(): EntertainmentState {
     dailyQuestsDate: todayKey,
     ownedPokemonIds: [1, 4, 7, 25, 39, 133, 700, 869],
     favoritePokemonIds: [25, 700, 869],
+    pokeballBag: { ...DEFAULT_POKEBALL_BAG },
+    pokemonNotebook: [],
+    pokemonWildCatchesTotal: 0,
+    pokemonWildDailyFreeClaimDate: '',
     spirits: DEFAULT_SPIRITS,
     activeSpiritId: DEFAULT_SPIRITS[0].id,
     gardenSpiritId: null,

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import { MagicOvenLoader, runWithMagicOven } from '../../components/MagicOvenLoader';
-import { triggerClickSparkleAt } from '../../components/SparkleMagicOverlay';
+import { triggerClickSparkleAt } from '../../utils/sparkleMagicBus';
 import { setMidnightCursedMode, useDreamNightState } from '../../utils/dreamNightStore';
 
 export type CreepyCuteFeatureId =
