@@ -1021,11 +1021,12 @@ export const MagicGiftLibraryView: React.FC<SweetViewProps> = ({ onReward }) => 
                 onClick={() => {
                   bakeryAudio.playSparkleMagicChime();
                   triggerSparkleMagicBurst();
+                  onReward(390, 385, `✨ Tung bụi phép chúc phúc cho hộp quà ${spotlightGift.giftName}!`);
                 }}
                 className="h-10 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:border-rose-400 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Wand2 className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
-                <span>Tung bụi phép lấp lánh</span>
+                <span>Tung bụi phép lấp lánh (+350~400 EXP)</span>
               </button>
               <button
                 type="button"

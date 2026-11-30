@@ -646,7 +646,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
         )
       );
       bakeryAudio.playSparkleMagicChime();
-      pushToast('💜 Đã cập nhật trang Nhật Ký Chủ Tiệm!', 'sparkle');
+      onReward(420, 385, '💜 Đã cập nhật trang Nhật Ký Chủ Tiệm!');
       resetForm();
       return;
     }
@@ -905,7 +905,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
       setContent(String(data.content || content));
       if (data.chatQuote) setChatQuote(String(data.chatQuote));
       bakeryAudio.playSparkleMagicChime();
-      pushToast('🪄 AI đã dệt xong trang nhật ký ngọt ngào ngay trên trang giấy!', 'sparkle');
+      onReward(420, 385, '🪄 AI đã dệt xong trang nhật ký ngọt ngào ngay trên trang giấy!');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi kết nối AI viết nhật ký.';
       pushToast(msg, 'error');

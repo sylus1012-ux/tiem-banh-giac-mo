@@ -83,8 +83,11 @@ export const HouseDecoratorView: React.FC<HouseDecoratorViewProps> = ({ mode, on
             </button>
             <h1 className="font-display font-bold text-2xl sm:text-3xl">🧹 Khu Vực Dọn Nhà</h1>
             <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
-              Hoàn thành các việc dọn dẹp để cày Dream và hoàn thành nhiệm vụ hằng ngày ({cleanedCount}/{CLEAN_SPOTS.length}).
+              Hoàn thành các việc dọn dẹp để cày Dream, Candy, Star, EXP và hoàn thành nhiệm vụ hằng ngày ({cleanedCount}/{CLEAN_SPOTS.length}).
             </p>
+            <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
+              <span>⚡ Cày Level: +350 ~ +400 EXP / lượt dọn dẹp</span>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {cleanedCount === CLEAN_SPOTS.length && (
@@ -136,6 +139,9 @@ export const HouseDecoratorView: React.FC<HouseDecoratorViewProps> = ({ mode, on
                       <span className="tbgm-permanent-black font-bold inline-flex items-center gap-1">
                         <span>+150~200</span>
                         <StarIcon size="xs" />
+                      </span>
+                      <span className="text-amber-700 dark:text-amber-300 font-bold inline-flex items-center gap-1">
+                        <span>⚡ +350~400 EXP</span>
                       </span>
                     </div>
                   </div>
@@ -204,6 +210,12 @@ export const HouseDecoratorView: React.FC<HouseDecoratorViewProps> = ({ mode, on
         },
       ],
     }));
+    rewardActivity({
+      locationId: 'trang-tri-nha',
+      coins: 380,
+      exp: 380,
+      toastText: `Đã bài trí ${chosen.emoji} ${chosen.name} vào phòng! 🎨`,
+    });
   };
 
   const removeFurnitureAt = (instanceId: string) => {
@@ -254,6 +266,9 @@ export const HouseDecoratorView: React.FC<HouseDecoratorViewProps> = ({ mode, on
           <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
             Chọn nội thất sở hữu rồi nhấn vào ô trống để đặt; nhấn vào đồ đã đặt để xoay 90°!
           </p>
+          <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
+            <span>⚡ Cày Level: +350 ~ +400 EXP / lượt đặt nội thất hoặc lưu thiết kế</span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -262,8 +277,8 @@ export const HouseDecoratorView: React.FC<HouseDecoratorViewProps> = ({ mode, on
             onClick={() =>
               rewardActivity({
                 locationId: 'trang-tri-nha',
-                coins: 40,
-                exp: 25,
+                coins: 380,
+                exp: 385,
                 toastText: 'Đã lưu bản thiết kế phòng hiện tại! ✨',
               })
             }
@@ -277,7 +292,7 @@ export const HouseDecoratorView: React.FC<HouseDecoratorViewProps> = ({ mode, on
               <CandyIcon size="xs" />
               <span>· +150~200</span>
               <StarIcon size="xs" />
-              <span>)</span>
+              <span>· +350~400 EXP)</span>
             </span>
           </button>
           <button

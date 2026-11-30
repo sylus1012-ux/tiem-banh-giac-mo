@@ -88,7 +88,7 @@ export interface EntertainmentLocation {
   }>;
 }
 
-export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
+const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   // Xứ Sở Kẹo Que
   ...SWEET_CORNER_LOCATIONS,
   // Lễ Hội & Mùa Yêu Thương (Bốc quẻ socola 14/2, Lễ hội, Socola, Noel, 14/2, Halloween)
@@ -820,6 +820,16 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
 ];
+
+export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = RAW_ENTERTAINMENT_LOCATIONS.map(
+  (loc, index) => ({
+    ...loc,
+    baseExp:
+      loc.baseExp >= 350 && loc.baseExp <= 400
+        ? loc.baseExp
+        : 350 + ((index * 7) % 51),
+  })
+);
 
 // ============================================================================
 // 7 SHOPS SYSTEM

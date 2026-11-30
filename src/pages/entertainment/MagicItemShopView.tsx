@@ -49,7 +49,7 @@ interface MagicItemShopViewProps {
 type PayCurrency = 'dream' | 'candy' | 'star';
 
 export const MagicItemShopView: React.FC<MagicItemShopViewProps> = ({ location, onBack }) => {
-  const { entertainment, updateEntertainment, pushToast } = useBakery();
+  const { entertainment, updateEntertainment, rewardActivity, pushToast } = useBakery();
 
   const [activeTab, setActiveTab] = useState<'all' | MagicItemCategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -241,11 +241,12 @@ export const MagicItemShopView: React.FC<MagicItemShopViewProps> = ({ location, 
       };
     });
 
-    bakeryAudio.playChime(1046.5);
-    pushToast(
-      `Đã mua ${item.code} ${item.name} (-${cost.toLocaleString('vi-VN')} ${unitLabel}) và lưu vào Túi Đồ! ✨`,
-      'sparkle'
-    );
+    rewardActivity({
+      locationId: location.id,
+      coins: 420,
+      exp: 390,
+      toastText: `Đã mua ${item.code} ${item.name} (-${cost.toLocaleString('vi-VN')} ${unitLabel}) và lưu vào Túi Đồ! ✨`,
+    });
   };
 
   const handleNavigateDetail = (delta: number) => {
@@ -276,9 +277,29 @@ export const MagicItemShopView: React.FC<MagicItemShopViewProps> = ({ location, 
           <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-1">
             Bộ sưu tập 22 vật phẩm phép thuật trong suốt chia 4 tab riêng — giá từ 2.500 áp dụng đồng nhất cho cả 3 loại tiền Dream, Candy &amp; Star.
           </p>
+          <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
+            <span>⚡ Cày Level: +350 ~ +400 EXP / lượt mua hoặc giám định pháp bảo</span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              const sample =
+                MAGIC_ITEMS[Math.floor(Math.random() * MAGIC_ITEMS.length)];
+              rewardActivity({
+                locationId: location.id,
+                coins: 390,
+                exp: 385,
+                toastText: `🪄 Giám định ma lực ${sample.code} ${sample.name}`,
+              });
+            }}
+            className="h-9 px-3.5 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Giám Định Pháp Bảo (+350~400 EXP)</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowVault((v) => !v)}

@@ -484,11 +484,13 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
         pokemonWildDailyFreeClaimDate: todayKey,
       };
     });
-    bakeryAudio.playBakeryBell('mission');
-    pushToast(
-      '🎁 Đã nhận Gói Tiếp Tế Pokéball: +10 Poké, +5 Great, +3 Ultra, +6 Bóng Đặc Biệt & +1 Master Ball!',
-      'sparkle'
-    );
+    rewardActivity({
+      locationId: 'pokemon-world',
+      coins: 400,
+      exp: 390,
+      toastText:
+        '🎁 Đã nhận Gói Tiếp Tế Pokéball: +10 Poké, +5 Great, +3 Ultra, +6 Bóng Đặc Biệt & +1 Master Ball!',
+    });
   };
 
   const handleBuyPokeballPack = (ball: PokeballDef) => {
@@ -553,8 +555,12 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
       return;
     }
 
-    bakeryAudio.playChime(1046.5);
-    pushToast(`Đã nhập kho +${ball.packSize} ${ball.name}! 🔴`, 'success');
+    rewardActivity({
+      locationId: 'pokemon-world',
+      coins: 380,
+      exp: 380,
+      toastText: `Đã nhập kho +${ball.packSize} ${ball.name}! 🔴`,
+    });
   };
 
   const filteredBalls = useMemo(() => {
@@ -656,8 +662,12 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
           : item
       ),
     }));
-    bakeryAudio.playChime(987.77);
-    pushToast('Đã lưu biệt danh & ghi chú vào Sổ Tay Pokemon! 📓', 'success');
+    rewardActivity({
+      locationId: 'pokemon-world',
+      coins: 380,
+      exp: 380,
+      toastText: 'Đã lưu biệt danh & ghi chú vào Sổ Tay Pokemon! 📓',
+    });
   };
 
   const handleToggleNoteFav = (noteId: string) => {
@@ -678,8 +688,12 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
           : item
       ),
     }));
-    bakeryAudio.playChime(1174.66);
-    pushToast('🧁 Đã cho ăn bánh PokéPuff! Điểm thân mật +20.', 'sparkle');
+    rewardActivity({
+      locationId: 'pokemon-world',
+      coins: 380,
+      exp: 385,
+      toastText: '🧁 Đã cho ăn bánh PokéPuff! Điểm thân mật +20.',
+    });
   };
 
   const handleImportOwnedToNotebook = () => {

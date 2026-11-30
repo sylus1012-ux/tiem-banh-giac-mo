@@ -61,6 +61,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
     settings,
     updateSettings,
     updateEntertainment,
+    rewardActivity,
     adoptSpirit,
     pushToast,
   } = useBakery();
@@ -288,18 +289,20 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
 
   const handleBuyAvatarFrame = (frame: AvatarFrameProduct) => {
     if (ownedFramesSet.has(frame.id)) {
+      const isUnequipping = entertainment.equippedAvatarFrameId === frame.id;
       updateEntertainment((prev) => ({
         ...prev,
         equippedAvatarFrameId:
           prev.equippedAvatarFrameId === frame.id ? null : frame.id,
       }));
-      bakeryAudio.playChime(1046.5);
-      pushToast(
-        entertainment.equippedAvatarFrameId === frame.id
-          ? `Đã gỡ khung ${frame.character}.`
+      rewardActivity({
+        locationId: 'shop-khung-avatar',
+        coins: 380,
+        exp: 380,
+        toastText: isUnequipping
+          ? `Đã gỡ khung ${frame.character}`
           : `Đã trang bị vĩnh viễn ${frame.name}! ✨`,
-        'sparkle'
-      );
+      });
       return;
     }
 
@@ -324,11 +327,12 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
       };
     });
 
-    bakeryAudio.playChime(1174.66);
-    pushToast(
-      `Đã mua & trang bị vĩnh viễn ${frame.name}! (-${cost.toLocaleString('vi-VN')} ${unitLabel}) 🖼️✨`,
-      'sparkle'
-    );
+    rewardActivity({
+      locationId: 'shop-khung-avatar',
+      coins: 420,
+      exp: 390,
+      toastText: `Đã mua & trang bị vĩnh viễn ${frame.name}! (-${cost.toLocaleString('vi-VN')} ${unitLabel}) 🖼️✨`,
+    });
   };
 
   const handleBuy = (product: ShopProduct) => {
@@ -377,11 +381,12 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
       });
       if (!adopted) return;
       updateEntertainment((prev) => deductSelectedCurrency(prev, cost));
-      bakeryAudio.playChime(1046.5);
-      pushToast(
-        `Đã nhận nuôi ${product.spiritTemplate.emoji} ${product.spiritTemplate.species}! (-${cost.toLocaleString('vi-VN')} ${unitLabel})`,
-        'sparkle'
-      );
+      rewardActivity({
+        locationId: 'shop-khung-avatar',
+        coins: 400,
+        exp: 385,
+        toastText: `Đã nhận nuôi ${product.spiritTemplate.emoji} ${product.spiritTemplate.species}! (-${cost.toLocaleString('vi-VN')} ${unitLabel})`,
+      });
       return;
     }
 
@@ -409,11 +414,12 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
         ...deductSelectedCurrency(prev, cost),
         ownedPokemonIds: Array.from(new Set([...prev.ownedPokemonIds, finalId])),
       }));
-      bakeryAudio.playChime(1174.66);
-      pushToast(
-        `Đã thu phục Pokemon #${String(finalId).padStart(4, '0')}! (-${cost.toLocaleString('vi-VN')} ${unitLabel}) ⚡`,
-        'sparkle'
-      );
+      rewardActivity({
+        locationId: 'pokemon-world',
+        coins: 400,
+        exp: 385,
+        toastText: `Đã thu phục Pokemon #${String(finalId).padStart(4, '0')}! (-${cost.toLocaleString('vi-VN')} ${unitLabel}) ⚡`,
+      });
       return;
     }
 
@@ -441,11 +447,12 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
       };
     });
 
-    bakeryAudio.playChime(987.77);
-    pushToast(
-      `Đã mua ${product.emoji} ${product.name}! (-${cost.toLocaleString('vi-VN')} ${unitLabel})`,
-      'sparkle'
-    );
+    rewardActivity({
+      locationId: 'shop-khung-avatar',
+      coins: 380,
+      exp: 380,
+      toastText: `Đã mua ${product.emoji} ${product.name}! (-${cost.toLocaleString('vi-VN')} ${unitLabel})`,
+    });
   };
 
   return (
@@ -463,8 +470,28 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
             <ShoppingBag className="w-6 h-6 text-[var(--tbgm-primary)]" />
             <span>Trung Tâm Thương Mại Kẹo Đường</span>
           </h1>
+          <div className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
+            <span>⚡ Cày Level: +350 ~ +400 EXP / lượt mua, trang bị hoặc trình diễn khung</span>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const sampleFrame =
+                AVATAR_FRAMES[Math.floor(Math.random() * AVATAR_FRAMES.length)];
+              rewardActivity({
+                locationId: 'shop-khung-avatar',
+                coins: 380,
+                exp: 385,
+                toastText: `✨ Trình diễn khung ${sampleFrame.name} tại Shop Khung Avatar`,
+              });
+            }}
+            className="h-10 px-4 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Trình Diễn Khung &amp; Cày EXP (+350~400 EXP)</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowVault((v) => !v)}

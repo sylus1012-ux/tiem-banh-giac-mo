@@ -101,6 +101,7 @@ import {
   getLevelFromExp,
   getLevelRewardSpec,
   MAX_ENTERTAINMENT_LEVEL,
+  rollFeatureGrindExp,
 } from '../utils/levelSystem';
 import {
   DEFAULT_CANDY_BALANCES,
@@ -276,7 +277,7 @@ interface BakeryContextValue {
     spiritExp?: number;
     badge?: string;
     toastText?: string;
-  }) => { dreamTotal: number; candyTotal: number; starTotal: number };
+  }) => { dreamTotal: number; candyTotal: number; starTotal: number; expGained: number };
   claimMonthlyCheckIn: (day: number, monthKey?: string) => boolean;
   claimAllUnlockedCheckIns: () => number;
   openGiftBox: (itemId: string, count?: number) => GiftBoxOpenResult | null;
@@ -4396,7 +4397,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       spiritExp?: number;
       badge?: string;
       toastText?: string;
-    }): { dreamTotal: number; candyTotal: number; starTotal: number } => {
+    }): { dreamTotal: number; candyTotal: number; starTotal: number; expGained: number } => {
+      const gainedExp = rollFeatureGrindExp(exp);
       const dreamRoll = rollRandomDreamRewards();
       const candyTotal = rollQuestCandyCount();
       const candyReward = rollRandomCandyRewards(candyTotal);
@@ -4405,7 +4407,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       let newlyCompletedQuestTitle: string | null = null;
       updateEntertainment((prev) => {
-        const nextExp = prev.exp + exp;
+        const nextExp = prev.exp + gainedExp;
         const nextLevel = getLevelFromExp(nextExp);
 
         const nextInv = [...prev.inventory];
@@ -4512,11 +4514,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       pushToast(
         toastText
-          ? `${toastText} (+${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐)`
-          : `Nhận +${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ & +${exp} EXP${item ? ` + ${item.emoji} ${item.name}` : ''}! ✨`,
+          ? `${toastText} (+${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ · +${gainedExp} EXP)`
+          : `Nhận +${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ & +${gainedExp} EXP${item ? ` + ${item.emoji} ${item.name}` : ''}! ✨`,
         'sparkle'
       );
-      return { dreamTotal: dreamRoll.totalCount, candyTotal, starTotal };
+      return { dreamTotal: dreamRoll.totalCount, candyTotal, starTotal, expGained: gainedExp };
     },
     [updateEntertainment, pushToast]
   );
@@ -4625,7 +4627,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         );
         const nextStarBalances = mergeStarDrops(prev.starBalances, starReward.drops);
 
-        const nextExp = prev.exp + 40;
+        const checkInExp = rollFeatureGrindExp();
+        const nextExp = prev.exp + checkInExp;
         return {
           ...prev,
           coins: nextDreamBalances.A,
@@ -4648,7 +4651,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       bakeryAudio.playChime(1174.66);
       const grantedBoxName = reward.bonusItem || 'Hộp Quà Điểm Danh';
       pushToast(
-        `Điểm danh ${String(day).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} thành công! +${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ & 1 × ${grantedBoxName} 🎁`,
+        `Điểm danh ${String(day).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} thành công! +${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ · +350~400 EXP & 1 × ${grantedBoxName} 🎁`,
         'sparkle'
       );
       return true;
@@ -4713,7 +4716,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const starReward = rollRandomStarRewards(totalStar);
     const claimedDaysCount = pendingEntries.length;
     const touchedMonthsCount = new Set(pendingEntries.map((e) => e.month)).size;
-    const totalExp = claimedDaysCount * 40;
+    let totalExp = 0;
+    for (let i = 0; i < claimedDaysCount; i += 1) {
+      totalExp += rollFeatureGrindExp();
+    }
 
     updateEntertainment((prev) => {
       const prevMap =
@@ -5200,6 +5206,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : rollQuestStarCount();
       const starReward = rollRandomStarRewards(starTotal);
 
+      const questExpGained = rollFeatureGrindExp(quest.rewardExp);
+
       updateEntertainment((prev) => {
         const nextDreamBalances = mergeDreamDrops(
           prev.dreamBalances,
@@ -5214,7 +5222,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           candyReward.drops
         );
         const nextStarBalances = mergeStarDrops(prev.starBalances, starReward.drops);
-        const nextExp = prev.exp + quest.rewardExp;
+        const nextExp = prev.exp + questExpGained;
         const nextInventory = [...prev.inventory];
         if (quest.specialBonusItem) {
           const existingIdx = nextInventory.findIndex(
@@ -5252,7 +5260,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         dreamTotal: dreamRoll.totalCount,
         candyTotal,
         starTotal,
-        rewardExp: quest.rewardExp,
+        rewardExp: questExpGained,
         extraColors: [
           curEnt.konpeitoTierColors?.A || '#9333ea',
           curEnt.konpeitoTierColors?.S || '#dc2626',
@@ -5267,7 +5275,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         window.setTimeout(() => bakeryAudio.playChime(freq), 260 + idx * 95);
       });
       pushToast(
-        `Hoàn thành Daily Mission! +${dreamRoll.totalCount} Dream (${dreamRoll.label}), +${candyTotal} Candy (${candyReward.label}), +${starTotal} Star (${starReward.label}) & +${quest.rewardExp} EXP 🎉`,
+        `Hoàn thành Daily Mission! +${dreamRoll.totalCount} Dream (${dreamRoll.label}), +${candyTotal} Candy (${candyReward.label}), +${starTotal} Star (${starReward.label}) & +${questExpGained} EXP 🎉`,
         'sparkle'
       );
       return true;

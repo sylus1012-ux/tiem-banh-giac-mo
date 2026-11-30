@@ -25,6 +25,7 @@ import {
 import type { FarmDecorCategory, FarmZoneId, FishSpecies, ForestSubLocation, KonpeitoTier } from '../../types';
 import { TarotCardVisual } from '../../components/TarotCardVisual';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
+import { getLevelFromExp, rollFeatureGrindExp } from '../../utils/levelSystem';
 
 const PlushieTownView = React.lazy(() =>
   import('./PlushieTownView').then((m) => ({ default: m.PlushieTownView }))
@@ -713,6 +714,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         >
           {location.description}
         </p>
+        <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
+          <span>⚡ Cày Level: +350 ~ +400 EXP / lượt</span>
+        </div>
       </div>
       <button
         type="button"
@@ -768,8 +772,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       }
       const candyReward = rollRandomCandyRewards(candyTotal);
       const starReward = rollRandomStarRewards(starTotal);
+      const gainedExp = rollFeatureGrindExp();
 
       updateEntertainment((prev) => {
+        const nextExp = prev.exp + gainedExp;
+        const nextLevel = getLevelFromExp(nextExp);
         const nextDreamBalances = mergeDreamDrops(
           prev.dreamBalances,
           prev.coins,
@@ -800,6 +807,8 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           secondaryHeartCoins: nextCandyBalances.F,
           candyBalances: nextCandyBalances,
           starBalances: nextStarBalances,
+          exp: nextExp,
+          level: nextLevel,
           dailyQuests: nextQuests,
           activityStats: {
             ...prev.activityStats,
@@ -809,25 +818,26 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           casinoPlaysToday: playsToday + 1,
         };
       });
-      setCasinoMsg(
+      const msg =
         r1 === r2 && r2 === r3
-          ? `🎉 NỔ HŨ NGỌT NGÀO! Trúng +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy & +${starTotal} Star!`
+          ? `🎉 NỔ HŨ NGỌT NGÀO! Trúng +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy, +${starTotal} Star & +${gainedExp} EXP!`
           : r1 === r2 || r2 === r3 || r1 === r3
-            ? `✨ Trùng 2 biểu tượng! Nhận +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy & +${starTotal} Star.`
-            : `🧁 Lượt quay may mắn! Nhận +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy & +${starTotal} Star.`
-      );
+            ? `✨ Trùng 2 biểu tượng! Nhận +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy, +${starTotal} Star & +${gainedExp} EXP.`
+            : `🧁 Lượt quay may mắn! Nhận +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy, +${starTotal} Star & +${gainedExp} EXP.`;
+      setCasinoMsg(msg);
+      pushToast(msg, 'sparkle');
     };
 
     return (
       <div className="space-y-6 pb-16">
         {HeaderBar}
         <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200">
-          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Giới hạn {playsToday}/{limit} lượt mỗi ngày · Reset lúc 00:00 (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>). Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+) &amp; +150~200 Star (F → S+).
+          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Giới hạn {playsToday}/{limit} lượt mỗi ngày · Reset lúc 00:00 (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>). Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+), +150~200 Star (F → S+) &amp; +350~400 EXP.
         </div>
 
         <div className="bakery-card rounded-3xl p-8 text-center max-w-xl mx-auto space-y-6">
           <div className="text-sm font-bold text-[var(--tbgm-muted)]">
-            Máy Quay Bánh Ngọt (20 Dream / lượt · Thưởng +350~500 Dream, +150~200 Candy &amp; +150~200 Star)
+            Máy Quay Bánh Ngọt (20 Dream / lượt · Thưởng +350~500 Dream, +150~200 Candy, +150~200 Star &amp; +350~400 EXP)
           </div>
           <div className="flex items-center justify-center gap-4">
             {slotReels.map((sym, idx) => (
@@ -1541,10 +1551,10 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         setQuizFeedback({
           type: 'correct',
           text: completedFullBank
-            ? `Tuyệt vời! Bạn đã giải hết trọn bộ 18 câu đố — kho câu đố sẽ trộn mới hoàn toàn! (+${res.dreamTotal} Dream, +${res.candyTotal} Candy & +${res.starTotal} Star) 🏆`
+            ? `Tuyệt vời! Bạn đã giải hết trọn bộ 18 câu đố — kho câu đố sẽ trộn mới hoàn toàn! (+${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP) 🏆`
             : hasMoreTurns
-              ? `Chính xác! +${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star & +25 EXP 🎉 Đang random câu đố mới...`
-              : `Chính xác! +${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star & +25 EXP 🎉 Bạn đã hoàn thành đủ lượt giải đố hôm nay!`,
+              ? `Chính xác! +${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP 🎉 Đang random câu đố mới...`
+              : `Chính xác! +${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP 🎉 Bạn đã hoàn thành đủ lượt giải đố hôm nay!`,
         });
 
         if (hasMoreTurns) {
@@ -3570,7 +3580,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       });
 
       setRecentLog((prev) => [
-        `${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · [${spot.name}] "${activityName}" → +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy & +${res.starTotal} Star${
+        `${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · [${spot.name}] "${activityName}" → +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP${
           drop ? ` & nhặt ${drop.emoji} ${drop.name}` : ''
         }`,
         ...prev.slice(0, 6),
@@ -3729,6 +3739,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                     <span>+150~200 Star</span>
                     <StarIcon size="xs" />
                   </span>
+                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                    <span>⚡ +350~400 EXP</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -3822,7 +3835,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     });
 
     setRecentLog((prev) => [
-      `${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · Hoàn thành "${activityName}" → +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy & +${res.starTotal} Star${
+      `${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · Hoàn thành "${activityName}" → +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP${
         drop ? ` & nhặt được ${drop.emoji} ${drop.name}` : ''
       }`,
       ...prev.slice(0, 5),
@@ -3907,6 +3920,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                   <span className="inline-flex items-center gap-1">
                     <span>+150~200 Star</span>
                     <StarIcon size="xs" />
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                    <span>⚡ +350~400 EXP</span>
                   </span>
                 </div>
               </div>

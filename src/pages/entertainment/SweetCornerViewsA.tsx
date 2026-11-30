@@ -484,7 +484,8 @@ export const ClawMachineView: React.FC<SweetViewProps> = ({ data, updateData, on
           setSlots(buildMachineSlots());
         } else {
           bakeryAudio.playChime(392);
-          setResultText('Ôi tuột mất xíu rồi! Canh sát tâm bé thú rồi thử gắp lại nhé 🧸');
+          setResultText('Ôi tuột mất xíu rồi nhưng vẫn nhận quà khích lệ ngọt ngào! Canh sát tâm bé thú rồi thử gắp lại nhé 🧸');
+          onReward(360, 360, '🧸 Quà khích lệ lượt gắp thú bông!');
         }
         setGrabbedPlush(null);
         setPhase('idle');

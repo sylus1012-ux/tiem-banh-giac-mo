@@ -404,29 +404,52 @@ export function getLevelRewardSpec(level: number): LevelRewardSpec {
   };
 }
 
+export const MIN_FEATURE_GRIND_EXP = 350;
+export const MAX_FEATURE_GRIND_EXP = 400;
+
+/**
+ * Mỗi lượt tương tác / hoàn thành hoạt động trên toàn bộ 122 tính năng
+ * trong Góc Giải Trí đều nhận từ 350 đến 400 EXP (tối đa 400 EXP).
+ */
+export function rollFeatureGrindExp(requestedExp?: number): number {
+  if (
+    typeof requestedExp === 'number' &&
+    Number.isFinite(requestedExp) &&
+    requestedExp >= MIN_FEATURE_GRIND_EXP &&
+    requestedExp <= MAX_FEATURE_GRIND_EXP
+  ) {
+    return Math.floor(requestedExp);
+  }
+  return (
+    MIN_FEATURE_GRIND_EXP +
+    Math.floor(Math.random() * (MAX_FEATURE_GRIND_EXP - MIN_FEATURE_GRIND_EXP + 1))
+  );
+}
+
 export const EXP_EARNING_GUIDE: Array<{ icon: string; title: string; expText: string; detail: string }> = [
+  {
+    icon: '🎡',
+    title: 'Toàn Bộ 122 Tính Năng Góc Giải Trí',
+    expText: '+350 ~ +400 EXP / lượt',
+    detail: 'Cày cấp không giới hạn tại tất cả 122 địa điểm: Sòng Bạc, 59 Góc Ngọt Ngào, Rừng Phép, Nông Trại, Câu Cá, Trà Sữa, Shop Khung & Pháp Bảo...',
+  },
+  {
+    icon: '⚡',
+    title: 'Thế Giới Pokémon 1025 & Linh Thú',
+    expText: '+350 ~ +400 EXP / hoạt động',
+    detail: 'Bắt Pokémon hoang dã, mở Pokédex, nhận Pokéball, ghi Sổ Tay hoặc chăm sóc 60 Linh Thú.',
+  },
   {
     icon: '📋',
     title: 'Daily Mission mỗi ngày',
-    expText: '+60 ~ +120 EXP / nhiệm vụ',
+    expText: '+350 ~ +400 EXP / nhiệm vụ',
     detail: 'Hoàn thành nhiệm vụ hằng ngày trong Góc Giải Trí và bấm Nhận quà.',
   },
   {
     icon: '📅',
     title: 'Điểm Danh Tháng',
-    expText: '+40 EXP / ngày',
+    expText: '+350 ~ +400 EXP / ngày',
     detail: 'Mở bảng Điểm Danh mỗi ngày để nhận EXP cùng Dream, Candy & Star.',
   },
-  {
-    icon: '🎡',
-    title: '50+ Địa Điểm Góc Giải Trí',
-    expText: '+15 ~ +80 EXP / lượt',
-    detail: 'Chơi Bốc Quẻ Socola 14/2, Lễ Hội Hoa Đăng, Noel, Valentine, Halloween, Phá Án, Nông Trại, Câu Cá...',
-  },
-  {
-    icon: '⚡',
-    title: 'Sưu Tầm Pokédex & Linh Thú',
-    expText: '+30 ~ +60 EXP / hoạt động',
-    detail: 'Sưu tầm Pokemon và tham gia các khu vực Học Viện / Vương Quốc Linh Thú.',
-  },
 ];
+

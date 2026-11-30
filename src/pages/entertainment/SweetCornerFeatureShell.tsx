@@ -450,6 +450,11 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
             >
               {location.description}
             </p>
+            <div className="pt-1 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/95 text-amber-950 border border-amber-300/90">
+                ⚡ Cày Level: +350 ~ +400 EXP / lượt hoạt động
+              </span>
+            </div>
           </div>
         </div>
 

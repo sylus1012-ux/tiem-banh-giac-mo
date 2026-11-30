@@ -404,6 +404,9 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                                 <span>Từ 1.500+ Star</span>
                                 <StarIcon size="xs" />
                               </span>
+                              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                                <span>⚡ +350~400 EXP</span>
+                              </span>
                             </>
                           ) : loc.mode === 'magic-item-shop' ? (
                             <>
@@ -419,6 +422,9 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                                 <span>Từ 2.500+ Star</span>
                                 <StarIcon size="xs" />
                               </span>
+                              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                                <span>⚡ +350~400 EXP</span>
+                              </span>
                             </>
                           ) : (
                             <>
@@ -433,6 +439,17 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                               <span className="inline-flex items-center gap-1">
                                 <span>+150~200 Star</span>
                                 <StarIcon size="xs" />
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 ${
+                                  isDarkGothicCard
+                                    ? 'text-amber-300'
+                                    : isHalloweenCard
+                                      ? 'text-amber-900'
+                                      : 'text-amber-700 dark:text-amber-300'
+                                }`}
+                              >
+                                <span>⚡ +350~400 EXP</span>
                               </span>
                             </>
                           )}

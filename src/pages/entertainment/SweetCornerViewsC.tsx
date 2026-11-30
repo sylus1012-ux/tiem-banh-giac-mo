@@ -186,18 +186,18 @@ export const MeteorCatcherView: React.FC<SweetViewProps> = ({ data, updateData, 
     setStars([]);
     const finalScore = scoreRef.current;
     setLastRoundScore(finalScore);
-    if (finalScore > 0) {
-      updateDataRef.current((prev) => ({
-        ...prev,
-        bestMeteorScore: Math.max(prev.bestMeteorScore, finalScore),
-      }));
-      bakeryAudio.playSparkleMagicChime();
-      onRewardRef.current(
-        150 + finalScore * 12,
-        16 + Math.min(20, finalScore),
-        `🌠 Đã bắt được ${finalScore} điểm sao băng!`
-      );
-    }
+    updateDataRef.current((prev) => ({
+      ...prev,
+      bestMeteorScore: Math.max(prev.bestMeteorScore, finalScore),
+    }));
+    bakeryAudio.playSparkleMagicChime();
+    onRewardRef.current(
+      380 + finalScore * 5,
+      380,
+      finalScore > 0
+        ? `🌠 Đã bắt được ${finalScore} điểm sao băng!`
+        : '🌠 Hoàn thành đêm ngắm sao băng ước nguyện!'
+    );
   };
 
   useEffect(() => {
