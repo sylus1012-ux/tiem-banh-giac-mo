@@ -1,4 +1,5 @@
 import type { Character } from '../types';
+import { notifyLocalModuleMutated } from '../utils/appSync';
 
 export const SWEET_GARDEN_STORAGE_KEY = 'tbgm_sweet_garden_v1';
 export const SWEET_GARDEN_EVENT = 'tbgm:sweet-garden-updated';
@@ -594,6 +595,7 @@ export function writeSweetGardenLocalState(state: SweetGardenLocalState): void {
   try {
     window.localStorage.setItem(SWEET_GARDEN_STORAGE_KEY, JSON.stringify(state));
     window.dispatchEvent(new CustomEvent(SWEET_GARDEN_EVENT));
+    notifyLocalModuleMutated(SWEET_GARDEN_STORAGE_KEY);
   } catch {
     // ignore storage quota errors
   }

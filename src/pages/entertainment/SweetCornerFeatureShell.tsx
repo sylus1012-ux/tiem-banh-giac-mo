@@ -142,6 +142,62 @@ const SeasonalDollGachaView = lazy(() =>
   import('./SweetCornerViewsE').then((m) => ({ default: m.SeasonalDollGachaView }))
 );
 
+const CrepeFruitStudioView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.CrepeFruitStudioView }))
+);
+const PastelEmbroideryView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.PastelEmbroideryView }))
+);
+const CottonCandyPerfumeView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.CottonCandyPerfumeView }))
+);
+const ShadowPuppetTheaterView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.ShadowPuppetTheaterView }))
+);
+const DalgonaCarvingView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.DalgonaCarvingView }))
+);
+const MoonRiverPaperBoatView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.MoonRiverPaperBoatView }))
+);
+const PastelFlowerBouquetView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.PastelFlowerBouquetView }))
+);
+const StrawberryMochiStudioView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.StrawberryMochiStudioView }))
+);
+const SpringVinylPlayerView = lazy(() =>
+  import('./SweetCornerViewsF').then((m) => ({ default: m.SpringVinylPlayerView }))
+);
+
+const MemoryKeepsakeCabinetView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.MemoryKeepsakeCabinetView }))
+);
+const ResinKeychainAtelierView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.ResinKeychainAtelierView }))
+);
+const RainbowPuddingWobbleView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.RainbowPuddingWobbleView }))
+);
+const ButterflyHairpinBoutiqueView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.ButterflyHairpinBoutiqueView }))
+);
+const PrincessAfternoonTeaView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.PrincessAfternoonTeaView }))
+);
+const AnimalCottonCandyView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.AnimalCottonCandyView }))
+);
+const KawaiiStickerDiaryView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.KawaiiStickerDiaryView }))
+);
+const CrystalWindChimeView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.CrystalWindChimeView }))
+);
+const CozyPillowFortView = lazy(() =>
+  import('./SweetCornerViewsG').then((m) => ({ default: m.CozyPillowFortView }))
+);
+
 interface SweetCornerFeatureShellProps {
   location: EntertainmentLocation;
   onBack: () => void;
@@ -287,6 +343,42 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <ChibiColoringGalleryView {...viewProps} />;
       case 'may-gacha-bup-be-bon-mua':
         return <SeasonalDollGachaView {...viewProps} />;
+      case 'tiem-banh-kep-crepe':
+        return <CrepeFruitStudioView {...viewProps} />;
+      case 'xuong-theu-khan-tay-pastel':
+        return <PastelEmbroideryView {...viewProps} />;
+      case 'tiem-nuoc-hoa-keo-bong':
+        return <CottonCandyPerfumeView {...viewProps} />;
+      case 'rap-roi-bong-tho-meo':
+        return <ShadowPuppetTheaterView {...viewProps} />;
+      case 'quay-keo-duong-dalgona':
+        return <DalgonaCarvingView {...viewProps} />;
+      case 'goc-gap-thuyen-giay-tha-suoi':
+        return <MoonRiverPaperBoatView {...viewProps} />;
+      case 'tiem-bo-hoa-tuoi-ruy-bang':
+        return <PastelFlowerBouquetView {...viewProps} />;
+      case 'quay-lam-mochi-kem-dau':
+        return <StrawberryMochiStudioView {...viewProps} />;
+      case 'may-hat-dia-than-tinh-ca':
+        return <SpringVinylPlayerView {...viewProps} />;
+      case 'tu-ky-vat-hai-nguoi':
+        return <MemoryKeepsakeCabinetView {...viewProps} />;
+      case 'xuong-lam-moc-khoa-resin':
+        return <ResinKeychainAtelierView {...viewProps} />;
+      case 'quan-pudding-thach-cau-vong':
+        return <RainbowPuddingWobbleView {...viewProps} />;
+      case 'cua-hang-kep-toc-no-buom':
+        return <ButterflyHairpinBoutiqueView {...viewProps} />;
+      case 'ban-tiec-tra-chieu-cong-chua':
+        return <PrincessAfternoonTeaView {...viewProps} />;
+      case 'may-lam-keo-bong-gon-hinh-thu':
+        return <AnimalCottonCandyView {...viewProps} />;
+      case 'so-tay-sticker-kawaii':
+        return <KawaiiStickerDiaryView {...viewProps} />;
+      case 'dai-chuong-gio-pha-le':
+        return <CrystalWindChimeView {...viewProps} />;
+      case 'lau-dai-goi-om-chan-bong':
+        return <CozyPillowFortView {...viewProps} />;
       default:
         return <FortuneCookieView {...viewProps} />;
     }

@@ -476,6 +476,8 @@ export interface ExportPayload {
   templates: CharacterTemplate[];
   settings: AppSettings;
   entertainment?: EntertainmentState;
+  deviceUserAccounts?: DeviceUserAccountStore;
+  localModules?: Record<string, string>;
 }
 
 // ============================================================================

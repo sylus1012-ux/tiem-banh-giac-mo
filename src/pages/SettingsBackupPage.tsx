@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  CloudUpload,
   Crown,
   Download,
   ImagePlus,
   Moon,
   Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
+  Smartphone,
   Sparkles,
   Sun,
   Trash2,
@@ -28,6 +31,11 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { EquippedAvatarWithFrame } from '../components/EquippedAvatarWithFrame';
 import { runWithMagicOven } from '../components/MagicOvenLoader';
 import { isImageAvatarSrc, processAvatarFileToDataUrl } from '../utils/avatarUpload';
+import {
+  checkForAppUpdateNow,
+  subscribePwaUpdateStatus,
+  type PwaUpdateStatus,
+} from '../utils/pwaUpdate';
 import type { AccentPresetKey, ExportPayload } from '../types';
 
 export const SettingsBackupPage: React.FC = () => {
@@ -42,6 +50,9 @@ export const SettingsBackupPage: React.FC = () => {
     getExportPayload,
     restoreFromPayload,
     clearAllData,
+    lastOwnerSyncAt,
+    isSyncingOwner,
+    syncOwnerNow,
     pushToast,
   } = useBakery();
 
@@ -50,6 +61,22 @@ export const SettingsBackupPage: React.FC = () => {
   const [importSummary, setImportSummary] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [pwaStatus, setPwaStatus] = useState<PwaUpdateStatus | null>(null);
+  const [checkingPwa, setCheckingPwa] = useState(false);
+
+  useEffect(() => {
+    return subscribePwaUpdateStatus((next) => setPwaStatus(next));
+  }, []);
+
+  const handleCheckPwaUpdate = async () => {
+    setCheckingPwa(true);
+    try {
+      const res = await checkForAppUpdateNow();
+      pushToast(res.message, res.updated ? 'sparkle' : 'info');
+    } finally {
+      setCheckingPwa(false);
+    }
+  };
 
   useEffect(() => {
     if (!isAdmin && (tab === 'random-bg' || tab === 'backup')) {
@@ -124,10 +151,15 @@ export const SettingsBackupPage: React.FC = () => {
         const frameCount = Array.isArray(parsed.entertainment?.ownedAvatarFrames)
           ? parsed.entertainment.ownedAvatarFrames.length
           : 0;
+        const moduleCount =
+          parsed.localModules && typeof parsed.localModules === 'object'
+            ? Object.keys(parsed.localModules).length
+            : 0;
         setImportSummary(
-          frameCount > 0
-            ? `Đã tìm thấy ${parsed.characters.length} nhân vật và ${frameCount} khung ảnh đại diện trong tệp sao lưu.`
-            : `Đã tìm thấy ${parsed.characters.length} nhân vật trong tệp sao lưu.`
+          `Đã tìm thấy ${parsed.characters.length} nhân vật` +
+            (frameCount > 0 ? `, ${frameCount} khung ảnh` : '') +
+            (moduleCount > 0 ? ` và ${moduleCount} dữ liệu góc giải trí ngọt ngào` : '') +
+            ' trong tệp sao lưu.'
         );
       } else {
         pushToast('Tệp JSON không đúng định dạng Tiệm Bánh Giấc Mơ.', 'error');
@@ -638,12 +670,59 @@ export const SettingsBackupPage: React.FC = () => {
       {/* TAB 3: KHO BẢO QUẢN (BACKUP / IMPORT / EXPORT) */}
       {tab === 'backup' && isAdmin && (
         <div className="space-y-5">
+          {/* Web <-> App Live Sync & PWA Update Card */}
+          <div className="bakery-card rounded-3xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display font-bold text-lg flex items-center gap-2">
+                  <Smartphone className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                  <span>Đồng bộ Web ↔ App & Cập nhật Phiên Bản Mới</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
+                  Tự động đồng bộ Cấp độ, 3 loại tiền tệ, Pokédex, Linh Thú, Túi Đồ, Điểm Danh và các góc chơi giữa trình duyệt web với App cài ngoài màn hình chính.
+                </p>
+              </div>
+              {lastOwnerSyncAt && (
+                <div className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                  ✓ Đồng bộ lúc {formatDateTimeVi(lastOwnerSyncAt)}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isSyncingOwner}
+                onClick={() => void syncOwnerNow()}
+                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <CloudUpload className={`w-4 h-4 ${isSyncingOwner ? 'animate-pulse' : ''}`} />
+                <span>{isSyncingOwner ? 'Đang đồng bộ...' : 'Đồng bộ dữ liệu ngay (Web ↔ Máy chủ)'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={checkingPwa}
+                onClick={() => void handleCheckPwaUpdate()}
+                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 ${checkingPwa ? 'animate-spin' : ''}`} />
+                <span>{checkingPwa ? 'Đang kiểm tra...' : 'Kiểm tra & Cập nhật App mới nhất (PWA)'}</span>
+              </button>
+            </div>
+
+            {pwaStatus?.appVersion && (
+              <div className="text-[11px] text-[var(--tbgm-muted)]">
+                Mã phiên bản máy chủ hiện tại: <span className="font-mono font-bold">{pwaStatus.appVersion}</span>
+              </div>
+            )}
+          </div>
+
           <div className="bakery-card rounded-3xl p-6 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-display font-bold text-xl">Kho Bảo Quản Dữ Liệu (IndexedDB)</h2>
                 <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
-                  Toàn bộ dữ liệu được lưu an toàn cục bộ bằng IndexedDB (không dùng Firebase). Không mất dữ liệu khi tải lại trang.
+                  Toàn bộ dữ liệu được lưu an toàn cục bộ bằng IndexedDB (không dùng Firebase). File Export JSON đã bao gồm cả tiến độ giải trí & tài khoản thiết bị để mang sang link khác dễ dàng.
                 </p>
               </div>
             </div>
@@ -907,6 +986,27 @@ export const SettingsBackupPage: React.FC = () => {
               }
               className="w-full p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
             />
+          </div>
+
+          <div className="pt-3 border-t border-[var(--tbgm-border)] flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isSyncingOwner}
+              onClick={() => void syncOwnerNow()}
+              className="h-9 px-4 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <CloudUpload className="w-3.5 h-3.5" />
+              <span>{isSyncingOwner ? 'Đang đồng bộ...' : 'Đồng bộ Web ↔ App ngay'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={checkingPwa}
+              onClick={() => void handleCheckPwaUpdate()}
+              className="h-9 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingPwa ? 'animate-spin' : ''}`} />
+              <span>{checkingPwa ? 'Đang kiểm tra...' : 'Cập nhật App (PWA)'}</span>
+            </button>
           </div>
         </div>
       )}

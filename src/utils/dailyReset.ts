@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getLocalDateKey } from '../data/entertainmentData';
 import { SWEET_CORNER_DISTRICT, SWEET_CORNER_LOCATIONS } from '../data/sweetCornerData';
+import { notifyLocalModuleMutated } from './appSync';
 
 const STORAGE_KEY = 'tbgm_daily_activity_reset_v1';
 export const DAILY_RESET_SYNC_EVENT = 'tbgm-daily-reset-updated';
@@ -103,6 +104,7 @@ function writeLedger(ledger: DailyActivityLedger): void {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ledger));
     window.dispatchEvent(new CustomEvent(SYNC_EVENT));
+    notifyLocalModuleMutated(STORAGE_KEY);
   } catch {
     // Ignore storage quota errors
   }
@@ -195,13 +197,18 @@ export function useDailyLocationReset(locationId: string) {
     const onVisible = () => {
       if (document.visibilityState === 'visible') syncFromStorage();
     };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === STORAGE_KEY) syncFromStorage();
+    };
     window.addEventListener(SYNC_EVENT, syncFromStorage);
+    window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
       window.clearTimeout(midnightTimer);
       window.clearInterval(fallbackInterval);
       window.removeEventListener(SYNC_EVENT, syncFromStorage);
+      window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [hasDailyReset, syncFromStorage]);

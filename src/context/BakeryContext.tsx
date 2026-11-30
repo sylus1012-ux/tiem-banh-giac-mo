@@ -124,6 +124,22 @@ import {
 } from '../utils/giftBoxSystem';
 import { normalizeLockedPrompts } from '../utils/promptOrder';
 import { evaluateMemoryBadges, type MemoryBadgeDef } from '../data/memoryBadgesData';
+import {
+  ALLOWLISTED_LOCAL_MODULE_KEYS,
+  applyMergedLocalModules,
+  broadcastSyncSignal,
+  dispatchExternalLocalModulesSynced,
+  getOwnerSyncTimestamp,
+  LOCAL_MODULES_SYNCED_EVENT,
+  mergeDeviceAccountStores,
+  mergeOwnerEntertainment,
+  mergeProfileSettings,
+  readLocalModulesSnapshot,
+  setOwnerSyncTimestampExact,
+  stripCatalogFieldsForOwnerSync,
+  subscribeSyncSignals,
+  touchOwnerSyncTimestamp,
+} from '../utils/appSync';
 
 import { ToastMessage, useToastActions } from './ToastContext';
 import { resolveKuromiSafeAvatar } from '../components/KuromiFaceLogo';
@@ -347,6 +363,11 @@ interface BakeryContextValue {
 
   // Dynamic background color
   activeDynamicBg: string;
+
+  // Owner Web ↔ App Full Sync
+  lastOwnerSyncAt: number | null;
+  isSyncingOwner: boolean;
+  syncOwnerNow: () => Promise<boolean>;
 }
 
 const BakeryContext = createContext<BakeryContextValue | null>(null);
@@ -595,6 +616,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const adminAuthSeqRef = useRef(0);
   const entSaveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
+  const ownerFullSyncInitializedRef = useRef(false);
+  const ownerFullSyncInFlightRef = useRef(false);
+  const ownerFullSyncTimerRef = useRef<number | null>(null);
+  const ownerDataUpdatedAtRef = useRef<number>(getOwnerSyncTimestamp());
+  const skipNextOwnerPushRef = useRef(false);
+  const [lastOwnerSyncAt, setLastOwnerSyncAt] = useState<number | null>(null);
+  const [isSyncingOwner, setIsSyncingOwner] = useState(false);
   const [adminStatus, setAdminStatus] = useState<AdminStatusState>({
     authenticated: false,
     needsFirstRunClaim: false,
@@ -1645,6 +1673,200 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [syncPermanentProgressToServer]);
 
+  const pushOwnerFullSync = useCallback(
+    async (opts?: { useKeepalive?: boolean }): Promise<boolean> => {
+      if (!isAdminRef.current || !dbHydratedRef.current) return false;
+      const clientTs = Math.max(
+        ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+        1
+      );
+      const bodyObj = {
+        clientUpdatedAt: clientTs,
+        entertainment: stripCatalogFieldsForOwnerSync(entertainmentRef.current),
+        profile: settingsRef.current.profile,
+        deviceUserAccounts: userAccountStoreRef.current,
+        localModules: readLocalModulesSnapshot(),
+      };
+      const bodyStr = JSON.stringify(bodyObj);
+      const allowKeepalive = Boolean(opts?.useKeepalive) && bodyStr.length < 60000;
+      try {
+        const res = await fetch('/api/owner/full-sync', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          keepalive: allowKeepalive,
+          headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+          body: bodyStr,
+        });
+        if (!res.ok) return false;
+        const saved = (await res.json()) as {
+          initialized?: boolean;
+          updatedAt?: number;
+          clientUpdatedAt?: number;
+        };
+        ownerFullSyncInitializedRef.current = true;
+        if (typeof saved.updatedAt === 'number') {
+          setLastOwnerSyncAt(saved.updatedAt);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [getAdminRequestHeaders]
+  );
+
+  const pullOwnerFullSync = useCallback(async (): Promise<boolean> => {
+    if (!isAdminRef.current || !dbHydratedRef.current || ownerFullSyncInFlightRef.current) {
+      return false;
+    }
+    ownerFullSyncInFlightRef.current = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch('/api/owner/full-sync', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: getAdminRequestHeaders(),
+        signal: controller.signal,
+      });
+      if (!res.ok) return false;
+      const remote = (await res.json()) as {
+        initialized?: boolean;
+        clientUpdatedAt?: number;
+        updatedAt?: number;
+        entertainment?: Partial<EntertainmentState> | null;
+        profile?: Partial<AppSettings['profile']> | null;
+        deviceUserAccounts?: DeviceUserAccountStore | null;
+        localModules?: Record<string, string>;
+      };
+
+      ownerFullSyncInitializedRef.current = true;
+      if (typeof remote.updatedAt === 'number' && remote.updatedAt > 0) {
+        setLastOwnerSyncAt(remote.updatedAt);
+      }
+
+      if (!remote.initialized) {
+        // Server has no owner full-sync snapshot yet — push our current local state up cleanly!
+        await pushOwnerFullSync();
+        return true;
+      }
+
+      const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
+      const remoteTs =
+        typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
+      const preferRemote = remoteTs > localTs;
+
+      let localWasAhead = localTs > remoteTs;
+
+      if (remote.entertainment) {
+        const prevEnt = entertainmentRef.current;
+        const mergedEnt = mergeOwnerEntertainment(prevEnt, remote.entertainment, preferRemote);
+        const prevSig = JSON.stringify(stripCatalogFieldsForOwnerSync(prevEnt));
+        const nextSig = JSON.stringify(stripCatalogFieldsForOwnerSync(mergedEnt));
+        if (prevSig !== nextSig) {
+          skipNextOwnerPushRef.current = true;
+          entertainmentRef.current = mergedEnt;
+          setEntertainment(mergedEnt);
+          writePermanentProgressVault(mergedEnt);
+          void dbService.saveEntertainment(mergedEnt);
+          broadcastSyncSignal('entertainment');
+        }
+        const remoteSig = JSON.stringify(
+          stripCatalogFieldsForOwnerSync(normalizeEntertainmentState(remote.entertainment))
+        );
+        if (nextSig !== remoteSig) {
+          localWasAhead = true;
+        }
+      }
+
+      if (remote.profile) {
+        const prevSettings = settingsRef.current;
+        const mergedSettings = mergeProfileSettings(prevSettings, remote.profile, preferRemote);
+        if (JSON.stringify(mergedSettings.profile) !== JSON.stringify(prevSettings.profile)) {
+          skipNextOwnerPushRef.current = true;
+          settingsRef.current = mergedSettings;
+          setSettings(mergedSettings);
+          void dbService.saveSettings(mergedSettings);
+          broadcastSyncSignal('settings');
+        }
+      }
+
+      if (remote.deviceUserAccounts) {
+        const prevAcc = userAccountStoreRef.current;
+        const mergedAcc = mergeDeviceAccountStores(
+          prevAcc,
+          remote.deviceUserAccounts,
+          preferRemote
+        );
+        if (JSON.stringify(mergedAcc) !== JSON.stringify(prevAcc)) {
+          skipNextOwnerPushRef.current = true;
+          userAccountStoreRef.current = mergedAcc;
+          setUserAccountStore(mergedAcc);
+          void dbService.saveDeviceUserAccounts(mergedAcc);
+          broadcastSyncSignal('accounts');
+        }
+      }
+
+      if (remote.localModules && Object.keys(remote.localModules).length > 0) {
+        const changedKeys = applyMergedLocalModules(remote.localModules, preferRemote);
+        if (changedKeys.length > 0) {
+          broadcastSyncSignal('local-module');
+        }
+      }
+
+      const reconciledTs = Math.max(localTs, remoteTs);
+      if (reconciledTs > 0) {
+        ownerDataUpdatedAtRef.current = reconciledTs;
+        setOwnerSyncTimestampExact(reconciledTs);
+      }
+
+      // If local had any newer or extra merged data, push the merged truth back to server
+      if (localWasAhead || Object.keys(readLocalModulesSnapshot()).length > Object.keys(remote.localModules || {}).length) {
+        await pushOwnerFullSync();
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+      ownerFullSyncInFlightRef.current = false;
+    }
+  }, [getAdminRequestHeaders, pushOwnerFullSync]);
+
+  const syncOwnerNow = useCallback(async (): Promise<boolean> => {
+    setIsSyncingOwner(true);
+    try {
+      await Promise.allSettled([
+        refreshPublicCatalog(false),
+        refreshSharedMusicTracks(),
+        refreshPermanentProgress(),
+      ]);
+      if (!isAdminRef.current) {
+        pushToast('Đã đồng bộ dữ liệu cửa tiệm mới nhất từ máy chủ! ✨', 'sparkle');
+        return true;
+      }
+      const pulled = await pullOwnerFullSync();
+      const pushed = await pushOwnerFullSync();
+      const ok = pulled || pushed;
+      if (ok) {
+        setLastOwnerSyncAt(Date.now());
+        pushToast('Đã đồng bộ toàn bộ Web ↔ App Chủ Tiệm thành công! 💜✨', 'sparkle');
+      } else {
+        pushToast('Chưa thể kết nối máy chủ để đồng bộ lúc này, hãy thử lại sau nhé!', 'error');
+      }
+      return ok;
+    } finally {
+      setIsSyncingOwner(false);
+    }
+  }, [
+    refreshPublicCatalog,
+    refreshSharedMusicTracks,
+    refreshPermanentProgress,
+    pullOwnerFullSync,
+    pushOwnerFullSync,
+    pushToast,
+  ]);
+
   const loadDatabase = useCallback(async () => {
     setDbError(null);
     // Start public catalog, shared music & permanent progress fetches immediately in parallel
@@ -1976,10 +2198,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     await remoteSyncPromise;
+    if (isAdminRef.current) {
+      void pullOwnerFullSync();
+    }
   }, [
     refreshPublicCatalog,
     refreshSharedMusicTracks,
     refreshPermanentProgress,
+    pullOwnerFullSync,
     syncMissingMusicToServer,
     syncPermanentProgressToServer,
   ]);
@@ -2117,12 +2343,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
 
-  // Whenever Admin logs in / restores session, reconcile & self-heal full catalog (including private chars), prompts & tracks
+  // Whenever Admin logs in / restores session, reconcile & self-heal full catalog, music, permanent progress & owner full sync
   useEffect(() => {
     if (adminStatus.authenticated) {
-      void Promise.all([refreshPublicCatalog(false), refreshSharedMusicTracks()]);
+      void Promise.all([
+        refreshPublicCatalog(false),
+        refreshSharedMusicTracks(),
+        refreshPermanentProgress(),
+        pullOwnerFullSync(),
+      ]);
     }
-  }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
+  }, [
+    adminStatus.authenticated,
+    refreshPublicCatalog,
+    refreshSharedMusicTracks,
+    refreshPermanentProgress,
+    pullOwnerFullSync,
+  ]);
 
   // One-time cleanup: reset all 3 currency types (Dream, Candy, Star) to 0 for non-owner guest browsers
   // that previously cached the old hardcoded owner seed balances, while never touching the Owner's balances.
@@ -2242,7 +2479,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [getAdminRequestHeaders]
   );
 
-  // Flush any debounced entertainment, settings, or catalog save before tab closes
+  // Flush any debounced entertainment, settings, catalog, or owner full-sync save before tab closes
   useEffect(() => {
     const flushPendingSaves = () => {
       if (entSaveTimerRef.current) {
@@ -2260,6 +2497,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         publishTimerRef.current = null;
         publishCatalogNow({ useKeepalive: true });
       }
+      if (ownerFullSyncTimerRef.current !== null && isAdminRef.current && dbHydratedRef.current) {
+        window.clearTimeout(ownerFullSyncTimerRef.current);
+        ownerFullSyncTimerRef.current = null;
+        void pushOwnerFullSync({ useKeepalive: true });
+      }
     };
     window.addEventListener('pagehide', flushPendingSaves);
     window.addEventListener('beforeunload', flushPendingSaves);
@@ -2268,7 +2510,142 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.removeEventListener('beforeunload', flushPendingSaves);
       flushPendingSaves();
     };
-  }, [publishCatalogNow]);
+  }, [publishCatalogNow, pushOwnerFullSync]);
+
+  // Automatically push Chủ Tiệm's entertainment, profile, accounts & local modules whenever updated
+  useEffect(() => {
+    if (!adminStatus.authenticated || !dbHydratedRef.current || !ownerFullSyncInitializedRef.current) {
+      return;
+    }
+    if (skipNextOwnerPushRef.current) {
+      skipNextOwnerPushRef.current = false;
+      return;
+    }
+    if (ownerFullSyncTimerRef.current) {
+      window.clearTimeout(ownerFullSyncTimerRef.current);
+    }
+    ownerFullSyncTimerRef.current = window.setTimeout(() => {
+      ownerFullSyncTimerRef.current = null;
+      void pushOwnerFullSync();
+    }, 900);
+    return () => {
+      if (ownerFullSyncTimerRef.current) {
+        window.clearTimeout(ownerFullSyncTimerRef.current);
+      }
+    };
+  }, [
+    adminStatus.authenticated,
+    entertainment,
+    settings.profile,
+    userAccountStore,
+    pushOwnerFullSync,
+  ]);
+
+  // Listen for local minigame module mutations to schedule server Owner sync too
+  useEffect(() => {
+    const onLocalModuleEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ internalMutation?: boolean }>).detail;
+      if (!detail?.internalMutation) return;
+      if (!isAdminRef.current || !dbHydratedRef.current || !ownerFullSyncInitializedRef.current) {
+        return;
+      }
+      if (ownerFullSyncTimerRef.current) {
+        window.clearTimeout(ownerFullSyncTimerRef.current);
+      }
+      ownerFullSyncTimerRef.current = window.setTimeout(() => {
+        ownerFullSyncTimerRef.current = null;
+        void pushOwnerFullSync();
+      }, 900);
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onLocalModuleEvent);
+    return () => {
+      window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onLocalModuleEvent);
+    };
+  }, [pushOwnerFullSync]);
+
+  // Periodic & foreground Owner sync so web browser <-> installed PWA always match immediately
+  useEffect(() => {
+    if (!adminStatus.authenticated) return;
+    const syncForeground = () => {
+      if (document.visibilityState === 'hidden') return;
+      void Promise.all([
+        pullOwnerFullSync(),
+        refreshPublicCatalog(false),
+        refreshSharedMusicTracks(),
+        refreshPermanentProgress(),
+      ]);
+    };
+    const intervalId = window.setInterval(syncForeground, 25_000);
+    window.addEventListener('focus', syncForeground);
+    window.addEventListener('online', syncForeground);
+    document.addEventListener('visibilitychange', syncForeground);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncForeground);
+      window.removeEventListener('online', syncForeground);
+      document.removeEventListener('visibilitychange', syncForeground);
+    };
+  }, [
+    adminStatus.authenticated,
+    pullOwnerFullSync,
+    refreshPublicCatalog,
+    refreshSharedMusicTracks,
+    refreshPermanentProgress,
+  ]);
+
+  // Real-time same-origin BroadcastChannel + storage sync between browser tabs & installed PWA windows
+  useEffect(() => {
+    const unsubscribe = subscribeSyncSignals((msg) => {
+      if (!dbHydratedRef.current) return;
+      if (msg.kind === 'local-module') {
+        dispatchExternalLocalModulesSynced(
+          msg.key ? [msg.key] : [...ALLOWLISTED_LOCAL_MODULE_KEYS]
+        );
+        return;
+      }
+      if (msg.kind === 'accounts') {
+        void dbService.loadDeviceUserAccounts().then((acc) => {
+          skipNextOwnerPushRef.current = true;
+          userAccountStoreRef.current = acc;
+          setUserAccountStore(acc);
+        });
+        return;
+      }
+      if (msg.kind === 'entertainment' || msg.kind === 'settings' || msg.kind === 'full-sync') {
+        void dbService.loadAll().then((fresh) => {
+          skipNextOwnerPushRef.current = true;
+          const prevEnt = entertainmentRef.current;
+          const nextEnt = normalizeEntertainmentState(fresh.entertainment, {
+            fallbackOwnedFrames: prevEnt.ownedAvatarFrames,
+            fallbackEquippedFrameId: prevEnt.equippedAvatarFrameId,
+            extraCheckedDaysByMonth: prevEnt.checkedDaysByMonth,
+            extraCheckInStreak: prevEnt.checkInStreak,
+          });
+          if (JSON.stringify(nextEnt) !== JSON.stringify(prevEnt)) {
+            entertainmentRef.current = nextEnt;
+            setEntertainment(nextEnt);
+          }
+          if (JSON.stringify(fresh.settings) !== JSON.stringify(settingsRef.current)) {
+            settingsRef.current = fresh.settings;
+            setSettings(fresh.settings);
+          }
+        });
+      }
+    });
+
+    const onStorageSync = (ev: StorageEvent) => {
+      if (!ev.key) return;
+      if ((ALLOWLISTED_LOCAL_MODULE_KEYS as readonly string[]).includes(ev.key)) {
+        dispatchExternalLocalModulesSynced([ev.key]);
+      }
+    };
+    window.addEventListener('storage', onStorageSync);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('storage', onStorageSync);
+    };
+  }, []);
 
   // Automatically publish Chủ Tiệm's catalog changes to server so ALL guest emails see them
   // Wait for BOTH IndexedDB hydration AND initial server catalog merge so stale state never publishes!
@@ -2757,14 +3134,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         setAdminStatus({ authenticated: true, needsFirstRunClaim: false, envConfigured: false });
         setAdminModalOpen(false);
-        void refreshPublicCatalog(false);
+        void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
         pushToast(data.message || 'Đã khóa cố định quyền Chủ Tiệm Bánh!', 'sparkle');
         return { ok: true, message: data.message || 'Thành công!' };
       } catch {
         return { ok: false, message: 'Lỗi kết nối máy chủ. Hãy thử bấm lại nhé!' };
       }
     },
-    [pushToast, refreshPublicCatalog]
+    [pushToast, refreshPublicCatalog, pullOwnerFullSync]
   );
 
   const loginAdminPasscode = useCallback(
@@ -2801,14 +3178,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
         setAdminModalOpen(false);
-        void refreshPublicCatalog(false);
+        void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
         pushToast(data.message || 'Chào mừng Chủ Tiệm — Quyền quản lý đã khóa cố định!', 'sparkle');
         return { ok: true, message: data.message || 'Đăng nhập thành công!' };
       } catch {
         return { ok: false, message: 'Lỗi kết nối máy chủ. Hãy thử bấm lại nhé!' };
       }
     },
-    [pushToast, refreshPublicCatalog]
+    [pushToast, refreshPublicCatalog, pullOwnerFullSync]
   );
 
   const logoutAdmin = useCallback(async () => {
@@ -3488,6 +3865,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? { ...draft, themeVaultUpdatedAt: now }
           : draft;
         settingsRef.current = next;
+        ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp(now);
 
         if (themeChanged) {
           // Immediately lock theme in localStorage micro-vault, IndexedDB, and server permanent store
@@ -3496,7 +3874,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             settingsSaveTimerRef.current = null;
           }
           writeThemeVault(next, now);
-          void dbService.saveSettings(next);
+          void dbService.saveSettings(next).then(() => broadcastSyncSignal('settings'));
           void syncPermanentProgressToServer(entertainmentRef.current, {
             themeSettings: next,
             explicitTheme: true,
@@ -3508,7 +3886,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           settingsSaveTimerRef.current = window.setTimeout(() => {
             settingsSaveTimerRef.current = null;
-            void dbService.saveSettings(next);
+            void dbService.saveSettings(next).then(() => broadcastSyncSignal('settings'));
           }, 350);
         }
         return next;
@@ -3524,7 +3902,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const getExportPayload = useCallback(
     (): ExportPayload => ({
-      exportVersion: '1.0.0',
+      exportVersion: '1.1.0',
       createdAt: Date.now(),
       characters: charactersRef.current,
       collections: collectionsRef.current,
@@ -3533,6 +3911,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       templates: templatesRef.current,
       settings: settingsRef.current,
       entertainment: entertainmentRef.current,
+      deviceUserAccounts: userAccountStoreRef.current,
+      localModules: readLocalModulesSnapshot(),
     }),
     []
   );
@@ -3612,8 +3992,22 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void dbService.saveTemplates(payload.templates);
       }
       if (payload.settings) {
+        settingsRef.current = payload.settings;
         setSettings(payload.settings);
         void dbService.saveSettings(payload.settings);
+      }
+      if (payload.deviceUserAccounts && Array.isArray(payload.deviceUserAccounts.accounts)) {
+        const mergedAccounts = mergeDeviceAccountStores(
+          userAccountStoreRef.current,
+          payload.deviceUserAccounts,
+          true
+        );
+        userAccountStoreRef.current = mergedAccounts;
+        setUserAccountStore(mergedAccounts);
+        void dbService.saveDeviceUserAccounts(mergedAccounts);
+      }
+      if (payload.localModules && typeof payload.localModules === 'object') {
+        applyMergedLocalModules(payload.localModules, true);
       }
       if (payload.entertainment && typeof payload.entertainment === 'object') {
         const currentEnt = entertainmentRef.current;
@@ -3636,10 +4030,21 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         );
       }
 
+      ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+      broadcastSyncSignal('full-sync');
+      void pushOwnerFullSync({ useKeepalive: true });
+
       pushToast(`Đã khôi phục dữ liệu thành công (${importedCount} nhân vật)! ♡`, 'sparkle');
       return { importedCount };
     },
-    [requireAdmin, pushToast, deletedTagNames, syncPermanentProgressToServer, syncPromptsToServer]
+    [
+      requireAdmin,
+      pushToast,
+      deletedTagNames,
+      syncPermanentProgressToServer,
+      syncPromptsToServer,
+      pushOwnerFullSync,
+    ]
   );
 
   const clearAllData = useCallback(async () => {
@@ -3737,6 +4142,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           JSON.stringify(prevCheckedByMonth) !== JSON.stringify(mergedCheckedByMonth);
 
         entertainmentRef.current = next;
+        ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
         if (framesChanged || equipChanged || checkInChanged) {
           permanentDelta = { next, explicitEquip: equipChanged };
           if (entSaveTimerRef.current) {
@@ -3749,8 +4155,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           entSaveTimerRef.current = window.setTimeout(() => {
             entSaveTimerRef.current = null;
-            void dbService.saveEntertainment(entertainmentRef.current);
-          }, 600);
+            void dbService
+              .saveEntertainment(entertainmentRef.current)
+              .then(() => broadcastSyncSignal('entertainment'));
+          }, 450);
         }
         return next;
       });
@@ -3759,7 +4167,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         writePermanentProgressVault(delta.next, {
           explicitEquip: delta.explicitEquip,
         });
-        void dbService.saveEntertainment(delta.next);
+        void dbService
+          .saveEntertainment(delta.next)
+          .then(() => broadcastSyncSignal('entertainment'));
         void syncPermanentProgressToServer(delta.next, {
           explicitEquip: delta.explicitEquip,
           useKeepalive: true,
@@ -6113,7 +6523,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const persistUserAccountStore = useCallback((nextStore: DeviceUserAccountStore) => {
     userAccountStoreRef.current = nextStore;
     setUserAccountStore(nextStore);
-    void dbService.saveDeviceUserAccounts(nextStore);
+    ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+    void dbService.saveDeviceUserAccounts(nextStore).then(() => broadcastSyncSignal('accounts'));
   }, []);
 
   const loginOrCreateDeviceAccount = useCallback(
@@ -6414,6 +6825,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast,
       dismissToast,
       activeDynamicBg,
+      lastOwnerSyncAt,
+      isSyncingOwner,
+      syncOwnerNow,
     }),
     [
       loading,
@@ -6535,6 +6949,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast,
       dismissToast,
       activeDynamicBg,
+      lastOwnerSyncAt,
+      isSyncingOwner,
+      syncOwnerNow,
     ]
   );
 

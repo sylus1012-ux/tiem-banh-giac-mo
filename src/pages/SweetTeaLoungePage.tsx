@@ -23,6 +23,10 @@ import {
   getTotalStarCount,
 } from '../components/KonpeitoIcon';
 import { useBakery } from '../context/BakeryContext';
+import {
+  LOCAL_MODULES_SYNCED_EVENT,
+  notifyLocalModuleMutated,
+} from '../utils/appSync';
 
 const CozyPastelFeatures = React.lazy(() =>
   import('./dreamnight/CozyPastelFeatures').then((m) => ({ default: m.CozyPastelFeatures }))
@@ -395,7 +399,7 @@ function loadTeaLoungeState(): TeaLoungeStorageState {
     };
 
     // Persist cleaned state immediately so old default notes are permanently purged
-    saveTeaLoungeState(cleanedState);
+    saveTeaLoungeState(cleanedState, false);
     return cleanedState;
   } catch {
     return {
@@ -413,9 +417,12 @@ function loadTeaLoungeState(): TeaLoungeStorageState {
   }
 }
 
-function saveTeaLoungeState(state: TeaLoungeStorageState): void {
+function saveTeaLoungeState(state: TeaLoungeStorageState, broadcast = true): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (broadcast) {
+      notifyLocalModuleMutated(STORAGE_KEY);
+    }
   } catch {
     // Ignore storage quota errors in restricted WebViews
   }
@@ -488,7 +495,24 @@ export const SweetTeaLoungePage: React.FC = () => {
 
     checkMidnightReset();
     const timer = window.setInterval(checkMidnightReset, 15000);
-    return () => window.clearInterval(timer);
+    const onExternalSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ key?: string; internalMutation?: boolean }>).detail;
+      if (detail?.internalMutation) return;
+      if (detail?.key && detail.key !== STORAGE_KEY) return;
+      setState(loadTeaLoungeState());
+    };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === STORAGE_KEY) {
+        setState(loadTeaLoungeState());
+      }
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onExternalSync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onExternalSync);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   // Live 3 Virtual Currency Totals

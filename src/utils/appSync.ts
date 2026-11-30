@@ -1,0 +1,757 @@
+import type {
+  AppSettings,
+  DeviceUserAccount,
+  DeviceUserAccountStore,
+  EntertainmentState,
+} from '../types';
+import {
+  DEFAULT_CANDY_BALANCES,
+  DEFAULT_DREAM_BALANCES,
+  DEFAULT_STAR_BALANCES,
+} from '../components/KonpeitoIcon';
+import { getLocalDateKey } from '../data/entertainmentData';
+import { normalizeEntertainmentState } from '../services/db';
+
+export const REALTIME_SYNC_CHANNEL_NAME = 'tbgm_realtime_sync_v1';
+export const LOCAL_MODULES_SYNCED_EVENT = 'tbgm-local-modules-synced';
+export const OWNER_SYNC_TS_STORAGE_KEY = 'tbgm_owner_sync_ts_v1';
+
+export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
+  'tbgm_sweet_corner_v1',
+  'tbgm_daily_activity_reset_v1',
+  'tbgm_sweet_tea_lounge_v1',
+  'tbgm_sweet_garden_v1',
+  'tbgm_sweet_crepe_menu_v1',
+  'tbgm_sweet_embroidery_v1',
+  'tbgm_sweet_perfumes_v1',
+  'tbgm_sweet_paper_boats_v1',
+  'tbgm_sweet_bouquets_v1',
+  'tbgm_sweet_keepsake_vault_v1',
+  'tbgm_sweet_hairpins_v1',
+  'tbgm_sweet_sticker_pages_v1',
+  'tbgm_haunted_circus_daily_v1',
+  'tbgm_haunted_street_notebook_v1',
+  'tbgm_haunted_active_effect_v1',
+  'tbgm_crystal_recipe_book_v1',
+  'tbgm_char_catcher_best_v1',
+] as const;
+
+const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
+
+const TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+export function getSyncTabId(): string {
+  return TAB_ID;
+}
+
+export type SyncSignalKind =
+  | 'entertainment'
+  | 'settings'
+  | 'accounts'
+  | 'local-module'
+  | 'catalog'
+  | 'full-sync';
+
+export interface SyncSignalMessage {
+  kind: SyncSignalKind;
+  key?: string;
+  sourceTabId: string;
+  sentAt: number;
+}
+
+let sharedChannel: BroadcastChannel | null = null;
+function getChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return null;
+  }
+  if (!sharedChannel) {
+    try {
+      sharedChannel = new BroadcastChannel(REALTIME_SYNC_CHANNEL_NAME);
+    } catch {
+      return null;
+    }
+  }
+  return sharedChannel;
+}
+
+export function broadcastSyncSignal(kind: SyncSignalKind, key?: string): void {
+  const ch = getChannel();
+  if (!ch) return;
+  try {
+    const msg: SyncSignalMessage = {
+      kind,
+      key,
+      sourceTabId: TAB_ID,
+      sentAt: Date.now(),
+    };
+    ch.postMessage(msg);
+  } catch {
+    // Ignore channel errors
+  }
+}
+
+export function subscribeSyncSignals(cb: (msg: SyncSignalMessage) => void): () => void {
+  const ch = getChannel();
+  if (!ch) return () => {};
+  const handler = (ev: MessageEvent) => {
+    const data = ev.data as Partial<SyncSignalMessage> | null;
+    if (!data || typeof data !== 'object' || data.sourceTabId === TAB_ID) return;
+    if (typeof data.kind !== 'string') return;
+    cb(data as SyncSignalMessage);
+  };
+  ch.addEventListener('message', handler);
+  return () => {
+    ch.removeEventListener('message', handler);
+  };
+}
+
+let isApplyingExternalLocalModule = false;
+
+export function withExternalLocalModuleSync(fn: () => void): void {
+  isApplyingExternalLocalModule = true;
+  try {
+    fn();
+  } finally {
+    isApplyingExternalLocalModule = false;
+  }
+}
+
+export function isExternalLocalModuleSyncing(): boolean {
+  return isApplyingExternalLocalModule;
+}
+
+export function getOwnerSyncTimestamp(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = Number(window.localStorage.getItem(OWNER_SYNC_TS_STORAGE_KEY) || 0);
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function touchOwnerSyncTimestamp(ts = Date.now()): number {
+  const clean = Math.max(getOwnerSyncTimestamp(), Math.floor(ts));
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(OWNER_SYNC_TS_STORAGE_KEY, String(clean));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return clean;
+}
+
+export function setOwnerSyncTimestampExact(ts: number): void {
+  if (typeof window === 'undefined' || !Number.isFinite(ts) || ts <= 0) return;
+  try {
+    window.localStorage.setItem(OWNER_SYNC_TS_STORAGE_KEY, String(Math.floor(ts)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function notifyLocalModuleMutated(key: string): void {
+  if (typeof window === 'undefined' || isApplyingExternalLocalModule) return;
+  if (!ALLOWLISTED_LOCAL_MODULE_SET.has(key)) return;
+  touchOwnerSyncTimestamp();
+  broadcastSyncSignal('local-module', key);
+  window.dispatchEvent(
+    new CustomEvent(LOCAL_MODULES_SYNCED_EVENT, { detail: { key, internalMutation: true } })
+  );
+}
+
+export function dispatchExternalLocalModulesSynced(keys: string[]): void {
+  if (typeof window === 'undefined' || keys.length === 0) return;
+  withExternalLocalModuleSync(() => {
+    for (const key of keys) {
+      window.dispatchEvent(
+        new CustomEvent(LOCAL_MODULES_SYNCED_EVENT, { detail: { key, internalMutation: false } })
+      );
+      if (key === 'tbgm_sweet_garden_v1') {
+        window.dispatchEvent(new CustomEvent('tbgm:sweet-garden-updated'));
+      } else if (key === 'tbgm_daily_activity_reset_v1') {
+        window.dispatchEvent(new CustomEvent('tbgm-daily-reset-updated'));
+      }
+    }
+  });
+}
+
+export function readLocalModulesSnapshot(): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof window === 'undefined') return out;
+  try {
+    for (const key of ALLOWLISTED_LOCAL_MODULE_KEYS) {
+      const val = window.localStorage.getItem(key);
+      if (typeof val === 'string' && val.length > 0 && val.length <= 512_000) {
+        out[key] = val;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return out;
+}
+
+function mergeArrayById<T extends { id?: string } = Record<string, unknown>>(
+  a: T[] | unknown,
+  b: T[] | unknown,
+  maxLen = 200
+): T[] {
+  const listA = Array.isArray(a) ? (a as T[]) : [];
+  const listB = Array.isArray(b) ? (b as T[]) : [];
+  const map = new Map<string, T>();
+  const noId: T[] = [];
+  for (const item of [...listA, ...listB]) {
+    if (!item || typeof item !== 'object') continue;
+    const id = typeof item.id === 'string' ? item.id : '';
+    if (id) {
+      const prev = map.get(id);
+      map.set(id, prev ? { ...prev, ...item } : item);
+    } else {
+      noId.push(item);
+    }
+  }
+  return [...Array.from(map.values()), ...noId].slice(0, maxLen);
+}
+
+function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: string, preferRemote: boolean): string {
+  if (localRaw === remoteRaw) return localRaw;
+  try {
+    if (key === 'tbgm_char_catcher_best_v1') {
+      const a = Number(localRaw) || 0;
+      const b = Number(remoteRaw) || 0;
+      return String(Math.max(a, b));
+    }
+    if (key === 'tbgm_haunted_active_effect_v1') {
+      return preferRemote ? remoteRaw : localRaw;
+    }
+
+    const parsedLocal = JSON.parse(localRaw) as unknown;
+    const parsedRemote = JSON.parse(remoteRaw) as unknown;
+
+    if (Array.isArray(parsedLocal) && Array.isArray(parsedRemote)) {
+      const merged = mergeArrayById(
+        preferRemote ? parsedLocal : parsedRemote,
+        preferRemote ? parsedRemote : parsedLocal,
+        150
+      );
+      return JSON.stringify(merged);
+    }
+
+    if (
+      !parsedLocal ||
+      typeof parsedLocal !== 'object' ||
+      !parsedRemote ||
+      typeof parsedRemote !== 'object'
+    ) {
+      return preferRemote ? remoteRaw : localRaw;
+    }
+
+    const objA = parsedLocal as Record<string, unknown>;
+    const objB = parsedRemote as Record<string, unknown>;
+    const primary = preferRemote ? objB : objA;
+    const secondary = preferRemote ? objA : objB;
+
+    if (key === 'tbgm_daily_activity_reset_v1') {
+      const todayKey = getLocalDateKey();
+      const dateA = typeof objA.dateKey === 'string' ? objA.dateKey : '';
+      const dateB = typeof objB.dateKey === 'string' ? objB.dateKey : '';
+      if (dateA === todayKey && dateB === todayKey) {
+        const cA = (objA.counts && typeof objA.counts === 'object' ? objA.counts : {}) as Record<string, number>;
+        const cB = (objB.counts && typeof objB.counts === 'object' ? objB.counts : {}) as Record<string, number>;
+        const mergedCounts: Record<string, number> = {};
+        for (const k of new Set([...Object.keys(cA), ...Object.keys(cB)])) {
+          const val = Math.max(Number(cA[k]) || 0, Number(cB[k]) || 0);
+          if (val > 0) mergedCounts[k] = val;
+        }
+        return JSON.stringify({ dateKey: todayKey, counts: mergedCounts });
+      }
+      if (dateB === todayKey) return remoteRaw;
+      if (dateA === todayKey) return localRaw;
+      return preferRemote ? remoteRaw : localRaw;
+    }
+
+    if (key === 'tbgm_sweet_corner_v1') {
+      const mergedCharms: Record<string, number> = {};
+      const ca = (objA.gachaCharmCounts || {}) as Record<string, number>;
+      const cb = (objB.gachaCharmCounts || {}) as Record<string, number>;
+      for (const k of new Set([...Object.keys(ca), ...Object.keys(cb)])) {
+        mergedCharms[k] = Math.max(Number(ca[k]) || 0, Number(cb[k]) || 0);
+      }
+      const bestMemA = typeof objA.bestMemoryMoves === 'number' ? objA.bestMemoryMoves : null;
+      const bestMemB = typeof objB.bestMemoryMoves === 'number' ? objB.bestMemoryMoves : null;
+      const bestMem =
+        bestMemA !== null && bestMemB !== null
+          ? Math.min(bestMemA, bestMemB)
+          : bestMemA ?? bestMemB;
+
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        fortunes: mergeArrayById(secondary.fortunes, primary.fortunes, 200),
+        wishStars: mergeArrayById(secondary.wishStars, primary.wishStars, 200),
+        clawPlushieIds: Array.from(
+          new Set([
+            ...(Array.isArray(objA.clawPlushieIds) ? objA.clawPlushieIds : []),
+            ...(Array.isArray(objB.clawPlushieIds) ? objB.clawPlushieIds : []),
+          ])
+        ),
+        letters: mergeArrayById(secondary.letters, primary.letters, 200),
+        cakes: mergeArrayById(secondary.cakes, primary.cakes, 200),
+        loveMatches: mergeArrayById(secondary.loveMatches, primary.loveMatches, 200),
+        totalPops: Math.max(Number(objA.totalPops) || 0, Number(objB.totalPops) || 0),
+        mochiSquishes: Math.max(Number(objA.mochiSquishes) || 0, Number(objB.mochiSquishes) || 0),
+        bestMemoryMoves: bestMem,
+        bestMeteorScore: Math.max(Number(objA.bestMeteorScore) || 0, Number(objB.bestMeteorScore) || 0),
+        customWheelItems: Array.from(
+          new Set([
+            ...(Array.isArray(objA.customWheelItems) ? objA.customWheelItems : []),
+            ...(Array.isArray(objB.customWheelItems) ? objB.customWheelItems : []),
+          ])
+        ),
+        moodFlowers: mergeArrayById(secondary.moodFlowers, primary.moodFlowers, 200),
+        gachaCharmCounts: mergedCharms,
+        brewedTeaCount: Math.max(Number(objA.brewedTeaCount) || 0, Number(objB.brewedTeaCount) || 0),
+        hugCount: Math.max(Number(objA.hugCount) || 0, Number(objB.hugCount) || 0),
+        chocolateFortunes: mergeArrayById(secondary.chocolateFortunes, primary.chocolateFortunes, 200),
+        festivalLanterns: mergeArrayById(secondary.festivalLanterns, primary.festivalLanterns, 200),
+        craftedChocolates: mergeArrayById(secondary.craftedChocolates, primary.craftedChocolates, 200),
+        noelOrnaments: Array.from(
+          new Set([
+            ...(Array.isArray(objA.noelOrnaments) ? objA.noelOrnaments : []),
+            ...(Array.isArray(objB.noelOrnaments) ? objB.noelOrnaments : []),
+          ])
+        ),
+        noelAdventOpened: Array.from(
+          new Set([
+            ...(Array.isArray(objA.noelAdventOpened) ? objA.noelAdventOpened : []),
+            ...(Array.isArray(objB.noelAdventOpened) ? objB.noelAdventOpened : []),
+          ])
+        ),
+        valentineLocks: mergeArrayById(secondary.valentineLocks, primary.valentineLocks, 200),
+        halloweenCandies: Math.max(Number(objA.halloweenCandies) || 0, Number(objB.halloweenCandies) || 0),
+        halloweenBrewCount: Math.max(Number(objA.halloweenBrewCount) || 0, Number(objB.halloweenBrewCount) || 0),
+        halloweenSavedPumpkins: Math.max(
+          Number(objA.halloweenSavedPumpkins) || 0,
+          Number(objB.halloweenSavedPumpkins) || 0
+        ),
+        craftedGummies: mergeArrayById(secondary.craftedGummies, primary.craftedGummies, 200),
+        gummySquishes: Math.max(Number(objA.gummySquishes) || 0, Number(objB.gummySquishes) || 0),
+      });
+    }
+
+    if (key === 'tbgm_sweet_tea_lounge_v1') {
+      const deletedIds = Array.from(
+        new Set([
+          'note-default-1',
+          'note-default-2',
+          ...(Array.isArray(objA.deletedNoteIds) ? (objA.deletedNoteIds as string[]) : []),
+          ...(Array.isArray(objB.deletedNoteIds) ? (objB.deletedNoteIds as string[]) : []),
+        ])
+      );
+      const deletedSet = new Set(deletedIds);
+      const notes = mergeArrayById(secondary.guestbookNotes, primary.guestbookNotes, 50).filter(
+        (n) => typeof n.id === 'string' && !deletedSet.has(n.id)
+      );
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        fortuneHistory: mergeArrayById(secondary.fortuneHistory, primary.fortuneHistory, 30),
+        craftedDrinks: mergeArrayById(secondary.craftedDrinks, primary.craftedDrinks, 30),
+        guestbookNotes: notes,
+        deletedNoteIds: deletedIds,
+        completedCardsCount: Math.max(
+          Number(objA.completedCardsCount) || 0,
+          Number(objB.completedCardsCount) || 0
+        ),
+        unlockedRecipeIds: Array.from(
+          new Set([
+            ...(Array.isArray(objA.unlockedRecipeIds) ? objA.unlockedRecipeIds : []),
+            ...(Array.isArray(objB.unlockedRecipeIds) ? objB.unlockedRecipeIds : []),
+          ])
+        ),
+      });
+    }
+
+    if (key === 'tbgm_sweet_garden_v1') {
+      const affA = (objA.charAffection || {}) as Record<string, number>;
+      const affB = (objB.charAffection || {}) as Record<string, number>;
+      const mergedAff: Record<string, number> = {};
+      for (const k of new Set([...Object.keys(affA), ...Object.keys(affB)])) {
+        mergedAff[k] = Math.max(Number(affA[k]) || 0, Number(affB[k]) || 0);
+      }
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        friends: mergeArrayById(secondary.friends, primary.friends, 100),
+        cakes: mergeArrayById(secondary.cakes, primary.cakes, 200),
+        loveLetters: mergeArrayById(secondary.loveLetters, primary.loveLetters, 200),
+        customCakes: mergeArrayById(secondary.customCakes, primary.customCakes, 100),
+        charAffection: mergedAff,
+        countdowns: mergeArrayById(secondary.countdowns, primary.countdowns, 100),
+        wishes: mergeArrayById(secondary.wishes, primary.wishes, 200),
+        moodEntries: {
+          ...((secondary.moodEntries as Record<string, unknown>) || {}),
+          ...((primary.moodEntries as Record<string, unknown>) || {}),
+        },
+        seenReceivedCakeIds: Array.from(
+          new Set([
+            ...(Array.isArray(objA.seenReceivedCakeIds) ? objA.seenReceivedCakeIds : []),
+            ...(Array.isArray(objB.seenReceivedCakeIds) ? objB.seenReceivedCakeIds : []),
+          ])
+        ),
+      });
+    }
+
+    return preferRemote ? remoteRaw : localRaw;
+  } catch {
+    return preferRemote ? remoteRaw : localRaw;
+  }
+}
+
+export function applyMergedLocalModules(
+  remoteModules: Record<string, unknown> | undefined | null,
+  preferRemote: boolean
+): string[] {
+  if (typeof window === 'undefined' || !remoteModules || typeof remoteModules !== 'object') {
+    return [];
+  }
+  const changedKeys: string[] = [];
+  for (const [key, val] of Object.entries(remoteModules)) {
+    if (!ALLOWLISTED_LOCAL_MODULE_SET.has(key) || typeof val !== 'string' || !val) continue;
+    try {
+      const localVal = window.localStorage.getItem(key);
+      const nextVal = localVal
+        ? mergeTwoLocalModuleValues(key, localVal, val, preferRemote)
+        : val;
+      if (nextVal !== localVal) {
+        window.localStorage.setItem(key, nextVal);
+        changedKeys.push(key);
+      }
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  if (changedKeys.length > 0) {
+    dispatchExternalLocalModulesSynced(changedKeys);
+  }
+  return changedKeys;
+}
+
+export function stripCatalogFieldsForOwnerSync(ent: EntertainmentState): Partial<EntertainmentState> {
+  const {
+    prompts: _prompts,
+    deletedPromptIds: _deletedPromptIds,
+    customCharacterImages: _customImgs,
+    deletedCustomImageIds: _deletedImgs,
+    musicTracks: _musicTracks,
+    deletedPresetTrackIds: _deletedPresetTracks,
+    deletedTrackIds: _deletedTracks,
+    ...rest
+  } = ent;
+  return rest;
+}
+
+function mergeNumRecordMax(
+  a?: Record<string, number>,
+  b?: Record<string, number>
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+  for (const k of keys) {
+    const val = Math.max(Number(a?.[k]) || 0, Number(b?.[k]) || 0);
+    if (val > 0) out[k] = val;
+  }
+  return out;
+}
+
+export function mergeOwnerEntertainment(
+  localEnt: EntertainmentState,
+  remoteEntRaw: Partial<EntertainmentState> | undefined | null,
+  preferRemote: boolean
+): EntertainmentState {
+  if (!remoteEntRaw || typeof remoteEntRaw !== 'object') return localEnt;
+
+  const remoteNormalized = normalizeEntertainmentState(remoteEntRaw);
+  const primary = preferRemote ? remoteNormalized : localEnt;
+  const secondary = preferRemote ? localEnt : remoteNormalized;
+
+  // Monotonic progression + union collections
+  const exp = Math.max(localEnt.exp || 0, remoteNormalized.exp || 0);
+  const level = Math.max(localEnt.level || 1, remoteNormalized.level || 1);
+  const ownedPokemonIds = Array.from(
+    new Set([...(localEnt.ownedPokemonIds || []), ...(remoteNormalized.ownedPokemonIds || [])])
+  ).sort((a, b) => a - b);
+  const favoritePokemonIds = Array.from(
+    new Set([
+      ...(primary.favoritePokemonIds || []),
+      ...(secondary.favoritePokemonIds || []),
+    ])
+  ).filter((id) => ownedPokemonIds.includes(id));
+
+  // Spirits merge by id (keep highest progression + union accessories/skills)
+  const spiritMap = new Map<string, (typeof localEnt.spirits)[number]>();
+  for (const sp of [...(secondary.spirits || []), ...(primary.spirits || [])]) {
+    if (!sp || typeof sp.id !== 'string') continue;
+    const prev = spiritMap.get(sp.id);
+    if (!prev) {
+      spiritMap.set(sp.id, sp);
+    } else {
+      const winner =
+        (sp.level || 1) > (prev.level || 1) ||
+        ((sp.level || 1) === (prev.level || 1) && (sp.exp || 0) > (prev.exp || 0))
+          ? sp
+          : prev;
+      spiritMap.set(sp.id, {
+        ...prev,
+        ...winner,
+        skills: Array.from(new Set([...(prev.skills || []), ...(sp.skills || [])])),
+        accessories: Array.from(new Set([...(prev.accessories || []), ...(sp.accessories || [])])),
+        favorite: Boolean(prev.favorite || sp.favorite),
+      });
+    }
+  }
+  const mergedSpirits = Array.from(spiritMap.values());
+
+  // Inventory: prefer primary's quantities (in case boxes were opened) while never dropping unknown items from secondary
+  const invMap = new Map<string, (typeof localEnt.inventory)[number]>();
+  for (const item of secondary.inventory || []) {
+    if (item && typeof item.id === 'string') invMap.set(item.id, item);
+  }
+  for (const item of primary.inventory || []) {
+    if (item && typeof item.id === 'string') invMap.set(item.id, item);
+  }
+  const mergedInventory = Array.from(invMap.values()).filter((i) => (i.quantity || 0) > 0);
+
+  // Pokemon notebook merge by id
+  const notebookMap = new Map<string, NonNullable<typeof localEnt.pokemonNotebook>[number]>();
+  for (const entry of [
+    ...(secondary.pokemonNotebook || []),
+    ...(primary.pokemonNotebook || []),
+  ]) {
+    if (entry && typeof entry.id === 'string') {
+      const prev = notebookMap.get(entry.id);
+      notebookMap.set(entry.id, prev ? { ...prev, ...entry } : entry);
+    }
+  }
+
+  // Tarot notebook & level reward vault & custom milk teas
+  const tarotMap = new Map<string, NonNullable<typeof localEnt.tarotNotebook>[number]>();
+  for (const entry of [...(secondary.tarotNotebook || []), ...(primary.tarotNotebook || [])]) {
+    if (entry && typeof entry.id === 'string') tarotMap.set(entry.id, entry);
+  }
+
+  const vaultMap = new Map<number, NonNullable<typeof localEnt.levelRewardVault>[number]>();
+  for (const entry of [...(secondary.levelRewardVault || []), ...(primary.levelRewardVault || [])]) {
+    if (entry && typeof entry.level === 'number') vaultMap.set(entry.level, entry);
+  }
+
+  const milkTeaMap = new Map<string, NonNullable<typeof localEnt.customMilkTeas>[number]>();
+  for (const entry of [...(secondary.customMilkTeas || []), ...(primary.customMilkTeas || [])]) {
+    if (entry && typeof entry.id === 'string') milkTeaMap.set(entry.id, entry);
+  }
+
+  const plushieNb = {
+    ...(secondary.plushieNotebook || {}),
+    ...(primary.plushieNotebook || {}),
+  };
+  for (const key of Object.keys(plushieNb)) {
+    const a = secondary.plushieNotebook?.[key];
+    const b = primary.plushieNotebook?.[key];
+    if (a && b) {
+      plushieNb[key] = {
+        ...a,
+        ...b,
+        affection: Math.max(a.affection || 0, b.affection || 0),
+        giftsGiven: Math.max(a.giftsGiven || 0, b.giftsGiven || 0),
+        visitsCount: Math.max(a.visitsCount || 0, b.visitsCount || 0),
+        unlockedAt: Math.min(a.unlockedAt || Date.now(), b.unlockedAt || Date.now()),
+      };
+    }
+  }
+
+  const memoryBadges: Record<string, number> = {
+    ...(secondary.memoryBadges || {}),
+    ...(primary.memoryBadges || {}),
+  };
+
+  // Merge checkedDaysByMonth monotonically
+  const checkedDaysByMonth: Record<string, number[]> = {};
+  const allMonthKeys = new Set([
+    ...Object.keys(localEnt.checkedDaysByMonth || {}),
+    ...Object.keys(remoteNormalized.checkedDaysByMonth || {}),
+  ]);
+  for (const mKey of allMonthKeys) {
+    checkedDaysByMonth[mKey] = Array.from(
+      new Set([
+        ...(localEnt.checkedDaysByMonth?.[mKey] || []),
+        ...(remoteNormalized.checkedDaysByMonth?.[mKey] || []),
+      ])
+    ).sort((a, b) => a - b);
+  }
+
+  const combined: EntertainmentState = {
+    ...secondary,
+    ...primary,
+    // Keep catalog/music/prompt fields owned by dedicated endpoints untouched
+    prompts: localEnt.prompts,
+    deletedPromptIds: localEnt.deletedPromptIds,
+    customCharacterImages: localEnt.customCharacterImages,
+    deletedCustomImageIds: localEnt.deletedCustomImageIds,
+    musicTracks: localEnt.musicTracks,
+    deletedPresetTrackIds: localEnt.deletedPresetTrackIds,
+    deletedTrackIds: localEnt.deletedTrackIds,
+    favoriteTrackIds: Array.from(
+      new Set([...(localEnt.favoriteTrackIds || []), ...(remoteNormalized.favoriteTrackIds || [])])
+    ),
+
+    // Balances & customization: take primary (latest timestamped state) so spending works cleanly,
+    // while keeping zeroed defaults intact
+    dreamBalances: primary.dreamBalances || { ...DEFAULT_DREAM_BALANCES },
+    candyBalances: primary.candyBalances || { ...DEFAULT_CANDY_BALANCES },
+    starBalances: primary.starBalances || { ...DEFAULT_STAR_BALANCES },
+    exp,
+    level,
+    claimedLevelRewards: Array.from(
+      new Set([
+        ...(localEnt.claimedLevelRewards || []),
+        ...(remoteNormalized.claimedLevelRewards || []),
+      ])
+    ).sort((a, b) => a - b),
+    levelRewardVault: Array.from(vaultMap.values()).sort((a, b) => a.level - b.level),
+
+    ownedAvatarFrames: Array.from(
+      new Set([
+        ...(localEnt.ownedAvatarFrames || []),
+        ...(remoteNormalized.ownedAvatarFrames || []),
+      ])
+    ),
+    equippedAvatarFrameId:
+      primary.equippedAvatarFrameId ?? secondary.equippedAvatarFrameId ?? null,
+    checkedDaysByMonth,
+    checkedDays: checkedDaysByMonth[primary.checkInMonth] || primary.checkedDays || [],
+    checkInStreak: Math.max(localEnt.checkInStreak || 0, remoteNormalized.checkInStreak || 0),
+
+    ownedPokemonIds,
+    favoritePokemonIds,
+    pokemonNotebook: Array.from(notebookMap.values()),
+    pokemonWildCatchesTotal: Math.max(
+      localEnt.pokemonWildCatchesTotal || 0,
+      remoteNormalized.pokemonWildCatchesTotal || 0
+    ),
+    spirits: mergedSpirits,
+    inventory: mergedInventory,
+    badges: Array.from(new Set([...(localEnt.badges || []), ...(remoteNormalized.badges || [])])),
+    memoryBadges,
+    caughtFish: mergeNumRecordMax(localEnt.caughtFish, remoteNormalized.caughtFish),
+    collectedTarot: Array.from(
+      new Set([...(localEnt.collectedTarot || []), ...(remoteNormalized.collectedTarot || [])])
+    ),
+    tarotNotebook: Array.from(tarotMap.values()),
+    solvedCases: Array.from(
+      new Set([...(localEnt.solvedCases || []), ...(remoteNormalized.solvedCases || [])])
+    ),
+    quizSolvedIds: Array.from(
+      new Set([...(localEnt.quizSolvedIds || []), ...(remoteNormalized.quizSolvedIds || [])])
+    ),
+    watchedMovieIds: Array.from(
+      new Set([...(localEnt.watchedMovieIds || []), ...(remoteNormalized.watchedMovieIds || [])])
+    ),
+    favoriteMovieIds: Array.from(
+      new Set([...(primary.favoriteMovieIds || []), ...(secondary.favoriteMovieIds || [])])
+    ),
+    cleanedSpots: Array.from(
+      new Set([...(localEnt.cleanedSpots || []), ...(remoteNormalized.cleanedSpots || [])])
+    ),
+    activityStats: mergeNumRecordMax(localEnt.activityStats, remoteNormalized.activityStats),
+    exploredForestSpots: mergeNumRecordMax(
+      localEnt.exploredForestSpots,
+      remoteNormalized.exploredForestSpots
+    ),
+    exploredPlushieLocations: mergeNumRecordMax(
+      localEnt.exploredPlushieLocations,
+      remoteNormalized.exploredPlushieLocations
+    ),
+    plushieNotebook: plushieNb,
+    customMilkTeas: Array.from(milkTeaMap.values()),
+    giftBoxHistory: mergeArrayById<NonNullable<EntertainmentState['giftBoxHistory']>[number]>(
+      secondary.giftBoxHistory,
+      primary.giftBoxHistory,
+      100
+    ),
+    luckyGiftHistory: mergeArrayById<NonNullable<EntertainmentState['luckyGiftHistory']>[number]>(
+      secondary.luckyGiftHistory,
+      primary.luckyGiftHistory,
+      100
+    ),
+  };
+
+  return normalizeEntertainmentState(combined);
+}
+
+export function mergeDeviceAccountStores(
+  localStore: DeviceUserAccountStore,
+  remoteStore: DeviceUserAccountStore | undefined | null,
+  preferRemote: boolean
+): DeviceUserAccountStore {
+  if (!remoteStore || !Array.isArray(remoteStore.accounts)) return localStore;
+  const map = new Map<string, DeviceUserAccount>();
+  for (const acc of [...localStore.accounts, ...remoteStore.accounts]) {
+    if (!acc || typeof acc.id !== 'string' || !acc.displayName) continue;
+    const prev = map.get(acc.id);
+    if (!prev || (acc.lastLoginAt || 0) >= (prev.lastLoginAt || 0)) {
+      map.set(acc.id, acc);
+    }
+  }
+  const mergedAccounts = Array.from(map.values())
+    .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
+    .slice(0, 20);
+  const preferredActiveId = preferRemote
+    ? remoteStore.activeAccountId || localStore.activeAccountId
+    : localStore.activeAccountId || remoteStore.activeAccountId;
+  const activeAccountId =
+    preferredActiveId && mergedAccounts.some((a) => a.id === preferredActiveId)
+      ? preferredActiveId
+      : mergedAccounts[0]?.id || null;
+  return {
+    activeAccountId,
+    accounts: mergedAccounts,
+  };
+}
+
+export function mergeProfileSettings(
+  localSettings: AppSettings,
+  remoteProfile: Partial<AppSettings['profile']> | undefined | null,
+  preferRemote: boolean
+): AppSettings {
+  if (!remoteProfile || typeof remoteProfile !== 'object') return localSettings;
+  const rName = typeof remoteProfile.displayName === 'string' ? remoteProfile.displayName.trim() : '';
+  const rAvatar = typeof remoteProfile.avatar === 'string' ? remoteProfile.avatar : '';
+  const rBio = typeof remoteProfile.bio === 'string' ? remoteProfile.bio : undefined;
+
+  if (!preferRemote) {
+    // Still backfill missing custom avatar if local still has default emoji
+    const localHasEmojiOnly = !localSettings.profile.avatar || localSettings.profile.avatar.length <= 4;
+    const remoteHasImage = rAvatar.startsWith('data:image/') || rAvatar.startsWith('/');
+    if (localHasEmojiOnly && remoteHasImage) {
+      return {
+        ...localSettings,
+        profile: {
+          ...localSettings.profile,
+          avatar: rAvatar,
+        },
+      };
+    }
+    return localSettings;
+  }
+
+  return {
+    ...localSettings,
+    profile: {
+      displayName: rName || localSettings.profile.displayName,
+      avatar: rAvatar || localSettings.profile.avatar,
+      bio: rBio !== undefined ? rBio : localSettings.profile.bio,
+    },
+  };
+}

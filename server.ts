@@ -31,9 +31,26 @@ const PORT = resolveServerPort();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
+const SERVER_BOOT_VERSION = String(Date.now());
+
 app.get('/api/health', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, uptime: Math.round(process.uptime()) });
+});
+
+app.get('/api/app-version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  let version = SERVER_BOOT_VERSION;
+  try {
+    const distIdx = path.resolve(__dirname, 'dist', 'index.html');
+    if (fs.existsSync(distIdx)) {
+      const stat = fs.statSync(distIdx);
+      version = `${Math.floor(stat.mtimeMs)}-${stat.size}`;
+    }
+  } catch {
+    // Fallback to boot timestamp
+  }
+  res.json({ version, builtAt: SERVER_BOOT_VERSION });
 });
 
 // Lightweight built-in gzip compression for API JSON, HTML, CSS & JS responses
@@ -86,8 +103,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Higher body limit strictly scoped to admin catalog & prompt sync (may contain avatar data URLs)
+// Higher body limit strictly scoped to admin catalog, full sync & prompt sync (may contain avatar data URLs)
 app.use('/api/public/catalog', express.json({ limit: '32mb' }));
+app.use('/api/owner/full-sync', express.json({ limit: '16mb' }));
 app.use('/api/prompts', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '4mb' }));
 
@@ -3236,6 +3254,403 @@ app.post('/api/permanent-progress', (req, res) => {
   return res.json(nextStore);
 });
 
+// ============================================================================
+// Owner Full-Sync Vault (/api/owner/full-sync) — Strictly Admin-Gated
+// Synchronizes Owner progression, currencies, collections, profile, accounts & minigame stores
+// ============================================================================
+const OWNER_FULL_SYNC_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'owner-full-sync.json');
+
+const ALLOWED_LOCAL_MODULE_KEYS = new Set([
+  'tbgm_sweet_corner_v1',
+  'tbgm_daily_activity_reset_v1',
+  'tbgm_sweet_tea_lounge_v1',
+  'tbgm_sweet_garden_v1',
+  'tbgm_sweet_crepe_menu_v1',
+  'tbgm_sweet_embroidery_v1',
+  'tbgm_sweet_perfumes_v1',
+  'tbgm_sweet_paper_boats_v1',
+  'tbgm_sweet_bouquets_v1',
+  'tbgm_sweet_keepsake_vault_v1',
+  'tbgm_sweet_hairpins_v1',
+  'tbgm_sweet_sticker_pages_v1',
+  'tbgm_haunted_circus_daily_v1',
+  'tbgm_haunted_street_notebook_v1',
+  'tbgm_haunted_active_effect_v1',
+  'tbgm_crystal_recipe_book_v1',
+  'tbgm_char_catcher_best_v1',
+]);
+
+interface OwnerFullSyncStore {
+  initialized: boolean;
+  clientUpdatedAt: number;
+  updatedAt: number;
+  entertainment: Record<string, unknown> | null;
+  profile: {
+    displayName: string;
+    avatar: string;
+    bio: string;
+  } | null;
+  deviceUserAccounts: {
+    activeAccountId: string | null;
+    accounts: Array<Record<string, unknown>>;
+  } | null;
+  localModules: Record<string, string>;
+}
+
+function readOwnerFullSyncStore(): OwnerFullSyncStore {
+  const empty: OwnerFullSyncStore = {
+    initialized: false,
+    clientUpdatedAt: 0,
+    updatedAt: 0,
+    entertainment: null,
+    profile: null,
+    deviceUserAccounts: null,
+    localModules: {},
+  };
+  try {
+    if (!fs.existsSync(OWNER_FULL_SYNC_PATH)) return empty;
+    const raw = fs.readFileSync(OWNER_FULL_SYNC_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<OwnerFullSyncStore>;
+    if (!parsed || typeof parsed !== 'object') return empty;
+    return {
+      initialized: Boolean(parsed.initialized),
+      clientUpdatedAt:
+        typeof parsed.clientUpdatedAt === 'number' && Number.isFinite(parsed.clientUpdatedAt)
+          ? Math.floor(parsed.clientUpdatedAt)
+          : 0,
+      updatedAt:
+        typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt)
+          ? Math.floor(parsed.updatedAt)
+          : 0,
+      entertainment:
+        parsed.entertainment && typeof parsed.entertainment === 'object' && !Array.isArray(parsed.entertainment)
+          ? (parsed.entertainment as Record<string, unknown>)
+          : null,
+      profile:
+        parsed.profile && typeof parsed.profile === 'object' && !Array.isArray(parsed.profile)
+          ? {
+              displayName:
+                typeof parsed.profile.displayName === 'string' ? parsed.profile.displayName.slice(0, 80) : '',
+              avatar: typeof parsed.profile.avatar === 'string' ? parsed.profile.avatar.slice(0, 2_000_000) : '',
+              bio: typeof parsed.profile.bio === 'string' ? parsed.profile.bio.slice(0, 1000) : '',
+            }
+          : null,
+      deviceUserAccounts:
+        parsed.deviceUserAccounts &&
+        typeof parsed.deviceUserAccounts === 'object' &&
+        Array.isArray(parsed.deviceUserAccounts.accounts)
+          ? {
+              activeAccountId:
+                typeof parsed.deviceUserAccounts.activeAccountId === 'string'
+                  ? parsed.deviceUserAccounts.activeAccountId
+                  : null,
+              accounts: parsed.deviceUserAccounts.accounts.slice(0, 20),
+            }
+          : null,
+      localModules:
+        parsed.localModules && typeof parsed.localModules === 'object' && !Array.isArray(parsed.localModules)
+          ? (parsed.localModules as Record<string, string>)
+          : {},
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeOwnerFullSyncStore(store: OwnerFullSyncStore): void {
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    const tmpPath = `${OWNER_FULL_SYNC_PATH}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(store), 'utf8');
+    fs.renameSync(tmpPath, OWNER_FULL_SYNC_PATH);
+  } catch (err) {
+    console.warn(
+      'Could not persist owner full-sync store:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+function sanitizeIncomingLocalModules(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ALLOWED_LOCAL_MODULE_KEYS.has(k)) continue;
+    if (typeof v === 'string' && v.length > 0 && v.length <= 512_000) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function mergeNumMapMax(a: unknown, b: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const objA = a && typeof a === 'object' && !Array.isArray(a) ? (a as Record<string, unknown>) : {};
+  const objB = b && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
+  for (const k of new Set([...Object.keys(objA), ...Object.keys(objB)])) {
+    const val = Math.max(Number(objA[k]) || 0, Number(objB[k]) || 0);
+    if (Number.isFinite(val) && val > 0) out[k] = Math.floor(val);
+  }
+  return out;
+}
+
+function mergeUnionNumbers(a: unknown, b: unknown): number[] {
+  const listA = Array.isArray(a) ? a : [];
+  const listB = Array.isArray(b) ? b : [];
+  const set = new Set<number>();
+  for (const item of [...listA, ...listB]) {
+    const num = Number(item);
+    if (Number.isInteger(num) && num >= 0) set.add(num);
+  }
+  return Array.from(set).sort((x, y) => x - y);
+}
+
+function mergeUnionStrings(a: unknown, b: unknown, maxLen = 1000): string[] {
+  const listA = Array.isArray(a) ? a : [];
+  const listB = Array.isArray(b) ? b : [];
+  const set = new Set<string>();
+  for (const item of [...listA, ...listB]) {
+    if (typeof item === 'string' && item.trim()) {
+      set.add(item.trim());
+      if (set.size >= maxLen) break;
+    }
+  }
+  return Array.from(set);
+}
+
+function mergeByStringField(
+  secondary: unknown,
+  primary: unknown,
+  field: string,
+  maxLen = 1500
+): Array<Record<string, unknown>> {
+  const map = new Map<string, Record<string, unknown>>();
+  for (const list of [secondary, primary]) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const rec = item as Record<string, unknown>;
+      const id = rec[field];
+      const key = typeof id === 'string' || typeof id === 'number' ? String(id) : '';
+      if (!key) continue;
+      const prev = map.get(key);
+      map.set(key, prev ? { ...prev, ...rec } : rec);
+      if (map.size >= maxLen) break;
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeOwnerEntertainmentServer(
+  existingEnt: Record<string, unknown> | null,
+  incomingEnt: Record<string, unknown>,
+  incomingIsNewer: boolean
+): Record<string, unknown> {
+  if (!existingEnt) return incomingEnt;
+  const primary = incomingIsNewer ? incomingEnt : existingEnt;
+  const secondary = incomingIsNewer ? existingEnt : incomingEnt;
+
+  const exp = Math.max(Number(existingEnt.exp) || 0, Number(incomingEnt.exp) || 0);
+  const level = Math.max(Number(existingEnt.level) || 1, Number(incomingEnt.level) || 1);
+  const checkInStreak = Math.max(
+    Number(existingEnt.checkInStreak) || 0,
+    Number(incomingEnt.checkInStreak) || 0
+  );
+  const checkedDaysByMonth = mergeCheckedDaysMaps(
+    sanitizeCheckedDaysByMonth(existingEnt.checkedDaysByMonth),
+    sanitizeCheckedDaysByMonth(incomingEnt.checkedDaysByMonth)
+  );
+
+  return {
+    ...secondary,
+    ...primary,
+    exp: Math.floor(exp),
+    level: Math.floor(level),
+    checkInStreak: Math.floor(checkInStreak),
+    checkedDaysByMonth,
+    ownedAvatarFrames: mergeUnionStrings(
+      existingEnt.ownedAvatarFrames,
+      incomingEnt.ownedAvatarFrames,
+      500
+    ),
+    ownedPokemonIds: mergeUnionNumbers(existingEnt.ownedPokemonIds, incomingEnt.ownedPokemonIds),
+    favoritePokemonIds: mergeUnionNumbers(
+      existingEnt.favoritePokemonIds,
+      incomingEnt.favoritePokemonIds
+    ),
+    pokemonNotebook: mergeByStringField(
+      secondary.pokemonNotebook,
+      primary.pokemonNotebook,
+      'id',
+      1500
+    ),
+    pokemonWildCatchesTotal: Math.max(
+      Number(existingEnt.pokemonWildCatchesTotal) || 0,
+      Number(incomingEnt.pokemonWildCatchesTotal) || 0
+    ),
+    spirits: mergeByStringField(secondary.spirits, primary.spirits, 'id', 200),
+    inventory: mergeByStringField(secondary.inventory, primary.inventory, 'id', 500),
+    badges: mergeUnionStrings(existingEnt.badges, incomingEnt.badges, 500),
+    claimedLevelRewards: mergeUnionNumbers(
+      existingEnt.claimedLevelRewards,
+      incomingEnt.claimedLevelRewards
+    ),
+    levelRewardVault: mergeByStringField(
+      secondary.levelRewardVault,
+      primary.levelRewardVault,
+      'level',
+      500
+    ),
+    caughtFish: mergeNumMapMax(existingEnt.caughtFish, incomingEnt.caughtFish),
+    collectedTarot: mergeUnionStrings(existingEnt.collectedTarot, incomingEnt.collectedTarot, 500),
+    tarotNotebook: mergeByStringField(secondary.tarotNotebook, primary.tarotNotebook, 'id', 500),
+    solvedCases: mergeUnionStrings(existingEnt.solvedCases, incomingEnt.solvedCases, 500),
+    quizSolvedIds: mergeUnionStrings(existingEnt.quizSolvedIds, incomingEnt.quizSolvedIds, 500),
+    watchedMovieIds: mergeUnionStrings(existingEnt.watchedMovieIds, incomingEnt.watchedMovieIds, 500),
+    favoriteMovieIds: mergeUnionStrings(
+      existingEnt.favoriteMovieIds,
+      incomingEnt.favoriteMovieIds,
+      500
+    ),
+    cleanedSpots: mergeUnionStrings(existingEnt.cleanedSpots, incomingEnt.cleanedSpots, 500),
+    activityStats: mergeNumMapMax(existingEnt.activityStats, incomingEnt.activityStats),
+    exploredForestSpots: mergeNumMapMax(
+      existingEnt.exploredForestSpots,
+      incomingEnt.exploredForestSpots
+    ),
+    exploredPlushieLocations: mergeNumMapMax(
+      existingEnt.exploredPlushieLocations,
+      incomingEnt.exploredPlushieLocations
+    ),
+    customMilkTeas: mergeByStringField(
+      secondary.customMilkTeas,
+      primary.customMilkTeas,
+      'id',
+      500
+    ),
+    giftBoxHistory: mergeByStringField(secondary.giftBoxHistory, primary.giftBoxHistory, 'id', 100),
+    luckyGiftHistory: mergeByStringField(
+      secondary.luckyGiftHistory,
+      primary.luckyGiftHistory,
+      'id',
+      100
+    ),
+    memoryBadges: {
+      ...(secondary.memoryBadges && typeof secondary.memoryBadges === 'object'
+        ? (secondary.memoryBadges as Record<string, unknown>)
+        : {}),
+      ...(primary.memoryBadges && typeof primary.memoryBadges === 'object'
+        ? (primary.memoryBadges as Record<string, unknown>)
+        : {}),
+    },
+  };
+}
+
+app.get('/api/owner/full-sync', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({ error: 'Cần xác thực Chủ Tiệm để đồng bộ toàn bộ dữ liệu.' });
+  }
+  return res.json(readOwnerFullSyncStore());
+});
+
+app.put('/api/owner/full-sync', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({ error: 'Cần xác thực Chủ Tiệm để lưu đồng bộ.' });
+  }
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Dữ liệu đồng bộ không hợp lệ.' });
+  }
+
+  const body = req.body as {
+    clientUpdatedAt?: unknown;
+    entertainment?: unknown;
+    profile?: unknown;
+    deviceUserAccounts?: unknown;
+    localModules?: unknown;
+  };
+
+  const existing = readOwnerFullSyncStore();
+  const incomingClientTs =
+    typeof body.clientUpdatedAt === 'number' && Number.isFinite(body.clientUpdatedAt)
+      ? Math.floor(body.clientUpdatedAt)
+      : Date.now();
+  const incomingIsNewer = !existing.initialized || incomingClientTs >= existing.clientUpdatedAt;
+
+  let nextEntertainment = existing.entertainment;
+  if (
+    body.entertainment &&
+    typeof body.entertainment === 'object' &&
+    !Array.isArray(body.entertainment)
+  ) {
+    nextEntertainment = mergeOwnerEntertainmentServer(
+      existing.entertainment,
+      body.entertainment as Record<string, unknown>,
+      incomingIsNewer
+    );
+  }
+
+  let nextProfile = existing.profile;
+  if (body.profile && typeof body.profile === 'object' && !Array.isArray(body.profile)) {
+    const p = body.profile as Record<string, unknown>;
+    const sanitizedIncoming = {
+      displayName: typeof p.displayName === 'string' ? p.displayName.slice(0, 80) : '',
+      avatar: typeof p.avatar === 'string' ? p.avatar.slice(0, 2_000_000) : '',
+      bio: typeof p.bio === 'string' ? p.bio.slice(0, 1000) : '',
+    };
+    if (!nextProfile || incomingIsNewer) {
+      nextProfile = sanitizedIncoming;
+    }
+  }
+
+  let nextDeviceAccounts = existing.deviceUserAccounts;
+  if (
+    body.deviceUserAccounts &&
+    typeof body.deviceUserAccounts === 'object' &&
+    !Array.isArray(body.deviceUserAccounts)
+  ) {
+    const incomingAcc = body.deviceUserAccounts as {
+      activeAccountId?: unknown;
+      accounts?: unknown;
+    };
+    const mergedAcc = mergeByStringField(
+      incomingIsNewer ? existing.deviceUserAccounts?.accounts : incomingAcc.accounts,
+      incomingIsNewer ? incomingAcc.accounts : existing.deviceUserAccounts?.accounts,
+      'id',
+      20
+    );
+    const activeId =
+      typeof incomingAcc.activeAccountId === 'string' && incomingIsNewer
+        ? incomingAcc.activeAccountId
+        : existing.deviceUserAccounts?.activeAccountId ||
+          (typeof incomingAcc.activeAccountId === 'string' ? incomingAcc.activeAccountId : null);
+    nextDeviceAccounts = {
+      activeAccountId: activeId,
+      accounts: mergedAcc,
+    };
+  }
+
+  const incomingModules = sanitizeIncomingLocalModules(body.localModules);
+  const nextLocalModules: Record<string, string> = incomingIsNewer
+    ? { ...existing.localModules, ...incomingModules }
+    : { ...incomingModules, ...existing.localModules };
+
+  const now = Date.now();
+  const nextStore: OwnerFullSyncStore = {
+    initialized: true,
+    clientUpdatedAt: Math.max(existing.clientUpdatedAt, incomingClientTs),
+    updatedAt: now,
+    entertainment: nextEntertainment,
+    profile: nextProfile,
+    deviceUserAccounts: nextDeviceAccounts,
+    localModules: nextLocalModules,
+  };
+
+  writeOwnerFullSyncStore(nextStore);
+  return res.json(nextStore);
+});
+
 // Return clean JSON 404 for unknown API routes instead of HTML fallback
 app.all('/api/*', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });
@@ -3285,10 +3700,61 @@ async function startServer() {
     if (isProd && !fs.existsSync(distIndexPath)) {
       console.warn('Production dist/index.html missing; falling back to Vite middleware.');
     }
+    if (!process.env.DISABLE_HMR) {
+      process.env.DISABLE_HMR = 'true';
+    }
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+    });
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) {
+          next();
+          return;
+        }
+        const safeCode = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled in preview */ void 0;'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            'else return;'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("invoke was called before connect");',
+            'else return;'
+          );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(safeCode);
+      } catch {
+        next();
+      }
+    });
+    app.get('/manifest.webmanifest', (_req, res) => {
+      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.json({
+        id: '/',
+        name: 'Tiệm Bánh Giấc Mơ',
+        short_name: 'Tiệm Bánh',
+        description:
+          'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật.',
+        theme_color: '#fb7185',
+        background_color: '#fff1f5',
+        display: 'standalone',
+        start_url: '/',
+        scope: '/',
+        icons: [
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      });
     });
     app.use(vite.middlewares);
   } else {
@@ -3305,15 +3771,26 @@ async function startServer() {
         maxAge: '1d',
         etag: true,
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
-            res.setHeader('Cache-Control', 'no-cache');
+          const base = path.basename(filePath);
+          if (
+            filePath.endsWith('.html') ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest' ||
+            /^workbox-.*\.js$/.test(base)
+          ) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
           }
         },
       })
     );
     app.get('*', (_req, res) => {
       if (fs.existsSync(distIndexPath)) {
-        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.sendFile(distIndexPath);
       } else {
         res.status(503).send('Server starting up...');

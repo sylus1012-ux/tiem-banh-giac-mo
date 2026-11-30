@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  LOCAL_MODULES_SYNCED_EVENT,
+  notifyLocalModuleMutated,
+} from '../../utils/appSync';
 
 export interface SavedFortune {
   id: string;
@@ -210,16 +214,37 @@ export function useSweetCornerStore() {
   const [data, setData] = useState<SweetCornerPersistData>(loadInitialData);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [data]);
+    const onExternalSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ key?: string; internalMutation?: boolean }>).detail;
+      if (detail?.internalMutation) return;
+      if (detail?.key && detail.key !== STORAGE_KEY) return;
+      setData(loadInitialData());
+    };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === STORAGE_KEY) {
+        setData(loadInitialData());
+      }
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onExternalSync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onExternalSync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const updateData = useCallback(
     (updater: (prev: SweetCornerPersistData) => SweetCornerPersistData) => {
-      setData((prev) => updater(prev));
+      setData((prev) => {
+        const next = updater(prev);
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          notifyLocalModuleMutated(STORAGE_KEY);
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
     },
     []
   );
