@@ -10,7 +10,7 @@ import {
   DEFAULT_STAR_BALANCES,
 } from '../components/KonpeitoIcon';
 import { getLocalDateKey } from '../data/entertainmentData';
-import { normalizeEntertainmentState } from '../services/db';
+import { mergeMovieLists, normalizeEntertainmentState, sanitizeIdList } from '../services/db';
 
 export const REALTIME_SYNC_CHANNEL_NAME = 'tbgm_realtime_sync_v1';
 export const LOCAL_MODULES_SYNCED_EVENT = 'tbgm-local-modules-synced';
@@ -34,6 +34,17 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_haunted_active_effect_v1',
   'tbgm_crystal_recipe_book_v1',
   'tbgm_char_catcher_best_v1',
+  'tbgm_sweet_tea_music_favorites_v1',
+  'tbgm_owner_private_diary_v1',
+  'tbgm_owner_diary_theme_v1',
+  'tbgm_owner_diary_texture_v1',
+  'tbgm_owner_diary_unlimited_palette_v1',
+  'tbgm_owner_diary_saved_palettes_v1',
+  'tbgm_owner_diary_bg_collection_v1',
+  'tbgm_owner_diary_bg_config_v1',
+  'tbgm_owner_diary_idea_bank_v1',
+  'tbgm_owner_diary_idea_timer_sec_v1',
+  'tbgm_rainbow_candy_empire_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -514,15 +525,26 @@ export function mergeOwnerEntertainment(
   }
   const mergedSpirits = Array.from(spiritMap.values());
 
-  // Inventory: prefer primary's quantities (in case boxes were opened) while never dropping unknown items from secondary
-  const invMap = new Map<string, (typeof localEnt.inventory)[number]>();
-  for (const item of secondary.inventory || []) {
-    if (item && typeof item.id === 'string') invMap.set(item.id, item);
-  }
-  for (const item of primary.inventory || []) {
-    if (item && typeof item.id === 'string') invMap.set(item.id, item);
-  }
-  const mergedInventory = Array.from(invMap.values()).filter((i) => (i.quantity || 0) > 0);
+  // Inventory: strictly authoritative by latest inventoryUpdatedAt (falling back to preferRemote)
+  // so deleted/cleared/consumed items NEVER reappear from stale snapshots!
+  const localInvTs =
+    typeof localEnt.inventoryUpdatedAt === 'number' && Number.isFinite(localEnt.inventoryUpdatedAt)
+      ? Math.floor(localEnt.inventoryUpdatedAt)
+      : 0;
+  const remoteInvTs =
+    typeof remoteNormalized.inventoryUpdatedAt === 'number' &&
+    Number.isFinite(remoteNormalized.inventoryUpdatedAt)
+      ? Math.floor(remoteNormalized.inventoryUpdatedAt)
+      : 0;
+  const useRemoteInventory =
+    remoteInvTs !== localInvTs ? remoteInvTs > localInvTs : preferRemote;
+  const winningInventorySource = useRemoteInventory
+    ? remoteNormalized.inventory || []
+    : localEnt.inventory || [];
+  const mergedInventory = winningInventorySource.filter(
+    (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
+  );
+  const mergedInventoryUpdatedAt = Math.max(localInvTs, remoteInvTs);
 
   // Pokemon notebook merge by id
   const notebookMap = new Map<string, NonNullable<typeof localEnt.pokemonNotebook>[number]>();
@@ -642,6 +664,7 @@ export function mergeOwnerEntertainment(
     ),
     spirits: mergedSpirits,
     inventory: mergedInventory,
+    inventoryUpdatedAt: mergedInventoryUpdatedAt,
     badges: Array.from(new Set([...(localEnt.badges || []), ...(remoteNormalized.badges || [])])),
     memoryBadges,
     caughtFish: mergeNumRecordMax(localEnt.caughtFish, remoteNormalized.caughtFish),
@@ -655,12 +678,72 @@ export function mergeOwnerEntertainment(
     quizSolvedIds: Array.from(
       new Set([...(localEnt.quizSolvedIds || []), ...(remoteNormalized.quizSolvedIds || [])])
     ),
-    watchedMovieIds: Array.from(
-      new Set([...(localEnt.watchedMovieIds || []), ...(remoteNormalized.watchedMovieIds || [])])
-    ),
-    favoriteMovieIds: Array.from(
-      new Set([...(primary.favoriteMovieIds || []), ...(secondary.favoriteMovieIds || [])])
-    ),
+    ...(() => {
+      const mergedDelTimestamps: Record<string, number> = {};
+      for (const src of [localEnt.deletedMovieTimestamps, remoteNormalized.deletedMovieTimestamps]) {
+        if (src && typeof src === 'object') {
+          for (const [k, v] of Object.entries(src)) {
+            if (typeof v === 'number' && Number.isFinite(v) && v > (mergedDelTimestamps[k] || 0)) {
+              mergedDelTimestamps[k] = Math.floor(v);
+            }
+          }
+        }
+      }
+      const primaryActiveMap = new Map<string, number>();
+      (primary.movies || []).forEach((m, idx) => {
+        if (m && typeof m.id === 'string' && m.id.trim()) {
+          primaryActiveMap.set(
+            m.id.trim(),
+            typeof m.updatedAt === 'number' && m.updatedAt > 0 ? Math.floor(m.updatedAt) : 1000 - idx
+          );
+        }
+      });
+      const secondaryActiveMap = new Map<string, number>();
+      (secondary.movies || []).forEach((m, idx) => {
+        if (m && typeof m.id === 'string' && m.id.trim()) {
+          secondaryActiveMap.set(
+            m.id.trim(),
+            typeof m.updatedAt === 'number' && m.updatedAt > 0 ? Math.floor(m.updatedAt) : 1000 - idx
+          );
+        }
+      });
+
+      const candidateDeleted = sanitizeIdList(
+        [...(primary.deletedMovieIds || []), ...(secondary.deletedMovieIds || [])],
+        500
+      );
+      const mergedDeletedMovieIds = candidateDeleted.filter((id) => {
+        const activeTs = Math.max(primaryActiveMap.get(id) ?? -1, secondaryActiveMap.get(id) ?? -1);
+        if (activeTs < 0) return true;
+        const delTs = mergedDelTimestamps[id] || 0;
+        // Explicit timestamped delete wins only if newer/equal to movie timestamp;
+        // legacy (delTs === 0) tombstones only suppress preset movies (< 1e9), never user-created movies present on another device
+        return delTs > 0 ? delTs >= activeTs : activeTs < 1_000_000_000 && !primaryActiveMap.has(id);
+      });
+      const deletedSet = new Set(mergedDeletedMovieIds);
+      const mergedMovies = mergeMovieLists(
+        [secondary.movies, primary.movies],
+        mergedDeletedMovieIds
+      );
+      const primaryFavSet = new Set(primary.favoriteMovieIds || []);
+      const mergedFavoriteMovieIds = Array.from(
+        new Set([
+          ...(primary.favoriteMovieIds || []),
+          ...(secondary.favoriteMovieIds || []).filter(
+            (id) => !primaryActiveMap.has(id) || primaryFavSet.has(id)
+          ),
+        ])
+      ).filter((id) => !deletedSet.has(id));
+      return {
+        movies: mergedMovies,
+        deletedMovieIds: mergedDeletedMovieIds,
+        deletedMovieTimestamps: mergedDelTimestamps,
+        watchedMovieIds: Array.from(
+          new Set([...(localEnt.watchedMovieIds || []), ...(remoteNormalized.watchedMovieIds || [])])
+        ),
+        favoriteMovieIds: mergedFavoriteMovieIds,
+      };
+    })(),
     cleanedSpots: Array.from(
       new Set([...(localEnt.cleanedSpots || []), ...(remoteNormalized.cleanedSpots || [])])
     ),
@@ -754,4 +837,95 @@ export function mergeProfileSettings(
       bio: rBio !== undefined ? rBio : localSettings.profile.bio,
     },
   };
+}
+
+export function extractOwnerThemeSnapshot(settings: AppSettings): Partial<AppSettings> {
+  return {
+    theme: settings.theme,
+    accent: settings.accent,
+    customTheme: settings.customTheme,
+    customText: settings.customText,
+    sealAppearance: settings.sealAppearance,
+    activeSquirrelThemeId: settings.activeSquirrelThemeId,
+    squirrelThemeOverrides: settings.squirrelThemeOverrides,
+    customSquirrelThemes: settings.customSquirrelThemes,
+    fontSize: settings.fontSize,
+    density: settings.density,
+    animationsEnabled: settings.animationsEnabled,
+    randomBg: settings.randomBg,
+    themeVaultUpdatedAt: settings.themeVaultUpdatedAt,
+  };
+}
+
+export function mergeOwnerSettings(
+  localSettings: AppSettings,
+  remotePayload: {
+    profile?: Partial<AppSettings['profile']> | null;
+    themeSettings?: Partial<AppSettings> | null;
+  },
+  preferRemote: boolean
+): AppSettings {
+  let next = mergeProfileSettings(localSettings, remotePayload.profile, preferRemote);
+  const rt = remotePayload.themeSettings;
+  if (!rt || typeof rt !== 'object') return next;
+
+  const localThemeTs = next.themeVaultUpdatedAt || 0;
+  const remoteThemeTs =
+    typeof rt.themeVaultUpdatedAt === 'number' && Number.isFinite(rt.themeVaultUpdatedAt)
+      ? rt.themeVaultUpdatedAt
+      : 0;
+  const useRemoteTheme =
+    remoteThemeTs !== localThemeTs ? remoteThemeTs > localThemeTs : preferRemote;
+
+  if (!useRemoteTheme) return next;
+
+  next = {
+    ...next,
+    theme: rt.theme === 'dark' || rt.theme === 'light' ? rt.theme : next.theme,
+    accent: rt.accent || next.accent,
+    customTheme: rt.customTheme
+      ? {
+          ...next.customTheme,
+          ...rt.customTheme,
+          savedColors: Array.isArray(rt.customTheme.savedColors)
+            ? rt.customTheme.savedColors
+            : next.customTheme.savedColors,
+        }
+      : next.customTheme,
+    customText: rt.customText
+      ? {
+          ...(next.customText || {
+            enabled: false,
+            textHex: '#1e40af',
+            savedTextColors: ['#1e40af', '#d93b68', '#6d28d9', '#0f766e', '#b45309', '#3d222c'],
+            fontId: 'quicksand',
+          }),
+          ...rt.customText,
+        }
+      : next.customText,
+    sealAppearance: rt.sealAppearance
+      ? {
+          ...(next.sealAppearance || {}),
+          ...rt.sealAppearance,
+        }
+      : next.sealAppearance,
+    activeSquirrelThemeId:
+      typeof rt.activeSquirrelThemeId === 'string' && rt.activeSquirrelThemeId.trim()
+        ? rt.activeSquirrelThemeId
+        : next.activeSquirrelThemeId,
+    squirrelThemeOverrides:
+      rt.squirrelThemeOverrides && typeof rt.squirrelThemeOverrides === 'object'
+        ? rt.squirrelThemeOverrides
+        : next.squirrelThemeOverrides,
+    customSquirrelThemes: Array.isArray(rt.customSquirrelThemes)
+      ? rt.customSquirrelThemes
+      : next.customSquirrelThemes,
+    fontSize: rt.fontSize || next.fontSize,
+    density: rt.density || next.density,
+    animationsEnabled:
+      typeof rt.animationsEnabled === 'boolean' ? rt.animationsEnabled : next.animationsEnabled,
+    randomBg: rt.randomBg ? { ...next.randomBg, ...rt.randomBg } : next.randomBg,
+    themeVaultUpdatedAt: Math.max(localThemeTs, remoteThemeTs),
+  };
+  return next;
 }

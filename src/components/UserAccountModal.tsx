@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Dices,
+  Frame,
   ImagePlus,
   LogIn,
   LogOut,
@@ -21,6 +22,11 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { AVATAR_FRAMES, AVATAR_FRAMES_BY_ID } from '../data/avatarFramesData';
 import { DEFAULT_WEB_FONT_ID, getWebFontById, WEB_FONTS, type WebFontId } from '../data/fonts';
+import {
+  DEFAULT_TITLE_BANNER_FRAME_ID,
+  getTitleBannerFrameById,
+  TITLE_BANNER_FRAMES,
+} from '../data/titleBannerFrames';
 import { hexToHsl, hslToHex, normalizeHex, randomHexColor } from '../utils/colorTheme';
 import { bakeryAudio } from '../utils/helpers';
 import { EquippedAvatarWithFrame } from './EquippedAvatarWithFrame';
@@ -43,6 +49,17 @@ const DEFAULT_SEAL_RING_SWATCHES = [
   '#fbbf24',
   '#fb7185',
   '#1e293b',
+];
+
+const DEFAULT_TITLE_TEXT_SWATCHES = [
+  '#432371',
+  '#ffffff',
+  '#1f1235',
+  '#fff5fb',
+  '#db2777',
+  '#be123c',
+  '#facc15',
+  '#0f766e',
 ];
 
 const DEFAULT_SEAL_CAPTION = 'GHÉ TIỆM MUA BÁNH';
@@ -137,7 +154,7 @@ export const UserAccountModal: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [sealAudioUnlocked, setSealAudioUnlocked] = useState(() => bakeryAudio.isUnlocked());
   const [sealStyleOpen, setSealStyleOpen] = useState(false);
-  const [sealStyleTab, setSealStyleTab] = useState<'color' | 'font'>('color');
+  const [sealStyleTab, setSealStyleTab] = useState<'color' | 'frame' | 'font'>('color');
   const sealStylePopoverRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const knockTimerRef = useRef<number | null>(null);
@@ -150,11 +167,29 @@ export const UserAccountModal: React.FC = () => {
     ? sealAppearance.savedRingColors
     : [];
   const activeSealFont = getWebFontById(sealAppearance.fontId || DEFAULT_WEB_FONT_ID);
+  const activeTitleFrame = getTitleBannerFrameById(
+    sealAppearance.titleFrameId || DEFAULT_TITLE_BANNER_FRAME_ID
+  );
+  const activeTitleTextHex =
+    normalizeHex(sealAppearance.titleTextColorHex || '') || activeTitleFrame.defaultTextColor;
+  const hasCustomTitleTextHex = Boolean(normalizeHex(sealAppearance.titleTextColorHex || ''));
+  const savedTitleTextColors = Array.isArray(sealAppearance.savedTitleTextColors)
+    ? sealAppearance.savedTitleTextColors
+    : [];
+  const titleFrameColorOpacity =
+    typeof sealAppearance.titleFrameColorOpacity === 'number'
+      ? Math.max(15, Math.min(100, sealAppearance.titleFrameColorOpacity))
+      : 100;
   const [sealHexInput, setSealHexInput] = useState(activeSealRingHex);
+  const [titleTextHexInput, setTitleTextHexInput] = useState(activeTitleTextHex);
 
   useEffect(() => {
     setSealHexInput(activeSealRingHex);
   }, [activeSealRingHex]);
+
+  useEffect(() => {
+    setTitleTextHexInput(activeTitleTextHex);
+  }, [activeTitleTextHex]);
 
   useEffect(() => {
     if (!sealStyleOpen) return;
@@ -224,6 +259,79 @@ export const UserAccountModal: React.FC = () => {
       sealAppearance: {
         ...(prev.sealAppearance || {}),
         savedRingColors: (prev.sealAppearance?.savedRingColors || []).filter((c) => c !== hex),
+      },
+    }));
+  };
+
+  const applyTitleFrame = (nextTitleFrameId: string) => {
+    const frame = getTitleBannerFrameById(nextTitleFrameId);
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        titleFrameId: frame.id,
+        titleTextColorHex: frame.defaultTextColor,
+      },
+    }));
+  };
+
+  const applyTitleTextColor = (hex: string) => {
+    const normalized = normalizeHex(hex);
+    if (!normalized) return;
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        titleTextColorHex: normalized,
+      },
+    }));
+  };
+
+  const resetTitleTextColor = () => {
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        titleTextColorHex: '',
+      },
+    }));
+  };
+
+  const saveCurrentTitleTextColor = () => {
+    updateSettings((prev) => {
+      const existing = prev.sealAppearance?.savedTitleTextColors || [];
+      if (existing.includes(activeTitleTextHex)) return prev;
+      return {
+        ...prev,
+        sealAppearance: {
+          ...(prev.sealAppearance || {}),
+          titleTextColorHex: activeTitleTextHex,
+          savedTitleTextColors: [activeTitleTextHex, ...existing].slice(0, 12),
+        },
+      };
+    });
+    pushToast(`Đã lưu màu chữ tiêu đề ${activeTitleTextHex.toUpperCase()} ✨`, 'sparkle');
+  };
+
+  const removeSavedTitleTextColor = (hex: string) => {
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        savedTitleTextColors: (prev.sealAppearance?.savedTitleTextColors || []).filter(
+          (c) => c !== hex
+        ),
+      },
+    }));
+  };
+
+  const applyTitleFrameOpacity = (val: number) => {
+    const clamped = Math.max(15, Math.min(100, Math.round(val)));
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        titleFrameColorOpacity: clamped,
       },
     }));
   };
@@ -581,7 +689,7 @@ export const UserAccountModal: React.FC = () => {
               <div className="flex items-center gap-1.5 min-w-0">
                 <Palette className="w-4 h-4 text-[#6d28d9] shrink-0" />
                 <span className="text-xs font-extrabold text-[#3b1d68] truncate">
-                  Con Dấu: Màu, Vòng phép &amp; Font
+                  Con Dấu: Màu, Khung &amp; Font
                 </span>
               </div>
               <button
@@ -594,37 +702,164 @@ export const UserAccountModal: React.FC = () => {
               </button>
             </div>
 
-            {/* 3 Mode Tabs: Color, Magic Circles, Font */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
+            {/* 3 Mode Tabs: Color, Title Frame Style, Font */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
               <button
                 type="button"
                 onClick={() => setSealStyleTab('color')}
-                className={`h-8 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`h-8 px-1.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   sealStyleTab === 'color'
                     ? 'bg-[#6d28d9] text-white shadow-xs'
                     : 'text-[#4c1d95] hover:bg-white/70'
                 }`}
               >
-                <Palette className="w-3 h-3" />
-                <span>Màu vòng</span>
+                <Palette className="w-3 h-3 shrink-0" />
+                <span className="truncate">Màu sắc</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSealStyleTab('frame')}
+                className={`h-8 px-1.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  sealStyleTab === 'frame'
+                    ? 'bg-[#6d28d9] text-white shadow-xs'
+                    : 'text-[#4c1d95] hover:bg-white/70'
+                }`}
+              >
+                <Frame className="w-3 h-3 shrink-0" />
+                <span className="truncate">Kiểu khung</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSealStyleTab('font')}
-                className={`h-8 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`h-8 px-1.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   sealStyleTab === 'font'
                     ? 'bg-[#6d28d9] text-white shadow-xs'
                     : 'text-[#4c1d95] hover:bg-white/70'
                 }`}
               >
-                <Type className="w-3 h-3" />
-                <span>Font chữ</span>
+                <Type className="w-3 h-3 shrink-0" />
+                <span className="truncate">Font chữ</span>
               </button>
             </div>
 
             {sealStyleTab === 'color' ? (
               <div className="space-y-3">
-                {/* Unlimited Native Color Wheel + Direct Hex + Random + Save */}
+                {/* Title Text Color Picker ("GHÉ TIỆM MUA BÁNH") */}
+                <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-[#3b1d68]">
+                    <span>Màu chữ “{gateCaption}”</span>
+                    {hasCustomTitleTextHex && (
+                      <button
+                        type="button"
+                        onClick={resetTitleTextColor}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Theo khung</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      className="relative w-9 h-9 rounded-xl border-2 border-purple-200 overflow-hidden shadow-xs cursor-pointer shrink-0"
+                      style={{ backgroundColor: activeTitleTextHex }}
+                      title="Chọn màu chữ tiêu đề bất kỳ"
+                    >
+                      <input
+                        type="color"
+                        value={activeTitleTextHex}
+                        onChange={(e) => applyTitleTextColor(e.target.value)}
+                        aria-label="Chọn màu chữ khung tiêu đề"
+                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={titleTextHexInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTitleTextHexInput(val);
+                        const norm = normalizeHex(val);
+                        if (norm) applyTitleTextColor(norm);
+                      }}
+                      placeholder="#432371"
+                      maxLength={7}
+                      aria-label="Nhập mã HEX màu chữ tiêu đề"
+                      className="flex-1 min-w-0 h-8 px-2 rounded-xl border border-purple-200 bg-white text-[11px] font-mono font-bold uppercase text-[#2e1e4b] outline-none focus:border-purple-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyTitleTextColor(randomHexColor())}
+                      title="Màu chữ ngẫu nhiên"
+                      aria-label="Chọn màu chữ tiêu đề ngẫu nhiên"
+                      className="w-8 h-8 rounded-xl border border-purple-200 bg-white hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Dices className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={saveCurrentTitleTextColor}
+                      title="Lưu màu chữ này"
+                      aria-label="Lưu màu chữ hiện tại"
+                      className="w-8 h-8 rounded-xl border border-purple-200 bg-white hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DEFAULT_TITLE_TEXT_SWATCHES.map((hex) => {
+                      const selected = activeTitleTextHex.toLowerCase() === hex.toLowerCase();
+                      const isLight = ['#ffffff', '#fff5fb', '#facc15'].includes(hex.toLowerCase());
+                      return (
+                        <button
+                          key={`title-swatch-${hex}`}
+                          type="button"
+                          onClick={() => applyTitleTextColor(hex)}
+                          title={hex.toUpperCase()}
+                          aria-label={`Chọn màu chữ ${hex}`}
+                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center cursor-pointer transition-transform hover:scale-110 ${
+                            selected ? 'border-[#3b1d68] scale-110 shadow-sm' : 'border-purple-200/90 shadow-xs'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        >
+                          {selected && (
+                            <Check
+                              className={`w-3 h-3 ${isLight ? 'text-[#2e1e4b]' : 'text-white'}`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                    {savedTitleTextColors.map((hex) => (
+                      <div key={`saved-title-${hex}`} className="relative group">
+                        <button
+                          type="button"
+                          onClick={() => applyTitleTextColor(hex)}
+                          title={hex.toUpperCase()}
+                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center cursor-pointer ${
+                            activeTitleTextHex.toLowerCase() === hex.toLowerCase()
+                              ? 'border-[#3b1d68]'
+                              : 'border-white shadow-xs'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeSavedTitleTextColor(hex)}
+                          aria-label={`Xoá màu chữ ${hex}`}
+                          className="hidden group-hover:flex absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white items-center justify-center text-[8px] cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Con Dấu Outer Circle Color Wheel + Direct Hex + Random + Save */}
+                <div className="text-[11px] font-extrabold text-[#3b1d68] pt-1 border-t border-purple-100">
+                  Màu vòng tròn ngoài Con Dấu
+                </div>
                 <div className="flex items-center gap-2">
                   <label
                     className="relative w-10 h-10 rounded-2xl border-2 border-purple-200 overflow-hidden shadow-xs cursor-pointer shrink-0"
@@ -819,6 +1054,137 @@ export const UserAccountModal: React.FC = () => {
                   </div>
                 )}
               </div>
+            ) : sealStyleTab === 'frame' ? (
+              <div className="space-y-2.5">
+                {/* Color Intensity / Opacity Reduction Slider */}
+                <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-[#3b1d68]">
+                    <span>Giảm độ màu khung ({titleFrameColorOpacity}%)</span>
+                    {titleFrameColorOpacity < 100 && (
+                      <button
+                        type="button"
+                        onClick={() => applyTitleFrameOpacity(100)}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>100%</span>
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={100}
+                    step={5}
+                    value={titleFrameColorOpacity}
+                    onChange={(e) => applyTitleFrameOpacity(Number(e.target.value))}
+                    aria-label="Giảm độ màu và độ đậm nền khung tiêu đề"
+                    className="w-full h-2 rounded-full accent-[#6d28d9] cursor-pointer"
+                  />
+                  <div className="flex items-center justify-between gap-1">
+                    {[100, 75, 50, 30].map((pct) => (
+                      <button
+                        key={`opacity-preset-${pct}`}
+                        type="button"
+                        onClick={() => applyTitleFrameOpacity(pct)}
+                        className={`flex-1 py-1 rounded-lg text-[10px] font-bold cursor-pointer border transition-colors ${
+                          titleFrameColorOpacity === pct
+                            ? 'bg-[#6d28d9] text-white border-transparent'
+                            : 'bg-white text-[#4c1d95] border-purple-200 hover:bg-purple-50'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Quick inline text color row while browsing frames */}
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-purple-50/60 border border-purple-100">
+                  <span className="text-[10px] font-bold text-[#4c1d95] truncate">
+                    Đổi màu chữ theo khung:
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {['#ffffff', '#1f1235', '#fff5fb', '#db2777'].map((hex) => (
+                      <button
+                        key={`quick-frame-txt-${hex}`}
+                        type="button"
+                        onClick={() => applyTitleTextColor(hex)}
+                        title={`Màu chữ ${hex}`}
+                        className={`w-5 h-5 rounded-full border cursor-pointer ${
+                          activeTitleTextHex.toLowerCase() === hex
+                            ? 'border-[#6d28d9] scale-110 ring-1 ring-purple-400'
+                            : 'border-purple-200'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                    <label
+                      className="w-5 h-5 rounded-full border border-purple-300 overflow-hidden cursor-pointer relative"
+                      style={{ backgroundColor: activeTitleTextHex }}
+                      title="Chọn màu chữ bất kỳ"
+                    >
+                      <input
+                        type="color"
+                        value={activeTitleTextHex}
+                        onChange={(e) => applyTitleTextColor(e.target.value)}
+                        aria-label="Tuỳ chỉnh màu chữ khung"
+                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Banner Frame Gallery */}
+                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5">
+                  {TITLE_BANNER_FRAMES.map((frame) => {
+                    const selected = activeTitleFrame.id === frame.id;
+                    return (
+                      <button
+                        key={frame.id}
+                        type="button"
+                        onClick={() => applyTitleFrame(frame.id)}
+                        className={`w-full text-left p-2 rounded-2xl border transition-colors cursor-pointer space-y-1.5 ${
+                          selected
+                            ? 'bg-purple-100/90 border-purple-400 ring-1 ring-purple-300'
+                            : 'bg-purple-50/55 border-purple-100 hover:bg-purple-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-[#3b1d68] truncate">
+                            {frame.name}
+                          </span>
+                          {selected && <Check className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />}
+                        </div>
+                        {frame.imageUrl ? (
+                          <div className="w-full h-14 rounded-xl bg-white/85 border border-purple-100 flex items-center justify-center p-1 overflow-hidden">
+                            <img
+                              src={frame.imageUrl}
+                              alt={frame.name}
+                              loading="lazy"
+                              className="max-w-full max-h-full object-contain"
+                              style={{
+                                opacity: titleFrameColorOpacity / 100,
+                                filter: `saturate(${(0.25 + 0.75 * (titleFrameColorOpacity / 100)).toFixed(2)})`,
+                              }}
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            className="w-full h-9 rounded-full border border-purple-200 flex items-center justify-center text-[10px] font-bold tracking-[0.14em] uppercase"
+                            style={{
+                              backgroundColor: `rgba(255, 255, 255, ${(0.88 * (titleFrameColorOpacity / 100)).toFixed(2)})`,
+                              color: frame.defaultTextColor,
+                            }}
+                          >
+                            {gateCaption}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
@@ -896,15 +1262,56 @@ export const UserAccountModal: React.FC = () => {
             onSealClick={handleKnockSeal}
           />
 
-          {/* Crisp Frosted Caption Pill Beneath the Con Dấu */}
-          <button
-            type="button"
-            onClick={handleKnockSeal}
-            style={{ fontFamily: activeSealFont.cssFamily }}
-            className="relative z-20 mt-1.5 sm:mt-2 px-5 py-2 rounded-full bg-white/85 hover:bg-white border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase text-[#432371] hover:text-[#6d28d9] transition-all cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-          >
-            {gateCaption}
-          </button>
+          {/* Title Frame Beneath Con Dấu (Default Frosted Pill OR Custom Stylized Banner Frame) */}
+          {activeTitleFrame.imageUrl ? (
+            <button
+              type="button"
+              onClick={handleKnockSeal}
+              className="relative z-20 mt-1.5 sm:mt-2 mx-auto inline-flex items-center justify-center cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-2xl"
+              aria-label={gateCaption}
+            >
+              <div className="relative inline-block w-[300px] sm:w-[376px] max-w-[90vw]">
+                <img
+                  src={activeTitleFrame.imageUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="block w-full h-auto pointer-events-none select-none"
+                  style={{
+                    opacity: titleFrameColorOpacity / 100,
+                    filter: `saturate(${(0.25 + 0.75 * (titleFrameColorOpacity / 100)).toFixed(2)}) drop-shadow(0 8px 20px rgba(88, 28, 135, 0.24))`,
+                  }}
+                />
+                <div
+                  style={{
+                    top: `${activeTitleFrame.textBox?.topPct ?? 24}%`,
+                    right: `${activeTitleFrame.textBox?.rightPct ?? 12}%`,
+                    bottom: `${activeTitleFrame.textBox?.bottomPct ?? 24}%`,
+                    left: `${activeTitleFrame.textBox?.leftPct ?? 18}%`,
+                    fontFamily: activeSealFont.cssFamily,
+                    color: activeTitleTextHex,
+                  }}
+                  className="absolute flex items-center justify-center text-center pointer-events-none select-none px-1"
+                >
+                  <span className="w-full text-center leading-tight text-[10.5px] sm:text-[13px] font-extrabold tracking-[0.09em] uppercase line-clamp-2 drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]">
+                    {gateCaption}
+                  </span>
+                </div>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleKnockSeal}
+              style={{
+                fontFamily: activeSealFont.cssFamily,
+                color: activeTitleTextHex,
+                backgroundColor: `rgba(255, 255, 255, ${(0.85 * (titleFrameColorOpacity / 100)).toFixed(2)})`,
+              }}
+              className="relative z-20 mt-1.5 sm:mt-2 px-5 py-2 rounded-full border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase transition-all cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            >
+              {gateCaption}
+            </button>
+          )}
 
           {/* Subtle Whisper Badge Showing Active Device Account If Already Logged In */}
           {activeUserAccount && (

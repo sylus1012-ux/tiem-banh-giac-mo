@@ -198,6 +198,7 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
   const [encounterSeq, setEncounterSeq] = useState(1);
   const [phase, setPhase] = useState<CatchPhase>('ENCOUNTER');
   const [selectedBallId, setSelectedBallId] = useState<string>('poke-ball');
+  const [selectedDetailBall, setSelectedDetailBall] = useState<PokeballDef | null>(null);
   const [turnCount, setTurnCount] = useState(0);
   const [hasBerry, setHasBerry] = useState(false);
   const [wobbleStep, setWobbleStep] = useState(0);
@@ -1407,67 +1408,116 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
             {filteredBalls.map((ball) => {
               const qty = pokeballBag[ball.id] || 0;
               return (
-                <div
+                <button
                   key={ball.id}
-                  className="tbgm-perf-grid-card bakery-card rounded-3xl p-4 flex flex-col justify-between gap-3"
+                  type="button"
+                  onClick={() => setSelectedDetailBall(ball)}
+                  className="group bg-transparent hover:scale-105 transition-all duration-200 flex flex-col items-center gap-2 text-center cursor-pointer p-3 rounded-2xl hover:bg-white/40 dark:hover:bg-black/20"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-12 rounded-2xl bg-rose-50/80 dark:bg-black/30 border border-[var(--tbgm-border)] flex items-center justify-center shrink-0">
-                          <PokeballSvg ballId={ball.id} size={38} />
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="font-display font-bold text-sm truncate">{ball.name}</h3>
-                          <div className="text-[11px] text-[var(--tbgm-muted)]">
-                            {ball.rarity} · {ball.bonusText}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="font-mono-num text-sm font-extrabold text-[var(--tbgm-primary)] shrink-0">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center transition-transform group-hover:rotate-6 drop-shadow-md">
+                    <PokeballSvg ballId={ball.id} size={72} />
+                  </div>
+                  <div className="space-y-0.5 w-full">
+                    <h3 className="font-display font-bold text-xs sm:text-sm truncate text-[var(--tbgm-text)]">
+                      {ball.enName}
+                    </h3>
+                    <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+                      {ball.name}
+                    </div>
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 text-[10px] font-extrabold font-mono-num">
                         ×{qty}
                       </span>
+                      <span className="text-[10px] font-bold text-[var(--tbgm-primary)]">
+                        {ball.bonusText}
+                      </span>
                     </div>
-                    <p className="text-xs text-[var(--tbgm-muted)] leading-relaxed">
-                      {ball.description}
-                    </p>
                   </div>
-
-                  <div className="pt-2.5 border-t border-[var(--tbgm-border)] flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedBallId(ball.id);
-                        setActiveTab('wild');
-                      }}
-                      className="h-9 px-3 rounded-xl border border-[var(--tbgm-border)] hover:border-rose-400 text-xs font-bold whitespace-nowrap cursor-pointer"
-                    >
-                      Mang Đi Bắt
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBuyPokeballPack(ball)}
-                      className="h-9 px-3 rounded-xl bakery-btn-primary text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                    >
-                      <span>+{ball.packSize}</span>
-                      <span className="font-mono-num">({ball.price})</span>
-                      {ballPayCurrency === 'dream' ? (
-                        <KonpeitoIcon size="xs" tier={entertainment.activeKonpeitoTier || 'A'} />
-                      ) : ballPayCurrency === 'candy' ? (
-                        <CandyIcon size="xs" tier={entertainment.activeCandyTier || 'F'} />
-                      ) : (
-                        <StarIcon size="xs" tier={entertainment.activeStarTier || 'F'} />
-                      )}
-                    </button>
-                  </div>
-                </div>
+                </button>
               );
             })}
           </div>
+
+          {/* DETAILED BALL INFO MODAL */}
+          {selectedDetailBall && (
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+              <div className="bakery-card max-w-md w-full rounded-3xl p-6 space-y-5 border-2 border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 shadow-2xl relative overflow-hidden">
+                <div className="absolute -top-16 -right-16 w-40 h-40 rounded-full bg-rose-400/20 blur-2xl pointer-events-none" />
+
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-black/40 border border-[var(--tbgm-border)] flex items-center justify-center">
+                      <PokeballSvg ballId={selectedDetailBall.id} size={52} />
+                    </div>
+                    <div>
+                      <h3 className="font-display font-bold text-lg sm:text-xl">
+                        {selectedDetailBall.name}
+                      </h3>
+                      <div className="text-xs text-[var(--tbgm-muted)] font-bold">
+                        {selectedDetailBall.enName} · <span className="text-rose-600">{selectedDetailBall.rarity}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDetailBall(null)}
+                    className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-bold flex items-center justify-center cursor-pointer hover:bg-rose-200"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="space-y-3 bg-rose-50/60 dark:bg-black/30 p-4 rounded-2xl border border-[var(--tbgm-border)] text-xs leading-relaxed">
+                  <div className="flex items-center justify-between font-bold">
+                    <span>Hệ số bắt:</span>
+                    <span className="text-[var(--tbgm-primary)] text-sm">{selectedDetailBall.bonusText} (×{selectedDetailBall.catchRate})</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold">
+                    <span>Số lượng trong kho:</span>
+                    <span className="text-rose-600 font-mono-num text-sm">×{pokeballBag[selectedDetailBall.id] || 0}</span>
+                  </div>
+                  <p className="text-[var(--tbgm-muted)] pt-1 border-t border-[var(--tbgm-border)]">
+                    {selectedDetailBall.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedBallId(selectedDetailBall.id);
+                      setActiveTab('wild');
+                      setSelectedDetailBall(null);
+                    }}
+                    className="flex-1 h-11 rounded-2xl border border-[var(--tbgm-border)] hover:border-rose-400 text-xs sm:text-sm font-bold cursor-pointer"
+                  >
+                    Mang Đi Bắt Ngay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleBuyPokeballPack(selectedDetailBall);
+                    }}
+                    className="flex-1 h-11 rounded-2xl bakery-btn-primary text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                  >
+                    <span>Nhập +{selectedDetailBall.packSize} Quả</span>
+                    <span className="font-mono-num">({selectedDetailBall.price})</span>
+                    {ballPayCurrency === 'dream' ? (
+                      <KonpeitoIcon size="xs" tier={entertainment.activeKonpeitoTier || 'A'} />
+                    ) : ballPayCurrency === 'candy' ? (
+                      <CandyIcon size="xs" tier={entertainment.activeCandyTier || 'F'} />
+                    ) : (
+                      <StarIcon size="xs" tier={entertainment.activeStarTier || 'F'} />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

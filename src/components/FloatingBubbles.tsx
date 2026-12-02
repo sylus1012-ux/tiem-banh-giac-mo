@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Edit3,
   ExternalLink,
   Film,
@@ -17,6 +18,7 @@ import {
   PictureInPicture2,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Shuffle,
   SkipBack,
@@ -29,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import { pushMoviesToCloud } from '../services/cloudCatalogSync';
 import type { MusicGenre, MusicTrack } from '../types';
 import { bakeryAudio, extractSafeYoutubeId, formatDateVi } from '../utils/helpers';
 import { resolveKuromiSafeAvatar } from './KuromiFaceLogo';
@@ -169,6 +172,12 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     deleteAllPresetMusicTracks,
     activeUserAccount,
     setUserAccountModalOpen,
+    isCloudOwner,
+    cloudSyncBusy,
+    lastCloudSyncError,
+    connectCloudSync,
+    syncOwnerNow,
+    isSyncingOwner,
   } = useBakery();
 
   const sweetMini = useSweetMiniPlayer();
@@ -559,50 +568,92 @@ export const FloatingBubbles: React.FC = React.memo(() => {
         pushToast('Link YouTube chưa hợp lệ.', 'error');
         return;
       }
-      const newId = `mov-${Date.now()}`;
-      updateEntertainment((prev) => ({
-        ...prev,
-        movies: [
-          {
-            id: newId,
-            title: miniMovieTitle.trim(),
-            genre: 'Sự Kiện Chủ Tiệm',
-            duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
-            description:
-              miniMovieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
-            youtubeUrl: miniMovieYt.trim() || undefined,
-            youtubeId: ytId || undefined,
-            rewardCoins: 70,
-            ticketName: `Vé ${miniMovieTitle.trim().slice(0, 18)}`,
-            emoji: '🎬',
-          },
-          ...prev.movies,
-        ],
-      }));
+      const nowTs = Date.now();
+      const newId = `mov-${nowTs}`;
+      updateEntertainment((prev) => {
+        const nextTimestamps = { ...(prev.deletedMovieTimestamps || {}) };
+        delete nextTimestamps[newId];
+        return {
+          ...prev,
+          deletedMovieIds: (prev.deletedMovieIds || []).filter((id) => id !== newId),
+          deletedMovieTimestamps: nextTimestamps,
+          movies: [
+            {
+              id: newId,
+              title: miniMovieTitle.trim(),
+              genre: 'Sự Kiện Chủ Tiệm',
+              duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
+              description:
+                miniMovieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
+              youtubeUrl: miniMovieYt.trim() || undefined,
+              youtubeId: ytId || undefined,
+              rewardCoins: 70,
+              ticketName: `Vé ${miniMovieTitle.trim().slice(0, 18)}`,
+              emoji: '🎬',
+              updatedAt: nowTs,
+            },
+            ...prev.movies,
+          ],
+        };
+      });
       setActiveMovieId(newId);
       setMiniMovieTitle('');
       setMiniMovieYt('');
       setMiniMovieDesc('');
       setShowAddMiniMovie(false);
-      pushToast('Đã đăng suất chiếu mới lên Rạp Chiếu Phim! 🎬', 'sparkle');
+      pushToast(
+        isCloudOwner
+          ? 'Đã đăng suất chiếu mới & đồng bộ Cloud App ↔ Web! 🎬☁️'
+          : 'Đã lưu phim cục bộ! Bấm "Kết nối Cloud" ngay trong Rạp để đồng bộ App ↔ Web nhé 🎬☁️',
+        'sparkle'
+      );
     },
-    [miniMovieTitle, miniMovieYt, miniMovieDesc, updateEntertainment, pushToast]
+    [miniMovieTitle, miniMovieYt, miniMovieDesc, isCloudOwner, updateEntertainment, pushToast]
   );
 
   const handleDeleteMiniMovie = useCallback(
     (movieId: string) => {
       if (!isAdmin) return;
+      const nowTs = Date.now();
+      const nextMovies = entertainment.movies.filter((m) => m.id !== movieId);
+      const nextDeletedIds = Array.from(
+        new Set([...(entertainment.deletedMovieIds || []), movieId])
+      );
+      const nextTimestamps = {
+        ...(entertainment.deletedMovieTimestamps || {}),
+        [movieId]: nowTs,
+      };
       updateEntertainment((prev) => ({
         ...prev,
         movies: prev.movies.filter((m) => m.id !== movieId),
+        deletedMovieIds: Array.from(new Set([...(prev.deletedMovieIds || []), movieId])),
+        deletedMovieTimestamps: {
+          ...(prev.deletedMovieTimestamps || {}),
+          [movieId]: nowTs,
+        },
         favoriteMovieIds: (prev.favoriteMovieIds ?? []).filter((id) => id !== movieId),
       }));
+      if (isCloudOwner) {
+        void pushMoviesToCloud(nextMovies, nextDeletedIds, {
+          explicitDeleteIds: [movieId],
+          deletedMovieTimestamps: nextTimestamps,
+        });
+      }
       if (activeMovieId === movieId) {
         setActiveMovieId(null);
       }
       pushToast('Đã gỡ suất chiếu khỏi Rạp Chiếu Phim.', 'info');
     },
-    [isAdmin, activeMovieId, updateEntertainment, pushToast]
+    [
+      isAdmin,
+      isCloudOwner,
+      activeMovieId,
+      entertainment.movies,
+      entertainment.deletedMovieIds,
+      entertainment.deletedMovieTimestamps,
+      updateEntertainment,
+      pushToast,
+    ]
   );
 
   // Spirit rename state (popup & handbook)
@@ -1692,6 +1743,48 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               </div>
 
+              {/* Cloud Sync App <-> Web Bar for Owner inside Rạp Phim Mini */}
+              {!cinemaWindowMode && isAdmin && (
+                <div className="relative z-10 space-y-1.5">
+                  <div className="tbgm-cinema-surface rounded-xl px-2.5 py-1.5 border flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0 text-[10px] font-bold">
+                      <Cloud className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {isCloudOwner
+                          ? 'Cloud App ↔ Web đang bật'
+                          : 'Chưa bật Cloud Sync trên máy này'}
+                      </span>
+                    </div>
+                    {isCloudOwner ? (
+                      <button
+                        type="button"
+                        disabled={isSyncingOwner}
+                        onClick={() => void syncOwnerNow()}
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold tbgm-cinema-surface-active border cursor-pointer hover:opacity-95 disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isSyncingOwner ? 'animate-spin' : ''}`} />
+                        <span>{isSyncingOwner ? 'Đang khớp...' : 'Đồng bộ ngay'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={cloudSyncBusy}
+                        onClick={() => void connectCloudSync()}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold tbgm-cinema-surface-active border cursor-pointer hover:opacity-95 disabled:opacity-60"
+                      >
+                        <Cloud className="w-3 h-3" />
+                        <span>{cloudSyncBusy ? 'Đang kết nối...' : 'Kết nối Cloud'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {lastCloudSyncError && (
+                    <div className="rounded-xl px-2.5 py-1.5 bg-red-950/85 border border-red-400/70 text-[10px] font-bold text-red-100 leading-snug">
+                      {lastCloudSyncError}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Admin Add Movie Form */}
               {!cinemaWindowMode && isAdmin && showAddMiniMovie && (
                 <form
@@ -2761,123 +2854,136 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               )}
 
-              {/* Genre Tab Filter Bar (Nhạc Việt · Nhạc Trung · Nhạc Hàn · Nhạc Nhật · Nhạc Âu Mỹ · Other Music) */}
-              {entertainment.musicTracks.length > 0 && (
-                <div className="mt-2.5 space-y-1">
-                  <div className="text-[10px] font-bold text-[var(--tbgm-muted)] px-0.5">
-                    Phân loại thể loại nhạc
-                  </div>
-                  <div
-                    className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-1"
-                    role="tablist"
-                    aria-label="Lọc bài hát theo thể loại nhạc"
-                  >
-                    {MUSIC_GENRE_TABS.map((tab) => {
-                      const active = genreFilter === tab.id;
-                      const count = genreCounts[tab.id];
+              {/* Inner Music List Window with HaruPlayer 2000 Artwork + Clearly Transparent Overlay */}
+              <div className="mt-3 relative rounded-2xl overflow-hidden border border-purple-200/90 dark:border-pink-700/80 shadow-sm">
+                <div
+                  className="absolute inset-0 bg-cover bg-center pointer-events-none"
+                  style={{
+                    backgroundImage:
+                      "url('/assets/aistudio/Screenshot_20261202_093902_Pinterest_6e2176bc.jpg')",
+                  }}
+                  aria-hidden="true"
+                />
+                <div className="relative z-10 p-2.5 bg-white/10 backdrop-blur-[0.5px]">
+                  {/* Genre Tab Filter Bar (Nhạc Việt · Nhạc Trung · Nhạc Hàn · Nhạc Nhật · Nhạc Âu Mỹ · Other Music) */}
+                  {entertainment.musicTracks.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-extrabold tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.95)] px-0.5">
+                        Phân loại thể loại nhạc
+                      </div>
+                      <div
+                        className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-1"
+                        role="tablist"
+                        aria-label="Lọc bài hát theo thể loại nhạc"
+                      >
+                        {MUSIC_GENRE_TABS.map((tab) => {
+                          const active = genreFilter === tab.id;
+                          const count = genreCounts[tab.id];
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => setGenreFilter(tab.id)}
+                              className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors tabular-nums backdrop-blur-[1.5px] ${
+                                active
+                                  ? 'bg-[var(--tbgm-primary)]/85 text-white border-white/80 shadow-xs'
+                                  : 'bg-white/25 hover:bg-white/40 border-white/65 tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.92)]'
+                              }`}
+                            >
+                              {tab.emoji} {tab.label} ({count})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Transparent Track List */}
+                  <div className="mt-2 max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
+                    {filteredTracks.map((track) => {
+                      const active = track.id === currentTrackId;
+                      const trackGenre = resolveTrackGenre(track);
+                      const trackCode = trackCodeMap.get(track.id) || '#00';
+                      const isPreset =
+                        track.isPreset ||
+                        ['track-1', 'track-2', 'track-3', 'track-4'].includes(track.id);
                       return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setGenreFilter(tab.id)}
-                          className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors tabular-nums ${
-                            active
-                              ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
-                              : 'bg-white/80 dark:bg-rose-950/65 border-pink-200/80 dark:border-pink-800/70 text-[var(--tbgm-text)]/85 hover:bg-white'
+                        <div
+                          key={track.id}
+                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors border backdrop-blur-[1.5px] ${
+                            deleteMusicMode && isAdmin
+                              ? 'bg-red-100/55 border-red-300/85'
+                              : active
+                              ? 'bg-white/45 border-pink-400 font-bold shadow-xs'
+                              : 'bg-white/22 hover:bg-white/38 border-white/65'
                           }`}
                         >
-                          {tab.emoji} {tab.label} ({count})
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => playTrack(track.id)}
+                            className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
+                          >
+                            <span
+                              className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold font-mono tabular-nums border ${
+                                active
+                                  ? 'bg-[var(--tbgm-primary)]/90 text-white border-white/75'
+                                  : 'bg-white/45 text-[var(--tbgm-primary)] border-white/75'
+                              }`}
+                            >
+                              {trackCode}
+                            </span>
+                            <span className="flex-1 min-w-0 flex flex-col">
+                              <span className="truncate font-bold tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.92)]">
+                                {track.youtubeId ? '▶️ ' : '🎵 '}
+                                {track.title}
+                              </span>
+                              <span className="text-[10px] font-semibold text-slate-900/85 [text-shadow:0_1px_0_rgba(255,255,255,0.9)] truncate">
+                                {trackGenre}
+                                {track.artist ? ` · ${track.artist}` : ''}
+                              </span>
+                            </span>
+                          </button>
+
+                          {isAdmin && deleteMusicMode && (
+                            <span
+                              className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${
+                                isPreset
+                                  ? 'bg-amber-100/85 tbgm-permanent-black'
+                                  : 'bg-pink-100/85 tbgm-permanent-black'
+                              }`}
+                            >
+                              {isPreset ? 'Cài sẵn' : 'Đã thêm'}
+                            </span>
+                          )}
+
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              disabled={musicBusy}
+                              onClick={() => void handleDeleteSingleTrack(track.id)}
+                              className={`inline-flex items-center gap-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${
+                                deleteMusicMode
+                                  ? 'px-2 py-1 text-[10px] font-bold bg-red-600 text-white hover:bg-red-700'
+                                  : 'p-1 text-rose-600 hover:text-red-700 bg-white/40 hover:bg-white/65'
+                              }`}
+                              aria-label={`Xóa vĩnh viễn bài ${track.title}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              {deleteMusicMode && <span>Xóa</span>}
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
+                    {filteredTracks.length === 0 && entertainment.musicTracks.length > 0 && (
+                      <div className="py-3 text-center text-[11px] font-bold tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.92)] bg-white/30 backdrop-blur-[1.5px] border border-white/65 rounded-xl">
+                        Chưa có bài hát nào thuộc thể loại “{genreFilter}”.
+                      </div>
+                    )}
                   </div>
                 </div>
-              )}
-
-              {/* Track List */}
-              <div className="mt-2 max-h-44 overflow-y-auto space-y-1">
-                {filteredTracks.map((track) => {
-                  const active = track.id === currentTrackId;
-                  const trackGenre = resolveTrackGenre(track);
-                  const trackCode = trackCodeMap.get(track.id) || '#00';
-                  const isPreset =
-                    track.isPreset ||
-                    ['track-1', 'track-2', 'track-3', 'track-4'].includes(track.id);
-                  return (
-                    <div
-                      key={track.id}
-                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors border ${
-                        deleteMusicMode && isAdmin
-                          ? 'bg-red-50/90 dark:bg-red-950/60 border-red-200/90 dark:border-red-800/70'
-                          : active
-                          ? 'bg-white/95 dark:bg-rose-900/75 border-pink-300 dark:border-pink-600 font-bold shadow-xs'
-                          : 'bg-white/70 dark:bg-rose-950/50 border-pink-100/80 dark:border-pink-900/50 hover:bg-white/90 dark:hover:bg-rose-900/50'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => playTrack(track.id)}
-                        className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
-                      >
-                        <span
-                          className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold font-mono tabular-nums border ${
-                            active
-                              ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
-                              : 'bg-pink-50/90 dark:bg-rose-950/80 text-[var(--tbgm-primary)] border-pink-200/80 dark:border-pink-800/70'
-                          }`}
-                        >
-                          {trackCode}
-                        </span>
-                        <span className="flex-1 min-w-0 flex flex-col">
-                          <span className="truncate">
-                            {track.youtubeId ? '▶️ ' : '🎵 '}
-                            {track.title}
-                          </span>
-                          <span className="text-[10px] font-medium text-[var(--tbgm-muted)] truncate">
-                            {trackGenre}
-                            {track.artist ? ` · ${track.artist}` : ''}
-                          </span>
-                        </span>
-                      </button>
-
-                      {isAdmin && deleteMusicMode && (
-                        <span
-                          className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${
-                            isPreset
-                              ? 'bg-amber-100 dark:bg-amber-900/70 tbgm-permanent-black'
-                              : 'bg-pink-100 dark:bg-rose-900/70 tbgm-permanent-black'
-                          }`}
-                        >
-                          {isPreset ? 'Cài sẵn' : 'Đã thêm'}
-                        </span>
-                      )}
-
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          disabled={musicBusy}
-                          onClick={() => void handleDeleteSingleTrack(track.id)}
-                          className={`inline-flex items-center gap-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${
-                            deleteMusicMode
-                              ? 'px-2 py-1 text-[10px] font-bold bg-red-600 text-white hover:bg-red-700'
-                              : 'p-1 text-rose-500 hover:text-red-600'
-                          }`}
-                          aria-label={`Xóa vĩnh viễn bài ${track.title}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          {deleteMusicMode && <span>Xóa</span>}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                {filteredTracks.length === 0 && entertainment.musicTracks.length > 0 && (
-                  <div className="py-3 text-center text-[11px] text-[var(--tbgm-muted)] bg-white/70 dark:bg-rose-950/50 rounded-xl">
-                    Chưa có bài hát nào thuộc thể loại “{genreFilter}”.
-                  </div>
-                )}
               </div>
             </div>
 

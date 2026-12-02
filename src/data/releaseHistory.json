@@ -1,0 +1,112 @@
+{
+  "currentVersion": "v4.31.3",
+  "releases": [
+    {
+      "version": "v4.31.3",
+      "date": "02/12/2026",
+      "title": "Nút Đồng Bộ Cloud Trực Tiếp Trên App & Sửa Hiển Thị Lỗi Cloud Sync",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Thêm nút Đồng Bộ Cloud App ↔ Web ngay trên thanh Header đầu trang, trong Menu Sidebar và trong cổng Chủ Tiệm để anh bấm 1 chạm là kết nối/đồng bộ trên cả App lẫn Web.",
+        "Sửa lỗi che giấu thông báo lỗi Cloud Firestore khi bấm Đồng Bộ Ngay và hiển thị rõ ràng nguyên nhân/mã lỗi đăng nhập Google hoặc quyền Cloud ngay trên màn hình.",
+        "Tự động nén & bảo vệ dữ liệu lồng mảng/vượt 1MB trước khi gửi lên Cloud Firestore để nhân vật, phim, nhạc và sổ tay Chủ Tiệm đồng bộ mượt mà giữa App và Web."
+      ]
+    },
+    {
+      "version": "v4.31.2",
+      "date": "02/12/2026",
+      "title": "Khôi Phục & Chống Nuốt Phim Khi Đồng Bộ Cloud App ↔ Web",
+      "highlights": [
+        "Ngăn chặn triệt để lỗi danh sách xoá cũ (stale tombstone) từ Web/máy cũ vô tình xoá mất phim đang có trên App khi đồng bộ Cloud Firestore và Express.",
+        "Thêm dấu thời gian xác nhận xoá phim (deletedMovieTimestamps) và cơ chế tiếp tục đồng bộ hết danh sách ngay cả khi một bản ghi đơn lẻ gặp sự cố.",
+        "Thêm nút Kết nối Cloud / Đồng bộ ngay trực tiếp bên trong Rạp Phim Mini và Rạp Chiếu Phim để anh kiểm tra và bật đồng bộ Google Cloud Sync ngay trên cả App và Web."
+      ]
+    },
+    {
+      "version": "v4.31.1",
+      "date": "02/12/2026",
+      "title": "Sửa Lỗi Quyền Ghi Cloud Sync & Đồng Bộ Phim/Nhạc Chủ Tiệm",
+      "highlights": [
+        "Cập nhật và triển khai lại Firestore Security Rules cho /owner_cloud_sync và /shared_movies để Chủ Tiệm (sylus1012@gmail.com) tạo & cập nhật dữ liệu đám mây mượt mà không còn lỗi Missing or insufficient permissions.",
+        "Thêm hàng đợi tuần tự chống xung đột ghi đè khi App và Web đồng bộ đồng thời cùng lúc và tự động khởi tạo bản ghi quyền Chủ Tiệm (/admins/{uid}).",
+        "Mở rộng giới hạn trường dữ liệu cho /shared_characters, /shared_movies và /shared_music để đồng bộ ổn định mọi phim và nhân vật mới."
+      ]
+    },
+    {
+      "version": "v4.31.0",
+      "date": "02/12/2026",
+      "title": "Nâng Cấp Đồng Bộ Cloud Sync Thời Gian Thực Toàn Diện App ↔ Web",
+      "highlights": [
+        "Mở rộng Cloud Sync Google Firestore cho Rạp Chiếu Phim Mini (/shared_movies): mọi phim & trailer mới đăng hoặc gỡ trên App đều đồng bộ tức thì sang Web và ngược lại, khắc phục triệt để lỗi ghi đè kẹt danh sách phim.",
+        "Đồng bộ thời gian thực Máy Nghe Nhạc (/shared_music): bài hát thêm mới, đổi thể loại và danh sách xóa vĩnh viễn được đồng bộ trực tiếp qua Firestore giữa App và Web.",
+        "Đồng bộ đám mây dữ liệu Chủ Tiệm (/owner_cloud_sync): Kho Lệnh, Kho Ảnh, Nhật Ký, Minigame, Con Dấu, Bảng Màu & Khung Tiêu Đề tự động khớp giữa App cài máy và Web.",
+        "Cập nhật nút gỡ phim cho Chủ Tiệm ngay trong Rạp Chiếu Phim cùng cơ chế gộp dữ liệu chống ghi đè trên máy chủ."
+      ]
+    },
+    {
+      "version": "v4.30.9",
+      "date": "02/12/2026",
+      "title": "Thêm +40 Idea Ngọt Ngào Đáng Yêu Cho 2 Mục Độc Quyền Chủ Tiệm",
+      "highlights": [
+        "Bổ sung 20 idea ngọt ngào đáng yêu mới vào Kho Idea Viết Nhật Ký trong Nhật Ký Kẹo Ngọt (Nhật Ký Chủ Tiệm), tự động gộp thêm vào kho hiện có mà không mất idea cũ của anh.",
+        "Bổ sung 20 tính năng & idea ngọt ngào đáng yêu mới (#25 đến #44) vào khu Rừng Nấm Pha Lê Cầu Vồng, nâng tổng góc riêng tư lên 44 mục kèm thưởng EXP & Xu Dream.",
+        "Sửa triệt để lỗi hiệu ứng pháo hoa/bắn tim trong Web Worker (canvas.getBoundingClientRect) khi kích hoạt hiệu ứng ngọt ngào đáng yêu.",
+        "Đồng bộ tự động thông báo phiên bản v4.30.9 cho cả Web và App (PWA) trên máy."
+      ]
+    },
+    {
+      "version": "v4.30.8",
+      "date": "02/12/2026",
+      "title": "Nền List Nhạc Trong Suốt, 13 Khung Tiêu Đề & Sửa Lỗi Thông Báo Cập Nhật Web/App",
+      "highlights": [
+        "Đổi giao diện nền khu vực list nhạc bên trong Máy Nghe Nhạc sang ảnh HaruPlayer 2000 Pastel cùng các dòng bài hát và thẻ thể loại trong suốt rõ nét.",
+        "Cập nhật thẻ Đồng Bộ Đám Mây App ↔ Web: xoá bỏ nhãn đếm nhân vật cũ, hiển thị rõ mọi chỉnh sửa cập nhật mới đều được đồng bộ tự động trên cả Web và App.",
+        "Thêm 13 mẫu khung tiêu đề cho nút “GHÉ TIỆM MUA BÁNH” (Nơ Pastel, Nhịp Tim & Sticker Cyber Neon), căn giữa chuẩn xác từng khung.",
+        "Thêm tab Kiểu khung mới ngay trong Bảng màu & Font của Con Dấu kèm thanh Giảm độ màu khung (15%–100%) và tuỳ chỉnh màu chữ không giới hạn.",
+        "Sửa triệt để cơ chế tự động thông báo cập nhật độc lập cho cả Web và App (PWA) mỗi khi có phiên bản mới, chống báo lỗi trùng lặp hoặc bỏ sót giữa Web và App."
+      ]
+    },
+    {
+      "version": "v4.30.7",
+      "date": "02/12/2026",
+      "title": "Thông Báo Cập Nhật Pixel Ngọt Ngào, Nhạc Nền & Hiệu Ứng Random",
+      "highlights": [
+        "Cài đặt ảnh nền Pixel Pastel chat.exe siêu đáng yêu cho bảng thông báo mỗi khi có bản cập nhật mới trên cả Web và App PWA trên máy.",
+        "Hiển thị đầy đủ số phiên bản (Version), ngày cập nhật và chi tiết từng lần nâng cấp bằng chữ màu đen sắc nét, dễ đọc.",
+        "Thêm nhạc nền thông báo giai điệu hộp nhạc & celesta ngọt ngào tự phát khi mở bảng cập nhật, kèm nút bật/tắt nhanh.",
+        "Tích hợp hiệu ứng ngọt ngào đáng yêu ngẫu nhiên (trái tim pixel, hoa anh đào, sao kẹo ngọt, bánh macaron, mây cầu vồng, thỏ mèo...) mỗi lần mở thông báo.",
+        "Nâng cấp nút Đồng bộ để tự động kiểm tra phiên bản code mới song song với đồng bộ dữ liệu & Google Cloud Sync."
+      ]
+    },
+    {
+      "version": "v4.30.6",
+      "date": "02/12/2026",
+      "title": "Đồng Bộ Cloud Sync App ↔ Web 6 Nhân Vật & Xóa Sạch Khung Nhỏ",
+      "highlights": [
+        "Thêm đồng bộ đám mây thời gian thực qua Google Firestore cho toàn bộ 6 nhân vật (gồm char Kích Hoạt Hệ Thống Thần Bếp), tự động khớp dữ liệu giữa App và Web.",
+        "Xóa vĩnh viễn toàn bộ các khung hộp nhỏ lồng bên trong của Đêm Halloween 31/10 và Nhật Ký Kẹo Ngọt, giữ nguyên nền lớn sắc nét.",
+        "Tối ưu màu chữ đen trên nền nghệ thuật pastel giúp đọc rõ nội dung ở mọi màn hình điện thoại và máy tính."
+      ]
+    },
+    {
+      "version": "v4.30.5",
+      "date": "01/12/2026",
+      "title": "Nhật Ký Kẹo Ngọt Max HD, Đổi Nền Tự Do & Level 430",
+      "highlights": [
+        "Trang trí giao diện chính Nhật Ký Kẹo Ngọt bằng ảnh Sweet Spot và 6 ảnh nền Tiệm Bánh Pastel cho toàn bộ mục bên trong.",
+        "Thêm tính năng đổi ảnh nền Nhật Ký tự do (tải ảnh từ máy hoặc dán link) kèm bảng màu nền vô hạn.",
+        "Đồng bộ nâng mốc cấp độ tối đa lên Level 430 cùng phần thưởng & danh hiệu mới."
+      ]
+    },
+    {
+      "version": "v4.30.4",
+      "date": "30/11/2026",
+      "title": "Nâng Cấp PWA Chống Kẹt Cache & Đồng Bộ Dữ Liệu Toàn Diện",
+      "highlights": [
+        "Cải thiện cơ chế tự động dọn cache & Service Worker cũ cho trình duyệt Samsung Browser và App cài ngoài màn hình chính.",
+        "Tự động kiểm tra bản cập nhật mới mỗi 60 giây hoặc khi chuyển tab, đảm bảo Web và App luôn chạy chung phiên bản mới nhất.",
+        "Gia cố đồng bộ Pokédex, Linh Thú, Túi Đồ, Điểm Danh và ghi chú Nhật Ký giữa máy chủ và thiết bị."
+      ]
+    }
+  ]
+}

@@ -9,111 +9,16 @@ import {VitePWA} from 'vite-plugin-pwa';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
+  const APP_BUILD_VERSION = String(Date.now());
   return {
+    define: {
+      __TBGM_BUILD_VERSION__: JSON.stringify(APP_BUILD_VERSION),
+    },
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
-        manifest: {
-          id: '/',
-          name: 'Tiệm Bánh Giấc Mơ',
-          short_name: 'Tiệm Bánh',
-          description:
-            'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật.',
-          theme_color: '#fb7185',
-          background_color: '#fff1f5',
-          display: 'standalone',
-          start_url: '/',
-          scope: '/',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        workbox: {
-          cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
-          navigateFallbackDenylist: [/^\/api\//],
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 15,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 30,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/raw\.githubusercontent\.com\/PokeAPI\/sprites\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'pokeapi-sprites-cache',
-                expiration: {
-                  maxEntries: 350,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
-        },
-        devOptions: {
-          enabled: false,
-          type: 'module',
-        },
-      }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/ and writes dist/build-version.json so installed PWAs
+      // always compare their exact compiled bundle ID against the live server build.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -124,8 +29,15 @@ export default defineConfig(() => {
           const distDir = path.resolve(__dirname, 'dist');
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          if (fs.existsSync(distDir)) {
+            if (fs.existsSync(srcAssets)) {
+              fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            }
+            fs.writeFileSync(
+              path.join(distDir, 'build-version.json'),
+              JSON.stringify({buildVersion: APP_BUILD_VERSION, builtAt: Date.now()}),
+              'utf8'
+            );
           }
         },
       },
@@ -162,6 +74,14 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/motion')) {
               return 'vendor-motion';
+            }
+            if (
+              id.includes('node_modules/recharts') ||
+              id.includes('node_modules/d3-') ||
+              id.includes('node_modules/victory-vendor') ||
+              id.includes('node_modules/lodash')
+            ) {
+              return 'vendor-charts';
             }
             if (
               id.includes('node_modules/canvas-confetti') ||

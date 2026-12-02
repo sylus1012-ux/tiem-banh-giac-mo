@@ -530,46 +530,48 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
 
   return (
     <div
-      className={`rounded-3xl p-4 sm:p-6 border-2 border-orange-400/65 space-y-6 transition-colors duration-200 relative overflow-hidden tbgm-permanent-white text-white shadow-2xl ${
+      className={`rounded-3xl p-4 sm:p-6 border-2 border-orange-400/75 space-y-6 transition-colors duration-200 relative overflow-hidden shadow-2xl tbgm-halloween-flat-text ${
         lightningFlash ? 'tbgm-halloween-lightning-bg' : 'tbgm-halloween-bg'
       }`}
     >
-      {/* Spooky Header Stats */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 bg-[#152a3c]/76 border border-orange-400/50">
+      {/* Spooky Header Stats — flat directly on outer Halloween frame, no nested box */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-orange-500/35">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-950/90 border border-orange-400/60 text-[11px] font-extrabold text-orange-200">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-950/88 border border-orange-400/65 text-[11px] font-extrabold tbgm-permanent-white text-orange-100">
             <Skull className="w-3.5 h-3.5" />
             <span>ĐÊM HALLOWEEN 31/10 · KINH DỊ &amp; MA MỊ</span>
           </div>
-          <h2 className="font-display font-bold text-xl text-white">
+          <h2 className="font-display font-bold text-xl">
             🎃 Xưởng Bí Ngô Nguyền Rủa &amp; Vạc Phù Thủy
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
-          <span className="px-3 py-1.5 rounded-full bg-[#0b1722]/90 border border-orange-400/45 text-orange-200">
+          <span className="px-3 py-1.5 rounded-full bg-white/65 border border-orange-500/50">
             🍬 Kẹo Ma Quái: {data.halloweenCandies}
           </span>
-          <span className="px-3 py-1.5 rounded-full bg-[#0b1722]/90 border border-purple-400/45 text-purple-200">
+          <span className="px-3 py-1.5 rounded-full bg-white/65 border border-purple-500/50">
             🧪 Độc dược: {data.halloweenBrewCount}
           </span>
-          <span className="px-3 py-1.5 rounded-full bg-[#0b1722]/90 border border-red-400/45 text-red-200">
+          <span className="px-3 py-1.5 rounded-full bg-white/65 border border-red-500/50">
             🎃 Bí ngô: {data.halloweenSavedPumpkins}
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* 1. Pumpkin Carver */}
-        <div className="lg:col-span-6 rounded-3xl p-5 bg-[#152a3c]/76 border border-orange-400/50 space-y-4">
-          <h3 className="font-display font-bold text-lg text-orange-300">
-            1. Khắc Đèn Bí Ngô Jack-o'-Lantern
+        {/* 1. Pumpkin Carver — open directly on Halloween wallpaper, zero nested boxes */}
+        <div className="lg:col-span-6 space-y-4">
+          <h3 className="font-display font-bold text-lg">
+            1. Khắc Đèn Bí Ngô Jack-o&apos;-Lantern
           </h3>
 
-          <div className="rounded-2xl bg-[#09040f] border border-orange-500/30 p-5 flex flex-col items-center justify-center relative">
+          <div className="py-3 flex flex-col items-center justify-center relative">
             <svg
               viewBox="0 0 200 180"
-              className="w-44 h-40"
-              style={{ filter: `drop-shadow(0 0 20px ${glow.glow})` }}
+              className="w-48 h-44"
+              style={{
+                filter: `drop-shadow(0 8px 16px rgba(15, 23, 42, 0.38)) drop-shadow(0 0 20px ${glow.glow})`,
+              }}
               aria-hidden="true"
             >
               {/* Stem */}
@@ -646,18 +648,18 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
             </svg>
           </div>
 
-          <div className="space-y-2 text-xs">
-            <div className="font-bold text-orange-200">Kiểu Mắt Ma Quái:</div>
+          <div className="space-y-2.5 text-xs">
+            <div className="font-extrabold">Kiểu Mắt Ma Quái:</div>
             <div className="grid grid-cols-2 gap-1.5">
               {HALLOWEEN_EYES.map((e) => (
                 <button
                   key={e.id}
                   type="button"
                   onClick={() => setEyeId(e.id)}
-                  className={`p-2 rounded-xl border font-bold cursor-pointer text-left ${
+                  className={`p-2 rounded-xl border font-extrabold cursor-pointer text-left transition-all ${
                     e.id === eyeId
-                      ? 'bg-orange-600/80 border-orange-300 text-white'
-                      : 'bg-black/60 border-orange-500/30 text-orange-100'
+                      ? 'bg-orange-600 border-orange-300 tbgm-permanent-white text-white shadow-sm'
+                      : 'bg-white/55 hover:bg-white/75 border-orange-500/45'
                   }`}
                 >
                   {e.emoji} {e.label}
@@ -665,17 +667,17 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
               ))}
             </div>
 
-            <div className="font-bold text-orange-200 pt-1">Nụ Cười Rùng Rợn:</div>
+            <div className="font-extrabold pt-1">Nụ Cười Rùng Rợn:</div>
             <div className="grid grid-cols-2 gap-1.5">
               {HALLOWEEN_MOUTHS.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => setMouthId(m.id)}
-                  className={`p-2 rounded-xl border font-bold cursor-pointer text-left ${
+                  className={`p-2 rounded-xl border font-extrabold cursor-pointer text-left transition-all ${
                     m.id === mouthId
-                      ? 'bg-purple-700/80 border-purple-300 text-white'
-                      : 'bg-black/60 border-purple-500/30 text-purple-100'
+                      ? 'bg-purple-700 border-purple-300 tbgm-permanent-white text-white shadow-sm'
+                      : 'bg-white/55 hover:bg-white/75 border-purple-500/45'
                   }`}
                 >
                   {m.emoji} {m.label}
@@ -683,21 +685,21 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
               ))}
             </div>
 
-            <div className="font-bold text-orange-200 pt-1">Ánh Nến Bên Trong:</div>
+            <div className="font-extrabold pt-1">Ánh Nến Bên Trong:</div>
             <div className="flex flex-wrap gap-1.5">
               {HALLOWEEN_GLOWS.map((g) => (
                 <button
                   key={g.id}
                   type="button"
                   onClick={() => setGlowId(g.id)}
-                  className={`px-2.5 py-1.5 rounded-full border font-bold cursor-pointer inline-flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1.5 rounded-full border font-extrabold cursor-pointer inline-flex items-center gap-1.5 transition-all ${
                     g.id === glowId
-                      ? 'bg-white/20 border-white text-white'
-                      : 'bg-black/60 border-white/20 text-white/80'
+                      ? 'bg-orange-600 border-orange-300 tbgm-permanent-white text-white shadow-sm'
+                      : 'bg-white/55 hover:bg-white/75 border-black/25'
                   }`}
                 >
                   <span
-                    className="w-2.5 h-2.5 rounded-full"
+                    className="w-2.5 h-2.5 rounded-full border border-black/20"
                     style={{ backgroundColor: g.hex }}
                   />
                   <span>{g.name}</span>
@@ -709,18 +711,18 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
           <button
             type="button"
             onClick={handleLightPumpkin}
-            className="w-full h-11 rounded-2xl bg-gradient-to-r from-orange-600 to-red-700 hover:from-orange-500 hover:to-red-600 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+            className="w-full h-11 rounded-2xl bg-gradient-to-r from-orange-600 to-red-700 hover:from-orange-500 hover:to-red-600 tbgm-permanent-white text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
           >
             <Flame className="w-4 h-4" />
             <span>Thắp Nến Đèn Bí Ngô Ma Quái</span>
           </button>
         </div>
 
-        {/* 2. Trick or Treat + Witch Cauldron */}
-        <div className="lg:col-span-6 space-y-5">
+        {/* 2. Trick or Treat + Witch Cauldron — open sections separated by clean dividers, zero nested boxes */}
+        <div className="lg:col-span-6 space-y-6">
           {/* Trick or Treat */}
-          <div className="rounded-3xl p-5 bg-[#152a3c]/76 border border-red-400/50 space-y-3">
-            <h3 className="font-display font-bold text-lg text-red-300">
+          <div className="pt-5 border-t border-orange-500/35 lg:pt-0 lg:border-t-0 space-y-3">
+            <h3 className="font-display font-bold text-lg">
               2. Gõ Cửa Cho Kẹo Hay Bị Ghẹo (Trick or Treat)
             </h3>
             <div className="grid grid-cols-2 gap-2">
@@ -729,34 +731,32 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
                   key={door.id}
                   type="button"
                   onClick={() => handleKnockDoor(door)}
-                  className="p-3 rounded-2xl border border-red-500/35 bg-red-950/50 hover:bg-red-900/65 text-left cursor-pointer transition-all space-y-1"
+                  className="p-3 rounded-2xl border border-red-500/45 bg-white/55 hover:bg-white/80 text-left cursor-pointer transition-all space-y-1"
                 >
                   <div className="text-xl">{door.emoji}</div>
-                  <div className="text-xs font-extrabold text-white">{door.name}</div>
-                  <div className="text-[10px] text-red-200/80">Chạm để gõ cửa...</div>
+                  <div className="text-xs font-extrabold">{door.name}</div>
+                  <div className="text-[10px] font-semibold opacity-80">Chạm để gõ cửa...</div>
                 </button>
               ))}
             </div>
 
             {doorOutcome && (
               <div
-                className={`p-3.5 rounded-2xl border text-xs space-y-1 ${
-                  doorOutcome.type === 'treat'
-                    ? 'bg-amber-950/75 border-amber-400/60 text-amber-100'
-                    : 'bg-purple-950/85 border-purple-400/60 text-purple-100'
+                className={`pl-3.5 py-2 border-l-4 text-xs space-y-1 ${
+                  doorOutcome.type === 'treat' ? 'border-amber-600' : 'border-purple-700'
                 }`}
               >
                 <div className="font-extrabold">
                   {doorOutcome.type === 'treat' ? '🍬 TREAT!' : '👻 TRICK!'} — {doorOutcome.doorName}
                 </div>
-                <p className="leading-relaxed">{doorOutcome.text}</p>
+                <p className="font-semibold leading-relaxed">{doorOutcome.text}</p>
               </div>
             )}
           </div>
 
           {/* Witch Cauldron */}
-          <div className="rounded-3xl p-5 bg-[#152a3c]/76 border border-purple-400/50 space-y-3">
-            <h3 className="font-display font-bold text-lg text-purple-300">
+          <div className="pt-5 border-t border-purple-500/35 space-y-3">
+            <h3 className="font-display font-bold text-lg">
               3. Vạc Thuốc Phù Thủy Nửa Đêm (Chọn tối đa 3 nguyên liệu)
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -767,10 +767,10 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
                     key={ing.id}
                     type="button"
                     onClick={() => toggleIngredient(ing.id)}
-                    className={`p-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                    className={`p-2 rounded-xl border text-xs font-extrabold cursor-pointer transition-all ${
                       active
-                        ? 'bg-purple-700/85 border-purple-300 text-white'
-                        : 'bg-black/60 border-purple-500/30 text-purple-200'
+                        ? 'bg-purple-700 border-purple-300 tbgm-permanent-white text-white shadow-sm'
+                        : 'bg-white/55 hover:bg-white/75 border-purple-500/45'
                     }`}
                   >
                     {ing.emoji} {ing.name}
@@ -782,7 +782,7 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
             <button
               type="button"
               onClick={handleBrewPotion}
-              className="w-full h-11 rounded-2xl bg-gradient-to-r from-purple-700 to-fuchsia-800 hover:from-purple-600 hover:to-fuchsia-700 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+              className="w-full h-11 rounded-2xl bg-gradient-to-r from-purple-700 to-fuchsia-800 hover:from-purple-600 hover:to-fuchsia-700 tbgm-permanent-white text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
             >
               <Sparkles className="w-4 h-4" />
               <span>Khuấy Vạc Phù Thủy ({selectedIngredients.length}/3)</span>
@@ -790,13 +790,13 @@ export const HalloweenSpookyView: React.FC<SweetViewProps> = ({
 
             {potionResult && (
               <div
-                className="p-3.5 rounded-2xl border border-white/25 space-y-1"
-                style={{ backgroundColor: `${potionResult.color}38` }}
+                className="pl-3.5 py-2 border-l-4 space-y-1"
+                style={{ borderColor: potionResult.color }}
               >
-                <div className="text-xs font-extrabold text-white">
+                <div className="text-xs font-extrabold">
                   🧪 {potionResult.name}
                 </div>
-                <p className="text-xs text-white/90">{potionResult.desc}</p>
+                <p className="text-xs font-semibold">{potionResult.desc}</p>
               </div>
             )}
           </div>

@@ -160,14 +160,10 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
   };
 
   const handleBrewDrink = (drink: MilkTeaDrink) => {
-    if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
-      pushToast(
-        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
-        'info'
-      );
-      return;
-    }
     if (dailyReset.hasDailyReset) {
+      if (dailyReset.remainingToday <= 0) {
+        dailyReset.resetNow();
+      }
       dailyReset.recordTurnUsed();
     }
     bakeryAudio.playChime(987.77);
@@ -191,7 +187,7 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
       minute: '2-digit',
     });
     setRecentLog((prev) => [
-      `${timeStr} · Pha chế "${drink.name}" → +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy & +${res.starTotal} Star`,
+      `${timeStr} · Pha chế "${drink.name}" → +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP`,
       ...prev.slice(0, 6),
     ]);
   };
@@ -670,7 +666,7 @@ export const MilkTeaShopView: React.FC<MilkTeaShopViewProps> = ({ location, onBa
 
                 <div className="pt-2 border-t border-[var(--tbgm-border)]/70 flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-mono-num text-[var(--tbgm-muted)] truncate">
-                    +350~500 Dream · +150~200 Candy &amp; Star
+                    +350~500 Dream · +150~200 Candy &amp; Star · ⚡ +350~400 EXP
                   </span>
                   <span className="font-bold text-[var(--tbgm-primary)] shrink-0">
                     Mở bước →

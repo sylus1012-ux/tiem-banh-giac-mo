@@ -5,12 +5,15 @@ import { SparkleBackground } from './components/SparkleBackground';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ToastContainer } from './components/ToastContainer';
+import { BakeryNewsFeedToast } from './components/BakeryNewsFeedToast';
 import {
   MagicOvenLoader,
   MagicOvenOverlay,
   runWithMagicOven,
 } from './components/MagicOvenLoader';
 import { HomePage } from './pages/HomePage';
+import { FloatingBubbles } from './components/FloatingBubbles';
+import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 import type { AppRoute } from './types';
 
 function lazyWithRetry<T extends React.ComponentType<{}>>(
@@ -112,9 +115,6 @@ const LuckyGiftShopModal = lazyWithRetry(() =>
 );
 const MagicWeatherOverlay = lazyWithRetry(() =>
   import('./components/MagicWeatherOverlay').then((m) => ({ default: m.MagicWeatherOverlay }))
-);
-const FloatingBubbles = lazyWithRetry(() =>
-  import('./components/FloatingBubbles').then((m) => ({ default: m.FloatingBubbles }))
 );
 const SparkleMagicOverlay = lazyWithRetry(() =>
   import('./components/SparkleMagicOverlay').then((m) => ({ default: m.SparkleMagicOverlay }))
@@ -288,6 +288,8 @@ const AppShell: React.FC = () => {
 
       <MagicOvenOverlay />
       <ToastContainer />
+      <BakeryNewsFeedToast />
+      <UpdateNotificationModal />
     </div>
   );
 };

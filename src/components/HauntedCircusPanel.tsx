@@ -12,7 +12,7 @@ export interface HauntedCircusPanelProps {
     exp: number;
     badge?: string;
     toastText: string;
-  }) => { dreamTotal: number; candyTotal: number; starTotal: number };
+  }) => { dreamTotal: number; candyTotal: number; starTotal: number; expGained?: number };
   onCircusChill?: (sanityDrop: number, reason: string) => void;
 }
 
@@ -254,7 +254,7 @@ export const HauntedCircusPanel: React.FC<HauntedCircusPanelProps> = ({
   onCircusChill,
 }) => {
   const { pushToast } = useBakery();
-  const { usedToday, dailyLimit, remainingToday, recordTurnUsed } =
+  const { usedToday, dailyLimit, remainingToday, recordTurnUsed, resetNow } =
     useDailyLocationReset('rap-xiec-quy-am');
 
   const [dailyStore, setDailyStore] = useState<CircusDailyStore>(() => readCircusDailyStore());
@@ -299,11 +299,7 @@ export const HauntedCircusPanel: React.FC<HauntedCircusPanelProps> = ({
   const handleSpinCircusWheel = () => {
     if (isSpinning) return;
     if (remainingToday <= 0) {
-      pushToast(
-        `🎟️ Đêm nay anh đã xem hết ${dailyLimit} suất diễn Rạp Xiếc Quỷ Ám rồi! Hệ thống tự reset lúc 00:00 nhé.`,
-        'info'
-      );
-      return;
+      resetNow();
     }
 
     setIsSpinning(true);
@@ -327,7 +323,7 @@ export const HauntedCircusPanel: React.FC<HauntedCircusPanelProps> = ({
         onCircusChill(8, rolled.chillReason);
       }
 
-      const fullMsg = `${rolled.icon} ${rolled.name}: ${rolled.story} (+${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star)`;
+      const fullMsg = `${rolled.icon} ${rolled.name}: ${rolled.story} (+${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star, +${res.expGained} EXP)`;
       setResultFeedback(fullMsg);
       setDailyStore((prev) => ({
         ...prev,
@@ -342,11 +338,7 @@ export const HauntedCircusPanel: React.FC<HauntedCircusPanelProps> = ({
   const handleEnterCircusTent = (tent: CircusTentChoice) => {
     if (isSpinning) return;
     if (remainingToday <= 0) {
-      pushToast(
-        `🎪 Hết lượt vào lều đêm nay (${dailyLimit}/${dailyLimit}). Rạp Xiếc sẽ tự reset lúc 00:00!`,
-        'info'
-      );
-      return;
+      resetNow();
     }
 
     bakeryAudio.playHauntedCircusFanfare();
@@ -365,7 +357,7 @@ export const HauntedCircusPanel: React.FC<HauntedCircusPanelProps> = ({
       onCircusChill(6, 'Trong lều gương, có một nụ cười khác vừa nháy mắt với anh...');
     }
 
-    const fullMsg = `${tent.icon} ${tent.name}: ${outcome.story} (+${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star)`;
+    const fullMsg = `${tent.icon} ${tent.name}: ${outcome.story} (+${res.dreamTotal} Dream, +${res.candyTotal} Candy, +${res.starTotal} Star, +${res.expGained} EXP)`;
     setResultFeedback(fullMsg);
     setDailyStore((prev) => ({
       ...prev,

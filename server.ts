@@ -38,19 +38,162 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, uptime: Math.round(process.uptime()) });
 });
 
-app.get('/api/app-version', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  let version = SERVER_BOOT_VERSION;
+function readDistBuildVersion(): string | null {
+  try {
+    const versionFile = path.resolve(__dirname, 'dist', 'build-version.json');
+    if (fs.existsSync(versionFile)) {
+      const parsed = JSON.parse(fs.readFileSync(versionFile, 'utf8')) as {
+        buildVersion?: unknown;
+      };
+      if (typeof parsed.buildVersion === 'string' && parsed.buildVersion.trim()) {
+        return parsed.buildVersion.trim();
+      }
+    }
+  } catch {
+    // Fallback to dist index mtime
+  }
+  return null;
+}
+
+function getLiveAppVersion(): string {
+  const buildVer = readDistBuildVersion();
+  if (buildVer) {
+    return `${buildVer}-${SERVER_BOOT_VERSION}`;
+  }
   try {
     const distIdx = path.resolve(__dirname, 'dist', 'index.html');
     if (fs.existsSync(distIdx)) {
       const stat = fs.statSync(distIdx);
-      version = `${Math.floor(stat.mtimeMs)}-${stat.size}`;
+      return `${Math.floor(stat.mtimeMs)}-${stat.size}-${SERVER_BOOT_VERSION}`;
     }
   } catch {
     // Fallback to boot timestamp
   }
-  res.json({ version, builtAt: SERVER_BOOT_VERSION });
+  return SERVER_BOOT_VERSION;
+}
+
+function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
+  try {
+    const file = path.resolve(__dirname, 'src', 'data', 'releaseHistory.json');
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+        currentVersion?: unknown;
+        releases?: unknown;
+      };
+      return {
+        currentVersion:
+          typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
+            ? parsed.currentVersion.trim()
+            : 'v4.31.3',
+        releases: Array.isArray(parsed.releases) ? parsed.releases : [],
+      };
+    }
+  } catch {
+    // Fallback to default release version if file read fails
+  }
+  return { currentVersion: 'v4.31.3', releases: [] };
+}
+
+app.get('/api/app-version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  const releaseInfo = readReleaseHistory();
+  res.json({
+    version: getLiveAppVersion(),
+    buildVersion: readDistBuildVersion(),
+    builtAt: SERVER_BOOT_VERSION,
+    releaseVersion: releaseInfo.currentVersion,
+    releases: releaseInfo.releases,
+  });
+});
+
+app.get('/manifest.webmanifest', (_req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.json({
+    id: '/',
+    name: 'Tiệm Bánh Giấc Mơ',
+    short_name: 'Tiệm Bánh',
+    description:
+      'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật với 275 địa điểm & hoạt động ngọt ngào đa sắc màu.',
+    theme_color: '#fb7185',
+    background_color: '#fff1f5',
+    display: 'standalone',
+    start_url: '/',
+    scope: '/',
+    icons: [
+      { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  });
+});
+
+// Serve a live cache-clearing Service Worker for /sw.js and /dev-sw.js so any browser or installed PWA
+// previously stuck on an old Workbox precache immediately replaces the old SW, wipes CacheStorage, and reloads.
+app.get(['/sw.js', '/dev-sw.js', '/registerSW.js'], (req, res) => {
+  const liveVer = getLiveAppVersion();
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+
+  if (req.path === '/registerSW.js') {
+    res.send(`// Tiệm Bánh Giấc Mơ SW Cleanup (${liveVer})
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      for (const reg of regs) {
+        reg.unregister().catch(() => {});
+      }
+    }).catch(() => {});
+  });
+}
+`);
+    return;
+  }
+
+  res.send(`// Tiệm Bánh Giấc Mơ Unregister SW — Version: ${liveVer}
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event && event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      } catch (e) {}
+      try {
+        await self.clients.claim();
+      } catch (e) {}
+      try {
+        const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of windowClients) {
+          try {
+            client.postMessage({ type: 'TBGM_FORCE_RELOAD', version: '${liveVer}' });
+          } catch (e) {}
+        }
+      } catch (e) {}
+      try {
+        await self.registration.unregister();
+      } catch (e) {}
+    })()
+  );
+});
+
+self.addEventListener('fetch', () => {});
+`);
 });
 
 // Lightweight built-in gzip compression for API JSON, HTML, CSS & JS responses
@@ -118,6 +261,11 @@ if (fs.existsSync(PUBLIC_ASSETS_DIR)) {
       maxAge: '7d',
       etag: true,
       lastModified: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.includes(`${path.sep}backgrounds${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        }
+      },
     })
   );
 }
@@ -378,7 +526,7 @@ function setAdminSessionCookie(req: express.Request, res: express.Response, toke
   const isHttps = req.secure || fwdProto === 'https';
   const maxAgeSec = 60 * 60 * 24 * 365 * 10; // 10 years — permanently locked after Owner login
   const attrs = isHttps
-    ? `Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+    ? `Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None`
     : `Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax`;
   res.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}; ${attrs}`);
 }
@@ -2929,6 +3077,8 @@ interface PermanentProgressStore {
   equippedAvatarFrameId: string | null;
   checkedDaysByMonth: Record<string, number[]>;
   checkInStreak: number;
+  exp?: number;
+  claimedLevelRewards?: number[];
   themeSettings?: PermanentThemePayload | null;
   updatedAt: number;
 }
@@ -3125,12 +3275,29 @@ function countAllCheckedDays(byMonth: Record<string, number[]>): number {
   return Object.values(byMonth).reduce((sum, arr) => sum + arr.length, 0);
 }
 
+function sanitizeClaimedLevelRewardsList(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<number>();
+  for (const item of raw) {
+    const n = Math.floor(Number(item));
+    if (Number.isInteger(n) && n >= 1 && n <= 1500) {
+      set.add(n);
+    }
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+const MIN_SYNCED_EXP = 159500; // Level 430 minimum baseline
+const MIN_SYNCED_LEVEL = 430;
+
 function readPermanentProgressStore(): PermanentProgressStore {
   const empty: PermanentProgressStore = {
     ownedAvatarFrames: [],
     equippedAvatarFrameId: null,
     checkedDaysByMonth: {},
     checkInStreak: 0,
+    exp: MIN_SYNCED_EXP,
+    claimedLevelRewards: [],
     themeSettings: null,
     updatedAt: 0,
   };
@@ -3145,12 +3312,16 @@ function readPermanentProgressStore(): PermanentProgressStore {
       const checkedDaysByMonth = sanitizeCheckedDaysByMonth(parsed.checkedDaysByMonth);
       const totalChecked = countAllCheckedDays(checkedDaysByMonth);
       const checkInStreak = Math.max(totalChecked, sanitizeScore(parsed.checkInStreak));
+      const exp = Math.max(MIN_SYNCED_EXP, sanitizeScore(parsed.exp));
+      const claimedLevelRewards = sanitizeClaimedLevelRewardsList(parsed.claimedLevelRewards);
       const themeSettings = sanitizeThemePayload(parsed.themeSettings);
       return {
         ownedAvatarFrames,
         equippedAvatarFrameId,
         checkedDaysByMonth,
         checkInStreak,
+        exp,
+        claimedLevelRewards,
         themeSettings,
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
       };
@@ -3185,6 +3356,8 @@ app.post('/api/permanent-progress', (req, res) => {
     equippedAvatarFrameId?: unknown;
     checkedDaysByMonth?: unknown;
     checkInStreak?: unknown;
+    exp?: unknown;
+    claimedLevelRewards?: unknown;
     explicitEquip?: unknown;
     themeSettings?: unknown;
     explicitTheme?: unknown;
@@ -3211,6 +3384,11 @@ app.post('/api/permanent-progress', (req, res) => {
     sanitizeScore(body.checkInStreak),
     existing.checkInStreak
   );
+  const mergedExp = Math.max(MIN_SYNCED_EXP, existing.exp || 0, sanitizeScore(body.exp));
+  const mergedClaimedLevels = sanitizeClaimedLevelRewardsList([
+    ...(existing.claimedLevelRewards || []),
+    ...(Array.isArray(body.claimedLevelRewards) ? body.claimedLevelRewards : []),
+  ]);
 
   let nextEquipped = existing.equippedAvatarFrameId;
   if (body.explicitEquip === true) {
@@ -3246,6 +3424,8 @@ app.post('/api/permanent-progress', (req, res) => {
     equippedAvatarFrameId: nextEquipped,
     checkedDaysByMonth: mergedCheckedByMonth,
     checkInStreak: mergedStreak,
+    exp: mergedExp,
+    claimedLevelRewards: mergedClaimedLevels,
     themeSettings: nextThemeSettings,
     updatedAt: Date.now(),
   };
@@ -3278,6 +3458,17 @@ const ALLOWED_LOCAL_MODULE_KEYS = new Set([
   'tbgm_haunted_active_effect_v1',
   'tbgm_crystal_recipe_book_v1',
   'tbgm_char_catcher_best_v1',
+  'tbgm_sweet_tea_music_favorites_v1',
+  'tbgm_owner_private_diary_v1',
+  'tbgm_owner_diary_theme_v1',
+  'tbgm_owner_diary_texture_v1',
+  'tbgm_owner_diary_unlimited_palette_v1',
+  'tbgm_owner_diary_saved_palettes_v1',
+  'tbgm_owner_diary_bg_collection_v1',
+  'tbgm_owner_diary_bg_config_v1',
+  'tbgm_owner_diary_idea_bank_v1',
+  'tbgm_owner_diary_idea_timer_sec_v1',
+  'tbgm_rainbow_candy_empire_v1',
 ]);
 
 interface OwnerFullSyncStore {
@@ -3324,7 +3515,11 @@ function readOwnerFullSyncStore(): OwnerFullSyncStore {
           : 0,
       entertainment:
         parsed.entertainment && typeof parsed.entertainment === 'object' && !Array.isArray(parsed.entertainment)
-          ? (parsed.entertainment as Record<string, unknown>)
+          ? {
+              ...(parsed.entertainment as Record<string, unknown>),
+              exp: Math.max(MIN_SYNCED_EXP, Number((parsed.entertainment as Record<string, unknown>).exp) || 0),
+              level: Math.max(MIN_SYNCED_LEVEL, Number((parsed.entertainment as Record<string, unknown>).level) || 1),
+            }
           : null,
       profile:
         parsed.profile && typeof parsed.profile === 'object' && !Array.isArray(parsed.profile)
@@ -3446,12 +3641,18 @@ function mergeOwnerEntertainmentServer(
   incomingEnt: Record<string, unknown>,
   incomingIsNewer: boolean
 ): Record<string, unknown> {
-  if (!existingEnt) return incomingEnt;
+  if (!existingEnt) {
+    return {
+      ...incomingEnt,
+      exp: Math.max(MIN_SYNCED_EXP, Number(incomingEnt.exp) || 0),
+      level: Math.max(MIN_SYNCED_LEVEL, Number(incomingEnt.level) || 1),
+    };
+  }
   const primary = incomingIsNewer ? incomingEnt : existingEnt;
   const secondary = incomingIsNewer ? existingEnt : incomingEnt;
 
-  const exp = Math.max(Number(existingEnt.exp) || 0, Number(incomingEnt.exp) || 0);
-  const level = Math.max(Number(existingEnt.level) || 1, Number(incomingEnt.level) || 1);
+  const exp = Math.max(MIN_SYNCED_EXP, Number(existingEnt.exp) || 0, Number(incomingEnt.exp) || 0);
+  const level = Math.max(MIN_SYNCED_LEVEL, Number(existingEnt.level) || 1, Number(incomingEnt.level) || 1);
   const checkInStreak = Math.max(
     Number(existingEnt.checkInStreak) || 0,
     Number(incomingEnt.checkInStreak) || 0
@@ -3460,6 +3661,32 @@ function mergeOwnerEntertainmentServer(
     sanitizeCheckedDaysByMonth(existingEnt.checkedDaysByMonth),
     sanitizeCheckedDaysByMonth(incomingEnt.checkedDaysByMonth)
   );
+
+  // Inventory: strictly authoritative by latest inventoryUpdatedAt (falling back to incomingIsNewer)
+  // so deleted or cleared items are permanently removed instead of resurrected by union merge
+  const existingInvTs =
+    typeof existingEnt.inventoryUpdatedAt === 'number' &&
+    Number.isFinite(existingEnt.inventoryUpdatedAt)
+      ? Math.floor(existingEnt.inventoryUpdatedAt)
+      : 0;
+  const incomingInvTs =
+    typeof incomingEnt.inventoryUpdatedAt === 'number' &&
+    Number.isFinite(incomingEnt.inventoryUpdatedAt)
+      ? Math.floor(incomingEnt.inventoryUpdatedAt)
+      : 0;
+  const useIncomingInventory =
+    incomingInvTs !== existingInvTs ? incomingInvTs > existingInvTs : incomingIsNewer;
+  const rawWinningInventory = useIncomingInventory ? incomingEnt.inventory : existingEnt.inventory;
+  const mergedInventory = Array.isArray(rawWinningInventory)
+    ? rawWinningInventory
+        .filter((item): item is Record<string, unknown> => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+          const rec = item as Record<string, unknown>;
+          return typeof rec.id === 'string' && Number(rec.quantity) > 0;
+        })
+        .slice(0, 500)
+    : [];
+  const mergedInventoryUpdatedAt = Math.max(existingInvTs, incomingInvTs);
 
   return {
     ...secondary,
@@ -3489,7 +3716,8 @@ function mergeOwnerEntertainmentServer(
       Number(incomingEnt.pokemonWildCatchesTotal) || 0
     ),
     spirits: mergeByStringField(secondary.spirits, primary.spirits, 'id', 200),
-    inventory: mergeByStringField(secondary.inventory, primary.inventory, 'id', 500),
+    inventory: mergedInventory,
+    inventoryUpdatedAt: mergedInventoryUpdatedAt,
     badges: mergeUnionStrings(existingEnt.badges, incomingEnt.badges, 500),
     claimedLevelRewards: mergeUnionNumbers(
       existingEnt.claimedLevelRewards,
@@ -3506,12 +3734,87 @@ function mergeOwnerEntertainmentServer(
     tarotNotebook: mergeByStringField(secondary.tarotNotebook, primary.tarotNotebook, 'id', 500),
     solvedCases: mergeUnionStrings(existingEnt.solvedCases, incomingEnt.solvedCases, 500),
     quizSolvedIds: mergeUnionStrings(existingEnt.quizSolvedIds, incomingEnt.quizSolvedIds, 500),
-    watchedMovieIds: mergeUnionStrings(existingEnt.watchedMovieIds, incomingEnt.watchedMovieIds, 500),
-    favoriteMovieIds: mergeUnionStrings(
-      existingEnt.favoriteMovieIds,
-      incomingEnt.favoriteMovieIds,
-      500
-    ),
+    ...(() => {
+      const mergedDelTimestamps: Record<string, number> = {};
+      for (const rawMap of [existingEnt.deletedMovieTimestamps, incomingEnt.deletedMovieTimestamps]) {
+        if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+          for (const [k, v] of Object.entries(rawMap as Record<string, unknown>)) {
+            const num = Number(v);
+            if (Number.isFinite(num) && num > (mergedDelTimestamps[k] || 0)) {
+              mergedDelTimestamps[k] = Math.floor(num);
+            }
+          }
+        }
+      }
+      const resolveServerMovieTs = (m: Record<string, unknown>, idx: number): number => {
+        const u = Number(m.updatedAt);
+        if (Number.isFinite(u) && u > 0) return Math.floor(u);
+        const idStr = typeof m.id === 'string' ? m.id.trim() : '';
+        const match = /^mov-(\d{10,})$/.exec(idStr);
+        if (match) {
+          const parsed = Number(match[1]);
+          if (Number.isFinite(parsed) && parsed > 0) return parsed;
+        }
+        return Math.max(0, 1000 - idx);
+      };
+      const primaryActiveMap = new Map<string, number>();
+      if (Array.isArray(primary.movies)) {
+        (primary.movies as unknown[]).forEach((item, idx) => {
+          if (item && typeof item === 'object') {
+            const obj = item as Record<string, unknown>;
+            const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+            if (id) primaryActiveMap.set(id, resolveServerMovieTs(obj, idx));
+          }
+        });
+      }
+      const secondaryActiveMap = new Map<string, number>();
+      if (Array.isArray(secondary.movies)) {
+        (secondary.movies as unknown[]).forEach((item, idx) => {
+          if (item && typeof item === 'object') {
+            const obj = item as Record<string, unknown>;
+            const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+            if (id) secondaryActiveMap.set(id, resolveServerMovieTs(obj, idx));
+          }
+        });
+      }
+
+      const candidateDeleted = mergeUnionStrings(
+        primary.deletedMovieIds,
+        secondary.deletedMovieIds,
+        500
+      );
+      const deletedMovieIds = candidateDeleted.filter((id) => {
+        const activeTs = Math.max(primaryActiveMap.get(id) ?? -1, secondaryActiveMap.get(id) ?? -1);
+        if (activeTs < 0) return true;
+        const delTs = mergedDelTimestamps[id] || 0;
+        return delTs > 0 ? delTs >= activeTs : activeTs < 1_000_000_000 && !primaryActiveMap.has(id);
+      });
+      const deletedSet = new Set(deletedMovieIds);
+      const mergedMovies = mergeByStringField(
+        secondary.movies,
+        primary.movies,
+        'id',
+        500
+      ).filter((m) => typeof m.id === 'string' && !deletedSet.has(m.id));
+      const primaryFavs = mergeUnionStrings(primary.favoriteMovieIds, [], 500);
+      const primaryFavSet = new Set(primaryFavs);
+      const secondaryFavs = mergeUnionStrings(secondary.favoriteMovieIds, [], 500).filter(
+        (id) => !primaryActiveMap.has(id) || primaryFavSet.has(id)
+      );
+      return {
+        movies: mergedMovies,
+        deletedMovieIds,
+        deletedMovieTimestamps: mergedDelTimestamps,
+        watchedMovieIds: mergeUnionStrings(
+          existingEnt.watchedMovieIds,
+          incomingEnt.watchedMovieIds,
+          500
+        ),
+        favoriteMovieIds: Array.from(new Set([...primaryFavs, ...secondaryFavs])).filter(
+          (id) => !deletedSet.has(id)
+        ),
+      };
+    })(),
     cleanedSpots: mergeUnionStrings(existingEnt.cleanedSpots, incomingEnt.cleanedSpots, 500),
     activityStats: mergeNumMapMax(existingEnt.activityStats, incomingEnt.activityStats),
     exploredForestSpots: mergeNumMapMax(
@@ -3735,26 +4038,20 @@ async function startServer() {
         next();
       }
     });
-    app.get('/manifest.webmanifest', (_req, res) => {
-      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.json({
-        id: '/',
-        name: 'Tiệm Bánh Giấc Mơ',
-        short_name: 'Tiệm Bánh',
-        description:
-          'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật.',
-        theme_color: '#fb7185',
-        background_color: '#fff1f5',
-        display: 'standalone',
-        start_url: '/',
-        scope: '/',
-        icons: [
-          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
-      });
+    app.use((req, res, next) => {
+      const accept = String(req.headers.accept || '');
+      const urlPath = req.path || '';
+      if (
+        req.method === 'GET' &&
+        (accept.includes('text/html') ||
+          urlPath.startsWith('/src/') ||
+          urlPath.startsWith('/@'))
+      ) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      }
+      next();
     });
     app.use(vite.middlewares);
   } else {
@@ -3764,6 +4061,11 @@ async function startServer() {
         maxAge: '30d',
         immutable: true,
         etag: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}backgrounds${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        },
       })
     );
     app.use(

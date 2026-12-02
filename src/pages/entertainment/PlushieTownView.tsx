@@ -359,10 +359,12 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
       },
     }));
 
-    pushToast(
-      `Đã lưu ghi chú kỷ niệm của ${resident.emoji} ${resident.name} vào Nhật Ký Kẹo Bông! 📎💗`,
-      'sparkle'
-    );
+    rewardActivity({
+      locationId: location.id,
+      coins: 420,
+      exp: 375,
+      toastText: `Đã lưu ghi chú kỷ niệm của ${resident.emoji} ${resident.name} vào Nhật Ký Kẹo Bông! 📎💗`,
+    });
   };
 
   const handleUnlockAll150ToNotebook = () => {
@@ -387,10 +389,13 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
       plushieNotebook: fullMap,
     }));
 
-    pushToast(
-      'Đã kết bạn & ghi danh trọn bộ 150/150 Cư Dân Gấu Bông vào Nhật Ký Kẹo Bông! 🧸📎💗✨',
-      'sparkle'
-    );
+    rewardActivity({
+      locationId: location.id,
+      coins: 480,
+      exp: 390,
+      toastText:
+        'Đã kết bạn & ghi danh trọn bộ 150/150 Cư Dân Gấu Bông vào Nhật Ký Kẹo Bông! 🧸📎💗✨',
+    });
   };
 
   // Run activity inside one of the 16 Plushie Town locations
@@ -484,7 +489,7 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
         minute: '2-digit',
       })} · [${subLoc.name}] "${activityName}" → +${res.dreamTotal} Dream 🍬, +${
         res.candyTotal
-      } Candy, +${res.starTotal} Star${
+      } Candy, +${res.starTotal} Star & +${res.expGained} EXP${
         metResident ? ` & kết bạn ${metResident.emoji} ${metResident.name}` : ''
       }`,
       ...prev.slice(0, 6),
@@ -883,6 +888,9 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
                       <span>+150~200 Star</span>
                       <StarIcon size="xs" />
                     </span>
+                    <span className="text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 font-mono-num">
+                      <span>⚡ +350~400 EXP</span>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -914,6 +922,9 @@ export const PlushieTownView: React.FC<PlushieTownViewProps> = ({
                           <span className="tbgm-permanent-black inline-flex items-center gap-1">
                             <span>+150~200</span>
                             <StarIcon size="xs" />
+                          </span>
+                          <span className="text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+                            <span>⚡ +350~400 EXP</span>
                           </span>
                         </div>
                       </div>

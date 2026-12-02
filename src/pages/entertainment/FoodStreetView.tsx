@@ -29,6 +29,7 @@ import {
 import { getFullShopMenu } from '../../data/foodStreetFullMenus';
 import type { CandyTier, EntertainmentState, KonpeitoTier, StarTier } from '../../types';
 import { bakeryAudio } from '../../utils/helpers';
+import { rollFeatureGrindExp } from '../../utils/levelSystem';
 import {
   CANDY_TIERS,
   CandyIcon,
@@ -449,52 +450,55 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
           ? prev.exploredSpotIds
           : [...prev.exploredSpotIds, tile.id],
       }));
-      const res = rewardActivity({
-        locationId: location.id,
-        coins: 410,
-        exp: 24,
-        toastText: `Đã ghé không gian "${tile.label}" tại ${shop.name}!`,
-      });
-      bakeryAudio.playChime();
-      triggerTileBurst(tile.id, tile.emoji, res.dreamTotal, res.candyTotal, res.starTotal);
-      setRecentBanner(
-        `Đã check-in ${tile.emoji} ${tile.label} tại ${shop.name} · +${res.dreamTotal} Dream · +${res.candyTotal} Candy · +${res.starTotal} Star`
-      );
     }
+    const res = rewardActivity({
+      locationId: location.id,
+      coins: 410,
+      exp: 375,
+      toastText: `Đã ghé không gian "${tile.label}" tại ${shop.name}!`,
+    });
+    bakeryAudio.playChime();
+    triggerTileBurst(tile.id, tile.emoji, res.dreamTotal, res.candyTotal, res.starTotal);
+    setRecentBanner(
+      `Đã check-in ${tile.emoji} ${tile.label} tại ${shop.name} · +${res.dreamTotal} Dream · +${res.candyTotal} Candy · +${res.starTotal} Star · +${res.expGained} EXP`
+    );
   };
 
   const handleVisitAllTilesInShop = (shop: FoodStreetShop, tiles: ShopMapTile[]) => {
     const unvisited = tiles.filter((t) => !progress.exploredSpotIds.includes(t.id));
-    if (unvisited.length === 0) {
-      pushToast(`Anh đã check-in đủ cả ${tiles.length} ô map của ${shop.name} rồi! ✨`, 'info');
-      return;
-    }
 
-    setProgress((prev) => {
-      const merged = new Set(prev.exploredSpotIds);
-      unvisited.forEach((t) => merged.add(t.id));
-      return {
-        ...prev,
-        visitedShopIds: prev.visitedShopIds.includes(shop.id)
-          ? prev.visitedShopIds
-          : [...prev.visitedShopIds, shop.id],
-        exploredSpotIds: Array.from(merged),
-      };
-    });
+    if (unvisited.length > 0) {
+      setProgress((prev) => {
+        const merged = new Set(prev.exploredSpotIds);
+        unvisited.forEach((t) => merged.add(t.id));
+        return {
+          ...prev,
+          visitedShopIds: prev.visitedShopIds.includes(shop.id)
+            ? prev.visitedShopIds
+            : [...prev.visitedShopIds, shop.id],
+          exploredSpotIds: Array.from(merged),
+        };
+      });
+    }
 
     const res = rewardActivity({
       locationId: location.id,
-      coins: Math.min(500, 390 + unvisited.length * 18),
-      exp: 28 + unvisited.length * 5,
-      toastText: `Đã check-in nhanh ${unvisited.length} ô map tại ${shop.name}!`,
+      coins: Math.min(500, 390 + Math.max(1, unvisited.length) * 18),
+      exp: 385,
+      toastText:
+        unvisited.length > 0
+          ? `Đã check-in nhanh ${unvisited.length} ô map tại ${shop.name}!`
+          : `Đã tuần tra lại toàn bộ ${tiles.length} ô map tại ${shop.name}!`,
     });
     bakeryAudio.playChime();
-    unvisited.forEach((t) => {
+    (unvisited.length > 0 ? unvisited : tiles).forEach((t) => {
       triggerTileBurst(t.id, t.emoji, res.dreamTotal, res.candyTotal, res.starTotal);
     });
-    setSelectedTileId(unvisited[0].id);
+    if (unvisited[0]) {
+      setSelectedTileId(unvisited[0].id);
+    }
     setRecentBanner(
-      `Check-in nhanh ${unvisited.length} ô map tại ${shop.name} · +${res.dreamTotal} Dream · +${res.candyTotal} Candy · +${res.starTotal} Star`
+      `Check-in nhanh tại ${shop.name} · +${res.dreamTotal} Dream · +${res.candyTotal} Candy · +${res.starTotal} Star · +${res.expGained} EXP`
     );
   };
 
@@ -510,6 +514,7 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
 
     const firstTime = !progress.tastedDishIds.includes(item.id);
     const invId = `foodstreet-${item.id}`;
+    const gainedExp = rollFeatureGrindExp();
 
     updateEntertainment((prev) => {
       const deducted = deductCurrencyPool(prev, payCurrency, payInfo.cost);
@@ -534,7 +539,7 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
 
       return {
         ...deducted,
-        exp: (deducted.exp || 0) + (firstTime ? 30 : 18),
+        exp: (deducted.exp || 0) + gainedExp,
         inventory: nextInventory,
       };
     });
@@ -550,7 +555,7 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
     }
 
     bakeryAudio.playChime();
-    const summaryText = `Đã mua & thưởng thức ${item.emoji} ${item.name} bằng ${payInfo.cost.toLocaleString('vi-VN')} ${payInfo.unitLabel} · +${firstTime ? 30 : 18} EXP`;
+    const summaryText = `Đã mua & thưởng thức ${item.emoji} ${item.name} bằng ${payInfo.cost.toLocaleString('vi-VN')} ${payInfo.unitLabel} · +${gainedExp} EXP`;
     setRecentBanner(summaryText);
     pushToast(summaryText, 'sparkle');
   };
@@ -588,6 +593,8 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
       return;
     }
 
+    const gainedExp = rollFeatureGrindExp();
+
     updateEntertainment((prev) => {
       const deducted = deductCurrencyPool(prev, payCurrency, totalCost);
       let nextInventory = [...deducted.inventory];
@@ -613,7 +620,7 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
 
       return {
         ...deducted,
-        exp: (deducted.exp || 0) + Math.min(120, 25 + totalCount * 12),
+        exp: (deducted.exp || 0) + gainedExp,
         inventory: nextInventory,
       };
     });
@@ -632,7 +639,7 @@ export const FoodStreetView: React.FC<FoodStreetViewProps> = ({ location, Header
 
     bakeryAudio.playChime();
     setTrayQuantities({});
-    const msg = `Đã thanh toán khay ${totalCount} món tại ${shop.name} bằng ${totalCost.toLocaleString('vi-VN')} ${curr.unitLabel}!`;
+    const msg = `Đã thanh toán khay ${totalCount} món tại ${shop.name} bằng ${totalCost.toLocaleString('vi-VN')} ${curr.unitLabel} · +${gainedExp} EXP!`;
     setRecentBanner(msg);
     pushToast(msg, 'sparkle');
   };

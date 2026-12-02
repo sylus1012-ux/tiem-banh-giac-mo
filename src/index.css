@@ -57,6 +57,12 @@ select {
   font-family: var(--tbgm-font-body);
 }
 
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
 h1,
 h2,
 h3,
@@ -218,9 +224,12 @@ h4,
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
-  background-size: cover;
-  background-position: center;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.22)),
+    url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
+  background-size: 100% 100%, 100% auto;
+  background-position: top center;
+  background-repeat: no-repeat, repeat-y;
+  image-rendering: -webkit-optimize-contrast;
 }
 
 .tbgm-halloween-lightning-bg::before,
@@ -230,10 +239,12 @@ h4,
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(88, 28, 135, 0.24), rgba(20, 35, 52, 0.30)),
+  background-image: linear-gradient(rgba(250, 232, 255, 0.34), rgba(254, 243, 199, 0.30)),
     url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
-  background-size: cover;
-  background-position: center;
+  background-size: 100% 100%, 100% auto;
+  background-position: top center;
+  background-repeat: no-repeat, repeat-y;
+  image-rendering: -webkit-optimize-contrast;
 }
 
 .tbgm-halloween-overlay-bg::before,
@@ -247,6 +258,117 @@ h4,
     url('/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg');
   background-size: cover;
   background-position: center;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+.tbgm-halloween-flat-text,
+.dark .tbgm-halloween-flat-text,
+.tbgm-halloween-flat-text *:not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-orange-600"]):not([class*="bg-orange-600"] *):not([class*="bg-purple-700"]):not([class*="bg-purple-700"] *):not([class*="bg-orange-950"]):not([class*="bg-orange-950"] *),
+.dark .tbgm-halloween-flat-text *:not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-orange-600"]):not([class*="bg-orange-600"] *):not([class*="bg-purple-700"]):not([class*="bg-purple-700"] *):not([class*="bg-orange-950"]):not([class*="bg-orange-950"] *) {
+  color: #000000 !important;
+  text-shadow: 0 1px 2px #ffffff, 0 0 7px rgba(255, 255, 255, 0.96), 0 0 12px rgba(255, 255, 255, 0.86);
+}
+
+/* Đế Quốc Kẹo Cầu Vồng — ảnh nền lâu đài kẹo cầu vồng sáng rõ, chữ đen dễ nhìn */
+.tbgm-rainbow-empire-card,
+.dark .tbgm-rainbow-empire-card,
+.tbgm-rainbow-empire-scope .bakery-card,
+.dark .tbgm-rainbow-empire-scope .bakery-card {
+  position: relative;
+  overflow: hidden;
+  background-color: #fff7fb !important;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.24), rgba(255, 252, 254, 0.32)),
+    url('/assets/backgrounds/rainbow-candy-empire-bg.jpg') !important;
+  background-size: cover !important;
+  background-position: center !important;
+  border-color: rgba(244, 114, 182, 0.55);
+  color: #000000 !important;
+}
+
+.tbgm-rainbow-empire-card,
+.dark .tbgm-rainbow-empire-card,
+.tbgm-rainbow-empire-scope .bakery-card,
+.dark .tbgm-rainbow-empire-scope .bakery-card,
+.tbgm-rainbow-empire-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.dark .tbgm-rainbow-empire-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.tbgm-rainbow-empire-scope .bakery-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-indigo-9"]):not([class*="bg-indigo-9"] *):not([class*="bg-slate-9"]):not([class*="bg-slate-9"] *),
+.dark .tbgm-rainbow-empire-scope .bakery-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-indigo-9"]):not([class*="bg-indigo-9"] *):not([class*="bg-slate-9"]):not([class*="bg-slate-9"] *) {
+  color: #000000 !important;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.94), 0 0 8px rgba(255, 255, 255, 0.78);
+}
+
+.tbgm-rainbow-empire-scope .bakery-card .bakery-btn-primary,
+.tbgm-rainbow-empire-scope .bakery-card .bakery-btn-primary *,
+.dark .tbgm-rainbow-empire-scope .bakery-card .bakery-btn-primary,
+.dark .tbgm-rainbow-empire-scope .bakery-card .bakery-btn-primary * {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+.tbgm-rainbow-empire-scope input::placeholder,
+.tbgm-rainbow-empire-scope textarea::placeholder,
+.dark .tbgm-rainbow-empire-scope input::placeholder,
+.dark .tbgm-rainbow-empire-scope textarea::placeholder {
+  color: rgba(0, 0, 0, 0.62) !important;
+  opacity: 1 !important;
+}
+
+/* Nhật Ký Kẹo Ngọt — Ảnh số 1 (Sweet Spot MAX HD) cho giao diện chính bên ngoài & độ nét tối đa cho toàn bộ mục bên trong */
+.tbgm-sweet-diary-card,
+.dark .tbgm-sweet-diary-card {
+  position: relative;
+  overflow: hidden;
+  background-color: #fff6f9;
+  background-image: linear-gradient(rgba(255, 250, 252, 0.08), rgba(255, 245, 250, 0.14)),
+    url('/assets/backgrounds/diary-outer-sweet-spot-hd.webp');
+  background-size: cover;
+  background-position: center;
+  image-rendering: -webkit-optimize-contrast;
+  color: #000000 !important;
+}
+
+.tbgm-sweet-diary-inner-card,
+.dark .tbgm-sweet-diary-inner-card {
+  position: relative;
+  overflow: hidden;
+  image-rendering: -webkit-optimize-contrast;
+  color: #000000 !important;
+}
+
+.tbgm-sweet-diary-card,
+.dark .tbgm-sweet-diary-card,
+.tbgm-sweet-diary-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *),
+.dark .tbgm-sweet-diary-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *),
+.tbgm-sweet-diary-inner-card,
+.dark .tbgm-sweet-diary-inner-card,
+.tbgm-sweet-diary-inner-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *),
+.dark .tbgm-sweet-diary-inner-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *) {
+  color: #000000 !important;
+  text-shadow: 0 1px 2px #ffffff, 0 0 6px rgba(255, 255, 255, 0.96), 0 0 12px rgba(255, 255, 255, 0.88);
+}
+
+.tbgm-sweet-diary-card .bakery-btn-primary,
+.tbgm-sweet-diary-card .bakery-btn-primary *,
+.dark .tbgm-sweet-diary-card .bakery-btn-primary,
+.dark .tbgm-sweet-diary-card .bakery-btn-primary *,
+.tbgm-sweet-diary-inner-card .bakery-btn-primary,
+.tbgm-sweet-diary-inner-card .bakery-btn-primary *,
+.dark .tbgm-sweet-diary-inner-card .bakery-btn-primary,
+.dark .tbgm-sweet-diary-inner-card .bakery-btn-primary * {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+/* Rừng Nấm Pha Lê Cầu Vồng — thẻ đơn không lồng khung nhỏ bên trong */
+.tbgm-rainbow-mushroom-single-card,
+.dark .tbgm-rainbow-mushroom-single-card {
+  position: relative;
+  overflow: hidden;
+  background-color: #120407 !important;
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36) 0%, rgba(69, 10, 10, 0.34) 50%, rgba(0, 0, 0, 0.62) 100%),
+    url('/assets/backgrounds/rung-nam-crimson-bg.webp') !important;
+  background-size: cover !important;
+  background-position: center !important;
 }
 
 /* Góc Kinh Dị / Trinh Thám — ảnh nền thẻ bên ngoài sảnh Góc Giải Trí */
@@ -1823,6 +1945,8 @@ h4,
 
 .tbgm-perf-section {
   contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
 }
 
 .tbgm-sweet-dust-card {
@@ -2578,6 +2702,42 @@ h4,
   animation: tbgm-poke-sweet-burst 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
+
+@keyframes tbgm-news-bounce {
+  0% {
+    transform: translate3d(0, 48px, 0) scale(0.85);
+    opacity: 0;
+  }
+  60% {
+    transform: translate3d(0, -8px, 0) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-news-progress {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-tbgm-news-bounce {
+  animation: tbgm-news-bounce 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tbgm-news-progress {
+  transform-origin: left center;
+  animation: tbgm-news-progress 3s linear forwards;
+  will-change: transform;
+}
+
 
 
 

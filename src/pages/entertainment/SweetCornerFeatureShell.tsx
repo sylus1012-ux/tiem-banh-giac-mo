@@ -233,14 +233,10 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
 
   const handleReward = useCallback(
     (coins: number, exp: number, toastText?: string) => {
-      if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
-        pushToast(
-          `🌙 Bạn đã nhận đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt thưởng hôm nay tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
-          'info'
-        );
-        return;
-      }
       if (dailyReset.hasDailyReset) {
+        if (dailyReset.remainingToday <= 0) {
+          dailyReset.resetNow();
+        }
         dailyReset.recordTurnUsed();
       }
       rewardActivity({
@@ -250,7 +246,7 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         toastText,
       });
     },
-    [dailyReset, location.id, location.name, pushToast, rewardActivity]
+    [dailyReset, location.id, rewardActivity]
   );
 
   const viewProps = {
@@ -385,17 +381,20 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
   };
 
   const isHalloweenSpooky = location.id === 'dem-halloween-ma-quai';
+  const isSweetDiary = location.id === 'nhat-ky-chu-tiem';
 
   return (
-    <div className="space-y-5 pb-20">
+    <div className={`space-y-5 pb-20 ${isSweetDiary ? 'tbgm-sweet-diary-scope' : ''}`}>
       <section
         className={`rounded-3xl p-5 sm:p-6 space-y-4 border-2 ${
           isHalloweenSpooky
             ? 'tbgm-halloween-overlay-bg border-orange-400/80 shadow-xl'
-            : 'bakery-card border-[var(--tbgm-border)]'
+            : isSweetDiary
+              ? 'tbgm-sweet-diary-card border-purple-300/85 shadow-lg'
+              : 'bakery-card border-[var(--tbgm-border)]'
         }`}
         style={
-          isHalloweenSpooky
+          isHalloweenSpooky || isSweetDiary
             ? undefined
             : {
                 background: `linear-gradient(135deg, ${location.accentColor}44 0%, rgba(255,255,255,0.88) 100%)`,
@@ -409,7 +408,9 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               isHalloweenSpooky
                 ? 'border-orange-400/70 bg-white/85 text-black tbgm-permanent-black hover:bg-white'
-                : 'border-[var(--tbgm-border)] bg-white/90 text-[var(--tbgm-text)] hover:border-rose-300 hover:text-[var(--tbgm-primary)]'
+                : isSweetDiary
+                  ? 'border-purple-300/80 bg-white/88 text-black tbgm-permanent-black hover:bg-white'
+                  : 'border-[var(--tbgm-border)] bg-white/90 text-[var(--tbgm-text)] hover:border-rose-300 hover:text-[var(--tbgm-primary)]'
             }`}
           >
             <ArrowLeft className="w-4 h-4" />
@@ -420,7 +421,9 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
             className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border whitespace-nowrap shrink-0 ${
               isHalloweenSpooky
                 ? 'text-black tbgm-permanent-black bg-white/85 border-orange-400/70'
-                : 'text-[var(--tbgm-primary)] bg-white/80 border-rose-200/80'
+                : isSweetDiary
+                  ? 'text-black tbgm-permanent-black bg-white/88 border-purple-300/80'
+                  : 'text-[var(--tbgm-primary)] bg-white/80 border-rose-200/80'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -435,25 +438,39 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
           >
             {location.emoji}
           </div>
-          <div className={`min-w-0 space-y-1 ${isHalloweenSpooky ? 'tbgm-img-text-black text-black' : ''}`}>
+          <div className={`min-w-0 space-y-1 ${isHalloweenSpooky || isSweetDiary ? 'tbgm-img-text-black text-black' : ''}`}>
             <h1
               className={`text-xl sm:text-2xl font-bold leading-tight ${
-                isHalloweenSpooky ? 'text-black' : 'text-[var(--tbgm-text)]'
+                isHalloweenSpooky || isSweetDiary ? 'text-black' : 'text-[var(--tbgm-text)]'
               }`}
             >
               {location.name}
             </h1>
             <p
               className={`text-sm leading-relaxed ${
-                isHalloweenSpooky ? 'text-black font-semibold' : 'text-[var(--tbgm-muted)]'
+                isHalloweenSpooky || isSweetDiary ? 'text-black font-semibold' : 'text-[var(--tbgm-muted)]'
               }`}
             >
               {location.description}
             </p>
-            <div className="pt-1 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/95 text-amber-950 border border-amber-300/90">
+            <div className="pt-1.5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/95 text-amber-950 border border-amber-300/90">
                 ⚡ Cày Level: +350 ~ +400 EXP / lượt hoạt động
               </span>
+              <button
+                type="button"
+                onClick={() =>
+                  handleReward(
+                    420,
+                    location.baseExp,
+                    `⚡ Cày EXP nhanh tại ${location.emoji} ${location.name}!`
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bakery-btn-primary shadow-xs cursor-pointer hover:scale-[1.02] transition-all"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>⚡ Cày EXP Nhanh (+350~400 EXP)</span>
+              </button>
             </div>
           </div>
         </div>

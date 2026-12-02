@@ -17,6 +17,7 @@ import {
   Check,
 } from 'lucide-react';
 import { bakeryAudio } from '../../utils/helpers';
+import { LOCAL_MODULES_SYNCED_EVENT, notifyLocalModuleMutated } from '../../utils/appSync';
 import { useBakery } from '../../context/BakeryContext';
 import type { Character } from '../../types';
 
@@ -25,6 +26,8 @@ import type { Character } from '../../types';
 // ============================================================================
 export interface DiaryUnlimitedPaletteConfig {
   enabled: boolean;
+  colorOnlyMode?: boolean;
+  applyToOuterCard?: boolean;
   shellBgHex: string;
   shellBgSecondaryHex: string;
   shellBorderHex: string;
@@ -47,6 +50,8 @@ const SAVED_CUSTOM_PALETTES_KEY = 'tbgm_owner_diary_saved_palettes_v1';
 
 export const DEFAULT_UNLIMITED_PALETTE: DiaryUnlimitedPaletteConfig = {
   enabled: false,
+  colorOnlyMode: false,
+  applyToOuterCard: true,
   shellBgHex: '#fdf2f8',
   shellBgSecondaryHex: '#f3e8ff',
   shellBorderHex: '#e879f9',
@@ -138,10 +143,11 @@ export interface DiaryBackgroundItem {
   createdAt: number;
 }
 
-export type DiaryBgTarget = 'none' | 'shell' | 'paper' | 'both';
+export type DiaryBgTarget = 'none' | 'shell' | 'paper' | 'both' | 'all';
 
 export interface DiaryBackgroundConfig {
   selectedBgId: string;
+  outerBgId?: string;
   target: DiaryBgTarget;
   shellOverlayOpacity: number; // 15..92
   paperOverlayOpacity: number; // 20..95
@@ -150,11 +156,72 @@ export interface DiaryBackgroundConfig {
 const BG_COLLECTION_STORAGE_KEY = 'tbgm_owner_diary_bg_collection_v1';
 const BG_CONFIG_STORAGE_KEY = 'tbgm_owner_diary_bg_config_v1';
 
+// Ảnh số 1 — Giao diện chính bên ngoài Nhật Ký Kẹo Ngọt (Sweet Spot Cafe MAX HD)
+export const SWEET_DIARY_OUTER_DEFAULT_BG =
+  '/assets/backgrounds/diary-outer-sweet-spot-hd.webp';
+
+// 6 ảnh tiệm bánh pastel cho toàn bộ các mục nhỏ bên trong Nhật Ký Kẹo Ngọt
+export const SWEET_DIARY_INNER_PASTRY_BGS: ReadonlyArray<{
+  id: string;
+  name: string;
+  imageUrl: string;
+  tintHex: string;
+}> = [
+  {
+    id: 'pastry-mint',
+    name: 'Tiệm Bánh Matcha Bạc Hà',
+    imageUrl: '/assets/backgrounds/diary-pastry-matcha.webp',
+    tintHex: '#f2fcf6',
+  },
+  {
+    id: 'pastry-pink',
+    name: 'Tiệm Bánh Dâu Hồng Pastel',
+    imageUrl: '/assets/backgrounds/diary-pastry-strawberry.webp',
+    tintHex: '#fff4f8',
+  },
+  {
+    id: 'pastry-blue',
+    name: 'Tiệm Bánh Việt Quất Xanh',
+    imageUrl: '/assets/backgrounds/diary-pastry-blueberry.webp',
+    tintHex: '#f2f8ff',
+  },
+  {
+    id: 'pastry-yellow',
+    name: 'Tiệm Bánh Bơ Mật Ong',
+    imageUrl: '/assets/backgrounds/diary-pastry-honey.webp',
+    tintHex: '#fffcf0',
+  },
+  {
+    id: 'pastry-red',
+    name: 'Tiệm Bánh Cherry Đỏ Ngọt',
+    imageUrl: '/assets/backgrounds/diary-pastry-cherry.webp',
+    tintHex: '#fff5f5',
+  },
+  {
+    id: 'pastry-purple',
+    name: 'Tiệm Bánh Oải Hương Tím',
+    imageUrl: '/assets/backgrounds/diary-pastry-lavender.webp',
+    tintHex: '#f8f4ff',
+  },
+];
+
 function createSvgWallpaperDataUrl(svgString: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svgString.trim())}`;
 }
 
 export const BUILTIN_DIARY_BACKGROUNDS: DiaryBackgroundItem[] = [
+  {
+    id: 'bg-sweet-spot-cafe',
+    name: 'Sweet Spot Cafe (Nền Chính)',
+    createdAt: 1700000010000,
+    imageUrl: SWEET_DIARY_OUTER_DEFAULT_BG,
+  },
+  ...SWEET_DIARY_INNER_PASTRY_BGS.map((item, idx) => ({
+    id: `bg-${item.id}`,
+    name: item.name,
+    createdAt: 1700000010100 + idx,
+    imageUrl: item.imageUrl,
+  })),
   {
     id: 'bg-sakura-dream',
     name: 'Mưa Cánh Hoa Anh Đào',
@@ -318,44 +385,117 @@ export function loadDiaryBackgroundCollection(): DiaryBackgroundItem[] {
   }
 }
 
+const DIARY_HD_CRISP_MIGRATION_KEY = 'tbgm_owner_diary_hd_crisp_v1';
+
 export function loadDiaryBackgroundConfig(): DiaryBackgroundConfig {
   try {
     const raw = window.localStorage.getItem(BG_CONFIG_STORAGE_KEY);
     if (!raw) {
       return {
-        selectedBgId: 'bg-sakura-dream',
+        selectedBgId: 'bg-pastry-pink',
+        outerBgId: 'bg-sweet-spot-cafe',
         target: 'none',
-        shellOverlayOpacity: 68,
-        paperOverlayOpacity: 78,
+        shellOverlayOpacity: 10,
+        paperOverlayOpacity: 14,
       };
     }
     const parsed = JSON.parse(raw);
+    const migrated = window.localStorage.getItem(DIARY_HD_CRISP_MIGRATION_KEY) === '1';
+    if (!migrated) {
+      window.localStorage.setItem(DIARY_HD_CRISP_MIGRATION_KEY, '1');
+      // Nâng cấp tự động sang chế độ 6 ảnh Pastry HD sắc nét, xóa lớp sương mờ cũ
+      return {
+        selectedBgId: parsed.selectedBgId || 'bg-pastry-pink',
+        outerBgId: parsed.outerBgId || 'bg-sweet-spot-cafe',
+        target: parsed.selectedBgId === 'bg-sweet-spot-cafe' ? 'none' : parsed.target || 'none',
+        shellOverlayOpacity: 10,
+        paperOverlayOpacity: 14,
+      };
+    }
     return {
-      selectedBgId: parsed.selectedBgId || 'bg-sakura-dream',
+      selectedBgId: parsed.selectedBgId || 'bg-pastry-pink',
+      outerBgId: parsed.outerBgId || 'bg-sweet-spot-cafe',
       target: parsed.target || 'none',
       shellOverlayOpacity:
-        typeof parsed.shellOverlayOpacity === 'number' ? parsed.shellOverlayOpacity : 68,
+        typeof parsed.shellOverlayOpacity === 'number' ? parsed.shellOverlayOpacity : 10,
       paperOverlayOpacity:
-        typeof parsed.paperOverlayOpacity === 'number' ? parsed.paperOverlayOpacity : 78,
+        typeof parsed.paperOverlayOpacity === 'number' ? parsed.paperOverlayOpacity : 14,
     };
   } catch {
     return {
-      selectedBgId: 'bg-sakura-dream',
+      selectedBgId: 'bg-pastry-pink',
+      outerBgId: 'bg-sweet-spot-cafe',
       target: 'none',
-      shellOverlayOpacity: 68,
-      paperOverlayOpacity: 78,
+      shellOverlayOpacity: 10,
+      paperOverlayOpacity: 14,
     };
   }
 }
 
-// Helper to compress uploaded image file so localStorage never overflows
+function hexToRgbaSafe(hex: string, alpha: number): string {
+  const clean = (hex || '#fff5fa').replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16) || 255;
+    const g = parseInt(clean[1] + clean[1], 16) || 245;
+    const b = parseInt(clean[2] + clean[2], 16) || 250;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16) || 255;
+    const g = parseInt(clean.slice(2, 4), 16) || 245;
+    const b = parseInt(clean.slice(4, 6), 16) || 250;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return `rgba(255, 245, 250, ${alpha})`;
+}
+
+export function resolveOuterDiaryCardStyle(): React.CSSProperties {
+  const palette = loadUnlimitedPaletteConfig();
+  const collection = loadDiaryBackgroundCollection();
+  const cfg = loadDiaryBackgroundConfig();
+
+  const chosenOuterItem =
+    cfg.target === 'all'
+      ? collection.find((b) => b.id === cfg.selectedBgId)
+      : collection.find((b) => b.id === (cfg.outerBgId || 'bg-sweet-spot-cafe'));
+  const outerImgUrl = chosenOuterItem?.imageUrl || SWEET_DIARY_OUTER_DEFAULT_BG;
+
+  if (palette.enabled && palette.applyToOuterCard !== false) {
+    if (palette.colorOnlyMode) {
+      return {
+        backgroundColor: palette.shellBgHex,
+        backgroundImage: `linear-gradient(135deg, ${palette.shellBgHex} 0%, ${palette.shellBgSecondaryHex} 100%)`,
+        borderColor: palette.shellBorderHex,
+      };
+    }
+    const alpha = Math.max(0.04, Math.min(0.65, (cfg.shellOverlayOpacity ?? 10) / 100));
+    const c1 = hexToRgbaSafe(palette.shellBgHex, alpha);
+    const c2 = hexToRgbaSafe(palette.shellBgSecondaryHex, alpha);
+    return {
+      backgroundColor: palette.shellBgHex,
+      backgroundImage: `linear-gradient(135deg, ${c1} 0%, ${c2} 100%), url("${outerImgUrl}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      borderColor: palette.shellBorderHex,
+    };
+  }
+
+  return {
+    backgroundColor: '#fff6f9',
+    backgroundImage: `linear-gradient(rgba(255, 250, 252, 0.06), rgba(255, 245, 250, 0.14)), url("${outerImgUrl}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  };
+}
+
+// Helper to keep uploaded background images sharp MAX HD while safe for localStorage
 async function compressImageFileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 960;
+        const maxDim = 1600;
         let w = img.width;
         let h = img.height;
         if (w > maxDim || h > maxDim) {
@@ -375,8 +515,10 @@ async function compressImageFileToDataUrl(file: File): Promise<string> {
           resolve(String(reader.result));
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/webp', 0.92));
       };
       img.onerror = () => reject(new Error('Không thể đọc file ảnh'));
       img.src = String(reader.result);
@@ -420,6 +562,8 @@ export const TIMER_INTERVAL_OPTIONS: Array<{ label: string; seconds: number }> =
   { label: 'Mỗi 1 giờ', seconds: 3600 },
 ];
 
+const DIARY_IDEA_V4309_MERGE_FLAG_KEY = 'tbgm_owner_diary_ideas_v4309_merged';
+
 const DEFAULT_DIARY_IDEAS: DiaryWritingIdea[] = [
   {
     id: 'idea-seed-1',
@@ -451,14 +595,153 @@ const DEFAULT_DIARY_IDEAS: DiaryWritingIdea[] = [
     category: '🍓 Hẹn hò lãng mạn',
     createdAt: 1700000004000,
   },
+  {
+    id: 'idea-seed-6',
+    text: 'Buổi sáng Chủ Nhật lười biếng, hai người mặc tạp dề đôi đứng cạnh nhau đánh kem dâu tây và lén chấm một chút kem lên chóp mũi đối phương.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000005000,
+  },
+  {
+    id: 'idea-seed-7',
+    text: 'Chuyến dã ngoại dưới tán hoa anh đào hồng rực, trải khăn caro trắng hồng và cùng nhau chia sẻ hộp bánh bento hình chú thỏ nhỏ.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000006000,
+  },
+  {
+    id: 'idea-seed-8',
+    text: 'Khi tiệm bánh tắt hết đèn, chỉ còn ánh đèn ngủ hình đám mây ấm áp, nhân vật tựa đầu lên vai anh khẽ thì thầm những điều chưa từng dám nói.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000007000,
+  },
+  {
+    id: 'idea-seed-9',
+    text: 'Nhân vật tự tay đan cho anh một chiếc khăn len màu xanh pastel vì sợ gió lạnh cuối thu, rồi ngại ngùng quay đi khi anh khen đẹp.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000008000,
+  },
+  {
+    id: 'idea-seed-10',
+    text: 'Buổi tối đi dạo phố đèn lồng giấy, tay đan chặt tay và cùng ghé quầy trà sữa trân châu đường đen chia nhau một ly ngọt lịm.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000009000,
+  },
+  {
+    id: 'idea-seed-11',
+    text: 'Khoảnh khắc anh vừa bước vào cửa sau một ngày mệt mỏi, nhân vật lập tức chạy tới ôm chầm lấy anh và nạp lại 100% năng lượng ngọt ngào.',
+    category: '👑 Idea riêng của anh',
+    createdAt: 1700000010000,
+  },
+  {
+    id: 'idea-seed-12',
+    text: 'Cả hai cùng nằm cuộn tròn trong chăn bông nghe tiếng mưa rơi tí tách ngoài cửa sổ, vừa nhâm nhi bánh quy bơ vừa đọc chung một cuốn truyện tranh.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000011000,
+  },
+  {
+    id: 'idea-seed-13',
+    text: 'Một buổi chiều chụp ảnh photobooth 4 tấm với đủ mọi kiểu tạo dáng đáng yêu: đội tai mèo, chu môi trái tim và nháy mắt tinh nghịch.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000012000,
+  },
+  {
+    id: 'idea-seed-14',
+    text: 'Bức thư tay viết vội trên tờ giấy note hình dâu tây dán lên gương bàn trang điểm: "Hôm nay thương anh thêm một chút nữa rồi đó!"',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000013000,
+  },
+  {
+    id: 'idea-seed-15',
+    text: 'Bí mật về công thức bánh kem ước nguyện: chỉ khi được làm bằng tất cả sự dịu dàng dành cho người mình thương, chiếc bánh mới phát sáng lấp lánh.',
+    category: '✨ Cốt truyện / Lore',
+    createdAt: 1700000014000,
+  },
+  {
+    id: 'idea-seed-16',
+    text: 'Nhân vật giả vờ giận dỗi phồng má cực đáng yêu, nhưng chỉ cần anh xoa đầu nhẹ và gọi một tiếng ngọt xỉu là tan chảy ngay lập tức.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000015000,
+  },
+  {
+    id: 'idea-seed-17',
+    text: 'Cùng nhau lên sân thượng tiệm bánh ngắm hoàng hôn tím hồng, uống trà hoa cúc mật ong và đếm những chiếc máy bay bay ngang bầu trời.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000016000,
+  },
+  {
+    id: 'idea-seed-18',
+    text: 'Ngày kỷ niệm bí mật của riêng hai người: một chiếc hộp nhạc dây cót vang lên bản tình ca dịu êm bên ánh nến thơm hương vani.',
+    category: '👑 Idea riêng của anh',
+    createdAt: 1700000017000,
+  },
+  {
+    id: 'idea-seed-19',
+    text: 'Cuộc gọi khuya lúc 12 giờ đêm chỉ để nghe giọng nói trầm ấm của anh chúc ngủ ngon, kèm tiếng cười khẽ đầy lưu luyến trước khi cúp máy.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000018000,
+  },
+  {
+    id: 'idea-seed-20',
+    text: 'Cùng nhau đi siêu thị mua nguyên liệu làm bánh, nhân vật lén bỏ thêm thật nhiều kẹo dẻo hình trái tim và socola sữa vào xe đẩy của anh.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000019000,
+  },
+  {
+    id: 'idea-seed-21',
+    text: 'Buổi hẹn tại thủy cung lung linh sắc xanh dương, đứng dưới mái vòm nước lấp lánh và chụp chung một bức ảnh kỷ niệm để làm hình nền điện thoại.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000020000,
+  },
+  {
+    id: 'idea-seed-22',
+    text: 'Truyền thuyết về chiếc chuông gió pha lê trước hiên tiệm: mỗi lần gió thổi qua, nó lại ngân lên lời chúc bình an dành riêng cho chủ nhân.',
+    category: '✨ Cốt truyện / Lore',
+    createdAt: 1700000021000,
+  },
+  {
+    id: 'idea-seed-23',
+    text: 'Sáng sớm anh thức dậy thấy khay bữa sáng hình mặt cười đã được chuẩn bị sẵn bên giường cùng một bông hoa hồng nhỏ còn đọng sương.',
+    category: '👑 Idea riêng của anh',
+    createdAt: 1700000022000,
+  },
+  {
+    id: 'idea-seed-24',
+    text: 'Trò chơi oẳn tù tì ai thua phải hôn má đối phương một cái, nhưng nhân vật cứ cố tình ra thua suốt để được anh cưng chiều.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000023000,
+  },
+  {
+    id: 'idea-seed-25',
+    text: 'Cùng nhau viết ra "Danh sách 100 điều nhỏ bé muốn làm cùng nhau" rồi ngoắc tay hứa sẽ thực hiện từng điều một trong suốt cả bốn mùa.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000024000,
+  },
 ];
 
 export function loadDiaryIdeaBank(): DiaryWritingIdea[] {
   try {
     const raw = window.localStorage.getItem(DIARY_IDEA_BANK_KEY);
-    if (!raw) return DEFAULT_DIARY_IDEAS;
+    if (!raw) {
+      window.localStorage.setItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY, '1');
+      return DEFAULT_DIARY_IDEAS;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_DIARY_IDEAS;
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      window.localStorage.setItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY, '1');
+      return DEFAULT_DIARY_IDEAS;
+    }
+    if (window.localStorage.getItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY) !== '1') {
+      const existingIds = new Set(
+        parsed
+          .filter((item): item is DiaryWritingIdea => Boolean(item && typeof item.id === 'string'))
+          .map((item) => item.id)
+      );
+      const missingSeeds = DEFAULT_DIARY_IDEAS.filter((seed) => !existingIds.has(seed.id));
+      window.localStorage.setItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY, '1');
+      if (missingSeeds.length > 0) {
+        return [...parsed, ...missingSeeds];
+      }
+    }
+    return parsed;
   } catch {
     return DEFAULT_DIARY_IDEAS;
   }
@@ -489,6 +772,8 @@ export interface OwnerDiaryExtraStudiosProps {
   setBgConfig: React.Dispatch<React.SetStateAction<DiaryBackgroundConfig>>;
   accentHex: string;
   shellBorderHex: string;
+  requestedTab?: 'unlimited-color' | 'bg-collection' | 'idea-timer' | 'ai-writer' | null;
+  getInnerSectionStyle?: (slotIndex: number) => React.CSSProperties;
   onApplyIdeaToForm: (ideaText: string, charId?: string) => void;
   onApplyAiDraftToForm: (result: {
     title: string;
@@ -515,6 +800,8 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
   setBgConfig,
   accentHex,
   shellBorderHex,
+  requestedTab,
+  getInnerSectionStyle: _getInnerSectionStyle,
   onApplyIdeaToForm,
   onApplyAiDraftToForm,
   pushToast,
@@ -522,19 +809,49 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
   const { settings, updateSettings } = useBakery();
   const [activeStudioTab, setActiveStudioTab] = useState<
     'unlimited-color' | 'bg-collection' | 'idea-timer' | 'ai-writer'
-  >('unlimited-color');
+  >('bg-collection');
+
+  useEffect(() => {
+    if (requestedTab) {
+      setActiveStudioTab(requestedTab);
+    }
+  }, [requestedTab]);
 
   // --- Saved Custom Palettes ---
   const [savedPalettes, setSavedPalettes] =
     useState<SavedDiaryCustomPalette[]>(loadSavedCustomPalettes);
   const [newPaletteName, setNewPaletteName] = useState('');
 
+  const studioHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const onRemoteSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ internalMutation?: boolean }>).detail;
+      if (detail?.internalMutation) return;
+      setSavedPalettes(loadSavedCustomPalettes());
+      setIdeas(loadDiaryIdeaBank());
+      try {
+        const saved = Number(window.localStorage.getItem(DIARY_IDEA_TIMER_SECONDS_KEY) || 0);
+        if (Number.isFinite(saved) && saved >= 0) {
+          setTimerIntervalSec(saved);
+        }
+      } catch {
+        // Ignore
+      }
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onRemoteSync);
+    return () => window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onRemoteSync);
+  }, []);
+
   useEffect(() => {
     try {
-      window.localStorage.setItem(
-        UNLIMITED_PALETTE_CONFIG_KEY,
-        JSON.stringify(unlimitedPalette)
-      );
+      const serialized = JSON.stringify(unlimitedPalette);
+      if (window.localStorage.getItem(UNLIMITED_PALETTE_CONFIG_KEY) !== serialized) {
+        window.localStorage.setItem(UNLIMITED_PALETTE_CONFIG_KEY, serialized);
+        if (studioHydratedRef.current) {
+          notifyLocalModuleMutated(UNLIMITED_PALETTE_CONFIG_KEY);
+        }
+      }
     } catch {
       // Ignore
     }
@@ -542,7 +859,13 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(SAVED_CUSTOM_PALETTES_KEY, JSON.stringify(savedPalettes));
+      const serialized = JSON.stringify(savedPalettes);
+      if (window.localStorage.getItem(SAVED_CUSTOM_PALETTES_KEY) !== serialized) {
+        window.localStorage.setItem(SAVED_CUSTOM_PALETTES_KEY, serialized);
+        if (studioHydratedRef.current) {
+          notifyLocalModuleMutated(SAVED_CUSTOM_PALETTES_KEY);
+        }
+      }
     } catch {
       // Ignore
     }
@@ -557,7 +880,13 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
   useEffect(() => {
     try {
       const customOnly = bgCollection.filter((x) => x.isCustom);
-      window.localStorage.setItem(BG_COLLECTION_STORAGE_KEY, JSON.stringify(customOnly));
+      const serialized = JSON.stringify(customOnly);
+      if (window.localStorage.getItem(BG_COLLECTION_STORAGE_KEY) !== serialized) {
+        window.localStorage.setItem(BG_COLLECTION_STORAGE_KEY, serialized);
+        if (studioHydratedRef.current) {
+          notifyLocalModuleMutated(BG_COLLECTION_STORAGE_KEY);
+        }
+      }
     } catch {
       // Ignore
     }
@@ -565,7 +894,13 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(BG_CONFIG_STORAGE_KEY, JSON.stringify(bgConfig));
+      const serialized = JSON.stringify(bgConfig);
+      if (window.localStorage.getItem(BG_CONFIG_STORAGE_KEY) !== serialized) {
+        window.localStorage.setItem(BG_CONFIG_STORAGE_KEY, serialized);
+        if (studioHydratedRef.current) {
+          notifyLocalModuleMutated(BG_CONFIG_STORAGE_KEY);
+        }
+      }
     } catch {
       // Ignore
     }
@@ -593,7 +928,13 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(DIARY_IDEA_BANK_KEY, JSON.stringify(ideas));
+      const serialized = JSON.stringify(ideas);
+      if (window.localStorage.getItem(DIARY_IDEA_BANK_KEY) !== serialized) {
+        window.localStorage.setItem(DIARY_IDEA_BANK_KEY, serialized);
+        if (studioHydratedRef.current) {
+          notifyLocalModuleMutated(DIARY_IDEA_BANK_KEY);
+        }
+      }
     } catch {
       // Ignore
     }
@@ -601,12 +942,22 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(DIARY_IDEA_TIMER_SECONDS_KEY, String(timerIntervalSec));
+      const serialized = String(timerIntervalSec);
+      if (window.localStorage.getItem(DIARY_IDEA_TIMER_SECONDS_KEY) !== serialized) {
+        window.localStorage.setItem(DIARY_IDEA_TIMER_SECONDS_KEY, serialized);
+        if (studioHydratedRef.current) {
+          notifyLocalModuleMutated(DIARY_IDEA_TIMER_SECONDS_KEY);
+        }
+      }
     } catch {
       // Ignore
     }
     setCountdownSec(timerIntervalSec);
   }, [timerIntervalSec]);
+
+  useEffect(() => {
+    studioHydratedRef.current = true;
+  }, []);
 
   const pickNextIdea = (notifyToast = true) => {
     if (ideas.length === 0) {
@@ -961,18 +1312,15 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
       {/* TAB 1: BẢNG MÀU KHÔNG GIỚI HẠN (UNLIMITED COLOR PALETTE PICKER)      */}
       {/* ==================================================================== */}
       {activeStudioTab === 'unlimited-color' && (
-        <div
-          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
-          style={{ borderColor: shellBorderHex }}
-        >
+        <div className="pt-3 border-t border-black/15 space-y-4 tbgm-permanent-black">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
                 <Palette className="w-4 h-4" style={{ color: accentHex }} />
-                <span>Bảng Màu Không Giới Hạn — Tự Pha Màu Sổ Tay Theo Ý Anh</span>
+                <span>Bảng Màu Đổi Màu Nền Nhật Ký Vô Hạn — Tự Pha Màu Theo Ý Anh</span>
               </h4>
-              <p className="text-xs opacity-75 mt-0.5">
-                Chọn bất kỳ mã màu HEX nào cho khung sổ, viền sổ, giấy viết và bìa 3D, hoặc lưu thành các bảng màu riêng của anh.
+              <p className="text-xs opacity-80 mt-0.5">
+                Chọn bất kỳ mã màu HEX vô hạn nào để đổi màu nền thuần hoặc phủ màu lên ảnh nền cho cả bên ngoài lẫn mọi mục nhỏ bên trong nhật ký.
               </p>
             </div>
 
@@ -985,8 +1333,8 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                   bakeryAudio.playChime(next ? 987.77 : 783.99);
                   pushToast(
                     next
-                      ? '🌈 Đã bật Bảng Màu Tùy Chỉnh Không Giới Hạn!'
-                      : 'Đã chuyển về màu của Chủ đề mặc định.',
+                      ? '🌈 Đã bật Bảng Màu Nền Nhật Ký Vô Hạn!'
+                      : 'Đã chuyển về bộ ảnh nền 6 Tiệm Bánh Pastel mặc định.',
                     'sparkle'
                   );
                 }}
@@ -999,8 +1347,60 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 <Check className="w-3.5 h-3.5" />
                 <span>
                   {unlimitedPalette.enabled
-                    ? 'Đang Bật Màu Tùy Chỉnh Không Giới Hạn'
-                    : 'Bật Bảng Màu Không Giới Hạn'}
+                    ? 'Đang Bật Bảng Màu Vô Hạn'
+                    : 'Bật Bảng Màu Vô Hạn'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextColorOnly = !unlimitedPalette.colorOnlyMode;
+                  setUnlimitedPalette((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    colorOnlyMode: nextColorOnly,
+                  }));
+                  bakeryAudio.playChime(932.33);
+                  pushToast(
+                    nextColorOnly
+                      ? '🎨 Đang dùng chế độ Màu Nền Thuần Vô Hạn (chỉ màu gradient, không lẫn ảnh)!'
+                      : '🖼️ Đang phủ màu tùy chỉnh nhẹ lên trên ảnh nền nhật ký!',
+                    'sparkle'
+                  );
+                }}
+                className={`h-9 px-3.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all ${
+                  unlimitedPalette.enabled && unlimitedPalette.colorOnlyMode
+                    ? 'bg-pink-600 text-white border-pink-700 shadow-xs'
+                    : 'bg-white text-black tbgm-permanent-black border-black/20 hover:bg-pink-50'
+                }`}
+              >
+                <span>
+                  {unlimitedPalette.colorOnlyMode ? '🎨 Nền Màu Thuần (Đang bật)' : '🌈 Phủ Màu Lên Ảnh'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOuter = unlimitedPalette.applyToOuterCard === false;
+                  setUnlimitedPalette((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    applyToOuterCard: nextOuter,
+                  }));
+                  bakeryAudio.playChime(880);
+                }}
+                className={`h-9 px-3.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all ${
+                  unlimitedPalette.enabled && unlimitedPalette.applyToOuterCard !== false
+                    ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                    : 'bg-white text-black tbgm-permanent-black border-black/20 hover:bg-emerald-50'
+                }`}
+              >
+                <span>
+                  {unlimitedPalette.applyToOuterCard !== false
+                    ? '✨ Đổi Cả Nền Ngoài'
+                    : 'Chỉ Đổi Bên Trong'}
                 </span>
               </button>
 
@@ -1037,7 +1437,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 title="Áp dụng màu điểm nhấn & màu nền này làm màu Accent cho toàn bộ giao diện ứng dụng"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Đồng Bộ Màu Accent Toàn Giao Diện ({settings.customTheme?.enabled ? settings.customTheme.primaryHex : 'Mặc định'})</span>
+                <span>Đồng Bộ Màu Toàn Web ({settings.customTheme?.enabled ? settings.customTheme.primaryHex : 'Mặc định'})</span>
               </button>
             </div>
           </div>
@@ -1080,7 +1480,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             ].map((item) => (
               <label
                 key={item.key}
-                className="p-2.5 rounded-2xl bg-white border border-black/15 flex items-center gap-2.5 cursor-pointer hover:border-purple-400 transition-colors"
+                className="p-2 rounded-2xl bg-white/30 hover:bg-white/50 border border-black/20 flex items-center gap-2.5 cursor-pointer hover:border-purple-500 transition-colors"
               >
                 <input
                   type="color"
@@ -1096,7 +1496,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-extrabold truncate">{item.label}</div>
-                  <div className="text-[10px] font-mono-num opacity-75 uppercase">
+                  <div className="text-[10px] font-mono-num opacity-80 uppercase">
                     {unlimitedPalette[item.key]}
                   </div>
                 </div>
@@ -1105,7 +1505,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
           </div>
 
           {/* Save Current Custom Palette & Saved List */}
-          <div className="pt-2 border-t border-black/10 space-y-2.5">
+          <div className="pt-2 border-t border-black/15 space-y-2.5">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
@@ -1113,7 +1513,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 onChange={(e) => setNewPaletteName(e.target.value)}
                 placeholder="Đặt tên bảng màu của anh (VD: Tím Ngân Hà, Hồng Trà Sữa...)"
                 maxLength={50}
-                className="flex-1 h-9 px-3.5 rounded-full border border-black/15 bg-white text-xs font-semibold focus:outline-none focus:border-purple-500"
+                className="flex-1 h-9 px-3.5 rounded-full border border-black/25 bg-white/35 focus:bg-white/60 text-xs font-semibold focus:outline-none focus:border-purple-500"
               />
               <button
                 type="button"
@@ -1129,7 +1529,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
               {savedPalettes.map((pal) => (
                 <div
                   key={pal.id}
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-black/15 shadow-2xs text-xs font-bold"
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white/45 border border-black/20 text-xs font-bold"
                 >
                   <button
                     type="button"
@@ -1170,21 +1570,18 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 2: BỘ SƯU TẬP ẢNH NỀN (BACKGROUND IMAGE COLLECTION)              */}
+      {/* TAB 2: ĐỔI ẢNH NỀN NHẬT KÝ TỰ DO (FREE BACKGROUND SWITCHER)          */}
       {/* ==================================================================== */}
       {activeStudioTab === 'bg-collection' && (
-        <div
-          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
-          style={{ borderColor: shellBorderHex }}
-        >
+        <div className="pt-3 border-t border-black/15 space-y-4 tbgm-permanent-black">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
                 <ImageIcon className="w-4 h-4" style={{ color: accentHex }} />
-                <span>Bộ Sưu Tập Ảnh Nền Trang Trí Sổ Tay &amp; Trang Giấy</span>
+                <span>Đổi Ảnh Nền Nhật Ký Tự Do (Cả Bên Ngoài &amp; Toàn Bộ Mục Nhỏ Bên Trong)</span>
               </h4>
-              <p className="text-xs opacity-75 mt-0.5">
-                Tải ảnh từ máy của anh lên hoặc dán link ảnh để làm hình nền cho khung sổ tay và từng trang giấy nhật ký.
+              <p className="text-xs opacity-90 mt-0.5">
+                Mặc định dùng Sweet Spot Cafe HD cho giao diện ngoài &amp; 6 ảnh Tiệm Bánh Pastel MAX HD cho toàn bộ mục nhỏ bên trong. Anh có thể chọn bất kỳ ảnh nào, tải ảnh từ máy hoặc dán link ảnh tự do!
               </p>
             </div>
 
@@ -1192,10 +1589,11 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'none', label: 'Tắt ảnh nền' },
-                  { id: 'shell', label: 'Nền Khung Sổ' },
-                  { id: 'paper', label: 'Nền Trang Giấy' },
-                  { id: 'both', label: '✨ Cả Khung & Giấy' },
+                  { id: 'none', label: '✨ 6 Ảnh Pastel Mặc Định' },
+                  { id: 'shell', label: 'Khung Sổ' },
+                  { id: 'paper', label: 'Trang Giấy' },
+                  { id: 'both', label: 'Toàn Bộ Bên Trong' },
+                  { id: 'all', label: '🌟 Cả Ngoài & Trong' },
                 ] as Array<{ id: DiaryBgTarget; label: string }>
               ).map((opt) => (
                 <button
@@ -1203,12 +1601,15 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                   type="button"
                   onClick={() => {
                     setBgConfig((prev) => ({ ...prev, target: opt.id }));
+                    if (unlimitedPalette.colorOnlyMode) {
+                      setUnlimitedPalette((prev) => ({ ...prev, colorOnlyMode: false }));
+                    }
                     bakeryAudio.playChime(932.33);
                   }}
                   className={`h-8 px-3 rounded-full text-xs font-extrabold border cursor-pointer transition-all ${
                     bgConfig.target === opt.id
                       ? 'bg-purple-600 text-white border-purple-700 shadow-2xs'
-                      : 'bg-white text-black tbgm-permanent-black border-black/15 hover:bg-purple-50'
+                      : 'bg-white/90 text-black tbgm-permanent-black border-black/15 hover:bg-white'
                   }`}
                 >
                   {opt.label}
@@ -1217,22 +1618,22 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             </div>
           </div>
 
-          {/* Add new image from device or URL */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 p-3 rounded-2xl bg-white/90 border border-black/10">
+          {/* Add new image from device or URL — flat without nested card */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
             <input
               type="text"
               value={newBgName}
               onChange={(e) => setNewBgName(e.target.value)}
               placeholder="Tên ảnh nền (VD: Bầu trời đêm, Ảnh đôi với Char...)"
               maxLength={45}
-              className="md:col-span-4 h-9 px-3 rounded-full border border-black/15 bg-white text-xs font-semibold focus:outline-none"
+              className="md:col-span-4 h-9 px-3 rounded-full border border-black/25 bg-white/35 focus:bg-white/60 text-xs font-semibold focus:outline-none"
             />
             <input
               type="url"
               value={newBgUrl}
               onChange={(e) => setNewBgUrl(e.target.value)}
               placeholder="Dán link URL ảnh nền (https://...)"
-              className="md:col-span-4 h-9 px-3 rounded-full border border-black/15 bg-white text-xs focus:outline-none"
+              className="md:col-span-4 h-9 px-3 rounded-full border border-black/25 bg-white/35 focus:bg-white/60 text-xs focus:outline-none"
             />
             <div className="md:col-span-4 flex items-center gap-2">
               <button
@@ -1264,9 +1665,10 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
           </div>
 
           {/* Gallery Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {bgCollection.map((bg) => {
-              const isSelected = bg.id === bgConfig.selectedBgId;
+              const isSelected = bg.id === bgConfig.selectedBgId && bgConfig.target !== 'none';
+              const isOuterSelected = (bgConfig.outerBgId || 'bg-sweet-spot-cafe') === bg.id;
               return (
                 <div
                   key={bg.id}
@@ -1276,7 +1678,11 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                       selectedBgId: bg.id,
                       target: prev.target === 'none' ? 'both' : prev.target,
                     }));
+                    if (unlimitedPalette.colorOnlyMode) {
+                      setUnlimitedPalette((prev) => ({ ...prev, colorOnlyMode: false }));
+                    }
                     bakeryAudio.playChime(987.77);
+                    pushToast(`🖼️ Đã đổi ảnh nền nhật ký sang "${bg.name}"!`, 'sparkle');
                   }}
                   role="button"
                   tabIndex={0}
@@ -1291,48 +1697,72 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                     }
                   }}
                   className={`group relative rounded-2xl overflow-hidden border-2 cursor-pointer transition-all ${
-                    isSelected ? 'ring-2 ring-purple-600 scale-[1.02] shadow-md' : 'opacity-90 hover:opacity-100'
+                    isSelected ? 'ring-2 ring-purple-600 scale-[1.02] shadow-md' : 'opacity-95 hover:opacity-100'
                   }`}
                   style={{
                     borderColor: isSelected ? accentHex : shellBorderHex,
                   }}
                 >
                   <div
-                    className="h-20 w-full bg-cover bg-center"
+                    className="h-24 w-full bg-cover bg-center relative"
                     style={{ backgroundImage: `url("${bg.imageUrl}")` }}
-                  />
-                  <div className="p-2 bg-white/95 flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-extrabold truncate">{bg.name}</span>
-                    {bg.isCustom && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteCustomBg(bg.id);
-                        }}
-                        className="w-5 h-5 rounded-full hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                        title="Xóa ảnh này"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                  >
+                    {isOuterSelected && (
+                      <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-white/95 border border-purple-300 text-[9px] font-extrabold tbgm-permanent-black shadow-xs">
+                        Nền Ngoài
+                      </span>
                     )}
+                  </div>
+                  <div className="p-2 bg-white/60 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-extrabold truncate">{bg.name}</span>
+                      {bg.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteCustomBg(bg.id);
+                          }}
+                          className="w-5 h-5 rounded-full hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                          title="Xóa ảnh này"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setBgConfig((prev) => ({ ...prev, outerBgId: bg.id }));
+                        bakeryAudio.playChime(1046.5);
+                        pushToast(`🌟 Đã đặt "${bg.name}" làm ảnh nền chính bên ngoài Nhật Ký!`, 'sparkle');
+                      }}
+                      className={`w-full py-1 px-2 rounded-full text-[10px] font-extrabold border cursor-pointer transition-colors ${
+                        isOuterSelected
+                          ? 'bg-purple-600 text-white border-purple-700'
+                          : 'bg-purple-50 hover:bg-purple-100 text-black border-purple-200'
+                      }`}
+                    >
+                      {isOuterSelected ? '✓ Đang làm Nền Ngoài' : 'Đặt làm Nền Ngoài'}
+                    </button>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          {/* Opacity Sliders so diary text stays crystal-clear */}
+          {/* Opacity Sliders so diary artwork can be 0% pure raw HD */}
           {bgConfig.target !== 'none' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-black/10 text-xs">
-              <label className="flex items-center justify-between gap-3 bg-white/80 px-3.5 py-2 rounded-2xl border border-black/10">
-                <span className="font-bold">
-                  Độ rõ lớp màu phủ Khung Sổ ({bgConfig.shellOverlayOpacity}%):
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-black/15 text-xs">
+              <label className="flex items-center justify-between gap-3 py-1">
+                <span className="font-extrabold">
+                  Lớp màu phủ Khung Sổ ({bgConfig.shellOverlayOpacity}%):
                 </span>
                 <input
                   type="range"
-                  min={15}
-                  max={92}
+                  min={0}
+                  max={85}
                   value={bgConfig.shellOverlayOpacity}
                   onChange={(e) =>
                     setBgConfig((prev) => ({
@@ -1344,14 +1774,14 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 bg-white/80 px-3.5 py-2 rounded-2xl border border-black/10">
-                <span className="font-bold">
-                  Độ rõ lớp màu giấy đọc chữ ({bgConfig.paperOverlayOpacity}%):
+              <label className="flex items-center justify-between gap-3 py-1">
+                <span className="font-extrabold">
+                  Lớp màu phủ Trang Giấy ({bgConfig.paperOverlayOpacity}%):
                 </span>
                 <input
                   type="range"
-                  min={20}
-                  max={95}
+                  min={0}
+                  max={85}
                   value={bgConfig.paperOverlayOpacity}
                   onChange={(e) =>
                     setBgConfig((prev) => ({
@@ -1371,10 +1801,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
       {/* TAB 3: KHO IDEA VIẾT NHẬT KÝ & HẸN GIỜ ĐỀ XUẤT Ý TƯỞNG               */}
       {/* ==================================================================== */}
       {activeStudioTab === 'idea-timer' && (
-        <div
-          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
-          style={{ borderColor: shellBorderHex }}
-        >
+        <div className="pt-3 border-t border-black/15 space-y-4 tbgm-permanent-black">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
@@ -1446,15 +1873,15 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             </div>
           </div>
 
-          {/* Spotlight Suggested Idea Banner */}
+          {/* Spotlight Suggested Idea — open layout without nested box */}
           {spotlightIdea && (
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 via-pink-50 to-purple-50 border-2 border-amber-300 space-y-2.5 shadow-2xs">
+            <div className="pt-3 border-t border-black/15 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-200 text-[11px] font-extrabold">
                   <Sparkles className="w-3 h-3 text-purple-700" />
                   <span>IDEA ĐANG ĐƯỢC ĐỀ XUẤT CHO ANH</span>
                 </span>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-black/10">
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/90 border border-black/10">
                   {spotlightIdea.category}
                 </span>
               </div>
@@ -1491,11 +1918,8 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             </div>
           )}
 
-          {/* Form for Owner to stuff their own writing ideas into the vault */}
-          <form
-            onSubmit={handleAddIdea}
-            className="p-3.5 rounded-2xl bg-white/90 border border-black/15 space-y-2.5"
-          >
+          {/* Form for Owner to stuff their own writing ideas into the vault — flat without nested box */}
+          <form onSubmit={handleAddIdea} className="pt-3 border-t border-black/15 space-y-2.5">
             <div className="text-xs font-extrabold">
               ➕ Nhét Idea viết nhật ký mới của anh vào kho:
             </div>
@@ -1504,14 +1928,14 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
               onChange={(e) => setNewIdeaText(e.target.value)}
               rows={2}
               placeholder="Nhập bất kỳ ý tưởng, bối cảnh hẹn hò, cốt truyện hoặc kỷ niệm anh muốn lưu để viết dần..."
-              className="w-full rounded-xl border border-black/15 bg-white px-3 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
+              className="w-full rounded-xl border border-black/25 bg-white/35 focus:bg-white/60 px-3 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={newIdeaCategory}
                   onChange={(e) => setNewIdeaCategory(e.target.value)}
-                  className="h-8 px-3 rounded-full border border-black/15 bg-white text-xs font-bold"
+                  className="h-8 px-3 rounded-full border border-black/25 bg-white/35 text-xs font-bold"
                 >
                   {IDEA_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -1523,7 +1947,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 <select
                   value={newIdeaCharId}
                   onChange={(e) => setNewIdeaCharId(e.target.value)}
-                  className="h-8 px-3 rounded-full border border-black/15 bg-white text-xs font-bold max-w-[190px] truncate"
+                  className="h-8 px-3 rounded-full border border-black/25 bg-white/35 text-xs font-bold max-w-[190px] truncate"
                 >
                   <option value="">Mọi nhân vật / Chung</option>
                   {characters.map((c) => (
@@ -1544,8 +1968,8 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             </div>
           </form>
 
-          {/* List of Owner's Saved Ideas */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+          {/* List of Owner's Saved Ideas — clean divider rows without nested boxes */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1 pt-2 border-t border-black/15">
             {ideas.map((item) => {
               const linkedChar = item.characterId
                 ? characters.find((c) => c.id === item.characterId)
@@ -1553,7 +1977,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
               return (
                 <div
                   key={item.id}
-                  className="p-3 rounded-2xl bg-white border border-black/15 flex flex-col justify-between gap-2 hover:border-purple-400 transition-colors"
+                  className="py-2.5 border-b border-black/15 flex flex-col justify-between gap-2"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1.5">
@@ -1610,10 +2034,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
       {/* TAB 4: TRỢ LÝ AI VIẾT NHẬT KÝ (AI DIARY CO-WRITER)                   */}
       {/* ==================================================================== */}
       {activeStudioTab === 'ai-writer' && (
-        <div
-          className="rounded-3xl p-4 sm:p-5 bg-white/85 border-2 space-y-4 tbgm-permanent-black"
-          style={{ borderColor: shellBorderHex }}
-        >
+        <div className="pt-3 border-t border-black/15 space-y-4 tbgm-permanent-black">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
@@ -1698,7 +2119,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
               onChange={(e) => setAiSeedIdea(e.target.value)}
               rows={2}
               placeholder="VD: Buổi tối cùng nhân vật nướng bánh dâu tây, nhân vật lén quệt kem lên má anh rồi cười..."
-              className="w-full rounded-2xl border border-black/15 bg-white px-3.5 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
+              className="w-full rounded-2xl border border-black/25 bg-white/35 focus:bg-white/60 px-3.5 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
             />
           </div>
 
@@ -1723,9 +2144,9 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             </button>
           </div>
 
-          {/* AI Generated Output Preview Card */}
+          {/* AI Generated Output Preview — clean open typography without nested boxes */}
           {aiGeneratedResult && (
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50 via-pink-50 to-amber-50 border-2 border-purple-300 space-y-3 shadow-xs">
+            <div className="pt-3 border-t border-black/15 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-200 text-[11px] font-extrabold">
                   <Sparkles className="w-3 h-3 text-purple-700" />
@@ -1734,12 +2155,12 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
                 <span className="text-xs font-extrabold">{aiGeneratedResult.title}</span>
               </div>
 
-              <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-line bg-white/80 p-3 rounded-xl border border-black/10">
+              <p className="text-xs sm:text-sm font-semibold leading-relaxed whitespace-pre-line">
                 {aiGeneratedResult.content}
               </p>
 
               {aiGeneratedResult.chatQuote && (
-                <div className="p-2.5 rounded-xl bg-white/90 border border-pink-300 text-xs italic">
+                <div className="pl-3 border-l-2 border-pink-500 text-xs italic font-semibold">
                   <strong className="not-italic">💬 Câu thoại đáng nhớ:</strong> “
                   {aiGeneratedResult.chatQuote}”
                 </div>

@@ -181,6 +181,155 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSharedCharacter(data, characterId) {
+      return data.keys().hasAll([
+          'id',
+          'isPublic',
+          'deleted',
+          'name',
+          'clientUpdatedAt',
+          'characterData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'isPublic',
+          'deleted',
+          'name',
+          'clientUpdatedAt',
+          'characterData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        data.id == characterId &&
+        data.isPublic is bool &&
+        data.deleted is bool &&
+        (!data.deleted || data.isPublic == false) &&
+        data.name is string &&
+        data.name.size() <= 300 &&
+        data.clientUpdatedAt is number &&
+        data.clientUpdatedAt >= 0 &&
+        data.clientUpdatedAt <= 9999999999999 &&
+        data.characterData is map &&
+        data.characterData.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSharedMovie(data, movieId) {
+      return data.keys().hasAll([
+          'id',
+          'isPublic',
+          'deleted',
+          'title',
+          'clientUpdatedAt',
+          'movieData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'isPublic',
+          'deleted',
+          'title',
+          'clientUpdatedAt',
+          'movieData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        data.id == movieId &&
+        data.isPublic is bool &&
+        data.deleted is bool &&
+        (!data.deleted || data.isPublic == false) &&
+        data.title is string &&
+        data.title.size() <= 300 &&
+        data.clientUpdatedAt is number &&
+        data.clientUpdatedAt >= 0 &&
+        data.clientUpdatedAt <= 9999999999999 &&
+        data.movieData is map &&
+        data.movieData.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSharedMusicTrack(data, trackId) {
+      return data.keys().hasAll([
+          'id',
+          'isPublic',
+          'deleted',
+          'title',
+          'clientUpdatedAt',
+          'trackData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'isPublic',
+          'deleted',
+          'title',
+          'clientUpdatedAt',
+          'trackData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        data.id == trackId &&
+        data.isPublic is bool &&
+        data.deleted is bool &&
+        (!data.deleted || data.isPublic == false) &&
+        data.title is string &&
+        data.title.size() <= 300 &&
+        data.clientUpdatedAt is number &&
+        data.clientUpdatedAt >= 0 &&
+        data.clientUpdatedAt <= 9999999999999 &&
+        data.trackData is map &&
+        data.trackData.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOwnerCloudSyncDoc(data, syncDocId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerOnly',
+          'clientUpdatedAt',
+          'payloadData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerOnly',
+          'clientUpdatedAt',
+          'payloadData',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        data.id == syncDocId &&
+        data.ownerOnly is bool &&
+        data.ownerOnly == true &&
+        data.clientUpdatedAt is number &&
+        data.clientUpdatedAt >= 0 &&
+        data.clientUpdatedAt <= 9999999999999 &&
+        data.payloadData is map &&
+        data.payloadData.size() <= 150 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection: /admins/{uid}
     // Strictly isolated admin role lookup table
@@ -270,6 +419,140 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin() && isValidId(visitorId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /shared_characters/{characterId}
+    // Real-time cloud catalog synced between installed App and Web
+    // -------------------------------------------------------------------------
+    match /shared_characters/{characterId} {
+      allow get: if isValidId(characterId) && (resource == null || existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isBootstrappedOwner();
+
+      allow create: if isSignedIn() &&
+        isValidId(characterId) &&
+        isValidSharedCharacter(incoming(), characterId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(characterId) &&
+        isValidSharedCharacter(incoming(), characterId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic',
+          'deleted',
+          'name',
+          'clientUpdatedAt',
+          'characterData',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(characterId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /shared_movies/{movieId}
+    // Real-time cloud cinema catalog synced between installed App and Web
+    // -------------------------------------------------------------------------
+    match /shared_movies/{movieId} {
+      allow get: if isValidId(movieId) && (resource == null || existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isBootstrappedOwner();
+
+      allow create: if isSignedIn() &&
+        isValidId(movieId) &&
+        isValidSharedMovie(incoming(), movieId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(movieId) &&
+        isValidSharedMovie(incoming(), movieId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic',
+          'deleted',
+          'title',
+          'clientUpdatedAt',
+          'movieData',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(movieId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /shared_music/{trackId}
+    // Real-time cloud music playlist & tombstones synced between App and Web
+    // -------------------------------------------------------------------------
+    match /shared_music/{trackId} {
+      allow get: if isValidId(trackId) && (resource == null || existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isBootstrappedOwner();
+
+      allow create: if isSignedIn() &&
+        isValidId(trackId) &&
+        isValidSharedMusicTrack(incoming(), trackId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(trackId) &&
+        isValidSharedMusicTrack(incoming(), trackId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic',
+          'deleted',
+          'title',
+          'clientUpdatedAt',
+          'trackData',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(trackId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /owner_cloud_sync/{syncDocId}
+    // Private Bakery Owner progression, profile, & local-module snapshots
+    // -------------------------------------------------------------------------
+    match /owner_cloud_sync/{syncDocId} {
+      allow get: if isValidId(syncDocId) && isBootstrappedOwner();
+      allow list: if isBootstrappedOwner() && resource.data.ownerOnly == true;
+
+      allow create: if isSignedIn() &&
+        isValidId(syncDocId) &&
+        isValidOwnerCloudSyncDoc(incoming(), syncDocId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isBootstrappedOwner();
+
+      allow update: if isSignedIn() &&
+        isValidId(syncDocId) &&
+        isValidOwnerCloudSyncDoc(incoming(), syncDocId) &&
+        incoming().id == existing().id &&
+        incoming().ownerOnly == existing().ownerOnly &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientUpdatedAt',
+          'payloadData',
+          'updatedAt'
+        ]) &&
+        isBootstrappedOwner();
+
+      allow delete: if isSignedIn() && isValidId(syncDocId) && isBootstrappedOwner();
     }
   }
 }

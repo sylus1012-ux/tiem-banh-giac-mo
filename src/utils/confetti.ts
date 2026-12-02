@@ -5,6 +5,41 @@ import {
   type SparkleEffectKind,
 } from './sparkleEffects';
 
+let safeConfettiInstance: confetti.CreateTypes | null = null;
+
+function getSafeConfettiInstance(): confetti.CreateTypes | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  if (!safeConfettiInstance) {
+    try {
+      safeConfettiInstance = confetti.create(undefined, {
+        resize: true,
+        useWorker: false,
+      });
+    } catch {
+      return null;
+    }
+  }
+  return safeConfettiInstance;
+}
+
+export function safeConfettiFire(opts: confetti.Options): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const width = document.documentElement?.clientWidth || window.innerWidth || 0;
+  const height = document.documentElement?.clientHeight || window.innerHeight || 0;
+  if (width <= 0 || height <= 0) return;
+
+  try {
+    const fireFn = getSafeConfettiInstance();
+    if (!fireFn) return;
+    const maybePromise = fireFn(opts);
+    if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
+      void (maybePromise as Promise<unknown>).catch(() => {});
+    }
+  } catch {
+    // Safely ignore canvas restriction errors
+  }
+}
+
 const DEFAULT_DREAM_COLORS = [
   '#9333ea',
   '#dc2626',
@@ -364,7 +399,7 @@ function fireThemedConfetti(theme: SweetCelebrationTheme, extraColors?: string[]
     emojiShapes.length > 0 ? ['circle', 'square', ...emojiShapes] : ['circle', 'square'];
 
   const fire = (opts: confetti.Options) => {
-    void confetti({
+    safeConfettiFire({
       disableForReducedMotion: true,
       zIndex: 9999,
       ...opts,
@@ -669,7 +704,7 @@ export function triggerMissionConfetti(options: DreamConfettiOptions = {}): void
   const baseCount = options.particleCount ?? 70;
 
   try {
-    void confetti({
+    safeConfettiFire({
       particleCount: Math.round(baseCount * 0.5),
       angle: 60,
       spread: 58,
@@ -677,7 +712,7 @@ export function triggerMissionConfetti(options: DreamConfettiOptions = {}): void
       colors: palette,
       disableForReducedMotion: true,
     });
-    void confetti({
+    safeConfettiFire({
       particleCount: Math.round(baseCount * 0.5),
       angle: 120,
       spread: 58,
@@ -685,7 +720,7 @@ export function triggerMissionConfetti(options: DreamConfettiOptions = {}): void
       colors: palette,
       disableForReducedMotion: true,
     });
-    void confetti({
+    safeConfettiFire({
       particleCount: Math.round(baseCount * 0.75),
       spread: 80,
       origin: { x: 0.5, y: 0.55 },
@@ -762,7 +797,7 @@ export function triggerSweetHarvestEffect({
     emojiShapes.length > 0 ? ['circle', ...emojiShapes] : ['circle', 'square'];
 
   const fire = (opts: confetti.Options) => {
-    void confetti({
+    safeConfettiFire({
       disableForReducedMotion: true,
       zIndex: 9999,
       colors: HARVEST_PASTEL_COLORS,
@@ -838,7 +873,7 @@ export function triggerSweetHarvestEffect({
 export function triggerCheckInSweetPop(origin?: { x: number; y: number }): void {
   if (typeof window === 'undefined') return;
   try {
-    void confetti({
+    safeConfettiFire({
       particleCount: 22,
       spread: 74,
       startVelocity: 28,
@@ -911,7 +946,7 @@ export function triggerSparkleMagicBurst(options?: {
 
   try {
     if (preset.motion === 'fall') {
-      void confetti({
+      safeConfettiFire({
         particleCount: intensity === 'grand' ? 48 : 28,
         angle: 270,
         spread: 140,
@@ -927,7 +962,7 @@ export function triggerSparkleMagicBurst(options?: {
         zIndex: 9999,
       });
     } else if (preset.motion === 'meteor') {
-      void confetti({
+      safeConfettiFire({
         particleCount: intensity === 'grand' ? 42 : 24,
         angle: 325,
         spread: 42,
@@ -942,7 +977,7 @@ export function triggerSparkleMagicBurst(options?: {
         zIndex: 9999,
       });
     } else {
-      void confetti({
+      safeConfettiFire({
         particleCount: intensity === 'grand' ? 54 : 30,
         spread: intensity === 'grand' ? 120 : 90,
         startVelocity: intensity === 'grand' ? 36 : 26,
@@ -959,7 +994,7 @@ export function triggerSparkleMagicBurst(options?: {
 
     if (intensity === 'grand') {
       scheduleBurst(160, () => {
-        void confetti({
+        safeConfettiFire({
           particleCount: 24,
           angle: 60,
           spread: 58,
@@ -970,7 +1005,7 @@ export function triggerSparkleMagicBurst(options?: {
           disableForReducedMotion: true,
           zIndex: 9999,
         });
-        void confetti({
+        safeConfettiFire({
           particleCount: 24,
           angle: 120,
           spread: 58,

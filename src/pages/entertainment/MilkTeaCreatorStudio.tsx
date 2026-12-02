@@ -325,19 +325,12 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
   };
 
   const handleCraftStepItem = (step: CraftStepMeta) => {
-    if (dailyRemaining !== undefined && dailyRemaining <= 0) {
-      pushToast(
-        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyLimit ?? 10}/${dailyLimit ?? 10} lượt tại Tiệm Trà Sữa Ánh Trăng! Lượt mới sẽ tự động reset lúc 00:00.`,
-        'info'
-      );
-      return;
-    }
     bakeryAudio.playChime(920);
     onConsumeDailyTurn?.();
     const res = rewardActivity({
       locationId,
       coins: 420,
-      exp: 26,
+      exp: 380,
       item: {
         id: step.craftItemId,
         name: step.craftItemName,
@@ -355,7 +348,7 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
       hour: '2-digit',
       minute: '2-digit',
     });
-    const logLine = `${timeStr} · Hoàn thành "${step.label}" → tạo thật ${step.craftItemName} (+${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy & +${res.starTotal} Star)`;
+    const logLine = `${timeStr} · Hoàn thành "${step.label}" → tạo thật ${step.craftItemName} (+${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP)`;
     onStepCrafted?.(step, logLine);
 
     const idx = MILK_TEA_CRAFT_STEPS.findIndex((s) => s.id === step.id);
@@ -432,22 +425,11 @@ export const MilkTeaCreatorStudio: React.FC<MilkTeaCreatorStudioProps> = ({
       minute: '2-digit',
     });
 
-    if (dailyRemaining !== undefined && dailyRemaining <= 0) {
-      pushToast(
-        `Đã lưu "${newEntry.name}" (#${String(newEntry.number).padStart(2, '0')}) vào thực đơn! (Đã hết ${dailyLimit ?? 10}/${dailyLimit ?? 10} lượt nhận thưởng hôm nay — reset lúc 00:00)`,
-        'info'
-      );
-      const logLine = `${timeStr} · Sáng tạo & bổ sung vĩnh viễn "${newEntry.name}" (#${String(newEntry.number).padStart(2, '0')}) vào thực đơn!`;
-      onDrinkPublished(newEntry, logLine);
-      onClose();
-      return;
-    }
-
     onConsumeDailyTurn?.();
     const res = rewardActivity({
       locationId,
       coins: 500,
-      exp: 40,
+      exp: 390,
       item: {
         id: newEntry.id,
         name: newEntry.name,

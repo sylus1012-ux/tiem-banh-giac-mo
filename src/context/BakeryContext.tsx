@@ -1,4 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import {
+  auth,
+  isVerifiedOwnerUser,
+  signInOwnerWithGoogle,
+  signOutCloudSync,
+} from '../services/firebase';
+import {
+  formatCloudSyncError,
+  pushCharactersToCloud,
+  pushMoviesToCloud,
+  pushMusicToCloud,
+  pushOwnerCloudSync,
+  subscribeCloudCharacters,
+  subscribeCloudMovies,
+  subscribeCloudMusic,
+  subscribeOwnerCloudSync,
+} from '../services/cloudCatalogSync';
 import type {
   AppRoute,
   AppSettings,
@@ -64,9 +82,11 @@ import {
   compactCharacterForSync,
   dbService,
   filterDeletedCollections,
+  getMovieSortTimestamp,
   mergeAndDedupeTags,
   mergeCharacterLists,
   mergeCustomCharImages,
+  mergeMovieLists,
   mergePromptLists,
   mergeThemeVaultIntoSettings,
   normalizeEntertainmentState,
@@ -89,6 +109,7 @@ import {
   getNextMorningOpenTimestamp,
   isMusicQuietHours,
 } from '../utils/helpers';
+import { checkAppUpdateOnSync } from '../utils/pwaUpdate';
 import { deriveCustomThemeVars, hexToHsl, normalizeHex } from '../utils/colorTheme';
 import { getWebFontById } from '../data/fonts';
 import {
@@ -130,10 +151,12 @@ import {
   applyMergedLocalModules,
   broadcastSyncSignal,
   dispatchExternalLocalModulesSynced,
+  extractOwnerThemeSnapshot,
   getOwnerSyncTimestamp,
   LOCAL_MODULES_SYNCED_EVENT,
   mergeDeviceAccountStores,
   mergeOwnerEntertainment,
+  mergeOwnerSettings,
   mergeProfileSettings,
   readLocalModulesSnapshot,
   setOwnerSyncTimestampExact,
@@ -183,6 +206,12 @@ interface BakeryContextValue {
   logoutAdmin: () => Promise<void>;
   requireAdmin: (actionLabel?: string) => boolean;
   getAdminRequestHeaders: (extra?: Record<string, string>) => HeadersInit;
+  isCloudOwner: boolean;
+  cloudSyncEmail: string | null;
+  cloudSyncBusy: boolean;
+  lastCloudSyncError: string | null;
+  connectCloudSync: () => Promise<boolean>;
+  disconnectCloudSync: () => Promise<void>;
 
   // Passwordless Device User Account (IndexedDB-only, zero backend, zero localStorage, zero quota)
   userAccountStore: DeviceUserAccountStore;
@@ -590,6 +619,24 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const serverPermanentProgressRef = useRef<PermanentProgressVault | null>(null);
   const musicSyncInFlightRef = useRef(false);
   const publishTimerRef = useRef<number | null>(null);
+  const publishCatalogRetryTimerRef = useRef<number | null>(null);
+  const publishCatalogNowRef = useRef<
+    (overrides?: {
+      characters?: Character[];
+      deletedCharacterIds?: string[];
+      collections?: CollectionItem[];
+      deletedCollectionIds?: string[];
+      worlds?: WorldItem[];
+      tags?: TagItem[];
+      deletedTagNames?: string[];
+      prompts?: PromptItem[];
+      deletedPromptIds?: string[];
+      customCharacterImages?: CustomCharImage[];
+      deletedCustomImageIds?: string[];
+      useKeepalive?: boolean;
+      retryOnFail?: boolean;
+    }) => Promise<boolean>
+  >(async () => false);
   const catalogRetryTimerRef = useRef<number | null>(null);
   const charactersRef = useRef(characters);
   charactersRef.current = characters;
@@ -622,6 +669,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const ownerFullSyncTimerRef = useRef<number | null>(null);
   const ownerDataUpdatedAtRef = useRef<number>(getOwnerSyncTimestamp());
   const skipNextOwnerPushRef = useRef(false);
+  const skipNextMoviesCloudPushRef = useRef(false);
+  const skipNextCloudOwnerSyncPushRef = useRef(false);
+  const prevMoviesSigRef = useRef('');
   const [lastOwnerSyncAt, setLastOwnerSyncAt] = useState<number | null>(null);
   const [isSyncingOwner, setIsSyncingOwner] = useState(false);
   const [adminStatus, setAdminStatus] = useState<AdminStatusState>({
@@ -634,6 +684,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const isAdminRef = useRef(false);
   isAdminRef.current = adminStatus.authenticated;
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+
+  // Cloud Firestore real-time sync state (bridges App ais-pre <-> Web ais-dev)
+  const [isCloudOwner, setIsCloudOwner] = useState<boolean>(() =>
+    isVerifiedOwnerUser(auth.currentUser)
+  );
+  const isCloudOwnerRef = useRef(isCloudOwner);
+  isCloudOwnerRef.current = isCloudOwner;
+  const [cloudSyncEmail, setCloudSyncEmail] = useState<string | null>(
+    auth.currentUser?.email || null
+  );
+  const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [lastCloudSyncError, setLastCloudSyncError] = useState<string | null>(null);
 
   // Passwordless Device User Account (auto-saved strictly in IndexedDB on this device)
   const [userAccountStore, setUserAccountStore] = useState<DeviceUserAccountStore>({
@@ -1180,6 +1242,29 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setCharacters(mergedChars);
           void dbService.saveCharacters(mergedChars);
         }
+
+        // Self-heal server character store if Admin has local characters (e.g. uploaded on Phone App) not yet saved on server
+        if (isAdminSession && dbHydratedRef.current) {
+          const srvCharMap = new Map(
+            data.characters.map((c) => [c.id, typeof c.updatedAt === 'number' ? c.updatedAt : 0])
+          );
+          const localCharsAhead =
+            mergedChars.some((c) => {
+              if (c.isDemo) return false;
+              const srvTs = srvCharMap.get(c.id);
+              if (srvTs === undefined) return true;
+              return (typeof c.updatedAt === 'number' ? c.updatedAt : 0) > srvTs;
+            }) ||
+            mergedDeletedCharIds.length >
+              (Array.isArray(data.deletedCharacterIds) ? data.deletedCharacterIds.length : 0);
+          if (localCharsAhead) {
+            void publishCatalogNowRef.current({
+              characters: mergedChars,
+              deletedCharacterIds: mergedDeletedCharIds,
+              retryOnFail: true,
+            });
+          }
+        }
       }
 
       const mergedDeletedColIds = sanitizeDeletedCollectionIds([
@@ -1521,6 +1606,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             equippedAvatarFrameId: ent.equippedAvatarFrameId ?? null,
             checkedDaysByMonth: ent.checkedDaysByMonth || {},
             checkInStreak: ent.checkInStreak || 0,
+            exp: ent.exp || 0,
+            claimedLevelRewards: ent.claimedLevelRewards || [],
             explicitEquip: opts?.explicitEquip === true,
             ...(themePayload ? { themeSettings: themePayload } : {}),
             explicitTheme: opts?.explicitTheme === true,
@@ -1565,6 +1652,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         typeof serverData.checkInStreak === 'number' && Number.isFinite(serverData.checkInStreak)
           ? Math.floor(serverData.checkInStreak)
           : 0;
+      const serverExp =
+        typeof serverData.exp === 'number' && Number.isFinite(serverData.exp) && serverData.exp >= 0
+          ? Math.floor(serverData.exp)
+          : 0;
+      const serverClaimedLevels = Array.isArray(serverData.claimedLevelRewards)
+        ? serverData.claimedLevelRewards
+        : [];
       const serverEquipped =
         typeof serverData.equippedAvatarFrameId === 'string'
           ? serverData.equippedAvatarFrameId
@@ -1579,6 +1673,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         equippedAvatarFrameId: serverEquipped,
         checkedDaysByMonth: serverCheckedByMonth,
         checkInStreak: serverStreak,
+        exp: serverExp,
+        claimedLevelRewards: serverClaimedLevels,
         themeSettings: serverTheme,
         updatedAt:
           typeof serverData.updatedAt === 'number' ? serverData.updatedAt : Date.now(),
@@ -1619,6 +1715,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ...(localVault?.checkedDaysByMonth || {}),
         },
         extraCheckInStreak: Math.max(serverStreak, localVault?.checkInStreak ?? 0),
+        extraExp: Math.max(prevEnt.exp || 0, serverExp, localVault?.exp ?? 0),
+        extraClaimedLevelRewards: [
+          ...(prevEnt.claimedLevelRewards || []),
+          ...serverClaimedLevels,
+          ...(localVault?.claimedLevelRewards || []),
+        ],
       });
 
       const prevFrameSig = (prevEnt.ownedAvatarFrames || []).join('|');
@@ -1632,6 +1734,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         prevFrameSig !== nextFrameSig ||
         prevCheckedSig !== nextCheckedSig ||
         mergedEnt.checkInStreak !== prevEnt.checkInStreak ||
+        mergedEnt.exp !== prevEnt.exp ||
         equipRestored
       ) {
         entertainmentRef.current = mergedEnt;
@@ -1640,7 +1743,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void dbService.saveEntertainment(mergedEnt);
       }
 
-      // Self-heal server disk if local storage has frames, check-in days, or newer theme
+      // Self-heal server disk if local storage has frames, check-in days, higher EXP, or newer theme
       const serverFrameSet = new Set(serverFrames);
       const localHasMoreFrames = (mergedEnt.ownedAvatarFrames || []).some(
         (id) => !serverFrameSet.has(id)
@@ -1661,6 +1764,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         localHasMoreCheckedDays ||
         localHasEquipMissingOnServer ||
         mergedEnt.checkInStreak > serverStreak ||
+        (mergedEnt.exp || 0) > serverExp ||
         localHasNewerTheme
       ) {
         void syncPermanentProgressToServer(mergedEnt, {
@@ -1676,42 +1780,74 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const pushOwnerFullSync = useCallback(
     async (opts?: { useKeepalive?: boolean }): Promise<boolean> => {
-      if (!isAdminRef.current || !dbHydratedRef.current) return false;
+      if (!dbHydratedRef.current) return false;
+      const canServerSync = isAdminRef.current;
+      const canCloudSync = isCloudOwnerRef.current && !opts?.useKeepalive;
+      if (!canServerSync && !canCloudSync) return false;
+
       const clientTs = Math.max(
         ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
         1
       );
-      const bodyObj = {
-        clientUpdatedAt: clientTs,
-        entertainment: stripCatalogFieldsForOwnerSync(entertainmentRef.current),
-        profile: settingsRef.current.profile,
-        deviceUserAccounts: userAccountStoreRef.current,
-        localModules: readLocalModulesSnapshot(),
-      };
-      const bodyStr = JSON.stringify(bodyObj);
-      const allowKeepalive = Boolean(opts?.useKeepalive) && bodyStr.length < 60000;
-      try {
-        const res = await fetch('/api/owner/full-sync', {
-          method: 'PUT',
-          credentials: 'same-origin',
-          keepalive: allowKeepalive,
-          headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
-          body: bodyStr,
-        });
-        if (!res.ok) return false;
-        const saved = (await res.json()) as {
-          initialized?: boolean;
-          updatedAt?: number;
-          clientUpdatedAt?: number;
-        };
-        ownerFullSyncInitializedRef.current = true;
-        if (typeof saved.updatedAt === 'number') {
-          setLastOwnerSyncAt(saved.updatedAt);
+      const localModules = readLocalModulesSnapshot();
+      let serverOk = false;
+      let cloudOk = false;
+
+      if (canCloudSync) {
+        if (skipNextCloudOwnerSyncPushRef.current) {
+          skipNextCloudOwnerSyncPushRef.current = false;
+        } else {
+          const cloudRes = await pushOwnerCloudSync({
+            clientUpdatedAt: clientTs,
+            entertainment: entertainmentRef.current,
+            profile: settingsRef.current.profile,
+            themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+            deviceUserAccounts: userAccountStoreRef.current,
+            localModules,
+          });
+          cloudOk = cloudRes.ok;
+          if (cloudOk) {
+            setLastOwnerSyncAt(Date.now());
+          }
         }
-        return true;
-      } catch {
-        return false;
       }
+
+      if (canServerSync) {
+        const bodyObj = {
+          clientUpdatedAt: clientTs,
+          entertainment: stripCatalogFieldsForOwnerSync(entertainmentRef.current),
+          profile: settingsRef.current.profile,
+          deviceUserAccounts: userAccountStoreRef.current,
+          localModules,
+        };
+        const bodyStr = JSON.stringify(bodyObj);
+        const allowKeepalive = Boolean(opts?.useKeepalive) && bodyStr.length < 60000;
+        try {
+          const res = await fetch('/api/owner/full-sync', {
+            method: 'PUT',
+            credentials: 'same-origin',
+            keepalive: allowKeepalive,
+            headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+            body: bodyStr,
+          });
+          if (res.ok) {
+            const saved = (await res.json()) as {
+              initialized?: boolean;
+              updatedAt?: number;
+              clientUpdatedAt?: number;
+            };
+            ownerFullSyncInitializedRef.current = true;
+            if (typeof saved.updatedAt === 'number') {
+              setLastOwnerSyncAt(saved.updatedAt);
+            }
+            serverOk = true;
+          }
+        } catch {
+          serverOk = false;
+        }
+      }
+
+      return serverOk || cloudOk;
     },
     [getAdminRequestHeaders]
   );
@@ -1842,16 +1978,81 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         refreshSharedMusicTracks(),
         refreshPermanentProgress(),
       ]);
-      if (!isAdminRef.current) {
+      if (!isAdminRef.current && !isCloudOwnerRef.current) {
         pushToast('Đã đồng bộ dữ liệu cửa tiệm mới nhất từ máy chủ! ✨', 'sparkle');
         return true;
       }
-      const pulled = await pullOwnerFullSync();
-      const pushed = await pushOwnerFullSync();
-      const ok = pulled || pushed;
+      const catalogPushed = isAdminRef.current
+        ? await publishCatalogNowRef.current({ retryOnFail: true })
+        : false;
+      let cloudSyncOk = false;
+      const cloudErrors: string[] = [];
+      if (isCloudOwnerRef.current) {
+        const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
+          pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current),
+          pushMoviesToCloud(
+            entertainmentRef.current.movies || [],
+            entertainmentRef.current.deletedMovieIds || [],
+            { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps }
+          ),
+          pushMusicToCloud(
+            entertainmentRef.current.musicTracks || [],
+            entertainmentRef.current.deletedPresetTrackIds || [],
+            entertainmentRef.current.deletedTrackIds || []
+          ),
+          pushOwnerCloudSync({
+            clientUpdatedAt: Math.max(
+              ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+              1
+            ),
+            entertainment: entertainmentRef.current,
+            profile: settingsRef.current.profile,
+            themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+            deviceUserAccounts: userAccountStoreRef.current,
+            localModules: readLocalModulesSnapshot(),
+          }),
+        ]);
+        cloudSyncOk = Boolean(charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok);
+        for (const r of [moviesRes, charsRes, musicRes, ownerRes]) {
+          if (!r.ok && r.error) {
+            cloudErrors.push(formatCloudSyncError(r.error));
+          }
+        }
+        if (cloudSyncOk) {
+          setLastCloudSyncError(null);
+        } else if (cloudErrors.length > 0) {
+          setLastCloudSyncError(cloudErrors[0]);
+        }
+      }
+      const pulled = isAdminRef.current ? await pullOwnerFullSync() : false;
+      if (isCloudOwnerRef.current) {
+        skipNextCloudOwnerSyncPushRef.current = true;
+      }
+      const pushed = isAdminRef.current ? await pushOwnerFullSync() : false;
+      const ok = catalogPushed || cloudSyncOk || pulled || pushed;
+      const updatingBuild = await checkAppUpdateOnSync();
+      if (updatingBuild) {
+        setLastOwnerSyncAt(Date.now());
+        pushToast('Đã đồng bộ dữ liệu & phát hiện bản cập nhật mới — đang tải lại app ngay! ✨', 'sparkle');
+        return true;
+      }
+      if (isCloudOwnerRef.current && cloudErrors.length > 0) {
+        pushToast(cloudErrors[0], 'error');
+        return false;
+      }
       if (ok) {
         setLastOwnerSyncAt(Date.now());
-        pushToast('Đã đồng bộ toàn bộ Web ↔ App Chủ Tiệm thành công! 💜✨', 'sparkle');
+        if (isCloudOwnerRef.current) {
+          pushToast(
+            'Đã đồng bộ Cloud App ↔ Web thành công — mọi nhân vật, phim, nhạc & chỉnh sửa mới đều đã khớp! ☁️💜',
+            'sparkle'
+          );
+        } else {
+          pushToast(
+            'Đã đồng bộ máy chủ hiện tại! Bấm nút "☁️ Cloud Sync" để kết nối Google đồng bộ App ↔ Web nhé!',
+            'info'
+          );
+        }
       } else {
         pushToast('Chưa thể kết nối máy chủ để đồng bộ lúc này, hãy thử lại sau nhé!', 'error');
       }
@@ -1867,6 +2068,560 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     pushOwnerFullSync,
     pushToast,
   ]);
+
+  const connectCloudSync = useCallback(async (): Promise<boolean> => {
+    setCloudSyncBusy(true);
+    setLastCloudSyncError(null);
+    try {
+      const user = await signInOwnerWithGoogle();
+      if (!isVerifiedOwnerUser(user)) {
+        await signOutCloudSync();
+        const errMsg =
+          'Vui lòng đăng nhập đúng tài khoản Google Chủ Tiệm (sylus1012@gmail.com) để bật Cloud Sync App ↔ Web nhé!';
+        setLastCloudSyncError(errMsg);
+        pushToast(errMsg, 'error');
+        return false;
+      }
+      setIsCloudOwner(true);
+      isCloudOwnerRef.current = true;
+      setCloudSyncEmail(user.email || null);
+      const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
+        pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current),
+        pushMoviesToCloud(
+          entertainmentRef.current.movies || [],
+          entertainmentRef.current.deletedMovieIds || [],
+          { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps }
+        ),
+        pushMusicToCloud(
+          entertainmentRef.current.musicTracks || [],
+          entertainmentRef.current.deletedPresetTrackIds || [],
+          entertainmentRef.current.deletedTrackIds || []
+        ),
+        pushOwnerCloudSync({
+          clientUpdatedAt: Math.max(
+            ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+            1
+          ),
+          entertainment: entertainmentRef.current,
+          profile: settingsRef.current.profile,
+          themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+          deviceUserAccounts: userAccountStoreRef.current,
+          localModules: readLocalModulesSnapshot(),
+        }),
+      ]);
+      if (charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok) {
+        setLastCloudSyncError(null);
+        setLastOwnerSyncAt(Date.now());
+        pushToast(
+          '☁️ Đã kết nối Cloud Sync thành công — mọi nhân vật, phim, nhạc & dữ liệu Chủ Tiệm đã đồng bộ App ↔ Web!',
+          'sparkle'
+        );
+        return true;
+      }
+      const rawErr =
+        moviesRes.error ||
+        charsRes.error ||
+        musicRes.error ||
+        ownerRes.error ||
+        'Chưa đẩy được toàn bộ dữ liệu lên Cloud, anh thử lại nhé!';
+      const formattedErr = formatCloudSyncError(rawErr);
+      setLastCloudSyncError(formattedErr);
+      pushToast(formattedErr, 'error');
+      return false;
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code || '';
+      const msg = err instanceof Error ? err.message : String(err);
+      let userMsg = '';
+      if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        userMsg =
+          'Trình duyệt đang chặn cửa sổ đăng nhập Google. Anh cho phép pop-up hoặc mở 1 lần bằng Samsung Internet/Chrome để nối Cloud nhé!';
+      } else if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        userMsg = `Tên miền ${window.location.hostname} chưa được mở trong Firebase Auth Authorized Domains.`;
+      } else if (
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        msg.includes('operation-not-supported')
+      ) {
+        userMsg =
+          'Chế độ App WebAPK hiện chưa mở được pop-up Google trực tiếp — anh mở web bằng trình duyệt Samsung/Chrome đăng nhập Google 1 lần rồi quay lại App nhé!';
+      } else if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
+        userMsg = 'Lỗi mạng khi kết nối Google Cloud Sync. Anh kiểm tra Wi-Fi/4G rồi thử lại nhé!';
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        msg.includes('popup-closed-by-user')
+      ) {
+        pushToast('Anh đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.', 'info');
+        return false;
+      } else {
+        userMsg = `Lỗi kết nối Google Cloud (${code || 'auth'}): ${msg}`;
+      }
+      setLastCloudSyncError(userMsg);
+      pushToast(userMsg, 'error');
+      return false;
+    } finally {
+      setCloudSyncBusy(false);
+    }
+  }, [pushToast]);
+
+  const disconnectCloudSync = useCallback(async (): Promise<void> => {
+    try {
+      await signOutCloudSync();
+    } catch {
+      // ignore sign-out errors
+    }
+    setIsCloudOwner(false);
+    isCloudOwnerRef.current = false;
+    setCloudSyncEmail(null);
+    setLastCloudSyncError(null);
+  }, []);
+
+  // Track Firebase Auth state across reloads so Cloud Sync stays active automatically
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      const verifiedOwner = isVerifiedOwnerUser(user);
+      setIsCloudOwner(verifiedOwner);
+      isCloudOwnerRef.current = verifiedOwner;
+      setCloudSyncEmail(verifiedOwner ? user?.email || null : null);
+      if (verifiedOwner) {
+        setLastCloudSyncError(null);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Real-time Cloud Firestore listener: pulls any character uploaded from App or Web immediately
+  useEffect(() => {
+    if (!dbHydrated) return;
+    const unsub = subscribeCloudCharacters(isCloudOwner, ({ characters: cloudChars, deletedIds: cloudDeletedIds }) => {
+      if (cloudChars.length === 0 && cloudDeletedIds.length === 0) return;
+
+      const localBefore = charactersRef.current;
+      const localById = new Map(localBefore.map((c) => [c.id, c]));
+      const mergedDeleted = Array.from(
+        new Set([...deletedCharacterIdsRef.current, ...cloudDeletedIds])
+      );
+      const deletedSet = new Set(mergedDeleted);
+
+      // Preserve local version history when merging cloud records
+      const enrichedCloudChars = cloudChars.map((cc) => {
+        const existingLocal = localById.get(cc.id);
+        if (existingLocal && Array.isArray(existingLocal.versions) && existingLocal.versions.length > 0) {
+          return { ...cc, versions: existingLocal.versions };
+        }
+        return cc;
+      });
+
+      const merged = mergeCharacterLists([localBefore, enrichedCloudChars], mergedDeleted);
+      const changedChars = merged.filter((m) => {
+        const prev = localById.get(m.id);
+        return !prev || Number(m.updatedAt || 0) > Number(prev.updatedAt || 0);
+      });
+      const removedIds = localBefore
+        .filter((c) => deletedSet.has(c.id))
+        .map((c) => c.id);
+
+      if (changedChars.length > 0 || removedIds.length > 0) {
+        deletedCharacterIdsRef.current = mergedDeleted;
+        setDeletedCharacterIds(mergedDeleted);
+        void dbService.saveDeletedCharacterIds(mergedDeleted);
+
+        charactersRef.current = merged;
+        setCharacters(merged);
+        void dbService.saveCharacters(merged);
+
+        // Also persist newly arrived cloud characters to this origin's local Express disk if Owner
+        if (isAdminRef.current) {
+          void publishCatalogNowRef.current({
+            characters: merged,
+            deletedCharacterIds: mergedDeleted,
+            retryOnFail: false,
+          });
+        }
+      }
+    });
+
+    return () => unsub();
+  }, [dbHydrated, isCloudOwner]);
+
+  // Self-healing Cloud push: when Owner is signed in to Cloud Sync & local DB is ready, upload characters, movies, music & owner state
+  useEffect(() => {
+    if (!dbHydrated || !isCloudOwner) return;
+    const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
+    if (charactersRef.current.length > 0 || deletedCharacterIdsRef.current.length > 0) {
+      tasks.push(pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current));
+    }
+    const ent = entertainmentRef.current;
+    prevMoviesSigRef.current = `${(ent.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${(ent.deletedMovieIds || []).join('|')}`;
+    if ((ent.movies || []).length > 0 || (ent.deletedMovieIds || []).length > 0) {
+      tasks.push(
+        pushMoviesToCloud(ent.movies || [], ent.deletedMovieIds || [], {
+          deletedMovieTimestamps: ent.deletedMovieTimestamps,
+        })
+      );
+    }
+    if (
+      (ent.musicTracks || []).length > 0 ||
+      (ent.deletedPresetTrackIds || []).length > 0 ||
+      (ent.deletedTrackIds || []).length > 0
+    ) {
+      tasks.push(
+        pushMusicToCloud(
+          ent.musicTracks || [],
+          ent.deletedPresetTrackIds || [],
+          ent.deletedTrackIds || []
+        )
+      );
+    }
+    tasks.push(
+      pushOwnerCloudSync({
+        clientUpdatedAt: Math.max(
+          ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+          1
+        ),
+        entertainment: ent,
+        profile: settingsRef.current.profile,
+        themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+        deviceUserAccounts: userAccountStoreRef.current,
+        localModules: readLocalModulesSnapshot(),
+      })
+    );
+    void Promise.all(tasks).then((results) => {
+      const failed = results.find((r) => !r.ok && r.error);
+      if (failed?.error) {
+        setLastCloudSyncError(formatCloudSyncError(failed.error));
+      } else {
+        setLastCloudSyncError(null);
+      }
+    });
+  }, [dbHydrated, isCloudOwner]);
+
+  // Real-time Cloud Firestore listener for Cinema Movies (App <-> Web)
+  useEffect(() => {
+    if (!dbHydrated) return;
+    const unsub = subscribeCloudMovies(
+      isCloudOwner,
+      ({ movies: cloudMovies, deletedIds: cloudDeletedIds, explicitDeletedIds, deletedAtById }) => {
+        if (cloudMovies.length === 0 && cloudDeletedIds.length === 0) return;
+
+        const prevEnt = entertainmentRef.current;
+        const incomingActiveIds = new Set(cloudMovies.map((m) => m.id));
+        const explicitDeletedSet = new Set(explicitDeletedIds);
+        const localMovieById = new Map((prevEnt.movies || []).map((m, idx) => [m.id, { m, ts: getMovieSortTimestamp(m, idx) }]));
+        const nextDeletedTimestamps: Record<string, number> = {
+          ...(prevEnt.deletedMovieTimestamps || {}),
+        };
+
+        // Only allow confirmed explicit cloud deletions (or deletions newer than local movie) to remove a locally active movie
+        const effectiveCloudDeletes = cloudDeletedIds.filter((id) => {
+          if (incomingActiveIds.has(id)) return false;
+          const localEntry = localMovieById.get(id);
+          const delAt = deletedAtById[id] || 0;
+          if (!localEntry) {
+            if (delAt > (nextDeletedTimestamps[id] || 0)) {
+              nextDeletedTimestamps[id] = delAt;
+            }
+            return true;
+          }
+          if (!explicitDeletedSet.has(id)) {
+            return false;
+          }
+          if (delAt > 0 && delAt < localEntry.ts) {
+            return false;
+          }
+          nextDeletedTimestamps[id] = Math.max(nextDeletedTimestamps[id] || 0, delAt || Date.now());
+          return true;
+        });
+
+        // Also drop stale local legacy tombstones for movies that arrived active from Cloud
+        const cloudMovieMaxTs = new Map(cloudMovies.map((m, idx) => [m.id, getMovieSortTimestamp(m, idx)]));
+        const keptLocalDeletes = (prevEnt.deletedMovieIds || []).filter((id) => {
+          if (!incomingActiveIds.has(id)) return true;
+          const localDelTs = nextDeletedTimestamps[id] || 0;
+          const cloudTs = cloudMovieMaxTs.get(id) || 0;
+          return localDelTs > cloudTs;
+        });
+
+        const mergedDeletedMovieIds = sanitizeIdList(
+          [...keptLocalDeletes, ...effectiveCloudDeletes],
+          500
+        );
+        const mergedMovies = mergeMovieLists(
+          [prevEnt.movies, cloudMovies],
+          mergedDeletedMovieIds
+        );
+
+        const prevSig = `${(prevEnt.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.description || ''}`).join('|')}#${(prevEnt.deletedMovieIds || []).join('|')}`;
+        const nextSig = `${mergedMovies.map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.description || ''}`).join('|')}#${mergedDeletedMovieIds.join('|')}`;
+        if (prevSig === nextSig) return;
+
+        const deletedSet = new Set(mergedDeletedMovieIds);
+        const nextEnt: EntertainmentState = {
+          ...prevEnt,
+          movies: mergedMovies,
+          deletedMovieIds: mergedDeletedMovieIds,
+          deletedMovieTimestamps: nextDeletedTimestamps,
+          favoriteMovieIds: (prevEnt.favoriteMovieIds || []).filter((id) => !deletedSet.has(id)),
+        };
+
+        prevMoviesSigRef.current = `${mergedMovies.map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${mergedDeletedMovieIds.join('|')}`;
+        skipNextMoviesCloudPushRef.current = true;
+        skipNextOwnerPushRef.current = true;
+        skipNextCloudOwnerSyncPushRef.current = true;
+        entertainmentRef.current = nextEnt;
+        setEntertainment(nextEnt);
+        void dbService.saveEntertainment(nextEnt);
+        broadcastSyncSignal('entertainment');
+
+        if (isAdminRef.current) {
+          void pushOwnerFullSync({ useKeepalive: false });
+        }
+      }
+    );
+    return () => unsub();
+  }, [dbHydrated, isCloudOwner, pushOwnerFullSync]);
+
+  // Immediate reactive Cloud push whenever Owner adds or deletes a movie locally
+  useEffect(() => {
+    if (!dbHydrated || !isCloudOwner) return;
+    const nextSig = `${(entertainment.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${(entertainment.deletedMovieIds || []).join('|')}`;
+    if (skipNextMoviesCloudPushRef.current) {
+      skipNextMoviesCloudPushRef.current = false;
+      prevMoviesSigRef.current = nextSig;
+      return;
+    }
+    if (prevMoviesSigRef.current && prevMoviesSigRef.current !== nextSig) {
+      prevMoviesSigRef.current = nextSig;
+      void pushMoviesToCloud(entertainment.movies || [], entertainment.deletedMovieIds || [], {
+        deletedMovieTimestamps: entertainment.deletedMovieTimestamps,
+      }).then((res) => {
+        if (!res.ok && res.error) {
+          const msg = formatCloudSyncError(res.error);
+          setLastCloudSyncError(msg);
+          pushToast(msg, 'error');
+        } else {
+          setLastCloudSyncError(null);
+        }
+      });
+    } else if (!prevMoviesSigRef.current) {
+      prevMoviesSigRef.current = nextSig;
+    }
+  }, [dbHydrated, isCloudOwner, entertainment.movies, entertainment.deletedMovieIds, entertainment.deletedMovieTimestamps, pushToast]);
+
+  // Real-time Cloud Firestore listener for Music Tracks (App <-> Web)
+  useEffect(() => {
+    if (!dbHydrated) return;
+    const unsub = subscribeCloudMusic(
+      isCloudOwner,
+      ({ tracks: cloudTracks, deletedPresetIds: cloudDelPresets, deletedTrackIds: cloudDelTracks }) => {
+        if (
+          cloudTracks.length === 0 &&
+          cloudDelPresets.length === 0 &&
+          cloudDelTracks.length === 0
+        ) {
+          return;
+        }
+        const prevEnt = entertainmentRef.current;
+        const vault = readMusicVault();
+        const cloudPresetDeletedSet = new Set(cloudDelPresets);
+        const nonDeletedLocalPresets = (prevEnt.musicTracks || []).filter(
+          (t) =>
+            !isCustomMusicTrack(t) &&
+            !cloudPresetDeletedSet.has(t.id) &&
+            !cloudTracks.some((ct) => ct.id === t.id)
+        );
+        const merged = mergeMusicStates({
+          serverTracks: [...cloudTracks, ...nonDeletedLocalPresets],
+          localTracks: prevEnt.musicTracks,
+          vaultTracks: vault.tracks,
+          deletedPresetIdsLists: [
+            cloudDelPresets,
+            prevEnt.deletedPresetTrackIds,
+            vault.deletedPresetIds,
+          ],
+          deletedTrackIdsLists: [
+            cloudDelTracks,
+            prevEnt.deletedTrackIds,
+            vault.deletedTrackIds,
+          ],
+        });
+
+        const prevTrackSig = prevEnt.musicTracks
+          .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
+          .join('|');
+        const nextTrackSig = merged.tracks
+          .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
+          .join('|');
+        const prevDelSig = `${(prevEnt.deletedPresetTrackIds || []).join('|')}#${(prevEnt.deletedTrackIds || []).join('|')}`;
+        const nextDelSig = `${merged.deletedPresetIds.join('|')}#${merged.deletedTrackIds.join('|')}`;
+        if (prevTrackSig === nextTrackSig && prevDelSig === nextDelSig) {
+          return;
+        }
+
+        serverMusicTracksRef.current = {
+          tracks: merged.tracks,
+          deletedPresetIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
+        };
+        writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
+        const nextEnt: EntertainmentState = {
+          ...prevEnt,
+          musicTracks: merged.tracks,
+          deletedPresetTrackIds: merged.deletedPresetIds,
+          deletedTrackIds: merged.deletedTrackIds,
+          favoriteTrackIds: prevEnt.favoriteTrackIds.filter((id) =>
+            merged.tracks.some((t) => t.id === id)
+          ),
+        };
+        skipNextOwnerPushRef.current = true;
+        entertainmentRef.current = nextEnt;
+        setEntertainment(nextEnt);
+        void dbService.saveEntertainment(nextEnt);
+        broadcastSyncSignal('entertainment');
+
+        setCurrentTrackId((prevId) => {
+          if (merged.tracks.length === 0) {
+            setIsPlayingMusic(false);
+            setMusicAwaitingInteraction(false);
+            return '';
+          }
+          if (prevId && merged.tracks.some((t) => t.id === prevId)) return prevId;
+          return musicShuffleRef.current
+            ? pickRandomTrackId(merged.tracks, prevId || readLastRandomTrackId())
+            : merged.tracks[0].id;
+        });
+
+        if (isAdminRef.current) {
+          void syncMissingMusicToServer(
+            merged.tracks,
+            merged.deletedPresetIds,
+            merged.deletedTrackIds
+          );
+        }
+      }
+    );
+    return () => unsub();
+  }, [dbHydrated, isCloudOwner, pickRandomTrackId, syncMissingMusicToServer]);
+
+  // Real-time Cloud Firestore listener for Owner progression, profile, theme/seal & local modules
+  useEffect(() => {
+    if (!dbHydrated || !isCloudOwner) return;
+    const unsub = subscribeOwnerCloudSync(isCloudOwner, (remote) => {
+      const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
+      const remoteTs = typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
+      const preferRemote = remoteTs > localTs;
+
+      if (remote.entertainment) {
+        const prevEnt = entertainmentRef.current;
+        let mergedEnt = mergeOwnerEntertainment(prevEnt, remote.entertainment, preferRemote);
+        if (Array.isArray(remote.prompts) || Array.isArray(remote.deletedPromptIds)) {
+          const incomingPromptIds = new Set((remote.prompts || []).map((p) => p.id));
+          const mergedDeletedPrompts = sanitizeIdList(
+            [
+              ...(mergedEnt.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
+              ...(remote.deletedPromptIds || []),
+            ],
+            1000
+          );
+          const mergedPrompts = mergePromptLists(
+            [mergedEnt.prompts, remote.prompts],
+            mergedDeletedPrompts
+          );
+          mergedEnt = {
+            ...mergedEnt,
+            prompts: mergedPrompts,
+            deletedPromptIds: mergedDeletedPrompts,
+          };
+          writePromptsVault(mergedPrompts, mergedDeletedPrompts);
+        }
+        if (
+          Array.isArray(remote.customCharacterImages) ||
+          Array.isArray(remote.deletedCustomImageIds)
+        ) {
+          const incomingImgIds = new Set((remote.customCharacterImages || []).map((i) => i.id));
+          const mergedDeletedImgs = sanitizeIdList(
+            [
+              ...(mergedEnt.deletedCustomImageIds || []).filter((id) => !incomingImgIds.has(id)),
+              ...(remote.deletedCustomImageIds || []),
+            ],
+            1000
+          );
+          const mergedImages = mergeCustomCharImages(
+            [mergedEnt.customCharacterImages, remote.customCharacterImages],
+            mergedDeletedImgs
+          );
+          mergedEnt = {
+            ...mergedEnt,
+            customCharacterImages: mergedImages,
+            deletedCustomImageIds: mergedDeletedImgs,
+          };
+        }
+
+        const prevSig = JSON.stringify(stripCatalogFieldsForOwnerSync(prevEnt));
+        const nextSig = JSON.stringify(stripCatalogFieldsForOwnerSync(mergedEnt));
+        if (prevSig !== nextSig) {
+          skipNextOwnerPushRef.current = true;
+          skipNextCloudOwnerSyncPushRef.current = true;
+          entertainmentRef.current = mergedEnt;
+          setEntertainment(mergedEnt);
+          writePermanentProgressVault(mergedEnt);
+          void dbService.saveEntertainment(mergedEnt);
+          broadcastSyncSignal('entertainment');
+        }
+      }
+
+      if (remote.profile || remote.themeSettings) {
+        const prevSettings = settingsRef.current;
+        const mergedSettings = mergeOwnerSettings(
+          prevSettings,
+          {
+            profile: remote.profile,
+            themeSettings: remote.themeSettings,
+          },
+          preferRemote
+        );
+        if (JSON.stringify(mergedSettings) !== JSON.stringify(prevSettings)) {
+          skipNextOwnerPushRef.current = true;
+          skipNextCloudOwnerSyncPushRef.current = true;
+          settingsRef.current = mergedSettings;
+          setSettings(mergedSettings);
+          void dbService.saveSettings(mergedSettings);
+          broadcastSyncSignal('settings');
+        }
+      }
+
+      if (remote.deviceUserAccounts) {
+        const prevAcc = userAccountStoreRef.current;
+        const mergedAcc = mergeDeviceAccountStores(
+          prevAcc,
+          remote.deviceUserAccounts,
+          preferRemote
+        );
+        if (JSON.stringify(mergedAcc) !== JSON.stringify(prevAcc)) {
+          skipNextOwnerPushRef.current = true;
+          skipNextCloudOwnerSyncPushRef.current = true;
+          userAccountStoreRef.current = mergedAcc;
+          setUserAccountStore(mergedAcc);
+          void dbService.saveDeviceUserAccounts(mergedAcc);
+          broadcastSyncSignal('accounts');
+        }
+      }
+
+      if (remote.localModules && Object.keys(remote.localModules).length > 0) {
+        const changedKeys = applyMergedLocalModules(remote.localModules, preferRemote);
+        if (changedKeys.length > 0) {
+          broadcastSyncSignal('local-module');
+        }
+      }
+
+      const reconciledTs = Math.max(localTs, remoteTs);
+      if (reconciledTs > 0) {
+        ownerDataUpdatedAtRef.current = reconciledTs;
+        setOwnerSyncTimestampExact(reconciledTs);
+      }
+      setLastOwnerSyncAt(Date.now());
+    });
+    return () => unsub();
+  }, [dbHydrated, isCloudOwner]);
 
   const loadDatabase = useCallback(async () => {
     setDbError(null);
@@ -1917,6 +2672,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           remotePermanent?.checkInStreak ?? 0,
           localPermanentVault?.checkInStreak ?? 0
         ),
+        extraExp: Math.max(
+          data.entertainment.exp || 0,
+          remotePermanent?.exp ?? 0,
+          localPermanentVault?.exp ?? 0
+        ),
+        extraClaimedLevelRewards: [
+          ...(data.entertainment.claimedLevelRewards || []),
+          ...(remotePermanent?.claimedLevelRewards || []),
+          ...(localPermanentVault?.claimedLevelRewards || []),
+        ],
       });
       const todayKey = getLocalDateKey();
       const storedQuestDate = normalizedEnt.dailyQuestsDate;
@@ -2118,8 +2883,36 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         : data.characters.filter((c) => !mergedDeletedChars.includes(c.id));
       charactersRef.current = mergedHydratedChars;
       setCharacters(mergedHydratedChars);
-      if (mergedHydratedChars.length !== data.characters.length) {
+      const localHydratedSig = data.characters.map((c) => `${c.id}:${c.updatedAt}`).join('|');
+      const mergedHydratedSig = mergedHydratedChars.map((c) => `${c.id}:${c.updatedAt}`).join('|');
+      if (localHydratedSig !== mergedHydratedSig) {
         void dbService.saveCharacters(mergedHydratedChars);
+      }
+      if (isAdminRef.current && remoteCatalog?.initialized) {
+        const srvMap = new Map(
+          (remoteCatalog.characters || []).map((c) => [
+            c.id,
+            typeof c.updatedAt === 'number' ? c.updatedAt : 0,
+          ])
+        );
+        const hydratedAhead =
+          mergedHydratedChars.some((c) => {
+            if (c.isDemo) return false;
+            const srvTs = srvMap.get(c.id);
+            if (srvTs === undefined) return true;
+            return (typeof c.updatedAt === 'number' ? c.updatedAt : 0) > srvTs;
+          }) ||
+          mergedDeletedChars.length >
+            (Array.isArray(remoteCatalog.deletedCharacterIds)
+              ? remoteCatalog.deletedCharacterIds.length
+              : 0);
+        if (hydratedAhead) {
+          void publishCatalogNowRef.current({
+            characters: mergedHydratedChars,
+            deletedCharacterIds: mergedDeletedChars,
+            retryOnFail: true,
+          });
+        }
       }
 
       const sourceCollections =
@@ -2273,6 +3066,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         quizDate: needsQuizReset ? todayKey : prev.quizDate,
         quizPlaysToday: needsQuizReset ? 0 : prev.quizPlaysToday,
       };
+      entertainmentRef.current = next;
       setEntertainment(next);
       void dbService.saveEntertainment(next);
       if (shouldWipeQuests || hadTarotDrawsBefore || didResetLedger) {
@@ -2344,9 +3138,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [adminStatus.authenticated, refreshPublicCatalog, refreshSharedMusicTracks]);
 
-  // Whenever Admin logs in / restores session, reconcile & self-heal full catalog, music, permanent progress & owner full sync
+  // Whenever Admin logs in / restores session AND IndexedDB finishes hydrating,
+  // reconcile & self-heal full catalog, music, permanent progress & owner full sync
   useEffect(() => {
-    if (adminStatus.authenticated) {
+    if (adminStatus.authenticated && dbHydrated) {
       void Promise.all([
         refreshPublicCatalog(false),
         refreshSharedMusicTracks(),
@@ -2356,6 +3151,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [
     adminStatus.authenticated,
+    dbHydrated,
     refreshPublicCatalog,
     refreshSharedMusicTracks,
     refreshPermanentProgress,
@@ -2413,7 +3209,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [adminChecked, dbHydrated, adminStatus.authenticated]);
 
   const publishCatalogNow = useCallback(
-    (overrides?: {
+    async (overrides?: {
       characters?: Character[];
       deletedCharacterIds?: string[];
       collections?: CollectionItem[];
@@ -2426,8 +3222,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       customCharacterImages?: CustomCharImage[];
       deletedCustomImageIds?: string[];
       useKeepalive?: boolean;
-    }) => {
-      if (!isAdminRef.current) return;
+      retryOnFail?: boolean;
+    }): Promise<boolean> => {
+      if (!isAdminRef.current) return false;
       const charsToSync = (overrides?.characters ?? charactersRef.current).map(
         compactCharacterForSync
       );
@@ -2453,32 +3250,57 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       // Browser fetch keepalive caps payload around 64KB; use it when safe so instant reloads never drop the request
       const allowKeepalive = Boolean(overrides?.useKeepalive) && bodyStr.length < 60000;
-      void fetch('/api/public/catalog', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        keepalive: allowKeepalive,
-        headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
-        body: bodyStr,
-      })
-        .then(async (r) => {
-          if (r.ok) {
-            serverCatalogInitializedRef.current = true;
-            try {
-              const resData = (await r.json()) as { updatedAt?: number };
-              if (typeof resData.updatedAt === 'number') {
-                serverCatalogUpdatedAtRef.current = resData.updatedAt;
-              }
-            } catch {
-              // Ignore body parse errors
-            }
+      const scheduleRetry = () => {
+        if (overrides?.retryOnFail === false || overrides?.useKeepalive) return;
+        if (publishCatalogRetryTimerRef.current) {
+          window.clearTimeout(publishCatalogRetryTimerRef.current);
+        }
+        publishCatalogRetryTimerRef.current = window.setTimeout(() => {
+          publishCatalogRetryTimerRef.current = null;
+          if (isAdminRef.current) {
+            void publishCatalogNowRef.current({ ...overrides, retryOnFail: false });
           }
-        })
-        .catch(() => {
-          // Ignore transient network errors
+        }, 2000);
+      };
+      try {
+        // Mirror character catalog to Cloud Firestore in parallel whenever Cloud Sync is active
+        if (isCloudOwnerRef.current && !overrides?.useKeepalive) {
+          void pushCharactersToCloud(
+            overrides?.characters ?? charactersRef.current,
+            overrides?.deletedCharacterIds ?? deletedCharacterIdsRef.current
+          );
+        }
+        const r = await fetch('/api/public/catalog', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          keepalive: allowKeepalive,
+          headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+          body: bodyStr,
         });
+        if (r.ok) {
+          serverCatalogInitializedRef.current = true;
+          try {
+            const resData = (await r.json()) as { updatedAt?: number };
+            if (typeof resData.updatedAt === 'number') {
+              serverCatalogUpdatedAtRef.current = resData.updatedAt;
+            }
+          } catch {
+            // Ignore body parse errors
+          }
+          return true;
+        }
+        if (r.status !== 401) {
+          scheduleRetry();
+        }
+        return false;
+      } catch {
+        scheduleRetry();
+        return false;
+      }
     },
     [getAdminRequestHeaders]
   );
+  publishCatalogNowRef.current = publishCatalogNow;
 
   // Flush any debounced entertainment, settings, catalog, or owner full-sync save before tab closes
   useEffect(() => {
@@ -2513,9 +3335,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [publishCatalogNow, pushOwnerFullSync]);
 
-  // Automatically push Chủ Tiệm's entertainment, profile, accounts & local modules whenever updated
+  // Automatically push Chủ Tiệm's entertainment, profile, theme/seal, accounts & local modules whenever updated
   useEffect(() => {
-    if (!adminStatus.authenticated || !dbHydratedRef.current || !ownerFullSyncInitializedRef.current) {
+    if (
+      (!adminStatus.authenticated && !isCloudOwner) ||
+      !dbHydratedRef.current ||
+      (adminStatus.authenticated && !ownerFullSyncInitializedRef.current && !isCloudOwner)
+    ) {
       return;
     }
     if (skipNextOwnerPushRef.current) {
@@ -2536,18 +3362,21 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [
     adminStatus.authenticated,
+    isCloudOwner,
     entertainment,
     settings.profile,
+    settings.themeVaultUpdatedAt,
+    settings.sealAppearance,
     userAccountStore,
     pushOwnerFullSync,
   ]);
 
-  // Listen for local minigame module mutations to schedule server Owner sync too
+  // Listen for local minigame module mutations to schedule server & Cloud Owner sync too
   useEffect(() => {
     const onLocalModuleEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<{ internalMutation?: boolean }>).detail;
       if (!detail?.internalMutation) return;
-      if (!isAdminRef.current || !dbHydratedRef.current || !ownerFullSyncInitializedRef.current) {
+      if ((!isAdminRef.current && !isCloudOwnerRef.current) || !dbHydratedRef.current) {
         return;
       }
       if (ownerFullSyncTimerRef.current) {
@@ -2564,30 +3393,52 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [pushOwnerFullSync]);
 
-  // Periodic & foreground Owner sync so web browser <-> installed PWA always match immediately
+  // Periodic & foreground Owner sync so web browser <-> installed PWA always match smoothly without lag spikes
   useEffect(() => {
-    if (!adminStatus.authenticated) return;
-    const syncForeground = () => {
+    let inFlight = false;
+    let lastSyncAt = 0;
+
+    const syncForeground = (force = false) => {
       if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (inFlight || (!force && now - lastSyncAt < 6_000)) return;
+      inFlight = true;
+      lastSyncAt = now;
+
+      if (!isAdminRef.current) {
+        // Re-check Owner session cookie on PWA resume so logging in on Web unlocks App immediately
+        void refreshAdminStatus().finally(() => {
+          inFlight = false;
+        });
+        return;
+      }
       void Promise.all([
         pullOwnerFullSync(),
         refreshPublicCatalog(false),
         refreshSharedMusicTracks(),
         refreshPermanentProgress(),
-      ]);
+      ]).finally(() => {
+        inFlight = false;
+      });
     };
-    const intervalId = window.setInterval(syncForeground, 25_000);
-    window.addEventListener('focus', syncForeground);
-    window.addEventListener('online', syncForeground);
-    document.addEventListener('visibilitychange', syncForeground);
+    const onWake = () => {
+      syncForeground(false);
+    };
+    const intervalId = window.setInterval(() => syncForeground(false), 60_000);
+    window.addEventListener('focus', onWake);
+    window.addEventListener('online', onWake);
+    window.addEventListener('pageshow', onWake);
+    document.addEventListener('visibilitychange', onWake);
     return () => {
       window.clearInterval(intervalId);
-      window.removeEventListener('focus', syncForeground);
-      window.removeEventListener('online', syncForeground);
-      document.removeEventListener('visibilitychange', syncForeground);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('online', onWake);
+      window.removeEventListener('pageshow', onWake);
+      document.removeEventListener('visibilitychange', onWake);
     };
   }, [
     adminStatus.authenticated,
+    refreshAdminStatus,
     pullOwnerFullSync,
     refreshPublicCatalog,
     refreshSharedMusicTracks,
@@ -2621,6 +3472,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             fallbackEquippedFrameId: prevEnt.equippedAvatarFrameId,
             extraCheckedDaysByMonth: prevEnt.checkedDaysByMonth,
             extraCheckInStreak: prevEnt.checkInStreak,
+            extraExp: prevEnt.exp,
+            extraClaimedLevelRewards: prevEnt.claimedLevelRewards,
           });
           if (JSON.stringify(nextEnt) !== JSON.stringify(prevEnt)) {
             entertainmentRef.current = nextEnt;
@@ -2651,7 +3504,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Automatically publish Chủ Tiệm's catalog changes to server so ALL guest emails see them
   // Wait for BOTH IndexedDB hydration AND initial server catalog merge so stale state never publishes!
   useEffect(() => {
-    if (!adminStatus.authenticated || !dbHydratedRef.current || !initialCatalogSyncDoneRef.current) {
+    if (!adminStatus.authenticated || !dbHydrated || !initialCatalogSyncDoneRef.current) {
       return;
     }
     if (publishTimerRef.current) {
@@ -2659,7 +3512,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     publishTimerRef.current = window.setTimeout(() => {
       publishTimerRef.current = null;
-      publishCatalogNow();
+      void publishCatalogNow();
     }, 500);
     return () => {
       if (publishTimerRef.current) {
@@ -2668,6 +3521,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [
     adminStatus.authenticated,
+    dbHydrated,
     characters,
     deletedCharacterIds,
     collections,
@@ -3322,7 +4176,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return nextEnt;
       });
       bakeryAudio.playChime(987.77);
-      pushToast(`Đã cất nhân vật vào Tiệm Bánh Giấc Mơ! (+${starReward.totalCount} Star ⭐) ♡`, 'sparkle');
+      if (!exists) {
+        pushToast(
+          `Nhân vật "${char.name || 'Mới'}" đã được thêm vào Tiệm Bánh Giấc Mơ! (+${starReward.totalCount} Star ⭐) ♡`,
+          'fresh-baked'
+        );
+      } else {
+        pushToast(
+          `Đã cất nhân vật vào Tiệm Bánh Giấc Mơ! (+${starReward.totalCount} Star ⭐) ♡`,
+          'sparkle'
+        );
+      }
       return true;
     },
     [requireAdmin, publishCatalogNow, pushToast]
@@ -4112,10 +4976,46 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const safeCurrentCheckedDays =
           mergedCheckedByMonth[activeMonthKey] || updatedRaw.checkedDays || [];
 
+        // Protect EXP & Level monotonically so EXP grinding never rolls back and every EXP gain is at least 350-400 EXP
+        const prevExpVal = Math.max(43350, prev.exp || 0);
+        const rawUpdatedExp = updatedRaw.exp || 0;
+        const normalizedUpdatedExp =
+          rawUpdatedExp > prevExpVal && rawUpdatedExp - prevExpVal < 350
+            ? prevExpVal + rollFeatureGrindExp(rawUpdatedExp - prevExpVal)
+            : rawUpdatedExp;
+        const safeExp = Math.max(prevExpVal, normalizedUpdatedExp);
+        const safeLevel = getLevelFromExp(safeExp);
+        const safeClaimedLevelRewards = Array.from(
+          new Set([
+            ...(prev.claimedLevelRewards || []),
+            ...(updatedRaw.claimedLevelRewards || []),
+          ])
+        )
+          .filter((lvl) => Number.isInteger(lvl) && lvl >= 1 && lvl <= safeLevel)
+          .sort((a, b) => a - b);
+
+        const prevCleanInventory = (prev.inventory || []).filter(
+          (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
+        );
+        const cleanNextInventory = (updatedRaw.inventory || []).filter(
+          (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
+        );
+        const prevInvSig = JSON.stringify(prevCleanInventory.map((i) => [i.id, i.quantity]));
+        const nextInvSig = JSON.stringify(cleanNextInventory.map((i) => [i.id, i.quantity]));
+        const inventoryChanged = prevInvSig !== nextInvSig;
+        const nextInventoryUpdatedAt = inventoryChanged
+          ? Math.max(Date.now(), (prev.inventoryUpdatedAt || 0) + 1)
+          : Math.max(prev.inventoryUpdatedAt || 0, updatedRaw.inventoryUpdatedAt || 0);
+
         const next: EntertainmentState =
           evaluated.newlyUnlocked.length > 0
             ? {
                 ...updatedRaw,
+                inventory: cleanNextInventory,
+                inventoryUpdatedAt: nextInventoryUpdatedAt,
+                exp: safeExp,
+                level: safeLevel,
+                claimedLevelRewards: safeClaimedLevelRewards,
                 ownedAvatarFrames: safeOwnedFrames,
                 checkedDays: safeCurrentCheckedDays,
                 checkedDaysByMonth: mergedCheckedByMonth,
@@ -4125,6 +5025,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               }
             : {
                 ...updatedRaw,
+                inventory: cleanNextInventory,
+                inventoryUpdatedAt: nextInventoryUpdatedAt,
+                exp: safeExp,
+                level: safeLevel,
+                claimedLevelRewards: safeClaimedLevelRewards,
                 ownedAvatarFrames: safeOwnedFrames,
                 checkedDays: safeCurrentCheckedDays,
                 checkedDaysByMonth: mergedCheckedByMonth,
@@ -4141,15 +5046,26 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const checkInChanged =
           prev.checkInStreak !== next.checkInStreak ||
           JSON.stringify(prevCheckedByMonth) !== JSON.stringify(mergedCheckedByMonth);
+        const expChanged =
+          (prev.exp || 0) !== next.exp ||
+          (prev.claimedLevelRewards || []).length !== (next.claimedLevelRewards || []).length;
 
         entertainmentRef.current = next;
         ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
-        if (framesChanged || equipChanged || checkInChanged) {
+        if (framesChanged || equipChanged || checkInChanged || expChanged) {
           permanentDelta = { next, explicitEquip: equipChanged };
           if (entSaveTimerRef.current) {
             window.clearTimeout(entSaveTimerRef.current);
             entSaveTimerRef.current = null;
           }
+        } else if (inventoryChanged) {
+          if (entSaveTimerRef.current) {
+            window.clearTimeout(entSaveTimerRef.current);
+            entSaveTimerRef.current = null;
+          }
+          void dbService
+            .saveEntertainment(next)
+            .then(() => broadcastSyncSignal('entertainment'));
         } else {
           if (entSaveTimerRef.current) {
             window.clearTimeout(entSaveTimerRef.current);
@@ -4160,6 +5076,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               .saveEntertainment(entertainmentRef.current)
               .then(() => broadcastSyncSignal('entertainment'));
           }, 450);
+        }
+
+        if (inventoryChanged && isAdminRef.current && dbHydratedRef.current) {
+          if (ownerFullSyncTimerRef.current) {
+            window.clearTimeout(ownerFullSyncTimerRef.current);
+            ownerFullSyncTimerRef.current = null;
+          }
+          queueMicrotask(() => {
+            void pushOwnerFullSync({ useKeepalive: true });
+          });
         }
         return next;
       });
@@ -4197,7 +5123,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 80);
       }
     },
-    [pushToast]
+    [pushToast, pushOwnerFullSync, syncPermanentProgressToServer]
   );
 
   const savePromptItem = useCallback(
@@ -4804,7 +5730,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         candyReward.drops
       );
       const nextStarBalances = mergeStarDrops(prev.starBalances, starReward.drops);
-      const nextExp = prev.exp + actuallyClaimed * 40;
+      const nextExp = prev.exp + totalExp;
 
       return {
         ...prev,
@@ -4835,7 +5761,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       rewardExp: totalExp,
     });
     pushToast(
-      `🎁 Đã điểm danh Full vĩnh viễn ${claimedDaysCount} ngày qua ${touchedMonthsCount} tháng! +${totalDream.toLocaleString('vi-VN')} Dream · +${totalCandy.toLocaleString('vi-VN')} Candy · +${totalStar.toLocaleString('vi-VN')} Star · +${claimedDaysCount} Hộp Quà!`,
+      `🎁 Đã điểm danh Full vĩnh viễn ${claimedDaysCount} ngày qua ${touchedMonthsCount} tháng! +${totalDream.toLocaleString('vi-VN')} Dream · +${totalCandy.toLocaleString('vi-VN')} Candy · +${totalStar.toLocaleString('vi-VN')} Star · +${totalExp.toLocaleString('vi-VN')} EXP · +${claimedDaysCount} Hộp Quà!`,
       'sparkle'
     );
     return claimedDaysCount;
@@ -5741,6 +6667,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const spiritStarReward = grantsSpiritReward
         ? rollRandomStarRewards(spiritStarTotal)
         : null;
+      const playerExpGained = grantsSpiritReward ? rollFeatureGrindExp() : 0;
 
       updateEntertainment((prev) => {
         const nextSpirits = prev.spirits.map((sp) => {
@@ -5797,9 +6724,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const nextStarBalances = spiritStarReward
           ? mergeStarDrops(prev.starBalances, spiritStarReward.drops)
           : prev.starBalances;
+        const nextPlayerExp = prev.exp + playerExpGained;
         return {
           ...prev,
           spirits: nextSpirits,
+          exp: nextPlayerExp,
+          level: getLevelFromExp(nextPlayerExp),
           coins: nextDreamBalances ? nextDreamBalances.A : prev.coins,
           konpeitoS: nextDreamBalances ? nextDreamBalances.S : prev.konpeitoS,
           konpeitoSPlus: nextDreamBalances ? nextDreamBalances['S+'] : prev.konpeitoSPlus,
@@ -5812,13 +6742,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       const rewardSuffix =
         spiritDreamRoll && spiritCandyTotal > 0 && spiritStarTotal > 0
-          ? `+${spiritDreamRoll.totalCount} Dream 🍬 · +${spiritCandyTotal} Candy · +${spiritStarTotal} Star ⭐`
+          ? `+${spiritDreamRoll.totalCount} Dream 🍬 · +${spiritCandyTotal} Candy · +${spiritStarTotal} Star ⭐ · +${playerExpGained} EXP`
           : '';
       const msgs: Record<string, string> = {
-        feed: `Bé Linh Thú ăn ngon lành! +20 EXP, ${rewardSuffix} 🍰`,
-        care: `Bé Linh Thú cảm thấy cực kỳ ấm áp! +18 EXP, ${rewardSuffix} 💕`,
-        train: `Huấn luyện Linh Thú thành công! +35 EXP, ${rewardSuffix} ✨`,
-        play: `Bé Linh Thú vui đùa tít mắt! +18 EXP, ${rewardSuffix} 🎀`,
+        feed: `Bé Linh Thú ăn ngon lành! (${rewardSuffix}) 🍰`,
+        care: `Bé Linh Thú cảm thấy cực kỳ ấm áp! (${rewardSuffix}) 💕`,
+        train: `Huấn luyện Linh Thú thành công! (${rewardSuffix}) ✨`,
+        play: `Bé Linh Thú vui đùa tít mắt! (${rewardSuffix}) 🎀`,
         rename: 'Đã đổi tên cho bé Linh Thú ♡',
         favorite: 'Đã cập nhật Linh Thú yêu thích ♡',
         equip: 'Đã thay đổi phụ kiện cho bé Linh Thú! 🎀',
@@ -5852,19 +6782,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         adoptedAt: Date.now(),
       };
       const starReward = rollRandomStarRewards(rollQuestStarCount());
+      const adoptExpGained = rollFeatureGrindExp();
       updateEntertainment((prev) => {
         if (hasAdoptedSpiritSpecies(prev.spirits, spirit.species)) {
           return prev;
         }
+        const nextExp = prev.exp + adoptExpGained;
         return {
           ...prev,
           spirits: [...prev.spirits, created],
           activeSpiritId: created.id,
+          exp: nextExp,
+          level: getLevelFromExp(nextExp),
           starBalances: mergeStarDrops(prev.starBalances, starReward.drops),
         };
       });
       pushToast(
-        `Chào đón bé Linh Thú "${created.name}" gia nhập tiệm! (${curCount + 1}/60 · +${starReward.totalCount} Star ⭐) 🐉`,
+        `Chào đón bé Linh Thú "${created.name}" gia nhập tiệm! (${curCount + 1}/60 · +${starReward.totalCount} Star ⭐ · +${adoptExpGained} EXP) 🐉`,
         'sparkle'
       );
       return true;
@@ -5977,10 +6911,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     (trackId: string) => {
       const wasFav = entertainmentRef.current.favoriteTrackIds.includes(trackId);
       const starReward = !wasFav ? rollRandomStarRewards(rollQuestStarCount()) : null;
+      const favExpGained = !wasFav ? rollFeatureGrindExp() : 0;
       updateEntertainment((prev) => {
         const exists = prev.favoriteTrackIds.includes(trackId);
+        const nextExp = prev.exp + (!exists ? favExpGained : 0);
         return {
           ...prev,
+          exp: nextExp,
+          level: getLevelFromExp(nextExp),
           favoriteTrackIds: exists
             ? prev.favoriteTrackIds.filter((id) => id !== trackId)
             : [...prev.favoriteTrackIds, trackId],
@@ -5990,7 +6928,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
       if (starReward) {
-        pushToast(`Đã thích bài hát! (+${starReward.totalCount} Star ⭐) 🎵`, 'sparkle');
+        const trackTitle = entertainmentRef.current.musicTracks.find((t) => t.id === trackId)?.title;
+        pushToast(
+          `Đã lưu "${trackTitle || 'bản nhạc'}" vào danh sách yêu thích! (+${starReward.totalCount} Star ⭐ · +${favExpGained} EXP) 🎵`,
+          'fresh-baked'
+        );
       }
     },
     [updateEntertainment, pushToast]
@@ -6103,6 +7045,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             merged.deletedTrackIds
           );
         }
+        if (isCloudOwnerRef.current) {
+          void pushMusicToCloud(
+            merged.tracks,
+            merged.deletedPresetIds,
+            merged.deletedTrackIds
+          );
+        }
         pushToast(`Đã thêm bài "${data.track.title}" chia sẻ cho toàn tiệm! 🎵`, 'sparkle');
         return { ok: true, message: 'Đã thêm nhạc thành công!' };
       } catch {
@@ -6173,6 +7122,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           deletedPresetTrackIds: merged.deletedPresetIds,
           deletedTrackIds: merged.deletedTrackIds,
         }));
+        if (isCloudOwnerRef.current) {
+          void pushMusicToCloud(
+            merged.tracks,
+            merged.deletedPresetIds,
+            merged.deletedTrackIds
+          );
+        }
         pushToast(`Đã chuyển thể loại sang "${genre}"! 🎵`, 'success');
         return true;
       } catch {
@@ -6258,6 +7214,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           return prevId;
         });
+        if (isCloudOwnerRef.current) {
+          void pushMusicToCloud(
+            merged.tracks,
+            merged.deletedPresetIds,
+            merged.deletedTrackIds
+          );
+        }
         pushToast('Đã xóa vĩnh viễn bài hát khỏi Máy Nghe Nhạc.', 'info');
         return true;
       } catch {
@@ -6342,6 +7305,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         return prevId;
       });
+      if (isCloudOwnerRef.current) {
+        void pushMusicToCloud(
+          merged.tracks,
+          merged.deletedPresetIds,
+          merged.deletedTrackIds
+        );
+      }
       pushToast('Đã xóa vĩnh viễn toàn bộ nhạc cài sẵn khỏi Máy Nghe Nhạc!', 'info');
       return true;
     } catch {
@@ -6730,6 +7700,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logoutAdmin,
       requireAdmin,
       getAdminRequestHeaders,
+      isCloudOwner,
+      cloudSyncEmail,
+      cloudSyncBusy,
+      lastCloudSyncError,
+      connectCloudSync,
+      disconnectCloudSync,
       userAccountStore,
       activeUserAccount,
       userAccountModalOpen,
@@ -6858,6 +7834,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logoutAdmin,
       requireAdmin,
       getAdminRequestHeaders,
+      isCloudOwner,
+      cloudSyncEmail,
+      cloudSyncBusy,
+      lastCloudSyncError,
+      connectCloudSync,
+      disconnectCloudSync,
       userAccountStore,
       activeUserAccount,
       userAccountModalOpen,

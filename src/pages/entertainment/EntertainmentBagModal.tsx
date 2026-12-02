@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Backpack, Sparkles, X } from 'lucide-react';
+import { Award, Backpack, Sparkles, Trash2, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
 import { customMilkTeaToDataUrl } from '../../utils/customMilkTeaSvg';
@@ -22,6 +22,16 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
   const { entertainment, updateEntertainment, pushToast } = useBakery();
 
   if (!open) return null;
+
+  const visibleInventory = (entertainment.inventory || []).filter((it) => (it.quantity || 0) > 0);
+
+  const handleDeleteSingleItem = (itemId: string, itemName: string) => {
+    updateEntertainment((prev) => ({
+      ...prev,
+      inventory: (prev.inventory || []).filter((entry) => entry.id !== itemId),
+    }));
+    pushToast(`🗑️ Đã xoá vĩnh viễn "${itemName}" khỏi Túi Đồ!`, 'info');
+  };
 
   return (
     <div
@@ -61,7 +71,7 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="text-xs font-bold text-[var(--tbgm-muted)]">
-              Vật phẩm trong túi ({entertainment.inventory.length})
+              Vật phẩm trong túi ({visibleInventory.length})
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {unopenedGiftBoxCount > 0 && (
@@ -69,7 +79,7 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
                   🎁 Có {unopenedGiftBoxCount} hộp quà mở nhận thưởng ngay!
                 </span>
               )}
-              {entertainment.inventory.length > 0 && (
+              {visibleInventory.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -86,39 +96,52 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
               )}
             </div>
           </div>
-          {entertainment.inventory.length === 0 && (
+          {visibleInventory.length === 0 && (
             <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] text-center text-xs font-bold text-[var(--tbgm-muted)]">
               ✨ Túi đồ đang trống hoàn toàn (0 món) — siêu gọn nhẹ và không chiếm dung lượng!
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {entertainment.inventory.map((it) => {
+            {visibleInventory.map((it) => {
               const openable = it.quantity > 0 && isOpenableGiftBox(it);
               if (openable) {
                 return (
-                  <button
+                  <div
                     key={it.id}
-                    type="button"
-                    onClick={() => onOpenGiftBox(it.id)}
-                    className="p-3 rounded-2xl border-2 border-rose-300 dark:border-rose-700 bg-gradient-to-br from-rose-50/90 to-amber-50/80 dark:from-rose-950/40 dark:to-amber-950/30 hover:border-[var(--tbgm-primary)] transition-colors flex items-center gap-3 text-left cursor-pointer shadow-xs"
+                    className="p-3 rounded-2xl border-2 border-rose-300 dark:border-rose-700 bg-gradient-to-br from-rose-50/90 to-amber-50/80 dark:from-rose-950/40 dark:to-amber-950/30 hover:border-[var(--tbgm-primary)] transition-colors flex items-center gap-2.5 shadow-xs"
                   >
-                    <span className="text-2xl shrink-0">{it.emoji}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold truncate flex items-center gap-1.5">
-                        <span className="truncate">{it.name}</span>
-                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--tbgm-primary)] text-white text-[10px] font-mono-num leading-none shrink-0">
-                          ×{it.quantity}
-                        </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenGiftBox(it.id)}
+                      className="min-w-0 flex-1 flex items-center gap-3 text-left cursor-pointer"
+                    >
+                      <span className="text-2xl shrink-0">{it.emoji}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                          <span className="truncate">{it.name}</span>
+                          <span className="px-1.5 py-0.5 rounded-full bg-[var(--tbgm-primary)] text-white text-[10px] font-mono-num leading-none shrink-0">
+                            ×{it.quantity}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
+                          {it.rarity} · Bấm để mở xem &amp; nhận quà ngẫu nhiên
+                        </div>
+                        <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--tbgm-primary)] text-white text-[10px] font-bold">
+                          <Sparkles className="w-3 h-3" />
+                          <span>Mở Xem &amp; Nhận Quà 🎁</span>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
-                        {it.rarity} · Bấm để mở xem &amp; nhận quà ngẫu nhiên
-                      </div>
-                      <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--tbgm-primary)] text-white text-[10px] font-bold">
-                        <Sparkles className="w-3 h-3" />
-                        <span>Mở Xem &amp; Nhận Quà 🎁</span>
-                      </div>
-                    </div>
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSingleItem(it.id, it.name)}
+                      title={`Xoá ${it.name}`}
+                      aria-label={`Xoá ${it.name}`}
+                      className="p-1.5 rounded-xl bg-white/80 hover:bg-rose-100 border border-rose-200 text-rose-600 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 );
               }
               const milkTeaDrink = MILK_TEA_DRINKS_BY_ID.get(it.id);
@@ -160,6 +183,15 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
                       {it.rarity} · {it.description}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSingleItem(it.id, it.name)}
+                    title={`Xoá ${it.name}`}
+                    aria-label={`Xoá ${it.name}`}
+                    className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 shrink-0 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               );
             })}

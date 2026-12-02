@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, X } from 'lucide-react';
+import { Cloud, Crown, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 
 export const AdminAuthModal: React.FC = () => {
@@ -11,6 +11,14 @@ export const AdminAuthModal: React.FC = () => {
     refreshAdminStatus,
     claimAdminPasscode,
     loginAdminPasscode,
+    characters,
+    isCloudOwner,
+    cloudSyncEmail,
+    cloudSyncBusy,
+    lastCloudSyncError,
+    connectCloudSync,
+    syncOwnerNow,
+    isSyncingOwner,
   } = useBakery();
 
   const [email, setEmail] = useState('');
@@ -123,6 +131,55 @@ export const AdminAuthModal: React.FC = () => {
               <p className="text-xs font-bold mt-2 leading-relaxed">
                 Chỉ riêng bạn mới nhìn thấy và toàn quyền quản lý mục Nướng nhân vật mới, Kho Ảnh Nhân Vật, Kho Lưu Trữ Lệnh, Thể loại/Tag, Bộ sưu tập, Lò nướng Thế giới, Góc Giải Trí, Tiệc Trà &amp; Tiên Tri (Bánh Quy Tiên Tri, Tủ Pha Chế Trà Chiều, ghim/xóa Lưu Bút Giấc Mơ, Thẻ Tích Điểm Đổi Quà, Sổ Công Thức Bí Mật), Tiệm Quà May Mắn, Sổ Tay Linh Thú, Bảng màu &amp; Font chữ vô hạn, Studio màu nền, sao lưu JSON và thêm/xóa nhạc YouTube. Quyền quản lý đã được khóa cố định vĩnh viễn cho bạn, không chuyển về chế độ Khách.
               </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-white/78 dark:bg-white/78 border border-purple-300/90 shadow-sm space-y-2.5 text-xs tbgm-permanent-black [text-shadow:0_1px_0_#fff]">
+              <div className="font-extrabold flex items-center justify-between gap-2 text-sm">
+                <span className="inline-flex items-center gap-1.5">
+                  <Cloud className="w-4 h-4 text-purple-600 shrink-0" />
+                  <span>Đồng Bộ Đám Mây App ↔ Web (Firestore)</span>
+                </span>
+              </div>
+              {isCloudOwner ? (
+                <>
+                  <p className="font-semibold leading-relaxed">
+                    ✓ Đang đồng bộ thời gian thực qua <strong>{cloudSyncEmail}</strong>. Mọi chỉnh sửa cập nhật mới đều được đồng bộ trên cả Web và App!
+                  </p>
+                  <button
+                    type="button"
+                    disabled={isSyncingOwner}
+                    onClick={() => void syncOwnerNow()}
+                    className="w-full h-9 px-4 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOwner ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingOwner ? 'Đang đồng bộ...' : 'Đồng Bộ Ngay'}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold leading-relaxed">
+                    App cài trên máy và Web chạy trên 2 máy chủ riêng — anh chạm 1 lần để kết nối Google Chủ Tiệm giúp toàn bộ nhân vật, phim Rạp Chiếu Phim, nhạc Máy Nghe Nhạc &amp; mọi chỉnh sửa cập nhật mới tự đồng bộ tức thì giữa App và Web nhé!
+                  </p>
+                  <button
+                    type="button"
+                    disabled={cloudSyncBusy}
+                    onClick={() => void connectCloudSync()}
+                    className="w-full h-9 px-4 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
+                  >
+                    <Cloud className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                    <span>
+                      {cloudSyncBusy
+                        ? 'Đang kết nối Google Cloud Sync...'
+                        : '☁️ Kết Nối Cloud Sync App ↔ Web (Google)'}
+                    </span>
+                  </button>
+                </>
+              )}
+              {lastCloudSyncError && (
+                <div className="p-2.5 rounded-xl bg-red-50/95 border border-red-300 text-[11px] font-bold text-red-700 leading-snug">
+                  {lastCloudSyncError}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2">
@@ -248,6 +305,32 @@ export const AdminAuthModal: React.FC = () => {
                       ? 'Kích hoạt Chủ Tiệm'
                       : 'Mở khóa Chủ Tiệm'}
               </button>
+            </div>
+            <div className="pt-2 border-t border-pink-200/80 space-y-2">
+              <button
+                type="button"
+                disabled={isCloudOwner ? isSyncingOwner : cloudSyncBusy}
+                onClick={() => void (isCloudOwner ? syncOwnerNow() : connectCloudSync())}
+                className="w-full h-9 px-4 rounded-full text-xs font-bold border border-purple-300 bg-white/85 hover:bg-purple-50 text-purple-800 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {isCloudOwner ? (
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOwner ? 'animate-spin' : ''}`} />
+                ) : (
+                  <Cloud className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                )}
+                <span>
+                  {isCloudOwner
+                    ? `☁️ Đồng Bộ Cloud Ngay (${cloudSyncEmail})`
+                    : cloudSyncBusy
+                      ? 'Đang mở Google Cloud Sync...'
+                      : '☁️ Đồng Bộ Cloud Chủ Tiệm (Google)'}
+                </span>
+              </button>
+              {lastCloudSyncError && (
+                <div className="p-2.5 rounded-xl bg-red-50/95 border border-red-300 text-[11px] font-bold text-red-700 leading-snug">
+                  {lastCloudSyncError}
+                </div>
+              )}
             </div>
           </form>
         )}

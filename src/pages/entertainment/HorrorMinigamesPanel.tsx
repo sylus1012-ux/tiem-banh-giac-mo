@@ -52,6 +52,7 @@ interface EarnedCurrencies {
   dreamTotal: number;
   candyTotal: number;
   starTotal: number;
+  expGained?: number;
 }
 
 type OnWinFn = (coins: number, exp: number, label: string) => EarnedCurrencies;
@@ -73,6 +74,9 @@ const HorrorRewardBanner: React.FC<{ earned: EarnedCurrencies | null; message: s
         </span>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/55 border border-amber-400/60">
           <StarIcon size="xs" /> +{earned.starTotal.toLocaleString('vi-VN')} Star
+        </span>
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-900/80 border border-amber-300 text-amber-200">
+          ⚡ +{(earned.expGained || 380).toLocaleString('vi-VN')} EXP
         </span>
       </div>
     </div>
@@ -1124,7 +1128,7 @@ export const HorrorMinigamesPanel: React.FC<HorrorMinigamesPanelProps> = ({ onRe
       return onRewardHorror({
         coins,
         exp,
-        toastText: `🕯️ Hoàn thành minigame kinh dị "${label}"! Đã cộng Dream · Candy · Star!`,
+        toastText: `🕯️ Hoàn thành minigame kinh dị "${label}"!`,
       });
     },
     [onRewardHorror]
@@ -1141,7 +1145,7 @@ export const HorrorMinigamesPanel: React.FC<HorrorMinigamesPanelProps> = ({ onRe
             <span>🕯️ 12 Minigame Góc Kinh Dị / Trinh Thám</span>
           </h3>
           <p className="text-xs font-semibold text-white/90">
-            Vượt thử thách điều tra nửa đêm để nhận trọn Dream · Candy · Star &amp; EXP Thám Tử!
+            Vượt thử thách điều tra nửa đêm để nhận trọn Dream · Candy · Star &amp; ⚡ +350~400 EXP / ván!
           </p>
         </div>
 

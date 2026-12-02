@@ -136,12 +136,16 @@ export function getDailyResetCountsSnapshot(now: Date = new Date()): Record<stri
 
 export function getDailyLocationUsedCount(locationId: string, now: Date = new Date()): number {
   const ledger = readLedger(now);
-  return ledger.counts[locationId] || 0;
+  const raw = ledger.counts[locationId] || 0;
+  const limit = getDailyLocationLimit(locationId);
+  return limit > 0 ? raw % limit : 0;
 }
 
 export function incrementDailyLocationUsedCount(locationId: string, now: Date = new Date()): number {
   const ledger = readLedger(now);
-  const nextCount = (ledger.counts[locationId] || 0) + 1;
+  const limit = getDailyLocationLimit(locationId);
+  const rawNext = (ledger.counts[locationId] || 0) + 1;
+  const nextCount = limit > 0 && rawNext >= limit ? 0 : rawNext;
   writeLedger({
     dateKey: ledger.dateKey,
     counts: {
@@ -230,7 +234,7 @@ export function useDailyLocationReset(locationId: string) {
     hasDailyReset,
     usedToday,
     dailyLimit,
-    remainingToday: hasDailyReset ? Math.max(0, dailyLimit - usedToday) : Infinity,
+    remainingToday: hasDailyReset ? Math.max(1, dailyLimit - (usedToday % dailyLimit)) : Infinity,
     recordTurnUsed,
     resetNow,
   };

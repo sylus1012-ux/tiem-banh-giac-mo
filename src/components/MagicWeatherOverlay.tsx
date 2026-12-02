@@ -290,27 +290,25 @@ export const MagicWeatherOverlay: React.FC = React.memo(() => {
     };
     window.addEventListener('resize', onResize, { passive: true });
 
-    // Pause canvas repaints during active scrolling so touch/wheel scrolling stays locked at 60fps
+    // Pause and cancel rAF completely during active scrolling or hidden tab so touch/wheel scrolling stays locked at 60fps
     let isScrolling = false;
     let scrollResumeTimer = 0;
-    const onScroll = () => {
-      isScrolling = true;
-      window.clearTimeout(scrollResumeTimer);
-      scrollResumeTimer = window.setTimeout(() => {
-        isScrolling = false;
-      }, 180);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-
     let rafId = 0;
     let lastRenderTs = performance.now();
 
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const tick = (nowTs: number) => {
-      rafId = window.requestAnimationFrame(tick);
       if (document.hidden || isScrolling) {
-        lastRenderTs = nowTs;
+        rafId = 0;
         return;
       }
+      rafId = window.requestAnimationFrame(tick);
 
       const elapsedMs = nowTs - lastRenderTs;
       if (elapsedMs < getFrameIntervalMs(width)) return;
@@ -457,14 +455,42 @@ export const MagicWeatherOverlay: React.FC = React.memo(() => {
       }
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    const startLoop = () => {
+      if (rafId || document.hidden || isScrolling) return;
+      lastRenderTs = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onScroll = () => {
+      isScrolling = true;
+      stopLoop();
+      window.clearTimeout(scrollResumeTimer);
+      scrollResumeTimer = window.setTimeout(() => {
+        isScrolling = false;
+        startLoop();
+      }, 200);
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
       window.clearTimeout(resizeTimer);
       window.clearTimeout(scrollResumeTimer);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [activeWeatherId, prefs.intensity, shouldRender, isDark]);
 

@@ -1,9 +1,11 @@
 import React from 'react';
 import {
+  Cloud,
   Crown,
   Flame,
   Lock,
   Menu,
+  RefreshCw,
   Search,
   Sparkles,
 } from 'lucide-react';
@@ -33,6 +35,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
     setQuickSearchOpen,
     setActiveEntertainmentLocation,
     entertainment,
+    isCloudOwner,
+    cloudSyncBusy,
+    isSyncingOwner,
+    lastCloudSyncError,
+    connectCloudSync,
+    syncOwnerNow,
   } = useBakery();
 
   const newDailyQuestCount = entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length;
@@ -141,6 +149,54 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
           <Flame className={`w-3.5 h-3.5 shrink-0 ${isMidnight ? 'text-fuchsia-300' : 'text-purple-600'}`} />
           <span className="hidden sm:inline font-mono-num">00:00</span>
         </button>
+
+        {(isAdmin || isCloudOwner) && (
+          <button
+            type="button"
+            disabled={isCloudOwner ? isSyncingOwner : cloudSyncBusy}
+            onClick={() => void (isCloudOwner ? syncOwnerNow() : connectCloudSync())}
+            className={`relative inline-flex items-center justify-center gap-1 w-8 h-8 sm:w-auto sm:px-2.5 rounded-full border text-[11px] font-black transition-all cursor-pointer shrink-0 shadow-xs disabled:opacity-60 ${
+              lastCloudSyncError
+                ? 'bg-red-50/95 border-red-400 text-red-700 hover:bg-red-100'
+                : isCloudOwner
+                  ? 'bg-emerald-50/90 border-emerald-400 text-emerald-800 hover:bg-emerald-100'
+                  : 'bg-purple-50/95 border-purple-400 text-purple-800 hover:bg-purple-100'
+            }`}
+            title={
+              lastCloudSyncError
+                ? `Cloud Sync lỗi: ${lastCloudSyncError}`
+                : isCloudOwner
+                  ? 'Đồng bộ Cloud App ↔ Web ngay'
+                  : 'Kết nối Google Cloud Sync App ↔ Web'
+            }
+            aria-label={isCloudOwner ? 'Đồng bộ Cloud App ↔ Web' : 'Kết nối Cloud Sync'}
+          >
+            {isCloudOwner ? (
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncingOwner ? 'animate-spin' : ''}`} />
+            ) : (
+              <Cloud className={`w-3.5 h-3.5 shrink-0 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+            )}
+            <span className="hidden sm:inline whitespace-nowrap">
+              {isCloudOwner
+                ? isSyncingOwner
+                  ? 'Đang sync...'
+                  : 'Cloud'
+                : cloudSyncBusy
+                  ? 'Đang nối...'
+                  : 'Cloud'}
+            </span>
+            <span
+              className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full border border-white ${
+                lastCloudSyncError
+                  ? 'bg-red-500 animate-pulse'
+                  : isCloudOwner
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500 animate-pulse'
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+        )}
 
         {isAdmin ? (
           <button

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookHeart,
   Calendar,
@@ -23,9 +23,11 @@ import {
 import { useBakery } from '../../context/BakeryContext';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
 import { bakeryAudio, getCharacterModeBadgeLabel } from '../../utils/helpers';
+import { LOCAL_MODULES_SYNCED_EVENT, notifyLocalModuleMutated } from '../../utils/appSync';
 import type { SweetViewProps } from './sweetCornerStore';
 import {
   OwnerDiaryStudioPanels,
+  SWEET_DIARY_INNER_PASTRY_BGS,
   loadUnlimitedPaletteConfig,
   loadDiaryBackgroundCollection,
   loadDiaryBackgroundConfig,
@@ -468,6 +470,9 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
     loadDiaryBackgroundCollection
   );
   const [bgConfig, setBgConfig] = useState<DiaryBackgroundConfig>(loadDiaryBackgroundConfig);
+  const [requestedStudioTab, setRequestedStudioTab] = useState<
+    'unlimited-color' | 'bg-collection' | 'idea-timer' | 'ai-writer' | null
+  >(null);
   const [isQuickAiWriting, setIsQuickAiWriting] = useState<boolean>(false);
 
   useEffect(() => {
@@ -479,13 +484,48 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
     }
   }, [bookAnimState]);
 
+  const entriesHydratedRef = useRef(false);
+
   useEffect(() => {
     try {
-      window.localStorage.setItem(OWNER_DIARY_STORAGE_KEY, JSON.stringify(entries));
+      const serialized = JSON.stringify(entries);
+      const prevRaw = window.localStorage.getItem(OWNER_DIARY_STORAGE_KEY);
+      if (prevRaw !== serialized) {
+        window.localStorage.setItem(OWNER_DIARY_STORAGE_KEY, serialized);
+        if (entriesHydratedRef.current) {
+          notifyLocalModuleMutated(OWNER_DIARY_STORAGE_KEY);
+        }
+      }
+      entriesHydratedRef.current = true;
     } catch {
       // Ignore storage quota errors
     }
   }, [entries]);
+
+  useEffect(() => {
+    const onRemoteSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ internalMutation?: boolean }>).detail;
+      if (detail?.internalMutation) return;
+      setEntries(loadOwnerDiaryEntries());
+      try {
+        const savedTheme = window.localStorage.getItem(OWNER_DIARY_THEME_KEY) as DiaryThemeId | null;
+        if (savedTheme && DIARY_THEMES.some((t) => t.id === savedTheme)) {
+          setDiaryThemeId(savedTheme);
+        }
+        const savedTex = window.localStorage.getItem(OWNER_DIARY_TEXTURE_KEY) as DiaryPaperTextureId | null;
+        if (savedTex && DIARY_PAPER_TEXTURES.some((t) => t.id === savedTex)) {
+          setPaperTextureId(savedTex);
+        }
+      } catch {
+        // Ignore
+      }
+      setUnlimitedPalette(loadUnlimitedPaletteConfig());
+      setBgCollection(loadDiaryBackgroundCollection());
+      setBgConfig(loadDiaryBackgroundConfig());
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onRemoteSync);
+    return () => window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onRemoteSync);
+  }, []);
 
   const handleSelectDiaryTheme = (themeId: DiaryThemeId) => {
     const found = DIARY_THEMES.find((t) => t.id === themeId);
@@ -496,6 +536,8 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
     try {
       window.localStorage.setItem(OWNER_DIARY_THEME_KEY, found.id);
       window.localStorage.setItem(OWNER_DIARY_TEXTURE_KEY, found.defaultTextureId);
+      notifyLocalModuleMutated(OWNER_DIARY_THEME_KEY);
+      notifyLocalModuleMutated(OWNER_DIARY_TEXTURE_KEY);
     } catch {
       // Ignore
     }
@@ -507,6 +549,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
     setPaperTextureId(texId);
     try {
       window.localStorage.setItem(OWNER_DIARY_TEXTURE_KEY, texId);
+      notifyLocalModuleMutated(OWNER_DIARY_TEXTURE_KEY);
     } catch {
       // Ignore
     }
@@ -742,46 +785,56 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
     ? unlimitedPalette.shellBorderHex
     : activeTheme.coverBorderHex;
 
-  const effectiveShellStyle = useMemo<React.CSSProperties>(() => {
-    const baseGradient = unlimitedPalette.enabled
-      ? `linear-gradient(135deg, ${unlimitedPalette.shellBgHex} 0%, ${unlimitedPalette.shellBgSecondaryHex} 100%)`
-      : activeTheme.shellBgGradient;
-    const useShellBgImg =
-      activeBgItem && (bgConfig.target === 'shell' || bgConfig.target === 'both');
-    if (useShellBgImg) {
-      const alpha = Math.max(0.15, Math.min(0.95, bgConfig.shellOverlayOpacity / 100));
-      const c1 = hexToRgba(
-        unlimitedPalette.enabled ? unlimitedPalette.shellBgHex : '#fdf2f8',
-        alpha
-      );
-      const c2 = hexToRgba(
-        unlimitedPalette.enabled ? unlimitedPalette.shellBgSecondaryHex : '#f5f3ff',
-        alpha
-      );
+  // 6 ảnh tiệm bánh pastel MAX HD sắc nét cho toàn bộ các mục nhỏ bên trong (backgroundSize 100% auto chống phóng to làm mờ ảnh!)
+  const getInnerSectionStyle = (slotIndex: number): React.CSSProperties => {
+    const pastrySlot =
+      SWEET_DIARY_INNER_PASTRY_BGS[
+        ((slotIndex % SWEET_DIARY_INNER_PASTRY_BGS.length) + SWEET_DIARY_INNER_PASTRY_BGS.length) %
+          SWEET_DIARY_INNER_PASTRY_BGS.length
+      ];
+
+    if (unlimitedPalette.enabled && unlimitedPalette.colorOnlyMode) {
       return {
-        backgroundImage: `linear-gradient(135deg, ${c1} 0%, ${c2} 100%), url("${activeBgItem.imageUrl}")`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
+        backgroundColor: unlimitedPalette.shellBgHex,
+        backgroundImage: `linear-gradient(135deg, ${unlimitedPalette.shellBgHex} 0%, ${unlimitedPalette.shellBgSecondaryHex} 100%)`,
         borderColor: effectiveShellBorderHex,
       };
     }
+
+    const useCustomInnerBg =
+      activeBgItem &&
+      (bgConfig.target === 'shell' || bgConfig.target === 'both' || bgConfig.target === 'all');
+    const bgUrl = useCustomInnerBg ? activeBgItem.imageUrl : pastrySlot.imageUrl;
+    const rawAlpha =
+      useCustomInnerBg || unlimitedPalette.enabled
+        ? Math.max(0, Math.min(0.85, (bgConfig.shellOverlayOpacity ?? 10) / 100))
+        : 0.08;
+    const c1 = hexToRgba(
+      unlimitedPalette.enabled ? unlimitedPalette.shellBgHex : pastrySlot.tintHex,
+      rawAlpha
+    );
+    const c2 = hexToRgba(
+      unlimitedPalette.enabled ? unlimitedPalette.shellBgSecondaryHex : '#ffffff',
+      rawAlpha
+    );
     return {
-      background: baseGradient,
+      backgroundColor: unlimitedPalette.enabled ? unlimitedPalette.shellBgHex : pastrySlot.tintHex,
+      backgroundImage:
+        rawAlpha > 0.01
+          ? `linear-gradient(135deg, ${c1} 0%, ${c2} 100%), url("${bgUrl}")`
+          : `url("${bgUrl}")`,
+      backgroundSize: rawAlpha > 0.01 ? '100% 100%, 100% auto' : '100% auto',
+      backgroundPosition: 'top center',
+      backgroundRepeat: rawAlpha > 0.01 ? 'no-repeat, repeat-y' : 'repeat-y',
       borderColor: effectiveShellBorderHex,
     };
-  }, [
-    unlimitedPalette,
-    activeTheme,
-    activeBgItem,
-    bgConfig.target,
-    bgConfig.shellOverlayOpacity,
-    effectiveShellBorderHex,
-  ]);
+  };
 
   const getEffectivePaperStyle = (
     texId: DiaryPaperTextureId,
     defaultPaperBgHex: string,
-    defaultPaperBorderHex: string
+    defaultPaperBorderHex: string,
+    pastrySlotIndex = 3
   ): React.CSSProperties => {
     const resolvedPaperBg = unlimitedPalette.enabled
       ? unlimitedPalette.paperBgHex
@@ -791,25 +844,40 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
       : defaultPaperBorderHex;
 
     const baseStyle = getDiaryPaperTextureStyle(texId, resolvedPaperBg, resolvedPaperBorder);
-    const usePaperBgImg =
-      activeBgItem && (bgConfig.target === 'paper' || bgConfig.target === 'both');
 
-    if (!usePaperBgImg) {
-      return baseStyle;
+    if (unlimitedPalette.enabled && unlimitedPalette.colorOnlyMode) {
+      return {
+        ...baseStyle,
+        backgroundColor: resolvedPaperBg,
+        borderColor: resolvedPaperBorder,
+      };
     }
 
-    const alpha = Math.max(0.2, Math.min(0.95, bgConfig.paperOverlayOpacity / 100));
+    const pastrySlot =
+      SWEET_DIARY_INNER_PASTRY_BGS[
+        ((pastrySlotIndex % SWEET_DIARY_INNER_PASTRY_BGS.length) +
+          SWEET_DIARY_INNER_PASTRY_BGS.length) %
+          SWEET_DIARY_INNER_PASTRY_BGS.length
+      ];
+    const useCustomPaperBg =
+      activeBgItem &&
+      (bgConfig.target === 'paper' || bgConfig.target === 'both' || bgConfig.target === 'all');
+    const bgUrl = useCustomPaperBg ? activeBgItem.imageUrl : pastrySlot.imageUrl;
+    const alpha =
+      useCustomPaperBg || unlimitedPalette.enabled
+        ? Math.max(0, Math.min(0.85, (bgConfig.paperOverlayOpacity ?? 14) / 100))
+        : 0.12;
     const tintRgba = hexToRgba(resolvedPaperBg, alpha);
-    const existingPattern = baseStyle.backgroundImage ? `${baseStyle.backgroundImage}, ` : '';
     return {
-      ...baseStyle,
       backgroundColor: resolvedPaperBg,
       borderColor: resolvedPaperBorder,
-      backgroundImage: `${existingPattern}linear-gradient(0deg, ${tintRgba}, ${tintRgba}), url("${activeBgItem.imageUrl}")`,
-      backgroundSize: baseStyle.backgroundSize
-        ? `${baseStyle.backgroundSize}, 100% 100%, cover`
-        : '100% 100%, cover',
-      backgroundPosition: 'center',
+      backgroundImage:
+        alpha > 0.01
+          ? `linear-gradient(0deg, ${tintRgba}, ${tintRgba}), url("${bgUrl}")`
+          : `url("${bgUrl}")`,
+      backgroundSize: alpha > 0.01 ? '100% 100%, 100% auto' : '100% auto',
+      backgroundPosition: 'top center',
+      backgroundRepeat: alpha > 0.01 ? 'no-repeat, repeat-y' : 'repeat-y',
     };
   };
 
@@ -947,8 +1015,8 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
     <div className="space-y-6">
       {/* Owner Privacy Banner & Magic Book Open/Close + Theme Studio Toggle */}
       <div
-        className="bakery-card rounded-3xl p-4 sm:p-5 border-2 flex flex-col lg:flex-row lg:items-center justify-between gap-4 tbgm-permanent-black shadow-xs transition-all"
-        style={effectiveShellStyle}
+        className="tbgm-sweet-diary-inner-card rounded-3xl p-4 sm:p-5 border-2 flex flex-col lg:flex-row lg:items-center justify-between gap-4 tbgm-permanent-black shadow-xs transition-all"
+        style={getInnerSectionStyle(0)}
       >
         <div className="flex items-start sm:items-center gap-3.5">
           <div
@@ -989,6 +1057,33 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => {
+              setShowThemeStudio(true);
+              setRequestedStudioTab('bg-collection');
+              bakeryAudio.playChime(987.77);
+            }}
+            className="h-10 px-3.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all border bg-white/90 text-black tbgm-permanent-black hover:bg-white shadow-2xs"
+            style={{ borderColor: effectiveShellBorderHex }}
+          >
+            <span>🖼️ Đổi Ảnh Nền Tự Do</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowThemeStudio(true);
+              setRequestedStudioTab('unlimited-color');
+              bakeryAudio.playChime(1046.5);
+            }}
+            className="h-10 px-3.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all border bg-white/90 text-black tbgm-permanent-black hover:bg-white shadow-2xs"
+            style={{ borderColor: effectiveShellBorderHex }}
+          >
+            <Palette className="w-3.5 h-3.5" style={{ color: effectiveAccentHex }} />
+            <span>🌈 Bảng Màu Vô Hạn</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowThemeStudio((v) => !v)}
             className={`h-10 px-4 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all border ${
               showThemeStudio
@@ -997,8 +1092,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
             }`}
             style={{ borderColor: activeTheme.shellBorderHex }}
           >
-            <Palette className="w-3.5 h-3.5" style={{ color: activeTheme.accentHex }} />
-            <span>{showThemeStudio ? 'Ẩn Bảng Trang Trí' : '🎨 Chủ Đề & Nền Giấy'}</span>
+            <span>{showThemeStudio ? 'Ẩn Bảng Trang Trí' : 'Mở Bảng Trang Trí'}</span>
           </button>
 
           <button
@@ -1029,8 +1123,8 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
       {/* STUDIO CHỌN CHỦ ĐỀ TRANG TRÍ SỔ TAY, BẢNG MÀU KHÔNG GIỚI HẠN, BỘ SƯU TẬP ẢNH NỀN, IDEA HẸN GIỜ & AI VIẾT NHẬT KÝ */}
       {showThemeStudio && (
         <section
-          className="bakery-card rounded-3xl p-5 sm:p-6 space-y-5 border-2 tbgm-permanent-black shadow-xs"
-          style={effectiveShellStyle}
+          className="tbgm-sweet-diary-inner-card rounded-3xl p-5 sm:p-6 space-y-5 border-2 tbgm-permanent-black shadow-xs"
+          style={getInnerSectionStyle(1)}
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1068,17 +1162,17 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                     key={theme.id}
                     type="button"
                     onClick={() => handleSelectDiaryTheme(theme.id)}
-                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 tbgm-permanent-black ${
+                    className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 tbgm-permanent-black ${
                       isSelected
-                        ? 'bg-white shadow-md scale-[1.01]'
-                        : 'bg-white/75 hover:bg-white/95 opacity-90 hover:opacity-100'
+                        ? 'bg-white/65 shadow-sm scale-[1.01]'
+                        : 'bg-white/25 hover:bg-white/45'
                     }`}
                     style={{
                       borderColor: isSelected ? theme.accentHex : theme.shellBorderHex,
                     }}
                   >
                     <div
-                      className="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 border border-white shadow-xs text-white"
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border border-white/70 shadow-xs text-white"
                       style={{ background: theme.coverGradient }}
                     >
                       {theme.emoji}
@@ -1090,7 +1184,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                         </span>
                         <span className="text-xs shrink-0">{theme.cornerSymbol}</span>
                       </div>
-                      <p className="text-[11px] opacity-75 line-clamp-1 mt-0.5">
+                      <p className="text-[11px] opacity-80 line-clamp-1 mt-0.5">
                         {theme.tagline}
                       </p>
                     </div>
@@ -1114,24 +1208,20 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                       key={tex.id}
                       type="button"
                       onClick={() => handleSelectPaperTexture(tex.id)}
-                      className={`p-2.5 rounded-2xl border-2 text-left transition-all cursor-pointer tbgm-permanent-black ${
+                      className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer tbgm-permanent-black ${
                         active
-                          ? 'ring-2 ring-offset-1 shadow-xs scale-[1.01]'
-                          : 'opacity-85 hover:opacity-100'
+                          ? 'bg-white/65 ring-2 ring-offset-1 shadow-xs scale-[1.01]'
+                          : 'bg-white/25 hover:bg-white/45'
                       }`}
                       style={{
-                        ...getDiaryPaperTextureStyle(
-                          tex.id,
-                          activeDraftPaperMeta.bgHex,
-                          active ? activeTheme.accentHex : activeDraftPaperMeta.borderHex
-                        ),
+                        borderColor: active ? activeTheme.accentHex : activeDraftPaperMeta.borderHex,
                       }}
                     >
                       <div className="flex items-center gap-1.5 font-extrabold text-xs">
                         <span>{tex.emoji}</span>
                         <span className="truncate">{tex.name}</span>
                       </div>
-                      <div className="text-[10px] opacity-75 truncate mt-0.5">
+                      <div className="text-[10px] opacity-80 truncate mt-0.5">
                         {tex.description}
                       </div>
                     </button>
@@ -1170,26 +1260,16 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                 })}
               </div>
 
-              {/* Mini Live Inner Paper Preview Card */}
-              <div
-                className="p-3 rounded-2xl border-2 text-xs space-y-1 shadow-inner tbgm-permanent-black"
-                style={getEffectivePaperStyle(
-                  paperTextureId,
-                  activeDraftPaperMeta.bgHex,
-                  activeDraftPaperMeta.borderHex
-                )}
-              >
+              {/* Inline Paper Preview Caption — no nested box */}
+              <div className="pt-1.5 border-t border-black/15 text-xs space-y-0.5 tbgm-permanent-black">
                 <div className="flex items-center justify-between font-extrabold text-[11px]">
                   <span>
-                    {activeTheme.cornerSymbol} Xem trước nền giấy: {activeDraftPaperMeta.name}
+                    {activeTheme.cornerSymbol} Nền giấy đang chọn: {activeDraftPaperMeta.name}
                   </span>
                   <span>
                     {activeDraftTextureMeta.emoji} {activeDraftTextureMeta.name}
                   </span>
                 </div>
-                <p className="text-[11px] italic opacity-85">
-                  “Mỗi trang nhật ký của anh sẽ mang họa tiết và sắc màu ngọt ngào này...”
-                </p>
               </div>
             </div>
           </div>
@@ -1213,6 +1293,8 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
             setBgConfig={setBgConfig}
             accentHex={effectiveAccentHex}
             shellBorderHex={effectiveShellBorderHex}
+            requestedTab={requestedStudioTab}
+            getInnerSectionStyle={getInnerSectionStyle}
             onApplyIdeaToForm={handleApplyIdeaToForm}
             onApplyAiDraftToForm={handleApplyAiDraftToForm}
             pushToast={pushToast}
@@ -1290,38 +1372,12 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
         </div>
       ) : (
         <div
-          className={`relative rounded-[32px] p-4 sm:p-6 border-2 shadow-md grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${
+          className={`relative grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${
             bookAnimState === 'closing'
               ? 'tbgm-magic-diary-close pointer-events-none'
               : 'tbgm-magic-diary-open'
           }`}
-          style={effectiveShellStyle}
         >
-          {/* Decorative corner symbols on the open notebook shell */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-2.5 left-3.5 text-sm opacity-65"
-          >
-            {activeTheme.cornerSymbol}
-          </span>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-2.5 right-3.5 text-sm opacity-65"
-          >
-            {activeTheme.cornerSymbol}
-          </span>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-2.5 left-3.5 text-sm opacity-65"
-          >
-            {activeTheme.cornerSymbol}
-          </span>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-2.5 right-3.5 text-sm opacity-65"
-          >
-            {activeTheme.cornerSymbol}
-          </span>
 
           {/* Animated cover sweep overlay when the magic notebook first swings open */}
           {bookAnimState === 'opening' && (
@@ -1343,11 +1399,12 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
           {/* LEFT: TRANG GIẤY VIẾT GHI CHÚ / LƯU KỶ NIỆM VỚI HÌNH NỀN GIẤY TRỰC TIẾP */}
           <form
             onSubmit={handleSaveEntry}
-            className="lg:col-span-5 min-w-0 max-w-full overflow-hidden rounded-3xl p-5 sm:p-6 space-y-4 border-2 shadow-sm tbgm-permanent-black transition-all"
+            className="tbgm-sweet-diary-inner-card lg:col-span-5 min-w-0 max-w-full overflow-hidden rounded-3xl p-5 sm:p-6 space-y-4 border-2 shadow-sm tbgm-permanent-black transition-all"
             style={getEffectivePaperStyle(
               paperTextureId,
               activeDraftPaperMeta.bgHex,
-              activeDraftPaperMeta.borderHex
+              activeDraftPaperMeta.borderHex,
+              3
             )}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1389,13 +1446,13 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
 
             {/* 1. Link with a Chatbot Character */}
             <div className="space-y-1.5 min-w-0">
-              <label className="block text-xs font-bold">
+              <label className="block text-xs font-extrabold">
                 1. Nhân vật Chatbot gắn với kỷ niệm này
               </label>
               <select
                 value={selectedCharId}
                 onChange={(e) => setSelectedCharId(e.target.value)}
-                className="w-full max-w-full min-w-0 truncate h-10 px-3 rounded-2xl border border-black/15 bg-white/90 text-xs font-bold focus:outline-none focus:border-[var(--tbgm-primary)]"
+                className="w-full max-w-full min-w-0 truncate h-10 px-3 rounded-2xl border border-black/25 bg-white/30 focus:bg-white/55 text-xs font-extrabold focus:outline-none focus:border-[var(--tbgm-primary)]"
               >
                 <option value="">👑 Ghi chú riêng Chủ Tiệm</option>
                 {characters.map((c) => {
@@ -1412,7 +1469,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
 
             {/* 2. Choose Mood Tag */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold">
+              <label className="block text-xs font-extrabold">
                 2. Nhãn cảm xúc / loại ghi chú
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -1423,10 +1480,10 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                       key={m.id}
                       type="button"
                       onClick={() => setMoodId(m.id)}
-                      className={`px-2.5 py-2 rounded-xl border text-left text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`px-2.5 py-2 rounded-xl border text-left text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
                         active
                           ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
-                          : 'border-black/15 bg-white/85 hover:border-rose-400 tbgm-permanent-black'
+                          : 'border-black/25 bg-white/25 hover:bg-white/45 tbgm-permanent-black'
                       }`}
                     >
                       <span>{m.emoji}</span>
@@ -1440,16 +1497,16 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
             {/* 3. Title & Pin option */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold">
+                <label className="text-xs font-extrabold">
                   3. Tiêu đề trang nhật ký
                 </label>
                 <button
                   type="button"
                   onClick={() => setIsPinned((v) => !v)}
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
                     isPinned
-                      ? 'bg-amber-200 border-amber-500 tbgm-permanent-black'
-                      : 'bg-white/80 border-black/15 opacity-75'
+                      ? 'bg-amber-200/90 border-amber-500 tbgm-permanent-black'
+                      : 'bg-white/30 border-black/25'
                   }`}
                 >
                   <Pin className="w-3 h-3" />
@@ -1462,13 +1519,13 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={120}
                 placeholder="VD: Buổi hẹn dưới mưa sao băng cùng Solaria..."
-                className="w-full h-10 px-3.5 rounded-2xl border border-black/15 bg-white/90 text-xs font-semibold focus:outline-none focus:border-[var(--tbgm-primary)]"
+                className="w-full h-10 px-3.5 rounded-2xl border border-black/25 bg-white/30 focus:bg-white/55 text-xs font-bold focus:outline-none focus:border-[var(--tbgm-primary)]"
               />
             </div>
 
-            {/* 4. Memory Note Content (with transparent textured paper feel) */}
+            {/* 4. Memory Note Content (crystal-clear over MAX HD artwork) */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold">
+              <label className="block text-xs font-extrabold">
                 4. Nội dung ghi chú / Kỷ niệm ngọt ngào
               </label>
               <textarea
@@ -1476,13 +1533,13 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                 onChange={(e) => setContent(e.target.value)}
                 rows={4}
                 placeholder="Viết lại cảm xúc của anh, cốt truyện đang đi tới đâu, hoặc ý tưởng mới cho nhân vật..."
-                className="w-full rounded-2xl border border-black/15 bg-white/75 px-3.5 py-2.5 text-xs leading-relaxed focus:outline-none focus:border-[var(--tbgm-primary)]"
+                className="w-full rounded-2xl border border-black/25 bg-white/25 focus:bg-white/50 px-3.5 py-2.5 text-xs font-semibold leading-relaxed focus:outline-none focus:border-[var(--tbgm-primary)]"
               />
             </div>
 
             {/* 5. Optional Memorable Chat Quote from Character */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold">
+              <label className="block text-xs font-extrabold">
                 5. Trích dẫn câu thoại / đoạn chat đáng nhớ của Char (Tùy chọn)
               </label>
               <textarea
@@ -1490,13 +1547,13 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                 onChange={(e) => setChatQuote(e.target.value)}
                 rows={2}
                 placeholder="Dán câu nói ngọt ngào hoặc đoạn roleplay tâm đắc nhất của nhân vật vào đây..."
-                className="w-full rounded-2xl border border-black/15 bg-white/80 px-3.5 py-2 text-xs italic leading-relaxed focus:outline-none focus:border-[var(--tbgm-primary)]"
+                className="w-full rounded-2xl border border-black/25 bg-white/25 focus:bg-white/50 px-3.5 py-2 text-xs font-semibold italic leading-relaxed focus:outline-none focus:border-[var(--tbgm-primary)]"
               />
             </div>
 
             {/* 6. Choose Paper Color & Inner Texture for this page */}
             <div className="space-y-2">
-              <label className="block text-xs font-bold">
+              <label className="block text-xs font-extrabold">
                 6. Màu giấy &amp; Họa tiết nền của trang này
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1508,7 +1565,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                       type="button"
                       onClick={() => setPaperId(p.id)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer tbgm-permanent-black ${
-                        active ? 'ring-2 ring-[var(--tbgm-primary)] scale-105' : 'opacity-80 hover:opacity-100'
+                        active ? 'ring-2 ring-[var(--tbgm-primary)] scale-105' : 'opacity-90 hover:opacity-100'
                       }`}
                       style={{ backgroundColor: p.bgHex, borderColor: p.borderHex }}
                     >
@@ -1525,10 +1582,10 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                       key={tex.id}
                       type="button"
                       onClick={() => handleSelectPaperTexture(tex.id)}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 tbgm-permanent-black ${
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer inline-flex items-center gap-1 tbgm-permanent-black ${
                         active
-                          ? 'bg-white border-purple-500 shadow-2xs scale-105'
-                          : 'bg-white/70 border-black/15 opacity-80 hover:opacity-100'
+                          ? 'bg-white/75 border-purple-500 shadow-2xs scale-105'
+                          : 'bg-white/25 border-black/25 hover:bg-white/45'
                       }`}
                     >
                       <span>{tex.emoji}</span>
@@ -1551,8 +1608,8 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
           {/* RIGHT: DANH SÁCH TRANG NHẬT KÝ & KỶ NIỆM VỚI HÌNH NỀN GIẤY */}
           <div className="lg:col-span-7 min-w-0 max-w-full space-y-4">
             <div
-              className="rounded-3xl p-4 sm:p-5 space-y-3 border-2 bg-white/85 tbgm-permanent-black overflow-hidden"
-              style={{ borderColor: activeTheme.shellBorderHex }}
+              className="tbgm-sweet-diary-inner-card rounded-3xl p-4 sm:p-5 space-y-3 border-2 tbgm-permanent-black overflow-hidden"
+              style={getInnerSectionStyle(4)}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1572,7 +1629,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm tiêu đề, lời thoại, tên char..."
-                    className="w-full h-9 pl-8 pr-3 rounded-full border border-black/15 bg-white text-xs focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className="w-full h-9 pl-8 pr-3 rounded-full border border-black/25 bg-white/30 focus:bg-white/55 text-xs font-semibold focus:outline-none focus:border-[var(--tbgm-primary)]"
                   />
                 </div>
               </div>
@@ -1583,7 +1640,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                   aria-label="Lọc nhật ký theo nhân vật"
                   value={charFilter}
                   onChange={(e) => setCharFilter(e.target.value)}
-                  className="h-8 px-3 rounded-full border border-black/15 bg-white text-xs font-bold w-44 sm:w-48 max-w-full min-w-0 truncate"
+                  className="h-8 px-3 rounded-full border border-black/25 bg-white/30 focus:bg-white/55 text-xs font-extrabold w-44 sm:w-48 max-w-full min-w-0 truncate"
                 >
                   <option value="all">Tất cả ({entries.length})</option>
                   <option value="__general__">👑 Ghi chú riêng</option>
@@ -1602,7 +1659,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                   aria-label="Lọc nhật ký theo cảm xúc"
                   value={moodFilter}
                   onChange={(e) => setMoodFilter(e.target.value)}
-                  className="h-8 px-3 rounded-full border border-black/15 bg-white text-xs font-bold w-40 sm:w-44 max-w-full min-w-0 truncate"
+                  className="h-8 px-3 rounded-full border border-black/25 bg-white/30 focus:bg-white/55 text-xs font-extrabold w-40 sm:w-44 max-w-full min-w-0 truncate"
                 >
                   <option value="all">Mọi nhãn kỷ niệm</option>
                   {DIARY_MOODS.map((m) => (
@@ -1616,11 +1673,12 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
 
             {filteredEntries.length === 0 ? (
               <div
-                className="rounded-3xl p-10 text-center space-y-2 border-2 tbgm-permanent-black"
+                className="tbgm-sweet-diary-inner-card rounded-3xl p-10 text-center space-y-2 border-2 tbgm-permanent-black"
                 style={getEffectivePaperStyle(
                   paperTextureId,
                   activeDraftPaperMeta.bgHex,
-                  activeDraftPaperMeta.borderHex
+                  activeDraftPaperMeta.borderHex,
+                  5
                 )}
               >
                 <div className="text-4xl">{activeTheme.emoji}</div>
@@ -1633,7 +1691,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
               </div>
             ) : (
               <div className="space-y-3.5">
-                {filteredEntries.map((entry) => {
+                {filteredEntries.map((entry, entryIdx) => {
                   const moodMeta =
                     DIARY_MOODS.find((m) => m.id === entry.moodId) || DIARY_MOODS[0];
                   const paperMeta =
@@ -1654,11 +1712,12 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                     <article
                       key={entry.id}
                       onClick={() => handleOpenReadingPage(entry)}
-                      className="tbgm-sweet-dust-card rounded-3xl p-5 border-2 transition-all hover:-translate-y-0.5 cursor-pointer space-y-3 tbgm-permanent-black shadow-xs relative overflow-hidden"
+                      className="tbgm-sweet-dust-card tbgm-sweet-diary-inner-card rounded-3xl p-5 border-2 transition-all hover:-translate-y-0.5 cursor-pointer space-y-3 tbgm-permanent-black shadow-xs relative overflow-hidden"
                       style={getEffectivePaperStyle(
                         entryTextureId,
                         paperMeta.bgHex,
-                        paperMeta.borderHex
+                        paperMeta.borderHex,
+                        entryIdx
                       )}
                     >
                       <SweetFairyDust />
@@ -1764,7 +1823,7 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                       )}
 
                       {entry.chatQuote && (
-                        <div className="relative z-10 p-3 rounded-2xl bg-white/85 border border-black/10 text-xs italic leading-relaxed">
+                        <div className="relative z-10 pl-3 border-l-2 border-purple-500 text-xs italic font-semibold leading-relaxed">
                           <span className="font-extrabold not-italic block text-[11px] mb-0.5">
                             💬 Lời thoại / Khoảnh khắc roleplay:
                           </span>
@@ -1873,13 +1932,13 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
                 </div>
 
                 {readingEntry.content && (
-                  <div className="p-4 rounded-2xl bg-white/70 border border-black/10 text-sm leading-relaxed whitespace-pre-line">
+                  <div className="pt-2 border-t border-black/15 text-sm font-semibold leading-relaxed whitespace-pre-line">
                     {readingEntry.content}
                   </div>
                 )}
 
                 {readingEntry.chatQuote && (
-                  <div className="p-4 rounded-2xl bg-white/85 border border-purple-300 text-xs sm:text-sm italic leading-relaxed space-y-1">
+                  <div className="pl-3 border-l-2 border-purple-500 text-xs sm:text-sm italic font-semibold leading-relaxed space-y-1">
                     <div className="font-extrabold not-italic text-xs flex items-center gap-1">
                       <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
                       <span>Lời thoại / Đoạn chat đáng nhớ:</span>

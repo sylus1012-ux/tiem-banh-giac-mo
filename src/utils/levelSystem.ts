@@ -141,28 +141,43 @@ export const LEVEL_REALMS: LevelRealm[] = [
   },
 ];
 
-export function getRealmForLevel(level: number): LevelRealm {
-  const clamped = Math.max(1, Math.min(MAX_ENTERTAINMENT_LEVEL, Math.floor(level)));
-  for (let i = 0; i < LEVEL_REALMS.length; i += 1) {
-    const realm = LEVEL_REALMS[i];
-    if (clamped >= realm.minLevel && clamped <= realm.maxLevel) {
-      return realm;
-    }
-  }
-  return LEVEL_REALMS[LEVEL_REALMS.length - 1];
-}
-
-// Precompute cumulative total EXP required for every level 1..23750 (index 1..23750)
+// Precompute cumulative total EXP and realm lookup arrays once for O(1) instantaneous access
 const LEVEL_TOTAL_EXP: number[] = new Array(MAX_ENTERTAINMENT_LEVEL + 1).fill(0);
 const LEVEL_STEP_EXP: number[] = new Array(MAX_ENTERTAINMENT_LEVEL + 1).fill(0);
+const REALM_LOOKUP: LevelRealm[] = new Array(MAX_ENTERTAINMENT_LEVEL + 1);
 
 LEVEL_TOTAL_EXP[1] = 0;
 LEVEL_STEP_EXP[1] = 0;
+
 for (let lvl = 2; lvl <= MAX_ENTERTAINMENT_LEVEL; lvl += 1) {
-  // EXP needed to advance from (lvl - 1) -> lvl uses the realm of (lvl - 1)
-  const step = getRealmForLevel(lvl - 1).expPerLevel;
+  let r = LEVEL_REALMS[0];
+  for (let i = 0; i < LEVEL_REALMS.length; i += 1) {
+    const realm = LEVEL_REALMS[i];
+    if ((lvl - 1) >= realm.minLevel && (lvl - 1) <= realm.maxLevel) {
+      r = realm;
+      break;
+    }
+  }
+  const step = r.expPerLevel;
   LEVEL_STEP_EXP[lvl] = step;
   LEVEL_TOTAL_EXP[lvl] = LEVEL_TOTAL_EXP[lvl - 1] + step;
+}
+
+for (let lvl = 1; lvl <= MAX_ENTERTAINMENT_LEVEL; lvl += 1) {
+  let r = LEVEL_REALMS[LEVEL_REALMS.length - 1];
+  for (let i = 0; i < LEVEL_REALMS.length; i += 1) {
+    const realm = LEVEL_REALMS[i];
+    if (lvl >= realm.minLevel && lvl <= realm.maxLevel) {
+      r = realm;
+      break;
+    }
+  }
+  REALM_LOOKUP[lvl] = r;
+}
+
+export function getRealmForLevel(level: number): LevelRealm {
+  const clamped = Math.max(1, Math.min(MAX_ENTERTAINMENT_LEVEL, Math.floor(level)));
+  return REALM_LOOKUP[clamped] || LEVEL_REALMS[LEVEL_REALMS.length - 1];
 }
 
 export function getTotalExpForLevel(level: number): number {
@@ -311,7 +326,6 @@ export function getLevelRewardSpec(level: number): LevelRewardSpec {
           ? 'Hiếm'
           : 'Thường';
 
-  // Deterministic scaling rewards per level (Dream A / S / S+, Candy, Star)
   const tierFactor = Math.floor((clamped - 1) / 100);
   let dreamA = 120 + tierFactor * 35 + (clamped % 10) * 10;
   let dreamS = isTen ? 8 + Math.floor(tierFactor * 1.5) : isFive ? 3 : 1;
@@ -407,10 +421,6 @@ export function getLevelRewardSpec(level: number): LevelRewardSpec {
 export const MIN_FEATURE_GRIND_EXP = 350;
 export const MAX_FEATURE_GRIND_EXP = 400;
 
-/**
- * Mỗi lượt tương tác / hoàn thành hoạt động trên toàn bộ 122 tính năng
- * trong Góc Giải Trí đều nhận từ 350 đến 400 EXP (tối đa 400 EXP).
- */
 export function rollFeatureGrindExp(requestedExp?: number): number {
   if (
     typeof requestedExp === 'number' &&
@@ -429,9 +439,9 @@ export function rollFeatureGrindExp(requestedExp?: number): number {
 export const EXP_EARNING_GUIDE: Array<{ icon: string; title: string; expText: string; detail: string }> = [
   {
     icon: '🎡',
-    title: 'Toàn Bộ 122 Tính Năng Góc Giải Trí',
+    title: 'Toàn Bộ 295 Tính Năng Góc Giải Trí & Toàn Web',
     expText: '+350 ~ +400 EXP / lượt',
-    detail: 'Cày cấp không giới hạn tại tất cả 122 địa điểm: Sòng Bạc, 59 Góc Ngọt Ngào, Rừng Phép, Nông Trại, Câu Cá, Trà Sữa, Shop Khung & Pháp Bảo...',
+    detail: 'Cày cấp không giới hạn tại toàn bộ 295 tính năng (150 địa điểm & góc tương tác gồm 21 góc Đế Quốc Kẹo Cầu Vồng & 44 tính năng Rừng Nấm Pha Lê, 90 ý tưởng mở rộng, 12 minigame & 23 khu tiện ích)...',
   },
   {
     icon: '⚡',
@@ -452,4 +462,3 @@ export const EXP_EARNING_GUIDE: Array<{ icon: string; title: string; expText: st
     detail: 'Mở bảng Điểm Danh mỗi ngày để nhận EXP cùng Dream, Candy & Star.',
   },
 ];
-

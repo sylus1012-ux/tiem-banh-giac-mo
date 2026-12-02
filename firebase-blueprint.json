@@ -129,6 +129,215 @@
         "firstVisitedAt",
         "updatedAt"
       ]
+    },
+    "SharedCharacter": {
+      "title": "SharedCharacter",
+      "description": "Cloud-synced chatbot character record shared in real time between the installed App and Web.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique character document ID."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "True when character visibility is public; false for owner-only drafts or deleted tombstones."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Tombstone flag so deletions sync cleanly across App and Web."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Display name of the character."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client millisecond epoch timestamp for deterministic last-write-wins merging."
+        },
+        "characterData": {
+          "type": "object",
+          "description": "Native Firestore map containing the character profile fields (excluding redundant local version snapshots)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when synced document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest synced update."
+        }
+      },
+      "required": [
+        "id",
+        "isPublic",
+        "deleted",
+        "name",
+        "clientUpdatedAt",
+        "characterData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedMovie": {
+      "title": "SharedMovie",
+      "description": "Cloud-synced cinema movie record shared in real time between the installed App and Web.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique cinema movie document ID."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "True for active cinema movies; false for deleted tombstones."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Tombstone flag so movie deletions sync cleanly across App and Web."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Display title of the movie."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client millisecond epoch timestamp for deterministic last-write-wins merging."
+        },
+        "movieData": {
+          "type": "object",
+          "description": "Native Firestore map containing the CinemaMovie fields."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when synced document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest synced update."
+        }
+      },
+      "required": [
+        "id",
+        "isPublic",
+        "deleted",
+        "title",
+        "clientUpdatedAt",
+        "movieData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedMusicTrack": {
+      "title": "SharedMusicTrack",
+      "description": "Cloud-synced music player track or preset tombstone shared between the installed App and Web.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique music track document ID."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "True for active tracks; false for deleted tombstones."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Tombstone flag so track deletions sync cleanly across App and Web."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Display title of the track."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client millisecond epoch timestamp for deterministic last-write-wins merging."
+        },
+        "trackData": {
+          "type": "object",
+          "description": "Native Firestore map containing the MusicTrack fields."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when synced document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest synced update."
+        }
+      },
+      "required": [
+        "id",
+        "isPublic",
+        "deleted",
+        "title",
+        "clientUpdatedAt",
+        "trackData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OwnerCloudSyncDoc": {
+      "title": "OwnerCloudSyncDoc",
+      "description": "Private Bakery Owner progression, customization, profile, and local-module snapshot chunk synced across App and Web.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique owner sync chunk document ID."
+        },
+        "ownerOnly": {
+          "type": "boolean",
+          "description": "Always true to isolate private owner sync documents."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client millisecond epoch timestamp for deterministic state merging."
+        },
+        "payloadData": {
+          "type": "object",
+          "description": "Native Firestore map containing the owner sync chunk data."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when synced document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest synced update."
+        }
+      },
+      "required": [
+        "id",
+        "ownerOnly",
+        "clientUpdatedAt",
+        "payloadData",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -139,6 +348,22 @@
     "/hall_of_fame_visitors/{visitorId}": {
       "schema": { "$ref": "#/entities/HallOfFameVisitor" },
       "description": "Permanent public Hall of Fame cards for the Bakery Owner and all web visitors."
+    },
+    "/shared_characters/{characterId}": {
+      "schema": { "$ref": "#/entities/SharedCharacter" },
+      "description": "Real-time cloud catalog of chatbot characters synced between the installed App and Web."
+    },
+    "/shared_movies/{movieId}": {
+      "schema": { "$ref": "#/entities/SharedMovie" },
+      "description": "Real-time cloud catalog of cinema movies synced between the installed App and Web."
+    },
+    "/shared_music/{trackId}": {
+      "schema": { "$ref": "#/entities/SharedMusicTrack" },
+      "description": "Real-time cloud catalog of music tracks synced between the installed App and Web."
+    },
+    "/owner_cloud_sync/{syncDocId}": {
+      "schema": { "$ref": "#/entities/OwnerCloudSyncDoc" },
+      "description": "Private real-time cloud state snapshots for the Bakery Owner synced between the installed App and Web."
     }
   }
 }

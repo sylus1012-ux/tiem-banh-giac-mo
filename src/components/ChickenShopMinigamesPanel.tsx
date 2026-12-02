@@ -52,6 +52,7 @@ interface EarnedCurrencies {
   dreamTotal: number;
   candyTotal: number;
   starTotal: number;
+  expGained?: number;
 }
 
 type OnWinFn = (coins: number, exp: number, label: string) => EarnedCurrencies;
@@ -73,6 +74,9 @@ const RewardBanner: React.FC<{ earned: EarnedCurrencies | null; message: string 
         </span>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-100 border border-amber-300">
           <StarIcon size="xs" /> +{earned.starTotal.toLocaleString('vi-VN')} Star
+        </span>
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-200 border border-amber-400 text-amber-950">
+          ⚡ +{(earned.expGained || 380).toLocaleString('vi-VN')} EXP
         </span>
       </div>
     </div>
@@ -1183,7 +1187,7 @@ export const ChickenShopMinigamesPanel: React.FC = () => {
                 <span>🎮 12 Minigame Tiệm Gà Rán Pha Lê Xanh</span>
               </h2>
               <p className="text-xs font-semibold">
-                Chơi ngay tại Tiệm Gà Rán để rinh trọn 3 loại tiền ảo Dream · Candy · Star!
+                Chơi ngay tại Tiệm Gà Rán để rinh trọn 3 loại tiền ảo Dream · Candy · Star &amp; ⚡ +350~400 EXP / ván!
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold font-mono-num">

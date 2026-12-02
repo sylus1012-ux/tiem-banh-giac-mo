@@ -34,8 +34,10 @@ import { isImageAvatarSrc, processAvatarFileToDataUrl } from '../utils/avatarUpl
 import {
   checkForAppUpdateNow,
   subscribePwaUpdateStatus,
+  triggerOpenUpdateNotice,
   type PwaUpdateStatus,
 } from '../utils/pwaUpdate';
+import { CURRENT_RELEASE_VERSION } from '../data/releaseHistory';
 import type { AccentPresetKey, ExportPayload } from '../types';
 
 export const SettingsBackupPage: React.FC = () => {
@@ -53,6 +55,11 @@ export const SettingsBackupPage: React.FC = () => {
     lastOwnerSyncAt,
     isSyncingOwner,
     syncOwnerNow,
+    isCloudOwner,
+    cloudSyncEmail,
+    cloudSyncBusy,
+    lastCloudSyncError,
+    connectCloudSync,
     pushToast,
   } = useBakery();
 
@@ -690,6 +697,21 @@ export const SettingsBackupPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              {!isCloudOwner && (
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void connectCloudSync()}
+                  className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
+                >
+                  <CloudUpload className={`w-4 h-4 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {cloudSyncBusy
+                      ? 'Đang kết nối Cloud...'
+                      : '☁️ Kết Nối Cloud Sync App ↔ Web (Google)'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={isSyncingOwner}
@@ -697,7 +719,13 @@ export const SettingsBackupPage: React.FC = () => {
                 className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <CloudUpload className={`w-4 h-4 ${isSyncingOwner ? 'animate-pulse' : ''}`} />
-                <span>{isSyncingOwner ? 'Đang đồng bộ...' : 'Đồng bộ dữ liệu ngay (Web ↔ Máy chủ)'}</span>
+                <span>
+                  {isSyncingOwner
+                    ? 'Đang đồng bộ...'
+                    : isCloudOwner
+                      ? `☁️ Đồng bộ App ↔ Web (${cloudSyncEmail})`
+                      : 'Đồng bộ dữ liệu ngay (Web ↔ Máy chủ)'}
+                </span>
               </button>
               <button
                 type="button"
@@ -708,7 +736,29 @@ export const SettingsBackupPage: React.FC = () => {
                 <RefreshCw className={`w-4 h-4 ${checkingPwa ? 'animate-spin' : ''}`} />
                 <span>{checkingPwa ? 'Đang kiểm tra...' : 'Kiểm tra & Cập nhật App mới nhất (PWA)'}</span>
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerOpenUpdateNotice({
+                    mode: pwaStatus?.updateAvailable ? 'update-available' : 'history',
+                    targetVersion: pwaStatus?.pendingTargetVersion || undefined,
+                    releaseVersion: pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION,
+                    releases: pwaStatus?.latestReleases,
+                    buildVersion: pwaStatus?.appVersion,
+                  })
+                }
+                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-pink-300 bg-pink-100/85 hover:bg-pink-200/90 tbgm-permanent-black inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>📜 Chi tiết Cập nhật ({pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION})</span>
+              </button>
             </div>
+
+            {lastCloudSyncError && (
+              <div className="p-3 rounded-2xl bg-red-50/95 dark:bg-red-950/60 border border-red-300 dark:border-red-700 text-xs font-bold text-red-700 dark:text-red-200 leading-relaxed">
+                {lastCloudSyncError}
+              </div>
+            )}
 
             {pwaStatus?.appVersion && (
               <div className="text-[11px] text-[var(--tbgm-muted)]">
@@ -1006,6 +1056,22 @@ export const SettingsBackupPage: React.FC = () => {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${checkingPwa ? 'animate-spin' : ''}`} />
               <span>{checkingPwa ? 'Đang kiểm tra...' : 'Cập nhật App (PWA)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                triggerOpenUpdateNotice({
+                  mode: pwaStatus?.updateAvailable ? 'update-available' : 'history',
+                  targetVersion: pwaStatus?.pendingTargetVersion || undefined,
+                  releaseVersion: pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION,
+                  releases: pwaStatus?.latestReleases,
+                  buildVersion: pwaStatus?.appVersion,
+                })
+              }
+              className="h-9 px-4 rounded-full text-xs font-bold border border-pink-300 bg-pink-100/85 hover:bg-pink-200/90 tbgm-permanent-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>📜 Chi tiết Update ({pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION})</span>
             </button>
           </div>
         </div>

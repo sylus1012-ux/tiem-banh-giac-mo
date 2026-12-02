@@ -1,4 +1,5 @@
 import confetti from 'canvas-confetti';
+import { safeConfettiFire } from './confetti';
 
 function buildShapes(emojis: string[]): confetti.Shape[] {
   try {
@@ -18,7 +19,7 @@ export function fireChocolate142Effect(): void {
   if (typeof window === 'undefined') return;
   try {
     const shapes = buildShapes(['🍫', '💝', '🌹', '✨']);
-    void confetti({
+    safeConfettiFire({
       particleCount: 44,
       spread: 85,
       startVelocity: 34,
@@ -39,7 +40,7 @@ export function fireFestivalFireworkEffect(origin = { x: 0.5, y: 0.42 }): void {
   if (typeof window === 'undefined') return;
   try {
     const shapes = buildShapes(['🏮', '🎆', '✨', '🌸']);
-    void confetti({
+    safeConfettiFire({
       particleCount: 46,
       spread: 360,
       startVelocity: 30,
@@ -63,7 +64,7 @@ export function fireNoelSnowEffect(): void {
     const shapes = buildShapes(['❄️', '🎄', '🔔', '⭐']);
     [0.25, 0.5, 0.75].forEach((x, idx) => {
       window.setTimeout(() => {
-        void confetti({
+        safeConfettiFire({
           particleCount: 18,
           angle: 270,
           spread: 110,
@@ -89,7 +90,7 @@ export function fireValentineHeartEffect(): void {
   if (typeof window === 'undefined') return;
   try {
     const shapes = buildShapes(['💖', '💘', '🌹', '🍫']);
-    void confetti({
+    safeConfettiFire({
       particleCount: 38,
       angle: 60,
       spread: 58,
@@ -101,7 +102,7 @@ export function fireValentineHeartEffect(): void {
       disableForReducedMotion: true,
       zIndex: 9999,
     });
-    void confetti({
+    safeConfettiFire({
       particleCount: 38,
       angle: 120,
       spread: 58,
@@ -122,7 +123,7 @@ export function fireHalloweenSpookyEffect(): void {
   if (typeof window === 'undefined') return;
   try {
     const shapes = buildShapes(['🎃', '🦇', '👻', '🕷️']);
-    void confetti({
+    safeConfettiFire({
       particleCount: 46,
       spread: 130,
       startVelocity: 32,

@@ -26,6 +26,8 @@ import {
   getLocalDateKey,
   getMidnightCountdownLabel,
   HAUNTED_STREET_DISTRICT,
+  RAINBOW_CANDY_EMPIRE_DISTRICT,
+  RAINBOW_MUSHROOM_DISTRICT,
   SPECIAL_QUEST_INTERVAL_MS,
   sumDreamDrops,
   type ShopCategoryId,
@@ -44,6 +46,7 @@ import { FESTIVAL_CORNER_DISTRICT } from '../../data/seasonalFestivalData';
 import { AVATAR_FRAMES_BY_ID } from '../../data/avatarFramesData';
 import { isImageAvatarSrc } from '../../utils/avatarUpload';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
+import { LOCAL_MODULES_SYNCED_EVENT } from '../../utils/appSync';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
 import hauntedCircusStageImg from '../../assets/images/haunted_circus_stage_1795933752478.jpg';
 import {
@@ -95,6 +98,9 @@ const MilkTeaShopView = lazy(() =>
 const MagicItemShopView = lazy(() =>
   import('./MagicItemShopView').then((m) => ({ default: m.MagicItemShopView }))
 );
+const BoardGameCafeView = lazy(() =>
+  import('./BoardGameCafeView').then((m) => ({ default: m.BoardGameCafeView }))
+);
 const LevelRoadmapModal = lazy(() =>
   import('./LevelRoadmapModal').then((m) => ({ default: m.LevelRoadmapModal }))
 );
@@ -106,6 +112,15 @@ const EntertainmentBagModal = lazy(() =>
 );
 const KonpeitoVaultPanel = lazy(() =>
   import('../../components/KonpeitoVaultPanel').then((m) => ({ default: m.KonpeitoVaultPanel }))
+);
+const EntertainmentSearchDirectoryModal = lazy(() =>
+  import('./EntertainmentSearchDirectoryModal').then((m) => ({ default: m.EntertainmentSearchDirectoryModal }))
+);
+const RainbowMushroomForestView = lazy(() =>
+  import('./RainbowMushroomForestView').then((m) => ({ default: m.RainbowMushroomForestView }))
+);
+const RainbowCandyEmpireView = lazy(() =>
+  import('./RainbowCandyEmpireView').then((m) => ({ default: m.RainbowCandyEmpireView }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -212,6 +227,89 @@ interface EntertainmentDistrictsSectionProps {
   onSelectLocation: (id: string) => void;
 }
 
+const SWEET_DIARY_OUTER_DEFAULT_URL =
+  '/assets/backgrounds/diary-outer-sweet-spot-hd.webp';
+
+const BUILTIN_DIARY_BG_MAP: Record<string, string> = {
+  'bg-sweet-spot-cafe': '/assets/backgrounds/diary-outer-sweet-spot-hd.webp',
+  'bg-pastry-mint': '/assets/backgrounds/diary-pastry-matcha.webp',
+  'bg-pastry-pink': '/assets/backgrounds/diary-pastry-strawberry.webp',
+  'bg-pastry-blue': '/assets/backgrounds/diary-pastry-blueberry.webp',
+  'bg-pastry-yellow': '/assets/backgrounds/diary-pastry-honey.webp',
+  'bg-pastry-red': '/assets/backgrounds/diary-pastry-cherry.webp',
+  'bg-pastry-purple': '/assets/backgrounds/diary-pastry-lavender.webp',
+};
+
+function hexToRgbaInline(hex: string, alpha: number): string {
+  const clean = (hex || '#fff6f9').replace('#', '').trim();
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16) || 255;
+    const g = parseInt(clean.slice(2, 4), 16) || 246;
+    const b = parseInt(clean.slice(4, 6), 16) || 249;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return `rgba(255, 246, 249, ${alpha})`;
+}
+
+function readSweetDiaryOuterCardStyle(): React.CSSProperties {
+  try {
+    const rawPalette = window.localStorage.getItem('tbgm_owner_diary_unlimited_palette_v1');
+    const rawCfg = window.localStorage.getItem('tbgm_owner_diary_bg_config_v1');
+    const rawCol = window.localStorage.getItem('tbgm_owner_diary_bg_collection_v1');
+    const palette = rawPalette ? JSON.parse(rawPalette) : null;
+    const cfg = rawCfg ? JSON.parse(rawCfg) : null;
+    const customList = rawCol ? JSON.parse(rawCol) : [];
+
+    const lookupBg = (id?: string): string | null => {
+      if (!id) return null;
+      if (BUILTIN_DIARY_BG_MAP[id]) return BUILTIN_DIARY_BG_MAP[id];
+      if (Array.isArray(customList)) {
+        const hit = customList.find((x: { id?: string; imageUrl?: string }) => x && x.id === id);
+        if (hit && typeof hit.imageUrl === 'string' && hit.imageUrl) return hit.imageUrl;
+      }
+      return null;
+    };
+
+    const chosenId = cfg?.target === 'all' ? cfg?.selectedBgId : cfg?.outerBgId || 'bg-sweet-spot-cafe';
+    const outerImgUrl = lookupBg(chosenId) || SWEET_DIARY_OUTER_DEFAULT_URL;
+
+    if (palette?.enabled && palette?.applyToOuterCard !== false) {
+      if (palette.colorOnlyMode) {
+        return {
+          backgroundColor: palette.shellBgHex || '#fdf2f8',
+          backgroundImage: `linear-gradient(135deg, ${palette.shellBgHex || '#fdf2f8'} 0%, ${palette.shellBgSecondaryHex || '#f3e8ff'} 100%)`,
+          borderColor: palette.shellBorderHex || '#e879f9',
+        };
+      }
+      const rawOpacity = Number(cfg?.shellOverlayOpacity);
+      const alpha = Math.max(0.04, Math.min(0.65, (Number.isFinite(rawOpacity) ? rawOpacity : 12) / 100));
+      const c1 = hexToRgbaInline(palette.shellBgHex || '#fdf2f8', alpha);
+      const c2 = hexToRgbaInline(palette.shellBgSecondaryHex || '#f3e8ff', alpha);
+      return {
+        backgroundColor: palette.shellBgHex || '#fdf2f8',
+        backgroundImage: `linear-gradient(135deg, ${c1} 0%, ${c2} 100%), url("${outerImgUrl}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        borderColor: palette.shellBorderHex || '#e879f9',
+      };
+    }
+
+    return {
+      backgroundColor: '#fff6f9',
+      backgroundImage: `linear-gradient(rgba(255, 250, 252, 0.06), rgba(255, 245, 250, 0.14)), url("${outerImgUrl}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    };
+  } catch {
+    return {
+      backgroundColor: '#fff6f9',
+      backgroundImage: `linear-gradient(rgba(255, 250, 252, 0.06), rgba(255, 245, 250, 0.14)), url("${SWEET_DIARY_OUTER_DEFAULT_URL}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    };
+  }
+}
+
 const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps> = React.memo(
   ({
     groupedByDistrict,
@@ -223,24 +321,41 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
     quizAutoResetMidnight,
     casinoPlaysToday,
     onSelectLocation,
-  }) => (
+  }) => {
+    const [sweetDiaryOuterStyle, setSweetDiaryOuterStyle] = useState<React.CSSProperties>(() =>
+      readSweetDiaryOuterCardStyle()
+    );
+
+    useEffect(() => {
+      const refreshOuterStyle = () => setSweetDiaryOuterStyle(readSweetDiaryOuterCardStyle());
+      window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, refreshOuterStyle);
+      window.addEventListener('storage', refreshOuterStyle);
+      return () => {
+        window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, refreshOuterStyle);
+        window.removeEventListener('storage', refreshOuterStyle);
+      };
+    }, []);
+
+    return (
     <div className="space-y-8">
       {groupedByDistrict.map(([district, locations]) => {
         const isSweetDiaryFolder = district === SWEET_DIARY_DISTRICT;
         const isHauntedStreet = district === HAUNTED_STREET_DISTRICT;
+        const isRainbowMushroomFolder = district === RAINBOW_MUSHROOM_DISTRICT;
+        const isRainbowCandyEmpireFolder = district === RAINBOW_CANDY_EMPIRE_DISTRICT;
         return (
           <section
             key={district}
-            className={
-              isSweetDiaryFolder
-                ? 'tbgm-perf-section bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-purple-300/90 dark:border-purple-800/80 bg-gradient-to-br from-purple-50/90 via-rose-50/85 to-amber-50/75 dark:from-purple-950/45 dark:via-rose-950/35 dark:to-slate-900/65 shadow-sm'
-                : 'tbgm-perf-section space-y-3.5'
-            }
+            className="tbgm-perf-section space-y-3.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display font-bold text-xl flex items-center gap-2">
                 {isHauntedStreet ? (
                   <span>🕯️</span>
+                ) : isRainbowCandyEmpireFolder ? (
+                  <span>🌈</span>
+                ) : isRainbowMushroomFolder ? (
+                  <span>🍄</span>
                 ) : (
                   <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)]" />
                 )}
@@ -257,25 +372,35 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                   <span>THƯ MỤC TÍNH NĂNG RIÊNG · CHỈ MÌNH CHỦ TIỆM THẤY</span>
                 </span>
               )}
+              {isRainbowMushroomFolder && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-950/90 border border-red-400/70 text-[11px] font-extrabold tbgm-permanent-white text-white shadow-sm">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>GÓC NHỎ RIÊNG CỦA YUUMI · 24 TÍNH NĂNG ĐỘC QUYỀN</span>
+                </span>
+              )}
             </div>
 
             <div
-              className={
-                isSweetDiaryFolder
+              className={`relative z-10 ${
+                isSweetDiaryFolder || isRainbowMushroomFolder || isRainbowCandyEmpireFolder
                   ? 'grid grid-cols-1 gap-4'
                   : isHauntedStreet
                     ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
                     : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
-              }
+              }`}
             >
               {locations.map((loc) => {
                 const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
                 const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
                 const isCircusCard = loc.id === 'rap-xiec-quy-am';
+                const isRainbowMushroomCard = isRainbowMushroomFolder;
+                const isRainbowCandyEmpireCard = isRainbowCandyEmpireFolder;
                 const isDarkGothicCard = isHorrorCard || isCircusCard;
+                const isWhiteTextDarkCard = isDarkGothicCard || isRainbowMushroomCard;
                 const isCandyLand =
                   !isHalloweenCard &&
-                  !isDarkGothicCard &&
+                  !isWhiteTextDarkCard &&
+                  !isRainbowCandyEmpireCard &&
                   (district === SWEET_CORNER_DISTRICT ||
                     district === SWEET_DIARY_DISTRICT ||
                     district === FESTIVAL_CORNER_DISTRICT);
@@ -286,7 +411,8 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                       key={loc.id}
                       type="button"
                       onClick={() => onSelectLocation(loc.id)}
-                      className="tbgm-sweet-dust-card bakery-card rounded-3xl p-5 sm:p-6 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-5 border-2 border-purple-300/90 dark:border-purple-700/80"
+                      className="tbgm-sweet-dust-card tbgm-sweet-diary-card rounded-3xl p-5 sm:p-6 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-5 border-2 border-purple-300/90 shadow-md"
+                      style={sweetDiaryOuterStyle}
                     >
                       <SweetFairyDust />
                       <div className="relative z-10 flex items-start sm:items-center gap-4 min-w-0">
@@ -338,6 +464,9 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             <span>+150~200 Star</span>
                             <StarIcon size="xs" />
                           </span>
+                          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                            <span>⚡ +350~400 EXP</span>
+                          </span>
                         </div>
                         <span className="h-10 px-5 rounded-full bakery-btn-primary text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap">
                           <span>Mở Sổ Nhật Ký Kẹo Ngọt</span>
@@ -369,15 +498,29 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                           ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
                           : isCircusCard
                             ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
-                            : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                            : isRainbowCandyEmpireCard
+                              ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
+                              : isRainbowMushroomCard
+                                ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
+                                : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                     }`}
                   >
                     {isCandyLand && <SweetFairyDust compact />}
                     <div className="relative z-10">
                       <div className="flex items-center justify-between gap-2">
                         <div
-                          className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl"
-                          style={{ backgroundColor: loc.accentColor }}
+                          className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${
+                            isRainbowMushroomCard
+                              ? 'bg-red-950/75 border border-red-400/55 shadow-sm'
+                              : isRainbowCandyEmpireCard
+                                ? 'bg-white/75 border border-pink-300/75 shadow-xs'
+                                : ''
+                          }`}
+                          style={
+                            isRainbowMushroomCard || isRainbowCandyEmpireCard
+                              ? undefined
+                              : { backgroundColor: loc.accentColor }
+                          }
                         >
                           {loc.emoji}
                         </div>
@@ -385,7 +528,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                           className={`flex flex-col items-end gap-0.5 text-[11px] font-mono-num font-bold shrink-0 ${
                             isHalloweenCard
                               ? 'text-black'
-                              : isDarkGothicCard
+                              : isWhiteTextDarkCard
                                 ? 'text-white'
                                 : 'tbgm-permanent-black'
                           }`}
@@ -442,8 +585,8 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                               </span>
                               <span
                                 className={`inline-flex items-center gap-1 ${
-                                  isDarkGothicCard
-                                    ? 'text-amber-300'
+                                  isWhiteTextDarkCard
+                                    ? 'text-white'
                                     : isHalloweenCard
                                       ? 'text-amber-900'
                                       : 'text-amber-700 dark:text-amber-300'
@@ -457,7 +600,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                       </div>
                       <h3
                         className={`font-display font-bold text-base mt-3 ${
-                          isDarkGothicCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
+                          isWhiteTextDarkCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
                         }`}
                       >
                         {loc.name}
@@ -466,7 +609,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                         className={`text-xs mt-1 leading-relaxed ${
                           isHalloweenCard
                             ? 'text-black font-semibold'
-                            : isDarkGothicCard
+                            : isWhiteTextDarkCard
                               ? 'text-white/95'
                               : 'text-[var(--tbgm-muted)]'
                         }`}
@@ -477,18 +620,20 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
 
                     <div
                       className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold flex items-center justify-between gap-2 flex-wrap ${
-                        isHalloweenCard
-                          ? 'border-slate-900/30 text-black'
-                          : isDarkGothicCard
-                            ? 'border-white/30 text-white'
-                            : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
+                        isHalloweenCard || isRainbowCandyEmpireCard
+                          ? 'border-slate-900/25 text-black'
+                          : isRainbowMushroomCard
+                            ? 'border-red-300/40 text-white'
+                            : isDarkGothicCard
+                              ? 'border-white/30 text-white'
+                              : 'border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
                       }`}
                     >
                       <span className="truncate">
                         Thưởng:{' '}
                         {loc.mode === 'magic-item-shop'
-                          ? loc.rewards.join(', ')
-                          : loc.rewards.slice(0, 3).join(' · ')}
+                          ? `${loc.rewards.join(', ')} · +350~400 EXP`
+                          : 'Dream · Candy · Star · +350~400 EXP'}
                       </span>
                       {(() => {
                         if (loc.mode === 'tarot') {
@@ -540,7 +685,8 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
         );
       })}
     </div>
-  )
+    );
+  }
 );
 
 EntertainmentDistrictsSection.displayName = 'EntertainmentDistrictsSection';
@@ -581,6 +727,7 @@ export const EntertainmentHubPage: React.FC = () => {
   const [showBag, setShowBag] = useState(false);
   const [bagGiftBoxId, setBagGiftBoxId] = useState<string | null>(null);
   const [showLevelRoadmap, setShowLevelRoadmap] = useState(false);
+  const [showDirectoryModal, setShowDirectoryModal] = useState(false);
   const [statsCurrencyTab, setStatsCurrencyTab] = useState<'dream' | 'candy' | 'star'>('dream');
   const [buffTarget, setBuffTarget] = useState<QuickBuffTarget | null>(null);
   const [buffAmountDraft, setBuffAmountDraft] = useState<string>('10000');
@@ -733,24 +880,29 @@ export const EntertainmentHubPage: React.FC = () => {
   const groupedByDistrict = useMemo(() => {
     const groups = new Map<string, typeof ENTERTAINMENT_LOCATIONS>();
     ENTERTAINMENT_LOCATIONS.forEach((loc) => {
-      if (!isAdmin && loc.id === 'nhat-ky-chu-tiem') return;
+      if (!isAdmin && (loc.id === 'nhat-ky-chu-tiem' || loc.id === 'rung-nam-pha-le')) return;
       const arr = groups.get(loc.district) || [];
       arr.push(loc);
       groups.set(loc.district, arr);
     });
     const entries = Array.from(groups.entries());
+    const empireIdx = entries.findIndex(([d]) => d === RAINBOW_CANDY_EMPIRE_DISTRICT);
+    if (empireIdx >= 0) {
+      const [empireGroup] = entries.splice(empireIdx, 1);
+      entries.push(empireGroup);
+    }
     const hauntedIdx = entries.findIndex(([d]) => d === HAUNTED_STREET_DISTRICT);
     if (hauntedIdx >= 0) {
       const [hauntedGroup] = entries.splice(hauntedIdx, 1);
       entries.push(hauntedGroup);
     }
+    const mushroomIdx = entries.findIndex(([d]) => d === RAINBOW_MUSHROOM_DISTRICT);
+    if (mushroomIdx >= 0) {
+      const [mushroomGroup] = entries.splice(mushroomIdx, 1);
+      entries.push(mushroomGroup);
+    }
     return entries;
   }, [isAdmin]);
-
-  const visibleLocationCount = useMemo(
-    () => groupedByDistrict.reduce((sum, [, locs]) => sum + locs.length, 0),
-    [groupedByDistrict]
-  );
 
   // Sub-views (lazy-loaded on demand so Góc Giải Trí opens instantly)
   if (showShops) {
@@ -782,9 +934,21 @@ export const EntertainmentHubPage: React.FC = () => {
     }
 
     const loc = ENTERTAINMENT_LOCATIONS.find((l) => l.id === activeEntertainmentLocation);
-    if (loc) {
+    if (loc && (isAdmin || (loc.id !== 'nhat-ky-chu-tiem' && loc.id !== 'rung-nam-pha-le'))) {
       let content: React.ReactNode;
-      if (loc.mode === 'sweet-corner') {
+      if (loc.mode === 'rainbow-candy-empire' || loc.id === 'de-quoc-keo-cau-vong') {
+        content = (
+          <RainbowCandyEmpireView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'rainbow-mushroom-forest' || loc.id === 'rung-nam-pha-le') {
+        content = (
+          <RainbowMushroomForestView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'sweet-corner') {
         content = (
           <SweetCornerFeatureShell
             location={loc}
@@ -809,6 +973,13 @@ export const EntertainmentHubPage: React.FC = () => {
       } else if (loc.mode === 'magic-item-shop') {
         content = (
           <MagicItemShopView
+            location={loc}
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'board-game-cafe') {
+        content = (
+          <BoardGameCafeView
             location={loc}
             onBack={() => setActiveEntertainmentLocation(null)}
           />
@@ -897,7 +1068,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 🍰 Góc Giải Trí — Tiệm Bánh Giấc Mơ
               </h1>
               <p className="text-sm text-[var(--tbgm-muted)] mt-1.5 max-w-2xl leading-relaxed">
-                Thế giới giải trí phép thuật với {visibleLocationCount} địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
+                Thế giới giải trí phép thuật với 275 địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
               </p>
             </div>
           </div>
@@ -952,6 +1123,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 </span>
               )}
             </button>
+
             <button
               type="button"
               onClick={() => setActiveEntertainmentLocation('thu-vien-qua-tang-phep-thuat')}
@@ -997,6 +1169,14 @@ export const EntertainmentHubPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setShowDirectoryModal(true)}
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bakery-btn-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap shadow-sm"
+              title="Tra cứu tổng hợp 275 địa điểm & tính năng giải trí"
+            >
+              <span>🧭 Tra Cứu 275 Tính Năng</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowBag(true)}
               className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
             >
@@ -1012,8 +1192,8 @@ export const EntertainmentHubPage: React.FC = () => {
         </div>
 
         {/* Strict Rule Notice */}
-        <div className="p-3.5 rounded-2xl bg-rose-50/85 dark:bg-rose-950/40 border border-[var(--tbgm-border)] text-xs text-[var(--tbgm-muted)] leading-relaxed">
-          <strong className="text-[var(--tbgm-text)]">⚠️ Quy định chung:</strong> Tất cả địa điểm và hoạt động trong Góc Giải Trí chỉ được áp dụng vào việc cày tiền ảo, hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
+        <div className="p-3.5 rounded-2xl bg-white/85 border border-[var(--tbgm-border)] text-xs tbgm-permanent-black leading-relaxed font-medium">
+          <strong>⚠️ Quy định chung:</strong> Tất cả 275 địa điểm và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
         </div>
 
         {/* Vertical Stats Column: Level/EXP, Pokédex, Linh Thú */}
@@ -1443,11 +1623,9 @@ export const EntertainmentHubPage: React.FC = () => {
                       <StarIcon size="xs" />
                       <span>+{starTotal} Star</span>
                     </span>
-                    {isSpecial && (
-                      <span className="inline-flex items-center gap-1 font-bold text-indigo-700">
-                        +{q.rewardExp} EXP
-                      </span>
-                    )}
+                    <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300">
+                      <span>⚡ +350~400 EXP</span>
+                    </span>
                   </div>
                   {q.specialBonusItem && (
                     <div className="pt-0.5">
@@ -1501,6 +1679,8 @@ export const EntertainmentHubPage: React.FC = () => {
           })}
         </div>
       </section>
+
+
 
       {/* ALL LOCATIONS GROUPED BY DISTRICT (MEMOIZED SO 5S QUEST UPDATES NEVER RE-DIFF 100+ CARDS) */}
       <EntertainmentDistrictsSection
@@ -1751,6 +1931,12 @@ export const EntertainmentHubPage: React.FC = () => {
       {showLevelRoadmap && (
         <Suspense fallback={null}>
           <LevelRoadmapModal open={showLevelRoadmap} onClose={() => setShowLevelRoadmap(false)} />
+        </Suspense>
+      )}
+
+      {showDirectoryModal && (
+        <Suspense fallback={null}>
+          <EntertainmentSearchDirectoryModal onClose={() => setShowDirectoryModal(false)} />
         </Suspense>
       )}
     </div>

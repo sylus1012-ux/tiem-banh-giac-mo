@@ -23,3 +23,11 @@
 10. **Immutable Timestamp Tampering**: Guest updates `firstVisitedAt` or submits a forged client timestamp for `updatedAt != request.time`.
 11. **Role Mutation on Update**: Guest attempts to update existing `guest-abcd1234` from `role: "guest"` to `role: "owner"`.
 12. **Admin Collection Escalation / Snooping**: Non-admin attempts to read, list, or create `/admins/{uid}` to grant themselves admin rights.
+13. **Unauthorized Character Write**: Non-admin or unverified email attempts `create`, `update`, or `delete` on `/shared_characters/{characterId}`.
+14. **Private Character Leak**: Guest attempts `get` or `list` on `/shared_characters/{characterId}` where `isPublic == false`.
+15. **Character Shadow Field / Timestamp Tampering**: Admin or non-admin submits unknown ghost key or forged `createdAt`/`updatedAt` != `request.time` on `/shared_characters/{characterId}`.
+16. **Unauthorized Movie/Music Write**: Non-admin or unverified email attempts `create`, `update`, or `delete` on `/shared_movies/{movieId}` or `/shared_music/{trackId}`.
+17. **Owner Cloud Sync Snooping**: Non-owner authenticated user attempts `get`, `list`, `create`, `update`, or `delete` on `/owner_cloud_sync/{syncDocId}`.
+18. **Owner Sync `ownerOnly` Bypass**: Client attempts to create `/owner_cloud_sync/{syncDocId}` with `ownerOnly: false` or shadow keys.
+
+

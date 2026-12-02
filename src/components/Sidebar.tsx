@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   BookHeart,
+  Cloud,
   FolderHeart,
   Gamepad2,
   Globe2,
@@ -9,6 +10,7 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   PlusCircle,
+  RefreshCw,
   Settings,
   Tags,
   Terminal,
@@ -21,6 +23,8 @@ import {
   SWEET_GARDEN_EVENT,
 } from '../services/sweetGardenStore';
 import type { AppRoute } from '../types';
+import { CURRENT_RELEASE_VERSION } from '../data/releaseHistory';
+import { triggerOpenUpdateNotice } from '../utils/pwaUpdate';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
@@ -40,6 +44,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     activeUserAccount,
     setActiveEntertainmentLocation,
     setVaultGenreFilter,
+    isCloudOwner,
+    cloudSyncEmail,
+    cloudSyncBusy,
+    isSyncingOwner,
+    lastCloudSyncError,
+    connectCloudSync,
+    syncOwnerNow,
   } = useBakery();
 
   const [unreadFriendshipCakes, setUnreadFriendshipCakes] = useState(0);
@@ -174,6 +185,42 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
 
         <button
           type="button"
+          onClick={() => {
+            onCloseMobile();
+            setRoute('entertainment');
+            setActiveEntertainmentLocation('tiem-cafe-vu-tru-board-game');
+          }}
+          className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 text-white shadow-md hover:opacity-95"
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base leading-none shrink-0">🎲</span>
+            <span className="truncate">Tiệm Cafe Vũ Trụ Board Game</span>
+          </span>
+          <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-bold leading-none shrink-0">
+            12 Game
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile();
+            setRoute('entertainment');
+            setActiveEntertainmentLocation('game-bai-uno-vu-tru');
+          }}
+          className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 text-white shadow-md hover:opacity-95"
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base leading-none shrink-0">🃏</span>
+            <span className="truncate">Game Bài Uno Vũ Trụ (108 Lá)</span>
+          </span>
+          <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-bold leading-none shrink-0">
+            UNO!
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => handleSelect('tea-lounge')}
           className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
             route === 'tea-lounge'
@@ -228,7 +275,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
       </div>
 
       <div className="mt-2 px-3 text-[11px] leading-relaxed text-[var(--tbgm-text)]/80">
-        Góc Giải Trí, Tiệc Trà, Vườn Ngọt Ngào &amp; Tiệm Gà Rán Pha Lê Xanh đã tích hợp đầy đủ tính năng ngọt ngào, ăn đêm 00:00 &amp; Creepy-Cute.
+        Góc Giải Trí, Tiệm Cafe Vũ Trụ Board Game, Game Bài Uno, Tiệc Trà, Vườn Ngọt Ngào &amp; Tiệm Gà Rán Pha Lê Xanh đã tích hợp đầy đủ.
       </div>
 
       {/* Bottom Bakery Cupcake Note */}
@@ -244,7 +291,62 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
             <BookHeart className="w-3.5 h-3.5" />
             <span>{isAdmin ? 'Chế độ Chủ Tiệm (Đang mở)' : 'Tiệm Bánh Giấc Mơ · TBGM'}</span>
           </div>
+          {(isAdmin || isCloudOwner) && (
+            <div className="mt-2.5 space-y-1.5">
+              <button
+                type="button"
+                disabled={isCloudOwner ? isSyncingOwner : cloudSyncBusy}
+                onClick={() => void (isCloudOwner ? syncOwnerNow() : connectCloudSync())}
+                className={`w-full min-h-9 px-3 py-2 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs disabled:opacity-60 ${
+                  isCloudOwner
+                    ? 'bakery-btn-primary text-white'
+                    : 'bg-gradient-to-r from-purple-600 to-pink-600 text-white hover:opacity-95'
+                }`}
+              >
+                {isCloudOwner ? (
+                  <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncingOwner ? 'animate-spin' : ''}`} />
+                ) : (
+                  <Cloud className={`w-3.5 h-3.5 shrink-0 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                )}
+                <span className="truncate">
+                  {isCloudOwner
+                    ? isSyncingOwner
+                      ? 'Đang đồng bộ Cloud...'
+                      : '☁️ Đồng Bộ Cloud App ↔ Web'
+                    : cloudSyncBusy
+                      ? 'Đang kết nối Google...'
+                      : '☁️ Kết Nối Cloud App ↔ Web'}
+                </span>
+              </button>
+              {isCloudOwner && cloudSyncEmail && !lastCloudSyncError && (
+                <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                  ✓ Cloud bật ({cloudSyncEmail})
+                </div>
+              )}
+              {lastCloudSyncError && (
+                <div className="p-2 rounded-xl bg-red-50/95 border border-red-300 text-[10px] font-bold text-red-700 leading-snug text-left">
+                  {lastCloudSyncError}
+                </div>
+              )}
+            </div>
+          )}
           <PWAInstallButton />
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              triggerOpenUpdateNotice({
+                mode: 'history',
+                releaseVersion: CURRENT_RELEASE_VERSION,
+              });
+            }}
+            className="mt-2 w-full h-8 px-3 rounded-xl text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 hover:bg-white text-[var(--tbgm-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <span>📜 Nhật ký cập nhật</span>
+            <span className="font-mono font-extrabold text-[var(--tbgm-primary)]">
+              {CURRENT_RELEASE_VERSION}
+            </span>
+          </button>
         </div>
       </div>
     </div>

@@ -409,6 +409,10 @@ export interface SealAppearanceConfig {
   ringColorHex?: string;
   savedRingColors?: string[];
   fontId?: string;
+  titleFrameId?: string;
+  titleTextColorHex?: string;
+  savedTitleTextColors?: string[];
+  titleFrameColorOpacity?: number;
 }
 
 export interface AppSettings {
@@ -583,6 +587,7 @@ export interface CinemaMovie {
   rewardCoins: number;
   ticketName: string;
   emoji: string;
+  updatedAt?: number;
 }
 
 export type DailyQuestCategory = 'normal' | 'holiday' | 'surprise';
@@ -809,6 +814,7 @@ export interface EntertainmentState {
   activeStarTier?: StarTier;
   guestCurrenciesZeroedV2?: boolean;
   exploredForestSpots?: Record<string, number>;
+  collectedCandies?: Record<string, number>;
   exp: number;
   level: number;
   claimedLevelRewards?: number[];
@@ -818,6 +824,7 @@ export interface EntertainmentState {
   checkedDaysByMonth?: Record<string, number[]>; // YYYY-MM -> checked days
   checkInStreak: number;
   inventory: InventoryItem[];
+  inventoryUpdatedAt?: number;
   giftBoxHistory?: GiftBoxOpenHistoryEntry[];
   badges: string[];
   dailyQuests: DailyQuest[];
@@ -858,6 +865,8 @@ export interface EntertainmentState {
   quizCurrentId: string | null;
   quizAutoResetMidnight: boolean;
   movies: CinemaMovie[];
+  deletedMovieIds?: string[];
+  deletedMovieTimestamps?: Record<string, number>;
   watchedMovieIds: string[];
   favoriteMovieIds?: string[];
   activityStats: Record<string, number>;

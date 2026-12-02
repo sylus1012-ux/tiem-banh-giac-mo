@@ -477,11 +477,14 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
 
     const handlePointerDown = (e: PointerEvent) => {
       // Skip interactive elements since the global click sparkle handler already bursts richly on them
+      if (e.pointerType === 'touch') {
+        return;
+      }
       if (e.target instanceof Element && e.target.closest(INTERACTIVE_CLICK_SELECTOR)) {
         return;
       }
       const now = Date.now();
-      if (now - lastTapAtRef.current < 85) return;
+      if (now - lastTapAtRef.current < 160) return;
       lastTapAtRef.current = now;
 
       const recentEffect =
@@ -489,7 +492,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
           ? lastBurstEffectRef.current
           : null;
 
-      const count = 5;
+      const count = 4;
       const spawned: ActiveMagicParticle[] = [];
       for (let i = 0; i < count; i += 1) {
         particleIdRef.current += 1;
@@ -513,7 +516,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
         });
       }
 
-      setParticles((prev) => [...prev.slice(-26), ...spawned]);
+      setParticles((prev) => [...prev.slice(-18), ...spawned]);
       scheduleCleanup(860, () => {
         const ids = new Set(spawned.map((p) => p.id));
         setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
@@ -541,9 +544,16 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
 
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+      const isCompact = vw < 768;
       const cx = Math.round(detail.origin.x * vw);
       const cy = Math.round(detail.origin.y * vh);
-      const count = detail.intensity === 'grand' ? 16 : 12;
+      const count = isCompact
+        ? detail.intensity === 'grand'
+          ? 10
+          : 7
+        : detail.intensity === 'grand'
+          ? 14
+          : 10;
       const spawned: ActiveMagicParticle[] = [];
 
       for (let i = 0; i < count; i += 1) {
@@ -618,7 +628,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
         });
       }
 
-      setParticles((prev) => [...prev.slice(-22), ...spawned]);
+      setParticles((prev) => [...prev.slice(-16), ...spawned]);
       const clearAfterMs = MOTION_DURATION_MS[preset.motion] + 550;
       scheduleCleanup(clearAfterMs, () => {
         const ids = new Set(spawned.map((p) => p.id));
@@ -647,9 +657,9 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       className="fixed inset-0 z-[110] pointer-events-none overflow-hidden select-none"
       style={{ contain: 'strict' }}
     >
-      {/* Ambient twinkling starlight & sweet motif motes */}
+      {/* Ambient twinkling starlight & sweet motif motes (reduced on mobile for zero GPU drain) */}
       {isAmbientEnabled &&
-        AMBIENT_SPARKLES.map((node) => (
+        AMBIENT_SPARKLES.slice(0, 4).map((node) => (
           <div
             key={node.id}
             className="absolute animate-tbgm-magic-twinkle"
@@ -658,7 +668,6 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
               top: `${node.topPct}%`,
               animationDuration: `${node.durationSec}s`,
               animationDelay: `${node.delaySec}s`,
-              willChange: 'transform, opacity',
             }}
           >
             <SparkleMotifSvg shape={node.shape} size={node.sizePx} color={node.color} />
@@ -676,7 +685,6 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
             width: ring.size,
             height: ring.size,
             border: `2px solid ${ring.color}`,
-            willChange: 'transform, opacity',
           }}
         />
       ))}

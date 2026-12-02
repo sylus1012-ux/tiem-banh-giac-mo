@@ -29,6 +29,8 @@ import {
 import { DEFAULT_POKEBALL_BAG } from './pokemonWildData';
 
 export const HAUNTED_STREET_DISTRICT = 'Khu Phố Ma Ám' as const;
+export const RAINBOW_MUSHROOM_DISTRICT = 'Rừng Nấm Pha Lê Cầu Vồng' as const;
+export const RAINBOW_CANDY_EMPIRE_DISTRICT = 'Đế Quốc Kẹo Cầu Vồng' as const;
 
 export interface EntertainmentLocation {
   id: string;
@@ -38,6 +40,8 @@ export interface EntertainmentLocation {
     | typeof SWEET_CORNER_DISTRICT
     | typeof FESTIVAL_CORNER_DISTRICT
     | typeof HAUNTED_STREET_DISTRICT
+    | typeof RAINBOW_MUSHROOM_DISTRICT
+    | typeof RAINBOW_CANDY_EMPIRE_DISTRICT
     | 'Khu Nhà & Sáng Tạo'
     | 'Pokemon World'
     | 'Khu Rừng Kỳ Ảo'
@@ -75,6 +79,9 @@ export interface EntertainmentLocation {
     | 'haunted-circus'
     | 'chicken-sauce'
     | 'minigame-arcade'
+    | 'board-game-cafe'
+    | 'rainbow-mushroom-forest'
+    | 'rainbow-candy-empire'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -89,6 +96,36 @@ export interface EntertainmentLocation {
 }
 
 const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
+  {
+    id: 'de-quoc-keo-cau-vong',
+    name: 'Đế Quốc Kẹo Cầu Vồng',
+    district: RAINBOW_CANDY_EMPIRE_DISTRICT,
+    emoji: '🌈',
+    tagline: 'Gom trọn 21 góc ngọt ngào đáng yêu: Hũ Kẹo, Photobooth 4 tấm, Bánh Bento, Hộp Nhạc, Quả Cầu Tuyết, Tiệc Trà & nhiều hơn nữa',
+    description: 'Vương quốc 21 góc tương tác ngọt ngào để sáng tạo, lưu kỷ niệm và nhận thưởng Dream, Candy, Star & EXP.',
+    activities: ['21 góc thủ công & bếp bánh', 'Photobooth 4 tấm tải ảnh PNG', 'Hộp nhạc dây cót & Bầu trời sao băng'],
+    rewards: ['Dream', 'Candy', 'Star', 'EXP'],
+    accentColor: '#fbcfe8',
+    mode: 'rainbow-candy-empire',
+    baseCoins: 500,
+    baseExp: 400,
+    dropPool: [],
+  },
+  {
+    id: 'rung-nam-pha-le',
+    name: 'Rừng Nấm Pha Lê Cầu Vồng',
+    district: RAINBOW_MUSHROOM_DISTRICT,
+    emoji: '🍄',
+    tagline: 'Góc 44 tính năng & idea ngọt ngào độc quyền riêng tư của Chủ Tiệm (Yuumi)',
+    description: 'Không gian thần tiên với 44 tính năng phép thuật và idea ngọt ngào đáng yêu, bảo mật riêng tư chỉ dành riêng cho Yuumi.',
+    activities: ['Khám phá 44 tính năng & idea', 'Thu thập bào tử nấm', 'Nhận thưởng EXP & Xu'],
+    rewards: ['EXP', 'Xu Dream', 'Bào tử quý'],
+    accentColor: '#ffe4ec',
+    mode: 'rainbow-mushroom-forest',
+    baseCoins: 888,
+    baseExp: 888,
+    dropPool: [],
+  },
   // Xứ Sở Kẹo Que
   ...SWEET_CORNER_LOCATIONS,
   // Lễ Hội & Mùa Yêu Thương (Bốc quẻ socola 14/2, Lễ hội, Socola, Noel, 14/2, Halloween)
@@ -471,12 +508,49 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     ],
   },
   {
+    id: 'tiem-cafe-vu-tru-board-game',
+    name: 'Tiệm Cafe Vũ Trụ Board Game',
+    district: 'Góc Cửa Tiệm',
+    emoji: '🎲',
+    tagline: '12 Bàn Chơi Board Game Trực Tuyến · Kệ Bách Khoa 36 Bộ Board Game · Quầy Đồ Uống Ngân Hà · ⚡ +350~400 EXP',
+    description:
+      'Không gian Tiệm Cafe Vũ Trụ Board Game hội tụ trọn bộ các loại board game kinh điển & hiện đại: Cờ Caro Vũ Trụ, Cờ Lật Othello, Cờ Tỷ Phú Tinh Vân, Cờ Cá Ngựa Sao Băng, Thả Quân Connect 4, Bài Uno, Mèo Nổ, Đêm Ma Sói, Giải Mã Mastermind, Mê Cung Kho Báu, Xúc Xắc Yahtzee, Đá Quý Splendor/Azul cùng Kệ 36 Bộ Board Game và Quầy Đồ Uống Ngân Hà.',
+    activities: [
+      '12 Bàn Board Game Trực Tuyến (Cờ Tỷ Phú, Caro, Othello, Cá Ngựa, Uno, Mèo Nổ, Ma Sói...)',
+      'Kệ Sưu Tầm 36 Bộ Board Game (Catan, Carcassonne, Splendor, Azul, Dixit, Avalon, Cờ Vua...)',
+      'Quầy Đồ Uống & Bánh Ngọt Cafe Vũ Trụ (Latte D20, Trà Sữa Catan, Soda Uno)',
+    ],
+    rewards: ['Dream', 'Candy', 'Star', '+350~400 EXP', 'Bộ Sưu Tập 36 Board Game'],
+    accentColor: '#e0e7ff',
+    mode: 'board-game-cafe',
+    baseCoins: 460,
+    baseExp: 380,
+    dropPool: [
+      {
+        id: 'bg-cosmic-d20-dice',
+        name: 'Xúc Xắc Pha Lê Vũ Trụ D20',
+        emoji: '🎲',
+        category: 'item',
+        rarity: 'Huyền Thoại',
+        description: 'Viên xúc xắc 20 mặt lấp lánh ánh sao của Tiệm Cafe Vũ Trụ Board Game.',
+      },
+      {
+        id: 'bg-catan-galaxy-box',
+        name: 'Hộp Board Game Đảo Catan Ngân Hà',
+        emoji: '🏝️',
+        category: 'item',
+        rarity: 'Hiếm',
+        description: 'Ấn bản giới hạn Đảo Catan Tinh Vân tại Tiệm Cafe Vũ Trụ Board Game.',
+      },
+    ],
+  },
+  {
     id: 'shop-khung-avatar',
     name: 'Shop Khung Avatar',
     district: 'Góc Cửa Tiệm',
     emoji: '🖼️',
-    tagline: '108 Khung Avatar Genshin Impact, Honkai: Star Rail & Đặc Biệt · Từ 1.500 Dream/Candy/Star',
-    description: 'Cửa tiệm sưu tầm 108 khung avatar trong suốt chia 3 tab riêng: Genshin Impact (62 khung), Honkai: Star Rail (39 khung) và Khung Đặc Biệt (7 khung). Mua vĩnh viễn bằng cả 3 loại tiền Dream, Candy & Star!',
+    tagline: '143 Khung Avatar Genshin Impact, Honkai: Star Rail & Đặc Biệt · Từ 1.500 Dream/Candy/Star',
+    description: 'Cửa tiệm sưu tầm 143 khung avatar trong suốt chia 3 tab riêng: Genshin Impact (62 khung), Honkai: Star Rail (39 khung) và Khung Đặc Biệt (42 khung). Mua vĩnh viễn bằng cả 3 loại tiền Dream, Candy & Star!',
     activities: ['Sưu tầm khung Genshin Impact', 'Sưu tầm khung Honkai: Star Rail', 'Trang bị khung avatar'],
     rewards: ['Khung Genshin Impact', 'Khung Honkai: Star Rail', 'Sở hữu vĩnh viễn'],
     accentColor: '#ede9fe',
@@ -501,6 +575,52 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
   // Khu Minigame May Mắn & Trí Tuệ
+  {
+    id: 'keo-ngot-phep-thuat',
+    name: 'Kẹo Ngọt Phép Thuật',
+    district: 'Khu Minigame May Mắn & Trí Tuệ',
+    emoji: '🍬',
+    tagline: 'Nướng kẹo thần kỳ bằng những cú click tay liên tục · ⚡ +350~400 EXP',
+    description: 'Trò chơi tương tác siêu vui nhộn! Nhấp chuột liên tục vào Lò Nướng Kẹo Phép Thuật để nướng ra muôn vàn viên kẹo lấp lánh, tích lũy điểm EXP khủng và nhận thưởng Dream, Candy, Star mỗi giây.',
+    activities: ['Click nướng kẹo', 'Hiệu ứng rơi kẹo lấp lánh', 'Nâng cấp lò phép thuật', 'Nhận thưởng EXP'],
+    rewards: ['Dream', 'Candy', 'Star', '+350~400 EXP'],
+    accentColor: '#fbcfe8',
+    mode: 'minigame-arcade',
+    baseCoins: 500,
+    baseExp: 350,
+    dropPool: [
+      { id: 'item-magical-candy-wand', name: 'Đũa Phép Kẹo Ngọt', emoji: '🪄', category: 'item', rarity: 'Sử Thi', description: 'Đũa phép đặc biệt triệu hồi cơn mưa kẹo.' },
+    ],
+  },
+  {
+    id: 'game-bai-uno-vu-tru',
+    name: 'Game Bài Uno Vũ Trụ (108 Lá)',
+    district: 'Khu Minigame May Mắn & Trí Tuệ',
+    emoji: '🃏',
+    tagline: 'Bàn đấu UNO 4 người · Lá +2, +4 Đổi Màu Vũ Trụ, Cấm Lượt, Đảo Chiều & Hô UNO! · ⚡ +350~400 EXP',
+    description:
+      'Đấu bài UNO Vũ Trụ 108 lá trực tiếp trên bàn 4 người cùng Chủ Tiệm, Thỏ Ngọc và Cáo Tinh Vân: đánh lá cùng màu, cùng số, tung +2, +4 Đổi Màu Vũ Trụ, Cấm Lượt, Đảo Chiều và bấm chuông HÔ UNO nhận thưởng lớn.',
+    activities: [
+      'Đấu bài UNO 4 người (Số 0–9, Cấm Lượt, Đảo Chiều, +2, +4 Đổi Màu)',
+      'Bấm chuông Hô Vang UNO! nhận thưởng nóng',
+      'Kết nối toàn bộ 12 bàn chơi tại Tiệm Cafe Vũ Trụ Board Game',
+    ],
+    rewards: ['Dream', 'Candy', 'Star', '+350~400 EXP', 'Bộ Bài UNO Vũ Trụ Hoàng Kim'],
+    accentColor: '#ffe4e6',
+    mode: 'board-game-cafe',
+    baseCoins: 470,
+    baseExp: 390,
+    dropPool: [
+      {
+        id: 'uno-golden-deck',
+        name: 'Bộ Bài UNO Vũ Trụ Hoàng Kim',
+        emoji: '🃏',
+        category: 'item',
+        rarity: 'Huyền Thoại',
+        description: 'Bộ bài UNO 108 lá mạ ánh sao của Tiệm Cafe Vũ Trụ Board Game.',
+      },
+    ],
+  },
   {
     id: 'song-bac',
     name: 'Sòng Bạc May Mắn',
@@ -828,6 +948,9 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = RAW_ENTERTAINMEN
       loc.baseExp >= 350 && loc.baseExp <= 400
         ? loc.baseExp
         : 350 + ((index * 7) % 51),
+    rewards: loc.rewards.some((r) => r.includes('EXP'))
+      ? loc.rewards
+      : [...loc.rewards.slice(0, 3), '+350~400 EXP', ...loc.rewards.slice(3)],
   })
 );
 

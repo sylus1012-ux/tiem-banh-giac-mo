@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -426,6 +426,425 @@ function saveTeaLoungeState(state: TeaLoungeStorageState, broadcast = true): voi
   } catch {
     // Ignore storage quota errors in restricted WebViews
   }
+}
+
+interface TeaLoungeTrack {
+  id: string;
+  title: string;
+  themeId: string;
+  themeName: string;
+  tempo: number;
+  notes: number[];
+  desc: string;
+}
+
+const TEA_MUSIC_THEMES = [
+  { id: 'all', name: '🎶 Tất Cả Chủ Đề' },
+  { id: 'royal-tea', name: '🫖 Tiệc Trà Hoàng Gia' },
+  { id: 'starlight-lofi', name: '🌙 Đêm Ngân Hà Lofi' },
+  { id: 'mint-blossom', name: '🌸 Mùa Xuân Bạc Hà' },
+  { id: 'dream-bakery', name: '🍰 Tiệm Bánh Giấc Mơ' },
+  { id: 'favorites', name: '💖 Yêu Thích Cá Nhân' },
+] as const;
+
+const TEA_LOUNGE_TRACKS: TeaLoungeTrack[] = [
+  {
+    id: 'track-royal-earl-grey',
+    title: 'Vũ Điệu Trà Bá Tước',
+    themeId: 'royal-tea',
+    themeName: '🫖 Tiệc Trà Hoàng Gia',
+    tempo: 2600,
+    notes: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
+    desc: 'Giai điệu trà chiều thanh tao, sang trọng',
+  },
+  {
+    id: 'track-royal-rose-waltz',
+    title: 'Điệu Waltz Cánh Hồng Kem Bơ',
+    themeId: 'royal-tea',
+    themeName: '🫖 Tiệc Trà Hoàng Gia',
+    tempo: 2900,
+    notes: [293.66, 349.23, 392.0, 440.0, 523.25, 587.33],
+    desc: 'Nhẹ nhàng như tiếng tách sứ chạm nhau',
+  },
+  {
+    id: 'track-starlight-drift',
+    title: 'Trôi Giữa Dải Ngân Hà',
+    themeId: 'starlight-lofi',
+    themeName: '🌙 Đêm Ngân Hà Lofi',
+    tempo: 3600,
+    notes: [220.0, 261.63, 329.63, 392.0, 493.88],
+    desc: 'Nhạc chill sâu lắng dưới ánh sao băng',
+  },
+  {
+    id: 'track-moon-lullaby',
+    title: 'Khúc Ru Trăng Non Ngọt Ngào',
+    themeId: 'starlight-lofi',
+    themeName: '🌙 Đêm Ngân Hà Lofi',
+    tempo: 4000,
+    notes: [196.0, 246.94, 293.66, 329.63, 392.0],
+    desc: 'Êm dịu thư giãn tinh thần buổi tối',
+  },
+  {
+    id: 'track-mint-chime',
+    title: 'Chuông Gió Rừng Bạc Hà',
+    themeId: 'mint-blossom',
+    themeName: '🌸 Mùa Xuân Bạc Hà',
+    tempo: 2200,
+    notes: [329.63, 392.0, 440.0, 523.25, 659.25],
+    desc: 'Tiếng chuông gió trong trẻo và hương lá mát',
+  },
+  {
+    id: 'track-sakura-breeze',
+    title: 'Gió Xuân Mùa Hoa Nở',
+    themeId: 'mint-blossom',
+    themeName: '🌸 Mùa Xuân Bạc Hà',
+    tempo: 2500,
+    notes: [261.63, 329.63, 392.0, 523.25, 587.33],
+    desc: 'Nụ hoa bừng nở giữa khu vườn pastel',
+  },
+  {
+    id: 'track-bakery-musicbox',
+    title: 'Hộp Nhạc Tiệm Bánh Giấc Mơ',
+    themeId: 'dream-bakery',
+    themeName: '🍰 Tiệm Bánh Giấc Mơ',
+    tempo: 2700,
+    notes: [261.63, 293.66, 329.63, 440.0, 523.25, 659.25],
+    desc: 'Hộp nhạc cổ tích thân thương ấm áp',
+  },
+  {
+    id: 'track-melody-shortcake',
+    title: 'Bánh Kem Dâu Tai Thỏ',
+    themeId: 'dream-bakery',
+    themeName: '🍰 Tiệm Bánh Giấc Mơ',
+    tempo: 2400,
+    notes: [293.66, 329.63, 392.0, 440.0, 587.33],
+    desc: 'Giai điệu vui tươi ngọt ngào bên lò nướng',
+  },
+];
+
+const FAVORITE_MUSIC_STORAGE_KEY = 'tbgm_sweet_tea_music_favorites_v1';
+
+function loadFavoriteTrackIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(FAVORITE_MUSIC_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavoriteTrackIds(ids: string[]): void {
+  try {
+    window.localStorage.setItem(FAVORITE_MUSIC_STORAGE_KEY, JSON.stringify(ids));
+    notifyLocalModuleMutated(FAVORITE_MUSIC_STORAGE_KEY);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function SweetTeaMusicController() {
+  const { pushToast } = useBakery();
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [activeThemeId, setActiveThemeId] = useState<string>('royal-tea');
+  const [activeTrackId, setActiveTrackId] = useState<string>(TEA_LOUNGE_TRACKS[0].id);
+  const [favoriteTrackIds, setFavoriteTrackIds] = useState<string[]>(() => loadFavoriteTrackIds());
+  const [showTrackList, setShowTrackList] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onExternalSync = () => {
+      setFavoriteTrackIds(loadFavoriteTrackIds());
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onExternalSync);
+    return () => {
+      window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onExternalSync);
+    };
+  }, []);
+
+  const currentTrack =
+    TEA_LOUNGE_TRACKS.find((t) => t.id === activeTrackId) || TEA_LOUNGE_TRACKS[0];
+
+  const visibleTracks = useMemo(() => {
+    if (activeThemeId === 'favorites') {
+      return TEA_LOUNGE_TRACKS.filter((t) => favoriteTrackIds.includes(t.id));
+    }
+    if (activeThemeId === 'all') {
+      return TEA_LOUNGE_TRACKS;
+    }
+    return TEA_LOUNGE_TRACKS.filter((t) => t.themeId === activeThemeId);
+  }, [activeThemeId, favoriteTrackIds]);
+
+  const stopMusic = useCallback(() => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setIsPlaying(false);
+  }, []);
+
+  const startMusicForTrack = useCallback((track: TeaLoungeTrack) => {
+    try {
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+
+      if (timerRef.current) window.clearInterval(timerRef.current);
+
+      const playNote = () => {
+        if (!audioCtxRef.current || audioCtxRef.current.state !== 'running') return;
+        const now = audioCtxRef.current.currentTime;
+        const osc = audioCtxRef.current.createOscillator();
+        const gain = audioCtxRef.current.createGain();
+
+        const randNote = track.notes[Math.floor(Math.random() * track.notes.length)] || 329.63;
+        osc.frequency.setValueAtTime(randNote, now);
+        osc.type = 'sine';
+
+        gain.gain.setValueAtTime(0.008, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.45);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+
+        osc.connect(gain);
+        gain.connect(audioCtxRef.current.destination);
+
+        osc.start(now);
+        osc.stop(now + 2.2);
+      };
+
+      playNote();
+      timerRef.current = window.setInterval(playNote, track.tempo);
+      setIsPlaying(true);
+    } catch {
+      setIsPlaying(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, []);
+
+  const toggleMusic = () => {
+    if (isPlaying) {
+      stopMusic();
+    } else {
+      startMusicForTrack(currentTrack);
+    }
+  };
+
+  const handleSelectTrack = (track: TeaLoungeTrack) => {
+    setActiveTrackId(track.id);
+    if (isPlaying) {
+      startMusicForTrack(track);
+    }
+  };
+
+  const handleChangeTheme = (themeId: string) => {
+    setActiveThemeId(themeId);
+    const nextList =
+      themeId === 'favorites'
+        ? TEA_LOUNGE_TRACKS.filter((t) => favoriteTrackIds.includes(t.id))
+        : themeId === 'all'
+          ? TEA_LOUNGE_TRACKS
+          : TEA_LOUNGE_TRACKS.filter((t) => t.themeId === themeId);
+    if (nextList.length > 0 && !nextList.some((t) => t.id === activeTrackId)) {
+      const nextTrack = nextList[0];
+      setActiveTrackId(nextTrack.id);
+      if (isPlaying) {
+        startMusicForTrack(nextTrack);
+      }
+    }
+  };
+
+  const toggleFavoriteTrack = (trackId: string) => {
+    const alreadySaved = favoriteTrackIds.includes(trackId);
+    const track = TEA_LOUNGE_TRACKS.find((t) => t.id === trackId);
+    setFavoriteTrackIds((prev) => {
+      const exists = prev.includes(trackId);
+      const next = exists ? prev.filter((id) => id !== trackId) : [...prev, trackId];
+      saveFavoriteTrackIds(next);
+      return next;
+    });
+    if (!alreadySaved) {
+      pushToast(
+        `Đã lưu "${track?.title || 'bản nhạc'}" vào danh sách phát cá nhân yêu thích! 💖🎵`,
+        'fresh-baked'
+      );
+    } else {
+      pushToast(`Đã gỡ "${track?.title || 'bản nhạc'}" khỏi danh sách yêu thích.`, 'info');
+    }
+  };
+
+  const isCurrentFavorite = favoriteTrackIds.includes(currentTrack.id);
+
+  return (
+    <div className="rounded-3xl border-2 border-pink-300 bg-white/90 p-3.5 sm:p-4 shadow-sm my-3 tbgm-permanent-black space-y-3">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 rounded-2xl bg-pink-100 border border-pink-300 flex items-center justify-center text-xl shadow-xs shrink-0">
+            🎵
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center flex-wrap gap-2">
+              <h4 className="font-display font-bold text-xs sm:text-sm truncate">
+                {currentTrack.title} ({currentTrack.themeName})
+              </h4>
+              {isPlaying && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-[10px] font-extrabold">
+                  ● Đang phát
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] font-semibold opacity-85">{currentTrack.desc}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center flex-wrap gap-2">
+          <select
+            value={activeThemeId}
+            onChange={(e) => handleChangeTheme(e.target.value)}
+            aria-label="Chọn chủ đề danh sách phát"
+            className="h-9 px-3 rounded-2xl border border-pink-300 text-xs font-bold bg-white cursor-pointer focus:outline-none focus:border-pink-500"
+          >
+            {TEA_MUSIC_THEMES.map((theme) => (
+              <option key={theme.id} value={theme.id}>
+                {theme.id === 'favorites'
+                  ? `${theme.name} (${favoriteTrackIds.length})`
+                  : theme.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => toggleFavoriteTrack(currentTrack.id)}
+            className={`h-9 px-3 rounded-2xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isCurrentFavorite
+                ? 'bg-rose-100 border-rose-400'
+                : 'bg-white border-pink-300 hover:bg-pink-50'
+            }`}
+            title="Lưu bài nhạc này vào danh sách phát cá nhân"
+          >
+            <Heart
+              className={`w-3.5 h-3.5 ${isCurrentFavorite ? 'fill-rose-500 text-rose-500' : ''}`}
+            />
+            <span>{isCurrentFavorite ? 'Đã yêu thích' : 'Thêm vào yêu thích'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTrackList((v) => !v)}
+            className="h-9 px-3 rounded-2xl text-xs font-bold border border-pink-300 bg-white hover:bg-pink-50 cursor-pointer"
+          >
+            {showTrackList ? 'Ẩn danh sách' : `Danh sách (${visibleTracks.length})`}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMusic}
+            className={`h-9 px-4 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer border shadow-xs transition-colors ${
+              isPlaying
+                ? 'bg-rose-200 border-rose-400 hover:bg-rose-300'
+                : 'bg-pink-200 border-pink-400 hover:bg-pink-300'
+            }`}
+          >
+            {isPlaying ? '⏸ Tạm Dừng' : '▶ Bật Nhạc'}
+          </button>
+        </div>
+      </div>
+
+      {showTrackList && (
+        <div className="pt-2.5 border-t border-pink-200 space-y-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <span className="text-xs font-extrabold">
+              {activeThemeId === 'favorites'
+                ? `💖 Danh sách phát cá nhân (${visibleTracks.length} bài)`
+                : `🎼 Danh sách nhạc theo chủ đề (${visibleTracks.length} bài)`}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleChangeTheme(activeThemeId === 'favorites' ? 'all' : 'favorites')}
+              className="text-[11px] font-bold underline cursor-pointer"
+            >
+              {activeThemeId === 'favorites'
+                ? 'Xem tất cả bài nhạc'
+                : `Mở danh sách yêu thích (${favoriteTrackIds.length})`}
+            </button>
+          </div>
+
+          {visibleTracks.length === 0 ? (
+            <div className="p-3 rounded-2xl bg-pink-50/80 border border-pink-200 text-xs font-semibold text-center">
+              Chưa có bản nhạc nào trong danh sách yêu thích. Nhấn nút "Thêm vào yêu thích" ở bài nhạc bên dưới để lưu nhé! 💖
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {visibleTracks.map((track) => {
+                const isSelected = track.id === currentTrack.id;
+                const isFav = favoriteTrackIds.includes(track.id);
+                return (
+                  <div
+                    key={track.id}
+                    className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2 transition-colors ${
+                      isSelected
+                        ? 'bg-pink-100/90 border-pink-400'
+                        : 'bg-white border-pink-200 hover:border-pink-400'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTrack(track)}
+                      className="flex-1 text-left min-w-0 cursor-pointer"
+                    >
+                      <div className="text-xs font-extrabold truncate">
+                        {isSelected && isPlaying ? '▶ ' : '♪ '}
+                        {track.title}
+                      </div>
+                      <div className="text-[10px] font-semibold opacity-80 truncate">
+                        {track.themeName} · {track.desc}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavoriteTrack(track.id)}
+                      className={`h-8 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                        isFav
+                          ? 'bg-rose-100 border-rose-400'
+                          : 'bg-white border-pink-300 hover:bg-pink-50'
+                      }`}
+                      title={isFav ? 'Bỏ khỏi danh sách phát cá nhân' : 'Thêm vào yêu thích'}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : ''}`} />
+                      <span className="hidden sm:inline">
+                        {isFav ? 'Đã lưu' : 'Thêm vào yêu thích'}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export const SweetTeaLoungePage: React.FC = () => {
@@ -866,6 +1285,9 @@ export const SweetTeaLoungePage: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {/* Background Music Controller */}
+          <SweetTeaMusicController />
 
           {/* Filter Tabs */}
           <div className="mt-4 pt-3 border-t border-pink-300/60 flex flex-wrap items-center gap-1.5">

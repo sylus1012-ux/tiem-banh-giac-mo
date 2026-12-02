@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Clock, Compass, Film, MapPin, Plus, RotateCcw, Shuffle, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock, Cloud, Compass, Film, MapPin, Plus, RefreshCw, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
+import { pushMoviesToCloud } from '../../services/cloudCatalogSync';
 import {
   computeFarmSweetness,
   FARM_CROPS,
@@ -26,6 +27,12 @@ import type { FarmDecorCategory, FarmZoneId, FishSpecies, ForestSubLocation, Kon
 import { TarotCardVisual } from '../../components/TarotCardVisual';
 import { SweetFairyDust } from '../../components/SweetFairyDust';
 import { getLevelFromExp, rollFeatureGrindExp } from '../../utils/levelSystem';
+const MagicalCandyMiniGameView = React.lazy(() =>
+  import('./MagicalCandyMiniGameView').then((m) => ({ default: m.MagicalCandyMiniGameView }))
+);
+const RainbowMushroomForestView = React.lazy(() =>
+  import('./RainbowMushroomForestView').then((m) => ({ default: m.RainbowMushroomForestView }))
+);
 
 const PlushieTownView = React.lazy(() =>
   import('./PlushieTownView').then((m) => ({ default: m.PlushieTownView }))
@@ -232,6 +239,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     isAdmin,
     pushToast,
     settings,
+    isCloudOwner,
+    cloudSyncBusy,
+    connectCloudSync,
+    syncOwnerNow,
+    isSyncingOwner,
   } = useBakery();
 
   // Generic Adventure & Forest Map state
@@ -452,6 +464,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         // ignore storage errors
       }
 
+      const gainedWeatherExp = rollFeatureGrindExp(w.claimExp);
       updateEntertainment((prev) => {
         const nextDream = mergeDreamDrops(
           prev.dreamBalances,
@@ -484,6 +497,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
             description: w.rewardItem.description,
           });
         }
+        const nextExp = prev.exp + gainedWeatherExp;
         return {
           ...prev,
           coins: nextDream.A,
@@ -493,11 +507,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           secondaryHeartCoins: nextCandy.F,
           candyBalances: nextCandy,
           starBalances: nextStar,
-          exp: prev.exp + w.claimExp,
+          exp: nextExp,
+          level: getLevelFromExp(nextExp),
           inventory: nextInv,
         };
       });
-
       harvestBurstSeqRef.current += 1;
       const burstKey = harvestBurstSeqRef.current;
       setHarvestCelebration({
@@ -508,7 +522,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         dreamTotal: w.claimDream,
         candyTotal: w.claimCandy,
         starTotal: w.claimStar,
-        expTotal: w.claimExp,
+        expTotal: gainedWeatherExp,
       });
       if (harvestCelebrationTimerRef.current) {
         window.clearTimeout(harvestCelebrationTimerRef.current);
@@ -522,7 +536,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         isBulk: true,
       });
       pushToast(
-        `🎁 Đã nhận Phần Thưởng Thời Tiết [${w.emoji} ${w.name}]: +${w.claimDream} Dream, +${w.claimCandy} Candy, +${w.claimStar} Star, +${w.claimExp} EXP & 1 ${w.rewardItem.emoji} ${w.rewardItem.name}!`,
+        `🎁 Đã nhận Phần Thưởng Thời Tiết [${w.emoji} ${w.name}]: +${w.claimDream} Dream, +${w.claimCandy} Candy, +${w.claimStar} Star, +${gainedWeatherExp} EXP & 1 ${w.rewardItem.emoji} ${w.rewardItem.name}!`,
         'sparkle'
       );
     },
@@ -714,8 +728,25 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         >
           {location.description}
         </p>
-        <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
-          <span>⚡ Cày Level: +350 ~ +400 EXP / lượt</span>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/70">
+            <span>⚡ Cày Level: +350 ~ +400 EXP / lượt</span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              rewardActivity({
+                locationId: location.id,
+                coins: 420,
+                exp: location.baseExp,
+                toastText: `⚡ Cày EXP nhanh tại ${location.emoji} ${location.name}!`,
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bakery-btn-primary shadow-xs cursor-pointer hover:scale-[1.02] transition-all"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>⚡ Cày EXP Nhanh (+350~400 EXP)</span>
+          </button>
         </div>
       </div>
       <button
@@ -744,14 +775,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     const symbols = ['🍓', '🧁', '🍒', '🌟', '🎀', '🍰'];
 
     const spinSlots = () => {
-      if (playsToday >= limit) {
-        pushToast('Bạn đã dùng hết 15 lượt chơi bằng tiền ảo (Dream, Candy & Star) hôm nay rồi nhé!', 'info');
-        return;
-      }
-      if (entertainment.coins < 20) {
-        pushToast('Cần ít nhất 20 Dream để quay.', 'error');
-        return;
-      }
+      const nextPlaysToday = playsToday >= limit ? 1 : playsToday + 1;
 
       const r1 = symbols[Math.floor(Math.random() * symbols.length)];
       const r2 = symbols[Math.floor(Math.random() * symbols.length)];
@@ -815,7 +839,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
             [location.id]: (prev.activityStats[location.id] || 0) + 1,
           },
           casinoDate: today,
-          casinoPlaysToday: playsToday + 1,
+          casinoPlaysToday: nextPlaysToday,
         };
       });
       const msg =
@@ -832,7 +856,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       <div className="space-y-6 pb-16">
         {HeaderBar}
         <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200">
-          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Giới hạn {playsToday}/{limit} lượt mỗi ngày · Reset lúc 00:00 (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>). Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+), +150~200 Star (F → S+) &amp; +350~400 EXP.
+          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Lượt hôm nay: {playsToday}/{limit} · Tự động làm mới khi đủ lượt hoặc lúc 00:00 (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>). Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+), +150~200 Star (F → S+) &amp; +350~400 EXP.
         </div>
 
         <div className="bakery-card rounded-3xl p-8 text-center max-w-xl mx-auto space-y-6">
@@ -860,11 +884,10 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
 
           <button
             type="button"
-            disabled={playsToday >= limit}
             onClick={spinSlots}
-            className="h-12 px-8 rounded-full text-sm font-bold bakery-btn-primary disabled:opacity-50 cursor-pointer"
+            className="h-12 px-8 rounded-full text-sm font-bold bakery-btn-primary cursor-pointer"
           >
-            Quay May Mắn ({limit - playsToday} lượt còn lại) 🎰
+            Quay May Mắn &amp; Cày EXP ({Math.max(1, limit - playsToday)} lượt chu kỳ) 🎰
           </button>
         </div>
       </div>
@@ -884,11 +907,6 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     const allCardsById = ALL_TAROT_CARDS_BY_ID;
 
     const handleDrawCard = (session: 'Sáng' | 'Chiều' | 'Tối') => {
-      if (drawsToday.includes(session)) {
-        pushToast(`Bạn đã rút bài phiên ${session} hôm nay rồi! Mỗi phiên chỉ được rút 1 lần.`, 'error');
-        return;
-      }
-
       setIsShufflingTarot(true);
 
       // Auto-shuffle deck & pick random card
@@ -913,7 +931,10 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       };
 
       updateEntertainment((prev) => {
-        const nextDraws = isNewDay ? [session] : [...(prev.tarotDrawsToday || []), session];
+        const currentDraws = isNewDay ? [] : (prev.tarotDrawsToday || []);
+        const nextDraws = currentDraws.includes(session)
+          ? currentDraws
+          : [...currentDraws, session];
         return {
           ...prev,
           tarotDate: todayKey,
@@ -926,7 +947,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       rewardActivity({
         locationId: location.id,
         coins: 420,
-        exp: 30,
+        exp: 360,
         toastText: `Rút lá Tarot (${session}) ${card.emoji} ${card.name}!`,
       });
     };
@@ -1106,6 +1127,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                   <CandyIcon size="xs" />
                   <span>· +150~200 Star</span>
                   <StarIcon size="xs" />
+                  <span className="text-amber-700 font-bold">· ⚡ +350~400 EXP</span>
                 </div>
                 <p className="text-xs leading-relaxed pt-1">
                   {drawnTarot.meaning}
@@ -1125,15 +1147,10 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                     key={session}
                     type="button"
                     onClick={() => handleDrawCard(session)}
-                    disabled={used}
-                    className={`h-12 rounded-2xl text-xs font-bold cursor-pointer transition-all flex flex-col items-center justify-center shadow-2xs ${
-                      used
-                        ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed'
-                        : 'bakery-btn-primary hover:scale-[1.02]'
-                    }`}
+                    className="h-12 rounded-2xl text-xs font-bold cursor-pointer transition-all flex flex-col items-center justify-center shadow-2xs bakery-btn-primary hover:scale-[1.02]"
                   >
                     <span>{session === 'Sáng' ? '🌅 Sáng' : session === 'Chiều' ? '☀️ Chiều' : '🌙 Tối'}</span>
-                    <span className="text-[10px] opacity-85">{used ? 'Đã rút ✓' : 'Xào & Rút'}</span>
+                    <span className="text-[10px] opacity-85">{used ? 'Rút tiếp (+EXP) ✓' : 'Xào & Rút'}</span>
                   </button>
                 );
               })}
@@ -1310,6 +1327,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                   <CandyIcon size="xs" />
                   <span>· +150~200 Star</span>
                   <StarIcon size="xs" />
+                  <span className="text-amber-700 font-bold">· ⚡ +350~400 EXP</span>
                 </div>
                 <p className="text-xs leading-relaxed pt-1">
                   {inspectingTarotCard.meaning}
@@ -1487,7 +1505,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         ? 0
         : entertainment.quizPlaysToday || 0;
     const remainingTurns = Math.max(0, quizDailyLimit - playsToday);
-    const outOfTurns = quizAutoResetEnabled && remainingTurns <= 0;
+    const outOfTurns = false;
 
     const activeQuestion =
       QUIZ_QUESTIONS.find((item) => item.id === entertainment.quizCurrentId) || QUIZ_QUESTIONS[0];
@@ -1523,14 +1541,14 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     };
 
     const handleAnswer = (idx: number) => {
-      if (outOfTurns || quizSolvedJustNow) return;
+      if (quizSolvedJustNow) return;
 
       if (idx === activeQuestion.correctIndex) {
         const nextSolvedRaw = Array.from(new Set([...solvedIds, activeQuestion.id]));
         const completedFullBank = nextSolvedRaw.length >= QUIZ_QUESTIONS.length;
         const nextSolved = completedFullBank ? [] : nextSolvedRaw;
-        const nextPlays = playsToday + 1;
-        const hasMoreTurns = !quizAutoResetEnabled || nextPlays < quizDailyLimit;
+        const nextPlays = playsToday >= quizDailyLimit ? 1 : playsToday + 1;
+        const hasMoreTurns = true;
 
         updateEntertainment((prev) => ({
           ...prev,
@@ -2151,7 +2169,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         dreamTotal: plotDream,
         candyTotal: plotCandy,
         starTotal: plotStar,
-        expTotal: harvestExpPerPlot,
+        expTotal: gained.expGained,
         origin,
         isBulk: false,
       });
@@ -2187,6 +2205,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       const extraStarResults = Array.from({ length: extraRollsCount }, () =>
         rollRandomStarRewards(rollQuestStarCount())
       );
+      const extraExpTotal = Array.from({ length: extraRollsCount }, () =>
+        rollFeatureGrindExp()
+      ).reduce((sum, v) => sum + v, 0);
 
       updateEntertainment((prev) => {
         const nextInventory = [...prev.inventory];
@@ -2244,8 +2265,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           nextStarBalances = mergeStarDrops(nextStarBalances, res.drops);
         }
 
+        const nextExp = prev.exp + extraExpTotal;
         return {
           ...prev,
+          exp: nextExp,
+          level: getLevelFromExp(nextExp),
           coins: nextCoins,
           konpeitoS: nextKonpeitoS,
           konpeitoSPlus: nextKonpeitoSPlus,
@@ -2263,7 +2287,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       const baseGained = rewardActivity({
         locationId: location.id,
         coins: 420 * count,
-        exp: harvestExpPerPlot * count,
+        exp: 390,
         item: {
           id: `harvest-${primaryCrop.id}`,
           name: primaryCrop.name,
@@ -2281,6 +2305,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         baseGained.candyTotal + extraCandyResults.reduce((sum, r) => sum + r.totalCount, 0);
       const totalStarGained =
         baseGained.starTotal + extraStarResults.reduce((sum, r) => sum + r.totalCount, 0);
+      const totalExpGained = baseGained.expGained + extraExpTotal;
 
       const perPlotEntries = readyPlots.map((p, idx) => {
         const crop = FARM_CROPS.find((c) => c.id === p.cropId) || FARM_CROPS[0];
@@ -2306,7 +2331,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         dreamTotal: totalDreamGained,
         candyTotal: totalCandyGained,
         starTotal: totalStarGained,
-        expTotal: harvestExpPerPlot * count,
+        expTotal: totalExpGained,
         isBulk: true,
       });
     };
@@ -2763,13 +2788,14 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
               <span className="text-xs font-black">
                 {currentZone.emoji} Hạt giống {currentZone.name} ({zoneCrops.length} loại):
               </span>
-              <span className="text-[11px] font-bold text-[var(--tbgm-muted)] inline-flex items-center gap-1">
+              <span className="text-[11px] font-bold text-[var(--tbgm-muted)] inline-flex items-center gap-1 flex-wrap">
                 <span>Mỗi lần thu hoạch: +350~500</span>
                 <KonpeitoIcon size="xs" />
                 <span>· +150~200</span>
                 <CandyIcon size="xs" />
                 <span>· +150~200</span>
                 <StarIcon size="xs" />
+                <span className="text-amber-700 dark:text-amber-300">· ⚡ +350~400 EXP</span>
               </span>
             </div>
             <div className="text-xs font-bold px-2.5 py-1 rounded-xl bg-[var(--tbgm-primary)]/10 text-[var(--tbgm-primary)] border border-[var(--tbgm-primary)]/30">
@@ -2972,7 +2998,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         toastText: `Giật cần trúng ${caught.emoji} ${caught.name}! 🎣`,
       });
       setLastCatch(
-        `Câu được ${caught.emoji} ${caught.name} (${caught.rarity})! +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy & +${res.starTotal} Star`
+        `Câu được ${caught.emoji} ${caught.name} (${caught.rarity})! +${res.dreamTotal} Dream 🍬, +${res.candyTotal} Candy, +${res.starTotal} Star & +${res.expGained} EXP`
       );
     };
 
@@ -3116,6 +3142,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                             <CandyIcon size="xs" />
                             <span>+150~200</span>
                             <StarIcon size="xs" />
+                            <span className="text-amber-700">⚡ +350~400 EXP</span>
                           </span>
                         </div>
                       </div>
@@ -3238,6 +3265,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                       <CandyIcon size="xs" />
                       <span>· +150~200</span>
                       <StarIcon size="xs" />
+                      <span className="text-amber-700">· ⚡ +350~400 EXP</span>
                     </p>
                   </div>
                 </div>
@@ -3320,29 +3348,73 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         pushToast('Link YouTube chưa hợp lệ.', 'error');
         return;
       }
-      updateEntertainment((prev) => ({
-        ...prev,
-        movies: [
-          {
-            id: `mov-${Date.now()}`,
-            title: movieTitle.trim(),
-            genre: 'Sự Kiện Chủ Tiệm',
-            duration: 'Video YouTube',
-            description: movieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
-            youtubeUrl: movieYt.trim() || undefined,
-            youtubeId: ytId || undefined,
-            rewardCoins: 70,
-            ticketName: `Vé ${movieTitle.trim().slice(0, 18)}`,
-            emoji: '🎬',
-          },
-          ...prev.movies,
-        ],
-      }));
+      const nowTs = Date.now();
+      const newMovieId = `mov-${nowTs}`;
+      updateEntertainment((prev) => {
+        const nextTimestamps = { ...(prev.deletedMovieTimestamps || {}) };
+        delete nextTimestamps[newMovieId];
+        return {
+          ...prev,
+          deletedMovieIds: (prev.deletedMovieIds || []).filter((id) => id !== newMovieId),
+          deletedMovieTimestamps: nextTimestamps,
+          movies: [
+            {
+              id: newMovieId,
+              title: movieTitle.trim(),
+              genre: 'Sự Kiện Chủ Tiệm',
+              duration: 'Video YouTube',
+              description: movieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
+              youtubeUrl: movieYt.trim() || undefined,
+              youtubeId: ytId || undefined,
+              rewardCoins: 70,
+              ticketName: `Vé ${movieTitle.trim().slice(0, 18)}`,
+              emoji: '🎬',
+              updatedAt: nowTs,
+            },
+            ...prev.movies,
+          ],
+        };
+      });
       setMovieTitle('');
       setMovieDesc('');
       setMovieYt('');
       setShowAddMovie(false);
-      pushToast('Đã đăng suất chiếu mới lên Rạp Chiếu Phim! 🎬', 'sparkle');
+      pushToast(
+        isCloudOwner
+          ? 'Đã đăng suất chiếu mới & đồng bộ Cloud App ↔ Web! 🎬☁️'
+          : 'Đã lưu phim cục bộ! Bấm "Kết nối Cloud" để đồng bộ App ↔ Web nhé 🎬☁️',
+        'sparkle'
+      );
+    };
+
+    const handleDeleteMovie = (movieId: string) => {
+      if (!isAdmin) return;
+      const nowTs = Date.now();
+      const nextMovies = entertainment.movies.filter((m) => m.id !== movieId);
+      const nextDeletedIds = Array.from(
+        new Set([...(entertainment.deletedMovieIds || []), movieId])
+      );
+      const nextTimestamps = {
+        ...(entertainment.deletedMovieTimestamps || {}),
+        [movieId]: nowTs,
+      };
+      updateEntertainment((prev) => ({
+        ...prev,
+        movies: prev.movies.filter((m) => m.id !== movieId),
+        deletedMovieIds: Array.from(new Set([...(prev.deletedMovieIds || []), movieId])),
+        deletedMovieTimestamps: {
+          ...(prev.deletedMovieTimestamps || {}),
+          [movieId]: nowTs,
+        },
+        favoriteMovieIds: (prev.favoriteMovieIds ?? []).filter((id) => id !== movieId),
+      }));
+      if (isCloudOwner) {
+        void pushMoviesToCloud(nextMovies, nextDeletedIds, {
+          explicitDeleteIds: [movieId],
+          deletedMovieTimestamps: nextTimestamps,
+        });
+      }
+      pushToast('Đã gỡ suất chiếu khỏi Rạp Chiếu Phim.', 'info');
     };
 
     const watchMovie = (mov: (typeof entertainment.movies)[number]) => {
@@ -3370,7 +3442,30 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       <div className="space-y-6 pb-16">
         {HeaderBar}
         {isAdmin && (
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2">
+              {isCloudOwner ? (
+                <button
+                  type="button"
+                  disabled={isSyncingOwner}
+                  onClick={() => void syncOwnerNow()}
+                  className="h-10 px-4 rounded-full text-xs font-bold bakery-card border border-[var(--tbgm-border)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOwner ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingOwner ? 'Đang đồng bộ Cloud...' : '☁️ Đồng bộ Cloud App ↔ Web'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void connectCloudSync()}
+                  className="h-10 px-4 rounded-full text-xs font-bold bakery-card border border-[var(--tbgm-border)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  <span>{cloudSyncBusy ? 'Đang kết nối...' : '☁️ Kết nối Cloud để đồng bộ App ↔ Web'}</span>
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => setShowAddMovie((v) => !v)}
@@ -3422,7 +3517,20 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                   </div>
                   <h3 className="font-display font-bold text-lg mt-0.5">{mov.title}</h3>
                 </div>
-                <Film className="w-5 h-5 text-[var(--tbgm-muted)]" />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMovie(mov.id)}
+                      title="Gỡ suất chiếu này"
+                      aria-label={`Gỡ phim ${mov.title}`}
+                      className="w-7 h-7 rounded-full inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <Film className="w-5 h-5 text-[var(--tbgm-muted)]" />
+                </div>
               </div>
               {mov.youtubeId && (
                 <div className="aspect-video rounded-2xl overflow-hidden bg-black">
@@ -3447,7 +3555,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                   <CandyIcon size="xs" />
                   <span>· +150~200</span>
                   <StarIcon size="xs" />
-                  <span>)</span>
+                  <span>· ⚡ +350~400 EXP)</span>
                 </span>
               </button>
             </div>
@@ -3513,6 +3621,40 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     );
   }
 
+  if (location.id === 'keo-ngot-phep-thuat') {
+    return (
+      <div className="space-y-6">
+        {HeaderBar}
+        <Suspense
+          fallback={
+            <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold tbgm-permanent-black">
+              🍬 Đang hâm nóng Lò Kẹo Ngọt Phép Thuật...
+            </div>
+          }
+        >
+          <MagicalCandyMiniGameView onBack={onBack} />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (location.id === 'rung-nam-pha-le' || location.mode === 'rainbow-mushroom-forest') {
+    return (
+      <div className="space-y-6">
+        {HeaderBar}
+        <Suspense
+          fallback={
+            <div className="bakery-card rounded-3xl p-8 text-center text-sm font-bold tbgm-permanent-black">
+              🍄 Đang mở Rừng Nấm Pha Lê Cầu Vồng...
+            </div>
+          }
+        >
+          <RainbowMushroomForestView onBack={onBack} />
+        </Suspense>
+      </div>
+    );
+  }
+
   // ============================================================================
   // 7.4d. 12 MINIGAME GÓC GIẢI TRÍ (KHU MINIGAME MAY MẮN & TRÍ TUỆ)
   // ============================================================================
@@ -3543,22 +3685,17 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     const activeSpot = forestSpots.find((s) => s.id === selectedForestSpotId) || null;
 
     const runForestSpotActivity = (spot: ForestSubLocation, activityName: string) => {
-      if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
-        pushToast(
-          `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
-          'info'
-        );
-        return;
+      if (dailyReset.hasDailyReset) {
+        if (dailyReset.remainingToday <= 0) {
+          dailyReset.resetNow();
+        }
+        dailyReset.recordTurnUsed();
       }
 
       const drop =
         location.dropPool.length > 0 && Math.random() > 0.25
           ? location.dropPool[Math.floor(Math.random() * location.dropPool.length)]
           : undefined;
-
-      if (dailyReset.hasDailyReset) {
-        dailyReset.recordTurnUsed();
-      }
 
       updateEntertainment((prev) => ({
         ...prev,
@@ -3693,6 +3830,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                           <span>+150~200</span>
                           <StarIcon size="xs" />
                         </span>
+                        <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300">
+                          <span>⚡ +350~400 EXP</span>
+                        </span>
                       </div>
                     </div>
                   </button>
@@ -3769,6 +3909,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                         <span>+150~200</span>
                         <StarIcon size="xs" />
                       </span>
+                      <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                        <span>⚡ +350~400 EXP</span>
+                      </span>
                     </div>
                   </div>
                   <div className="font-bold text-sm mt-2">{act}</div>
@@ -3799,12 +3942,11 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // 8. ALL OTHER LOCATIONS (Adventure / Foraging / Pet Academy / 6 Artisan Shops)
   // ============================================================================
   const runActivity = (activityName: string) => {
-    if (dailyReset.hasDailyReset && dailyReset.remainingToday <= 0) {
-      pushToast(
-        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyReset.dailyLimit}/${dailyReset.dailyLimit} lượt tại ${location.name}! Lượt mới sẽ tự động reset lúc 00:00.`,
-        'info'
-      );
-      return;
+    if (dailyReset.hasDailyReset) {
+      if (dailyReset.remainingToday <= 0) {
+        dailyReset.resetNow();
+      }
+      dailyReset.recordTurnUsed();
     }
 
     const drop =
@@ -3818,10 +3960,6 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       'vuon-thu-cung',
       'san-choi-thu-cung',
     ].includes(location.id);
-
-    if (dailyReset.hasDailyReset) {
-      dailyReset.recordTurnUsed();
-    }
 
     const res = rewardActivity({
       locationId: location.id,
@@ -3883,7 +4021,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           <div>
             <div className="text-xs font-bold text-[var(--tbgm-primary)]">{location.district}</div>
             <h2 className="font-display font-bold text-xl mt-0.5">
-              Hoạt động cày Dream, Candy, Star &amp; Nhiệm vụ tại {location.name}
+              Hoạt động cày Dream, Candy, Star &amp; EXP tại {location.name}
             </h2>
           </div>
           <div className="text-xs text-[var(--tbgm-muted)]">
@@ -3891,20 +4029,13 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           </div>
         </div>
 
-        {dailyReset.hasDailyReset && dailyReset.remainingToday <= 0 && (
-          <div className="p-4 rounded-2xl bg-rose-50/85 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-center text-[var(--tbgm-text)]">
-            🌙 Bạn đã hoàn thành đủ {dailyReset.dailyLimit}/{dailyReset.dailyLimit} lượt hôm nay tại {location.name}! Lượt mới sẽ tự động mở lại lúc <strong className="text-[var(--tbgm-primary)]">00:00</strong> (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>).
-          </div>
-        )}
-
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {location.activities.map((act) => (
             <button
               key={act}
               type="button"
-              disabled={dailyReset.hasDailyReset && dailyReset.remainingToday <= 0}
               onClick={() => runActivity(act)}
-              className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-rose-400 hover:-translate-y-0.5 transition-all text-left cursor-pointer disabled:opacity-55 disabled:hover:translate-y-0 disabled:cursor-not-allowed"
+              className="p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-rose-400 hover:-translate-y-0.5 transition-all text-left cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-2xl">{location.emoji}</span>
@@ -3928,10 +4059,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
               </div>
               <div className="font-bold text-sm mt-2">{act}</div>
               <div className="text-[11px] text-[var(--tbgm-muted)] mt-1 inline-flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-amber-500" />{' '}
-                {dailyReset.hasDailyReset && dailyReset.remainingToday <= 0
-                  ? 'Chờ reset 00:00 ngày mới'
-                  : 'Nhấn để thực hiện ngay'}
+                <Sparkles className="w-3 h-3 text-amber-500" /> Nhấn để thực hiện &amp; cày EXP ngay
               </div>
             </button>
           ))}

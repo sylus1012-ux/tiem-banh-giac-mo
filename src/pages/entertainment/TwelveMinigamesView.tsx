@@ -53,6 +53,7 @@ interface EarnedCurrencies {
   dreamTotal: number;
   candyTotal: number;
   starTotal: number;
+  expGained?: number;
 }
 
 interface TwelveMinigamesViewProps {
@@ -77,6 +78,9 @@ const GameRewardBanner: React.FC<{
         </span>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-amber-300">
           <StarIcon size="xs" /> +{earned.starTotal.toLocaleString('vi-VN')} Star
+        </span>
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-100 border border-amber-400 text-amber-950">
+          ⚡ +{(earned.expGained || 380).toLocaleString('vi-VN')} EXP
         </span>
       </div>
     )}
@@ -1222,7 +1226,7 @@ export const TwelveMinigamesView: React.FC<TwelveMinigamesViewProps> = ({
         coins,
         exp,
         spiritExp: 14,
-        toastText: `🎮 Hoàn thành ${label}! Đã cộng Dream · Candy · Star!`,
+        toastText: `🎮 Hoàn thành ${label}!`,
       });
     },
     [activeGameId, rewardActivity]

@@ -4,6 +4,7 @@ import type {
   Character,
   CharacterTemplate,
   ChatSession,
+  CinemaMovie,
   CollectionItem,
   CustomCharImage,
   DeviceUserAccountStore,
@@ -28,7 +29,8 @@ import {
   normalizeDailyQuestRewards,
   normalizeFarmPlots,
 } from '../data/entertainmentData';
-import { getLevelFromExp, MAX_ENTERTAINMENT_LEVEL } from '../utils/levelSystem';
+import { getLevelFromExp, getTotalExpForLevel, MAX_ENTERTAINMENT_LEVEL } from '../utils/levelSystem';
+const TARGET_SYNC_MIN_EXP = getTotalExpForLevel(430);
 import { normalizeLockedPrompts } from '../utils/promptOrder';
 import { deduplicateSpirits } from '../data/spiritCatalog';
 import { evaluateMemoryBadges } from '../data/memoryBadgesData';
@@ -271,6 +273,62 @@ export function mergeCustomCharImages(
   return Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
+export function getMovieSortTimestamp(movie: CinemaMovie, fallbackIdx = 0): number {
+  if (typeof movie.updatedAt === 'number' && Number.isFinite(movie.updatedAt) && movie.updatedAt > 0) {
+    return Math.floor(movie.updatedAt);
+  }
+  const tsMatch = /^mov-(\d{10,})$/.exec(movie.id);
+  if (tsMatch) {
+    const parsed = Number(tsMatch[1]);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  // Keep preset movies mov-1 / mov-2 after user-added movies
+  return Math.max(0, 1000 - fallbackIdx);
+}
+
+export function mergeMovieLists(
+  lists: Array<CinemaMovie[] | undefined | null>,
+  deletedMovieIds: string[] = []
+): CinemaMovie[] {
+  const deletedSet = new Set(sanitizeIdList(deletedMovieIds, 500));
+  const byId = new Map<string, { movie: CinemaMovie; ts: number; idx: number }>();
+  let orderCounter = 0;
+
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+      const id = item.id.trim();
+      if (!id || deletedSet.has(id) || typeof item.title !== 'string') continue;
+      const idx = orderCounter++;
+      const ts = getMovieSortTimestamp(item, idx);
+      const prev = byId.get(id);
+      if (!prev) {
+        byId.set(id, { movie: { ...item, id }, ts, idx });
+      } else {
+        const prevLen =
+          (prev.movie.description || '').length +
+          (prev.movie.youtubeUrl || '').length +
+          (prev.movie.title || '').length;
+        const nextLen =
+          (item.description || '').length +
+          (item.youtubeUrl || '').length +
+          (item.title || '').length;
+        const chooseIncoming = ts > prev.ts || (ts === prev.ts && nextLen >= prevLen);
+        byId.set(id, {
+          movie: chooseIncoming ? { ...prev.movie, ...item, id } : { ...item, ...prev.movie, id },
+          ts: Math.max(prev.ts, ts),
+          idx: prev.idx,
+        });
+      }
+    }
+  }
+
+  return Array.from(byId.values())
+    .sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : a.idx - b.idx))
+    .map((entry) => entry.movie);
+}
+
 export function readDeletedCharacterIdsSync(): string[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -370,6 +428,8 @@ export interface PermanentProgressVault {
   equippedAvatarFrameId: string | null;
   checkedDaysByMonth: Record<string, number[]>;
   checkInStreak: number;
+  exp?: number;
+  claimedLevelRewards?: number[];
   themeSettings?: PermanentThemeVault | null;
   updatedAt: number;
 }
@@ -637,11 +697,26 @@ export function readPermanentProgressVault(): PermanentProgressVault | null {
         ? Math.floor(parsed.checkInStreak)
         : 0
     );
+    const exp =
+      typeof parsed.exp === 'number' && Number.isFinite(parsed.exp) && parsed.exp >= 0
+        ? Math.floor(parsed.exp)
+        : 0;
+    const claimedLevelRewards = Array.isArray(parsed.claimedLevelRewards)
+      ? Array.from(
+          new Set(
+            parsed.claimedLevelRewards
+              .map((n) => Math.floor(Number(n)))
+              .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_ENTERTAINMENT_LEVEL)
+          )
+        ).sort((a, b) => a - b)
+      : [];
     return {
       ownedAvatarFrames,
       equippedAvatarFrameId,
       checkedDaysByMonth,
       checkInStreak,
+      exp,
+      claimedLevelRewards,
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
     };
   } catch {
@@ -659,11 +734,20 @@ export function writePermanentProgressVault(
     checkInMonth?: string;
     checkedDays?: unknown[];
     checkInStreak?: unknown;
+    exp?: unknown;
+    claimedLevelRewards?: unknown[];
   },
   options?: { explicitEquip?: boolean }
 ): PermanentProgressVault {
+  const incomingExpNum =
+    typeof data.exp === 'number' && Number.isFinite(data.exp) && data.exp >= 0
+      ? Math.floor(data.exp)
+      : 0;
+  const incomingClaimedLen = Array.isArray(data.claimedLevelRewards)
+    ? data.claimedLevelRewards.length
+    : 0;
   const quickSig = !options?.explicitEquip
-    ? `${Array.isArray(data.ownedAvatarFrames) ? data.ownedAvatarFrames.length : 0}|${String(data.equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${String(data.checkInStreak ?? 0)}`
+    ? `${Array.isArray(data.ownedAvatarFrames) ? data.ownedAvatarFrames.length : 0}|${String(data.equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${String(data.checkInStreak ?? 0)}|${incomingExpNum}|${incomingClaimedLen}`
     : '';
   if (quickSig && lastProgressVaultCache && lastProgressVaultCache.sig === quickSig) {
     return lastProgressVaultCache.vault;
@@ -731,6 +815,18 @@ export function writePermanentProgressVault(
       : 0
   );
 
+  const exp = Math.max(prev?.exp ?? 0, incomingExpNum);
+  const claimedLevelRewards = Array.from(
+    new Set(
+      [
+        ...(prev?.claimedLevelRewards || []),
+        ...(Array.isArray(data.claimedLevelRewards) ? data.claimedLevelRewards : []),
+      ]
+        .map((n) => Math.floor(Number(n)))
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_ENTERTAINMENT_LEVEL)
+    )
+  ).sort((a, b) => a - b);
+
   let equippedAvatarFrameId = prev?.equippedAvatarFrameId ?? null;
   if (options?.explicitEquip) {
     equippedAvatarFrameId =
@@ -751,6 +847,8 @@ export function writePermanentProgressVault(
     equippedAvatarFrameId,
     checkedDaysByMonth,
     checkInStreak,
+    exp,
+    claimedLevelRewards,
     updatedAt: Date.now(),
   };
 
@@ -763,7 +861,7 @@ export function writePermanentProgressVault(
   }
 
   lastProgressVaultCache = {
-    sig: `${ownedAvatarFrames.length}|${String(equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${checkInStreak}`,
+    sig: `${ownedAvatarFrames.length}|${String(equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${checkInStreak}|${exp}|${claimedLevelRewards.length}`,
     vault: nextVault,
   };
 
@@ -1059,6 +1157,8 @@ export interface EntertainmentRecoverySources {
   accountFrameIds?: unknown[];
   extraCheckedDaysByMonth?: Record<string, unknown>;
   extraCheckInStreak?: unknown;
+  extraExp?: unknown;
+  extraClaimedLevelRewards?: unknown[];
 }
 
 export function normalizeEntertainmentState(
@@ -1076,6 +1176,13 @@ export function normalizeEntertainmentState(
   ]
     .map((id) => (typeof id === 'string' || typeof id === 'number' ? String(id) : ''))
     .filter((id) => id && AVATAR_FRAMES_BY_ID.has(id));
+
+  const recoveredExtraExp = Math.max(
+    vault?.exp ?? 0,
+    typeof extraRecovery?.extraExp === 'number' && Number.isFinite(extraRecovery.extraExp)
+      ? Math.floor(extraRecovery.extraExp)
+      : 0
+  );
 
   if (!raw || typeof raw !== 'object') {
     const recoveredCheckedMap: Record<string, number[]> = {};
@@ -1110,7 +1217,12 @@ export function normalizeEntertainmentState(
         : 0
     );
 
-    if (extraFrameCandidates.length === 0 && allRecoveredChecked === 0 && recoveredStreak === 0) {
+    if (
+      extraFrameCandidates.length === 0 &&
+      allRecoveredChecked === 0 &&
+      recoveredStreak === 0 &&
+      recoveredExtraExp === 0
+    ) {
       return defaults;
     }
     const recoveredFrames = Array.from(
@@ -1123,8 +1235,12 @@ export function normalizeEntertainmentState(
         : vault?.equippedAvatarFrameId && recoveredFrames.includes(vault.equippedAvatarFrameId)
           ? vault.equippedAvatarFrameId
           : defaults.equippedAvatarFrameId;
+    const initSafeExp = Math.max(TARGET_SYNC_MIN_EXP, defaults.exp, recoveredExtraExp);
+    const initSafeLevel = getLevelFromExp(initSafeExp);
     return {
       ...defaults,
+      exp: initSafeExp,
+      level: initSafeLevel,
       checkInMonth: initMonthKey,
       checkedDays: recoveredCheckedMap[initMonthKey] || [],
       checkedDaysByMonth: recoveredCheckedMap,
@@ -1272,26 +1388,31 @@ export function normalizeEntertainmentState(
     typeof raw.exp === 'number' && Number.isFinite(raw.exp) && raw.exp >= 0
       ? Math.floor(raw.exp)
       : defaults.exp;
-  // Minimum baseline EXP for Level 153 (43,350 EXP)
-  const safeExp = Math.max(43350, rawExp);
+  // Minimum baseline EXP for Level 430 co-synchronization + monotonic recovery from vault & server
+  const safeExp = Math.max(TARGET_SYNC_MIN_EXP, rawExp, recoveredExtraExp);
   const computedLevel = getLevelFromExp(safeExp);
 
   // Strictly keep locked levels (> computedLevel) permanently locked
-  const sanitizedClaimedLevels = Array.isArray(raw.claimedLevelRewards)
-    ? Array.from(
-        new Set(
-          raw.claimedLevelRewards
-            .map((n) => Math.floor(Number(n)))
-            .filter(
-              (n) =>
-                Number.isInteger(n) &&
-                n >= 1 &&
-                n <= MAX_ENTERTAINMENT_LEVEL &&
-                n <= computedLevel
-            )
+  const allClaimedCandidates = [
+    ...(Array.isArray(raw.claimedLevelRewards) ? raw.claimedLevelRewards : []),
+    ...(Array.isArray(vault?.claimedLevelRewards) ? vault.claimedLevelRewards : []),
+    ...(Array.isArray(extraRecovery?.extraClaimedLevelRewards)
+      ? extraRecovery.extraClaimedLevelRewards
+      : []),
+  ];
+  const sanitizedClaimedLevels = Array.from(
+    new Set(
+      allClaimedCandidates
+        .map((n) => Math.floor(Number(n)))
+        .filter(
+          (n) =>
+            Number.isInteger(n) &&
+            n >= 1 &&
+            n <= MAX_ENTERTAINMENT_LEVEL &&
+            n <= computedLevel
         )
-      ).sort((a, b) => a - b)
-    : [];
+    )
+  ).sort((a, b) => a - b);
 
   const sanitizedVaultMap = new Map<number, NonNullable<EntertainmentState['levelRewardVault']>[number]>();
   if (Array.isArray(raw.levelRewardVault)) {
@@ -1423,8 +1544,17 @@ export function normalizeEntertainmentState(
       } catch {
         // Ignore storage errors
       }
-      return Array.isArray(raw.inventory) ? raw.inventory : defaults.inventory;
+      const list = Array.isArray(raw.inventory) ? raw.inventory : defaults.inventory;
+      return list.filter(
+        (it) => it && typeof it === 'object' && typeof it.id === 'string' && (it.quantity || 0) > 0
+      );
     })(),
+    inventoryUpdatedAt:
+      typeof raw.inventoryUpdatedAt === 'number' &&
+      Number.isFinite(raw.inventoryUpdatedAt) &&
+      raw.inventoryUpdatedAt > 0
+        ? Math.floor(raw.inventoryUpdatedAt)
+        : 0,
     farmPlots: normalizeFarmPlots(raw.farmPlots),
     ownedFarmDecors:
       raw.ownedFarmDecors && typeof raw.ownedFarmDecors === 'object'
@@ -1487,6 +1617,40 @@ export function normalizeEntertainmentState(
       ? raw.customCharacterImages
       : defaults.customCharacterImages,
     deletedCustomImageIds: sanitizeIdList(raw.deletedCustomImageIds, 1000),
+    ...(() => {
+      const cleanTimestamps: Record<string, number> = {};
+      if (raw.deletedMovieTimestamps && typeof raw.deletedMovieTimestamps === 'object') {
+        for (const [k, v] of Object.entries(raw.deletedMovieTimestamps)) {
+          const cleanId = String(k || '').trim();
+          if (cleanId && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+            cleanTimestamps[cleanId] = Math.floor(v);
+          }
+        }
+      }
+      const rawMoviesList = Array.isArray(raw.movies) ? raw.movies : defaults.movies;
+      const rawMovieMaxTs = new Map<string, number>();
+      rawMoviesList.forEach((m, idx) => {
+        if (m && typeof m === 'object' && typeof m.id === 'string' && m.id.trim()) {
+          const id = m.id.trim();
+          const ts = getMovieSortTimestamp(m, idx);
+          const prev = rawMovieMaxTs.get(id) ?? 0;
+          if (ts > prev) rawMovieMaxTs.set(id, ts);
+        }
+      });
+      const cleanDeletedMovieIds = sanitizeIdList(raw.deletedMovieIds, 500).filter((id) => {
+        const movieTs = rawMovieMaxTs.get(id);
+        if (movieTs === undefined) return true;
+        const delTs = cleanTimestamps[id] || 0;
+        // If movie is actively present in raw.movies and no newer explicit delete timestamp exists, keep movie alive
+        return delTs > movieTs;
+      });
+      const mergedMovies = mergeMovieLists([rawMoviesList], cleanDeletedMovieIds);
+      return {
+        movies: mergedMovies,
+        deletedMovieIds: cleanDeletedMovieIds,
+        deletedMovieTimestamps: cleanTimestamps,
+      };
+    })(),
     customMilkTeas: Array.isArray(raw.customMilkTeas)
       ? raw.customMilkTeas.filter(
           (entry) =>
@@ -1820,7 +1984,7 @@ export const dbService = {
       const entertainmentRestored =
         !raw.entertainment ||
         !entertainment ||
-        (typeof entertainment.exp === 'number' && entertainment.exp < 43350) ||
+        (typeof entertainment.exp === 'number' && entertainment.exp < TARGET_SYNC_MIN_EXP) ||
         entertainment.level !== initial.entertainment.level ||
         entertainment.coins !== initial.entertainment.coins ||
         entertainment.secondaryHeartCoins !== initial.entertainment.secondaryHeartCoins ||

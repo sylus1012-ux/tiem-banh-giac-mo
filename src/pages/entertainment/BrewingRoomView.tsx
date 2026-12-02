@@ -293,13 +293,6 @@ export const BrewingRoomView: React.FC<BrewingRoomViewProps> = ({
 
   const handleCombineAndBrew = () => {
     if (isBrewing) return;
-    if (dailyRemaining !== undefined && dailyRemaining <= 0) {
-      pushToast(
-        `🌙 Hôm nay bạn đã hoàn thành đủ ${dailyLimit ?? 10}/${dailyLimit ?? 10} lượt tại Tiệm Trà Sữa Ánh Trăng! Lượt mới sẽ tự động reset lúc 00:00.`,
-        'info'
-      );
-      return;
-    }
     if (selectedItemsResolved.length < 2) {
       pushToast('Hãy chọn ít nhất 2 nguyên liệu hoặc vật phẩm vào bình lắc để kết hợp nhé!', 'error');
       return;

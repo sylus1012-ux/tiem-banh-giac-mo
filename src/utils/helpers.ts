@@ -546,7 +546,9 @@ class BakerySynthEngine {
     }
     const unlocked = this.isUnlocked();
     this.notifyUnlock(unlocked);
-    if (unlocked && this.sealPlaying) {
+    if (unlocked && this.updateNoticePlaying) {
+      this.playNextUpdateNoticeBgmStep();
+    } else if (unlocked && this.sealPlaying) {
       this.playNextSealBgmStep();
     } else if (unlocked && this.playing) {
       this.playNextScheduledNote();
@@ -1239,6 +1241,157 @@ class BakerySynthEngine {
       window.clearInterval(this.sealTimer);
       this.sealTimer = null;
     }
+  }
+
+  // ============================================================================
+  // CUTE PIXEL UPDATE NOTIFICATION BGM & ARRIVAL CHIME (3 sweet melodies)
+  // ============================================================================
+  private updateNoticePlaying = false;
+  private updateNoticeTimer: number | null = null;
+  private updateNoticeStep = 0;
+  private updateNoticeMelodyIdx = 0;
+
+  playUpdateArrivalChime() {
+    const arpeggios = [
+      [1046.5, 1318.51, 1567.98, 1975.53, 2093.0, 2637.02], // Cmaj9 sparkle
+      [1174.66, 1479.98, 1760.0, 2217.46, 2349.32], // Dmaj9 sunny
+      [1396.91, 1760.0, 2093.0, 2637.02, 2793.83], // Fmaj9 candy
+    ];
+    const notes = arpeggios[Math.floor(Math.random() * arpeggios.length)];
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const run = () => {
+        this.playSparkleNotesNow(ctx, notes, 0.062);
+      };
+      if (ctx.state === 'running') {
+        run();
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              run();
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Ignore WebAudio restriction
+    }
+  }
+
+  private playNextUpdateNoticeBgmStep() {
+    if (!this.updateNoticePlaying) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const melodies: Array<{ notes: number[]; pads: number[][] }> = [
+      {
+        // 1. Strawberry Music Box (Fmaj7 -> G6 -> Em7 -> Am9)
+        notes: [
+          698.46, 880.0, 1046.5, 1318.51, 1174.66, 1046.5,
+          783.99, 987.77, 1174.66, 1318.51, 1174.66, 987.77,
+          659.25, 783.99, 987.77, 1174.66, 1046.5, 987.77,
+          880.0, 1046.5, 1318.51, 1567.98, 1318.51, 1046.5,
+        ],
+        pads: [
+          [174.61, 220.0, 261.63],
+          [196.0, 246.94, 293.66],
+          [164.81, 196.0, 246.94],
+          [220.0, 261.63, 329.63],
+        ],
+      },
+      {
+        // 2. Starry Pixel Lullaby (Cmaj9 -> Am7 -> Fmaj7 -> G6)
+        notes: [
+          1046.5, 1318.51, 1567.98, 1479.98, 1318.51, 1174.66,
+          880.0, 1046.5, 1318.51, 1174.66, 1046.5, 987.77,
+          698.46, 880.0, 1046.5, 1318.51, 1174.66, 1046.5,
+          783.99, 987.77, 1174.66, 1567.98, 1318.51, 1174.66,
+        ],
+        pads: [
+          [130.81, 196.0, 246.94],
+          [110.0, 164.81, 220.0],
+          [174.61, 220.0, 261.63],
+          [196.0, 246.94, 293.66],
+        ],
+      },
+      {
+        // 3. Pastel Dream Waltz (Gmaj7 -> Em9 -> Cmaj7 -> D6)
+        notes: [
+          783.99, 987.77, 1174.66, 1479.98, 1318.51, 1174.66,
+          659.25, 783.99, 987.77, 1318.51, 1174.66, 987.77,
+          523.25, 659.25, 783.99, 987.77, 1046.5, 987.77,
+          587.33, 739.99, 880.0, 1174.66, 987.77, 880.0,
+        ],
+        pads: [
+          [196.0, 246.94, 293.66],
+          [164.81, 196.0, 246.94],
+          [130.81, 164.81, 246.94],
+          [146.83, 220.0, 293.66],
+        ],
+      },
+    ];
+
+    const chosen = melodies[this.updateNoticeMelodyIdx % melodies.length];
+    const stepIdx = this.updateNoticeStep % chosen.notes.length;
+    const freq = chosen.notes[stepIdx];
+
+    if (stepIdx % 6 === 0) {
+      const chordIdx = Math.floor(stepIdx / 6) % chosen.pads.length;
+      this.playSealPadChord(ctx, chosen.pads[chordIdx], 2.4);
+    }
+
+    // Sweet kawaii celesta & pixel music-box tone
+    this.playBellPartial(ctx, freq, 0, 0.056, 0.85, 'sine');
+    this.playBellPartial(ctx, freq * 2, 0.012, 0.018, 0.55, 'triangle');
+    if (stepIdx % 3 === 0) {
+      this.playBellPartial(ctx, freq * 1.5, 0.035, 0.014, 0.65, 'sine');
+    }
+
+    this.updateNoticeStep++;
+  }
+
+  startUpdateNoticeBgm(randomize = true) {
+    if (this.updateNoticePlaying && this.updateNoticeTimer !== null) {
+      void this.unlock();
+      return;
+    }
+    this.stopUpdateNoticeBgm();
+    this.updateNoticePlaying = true;
+    this.updateNoticeStep = 0;
+    if (randomize) {
+      this.updateNoticeMelodyIdx = Math.floor(Math.random() * 3);
+    }
+
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      this.playNextUpdateNoticeBgmStep();
+    } else {
+      void this.unlock().then((ok) => {
+        if (ok && this.updateNoticePlaying) {
+          this.playNextUpdateNoticeBgmStep();
+        }
+      });
+    }
+
+    this.updateNoticeTimer = window.setInterval(() => {
+      this.playNextUpdateNoticeBgmStep();
+    }, 410);
+  }
+
+  stopUpdateNoticeBgm() {
+    this.updateNoticePlaying = false;
+    if (this.updateNoticeTimer !== null) {
+      window.clearInterval(this.updateNoticeTimer);
+      this.updateNoticeTimer = null;
+    }
+  }
+
+  isUpdateNoticeBgmPlaying(): boolean {
+    return this.updateNoticePlaying;
   }
 }
 
