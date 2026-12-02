@@ -3,6 +3,7 @@ import {
   Check,
   CloudSnow,
   Dices,
+  Flame,
   Moon,
   Palette,
   Plus,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import { setMidnightCursedMode, useMidnightCursedMode } from '../utils/dreamNightStore';
 import { ACCENT_PRESETS } from '../data/presets';
 import { DEFAULT_WEB_FONT_ID, getWebFontById, WEB_FONTS } from '../data/fonts';
 import {
@@ -47,6 +49,7 @@ const DEFAULT_CUSTOM_TEXT = {
 
 export const ThemePalettePopover: React.FC = () => {
   const { settings, updateSettings, pushToast } = useBakery();
+  const isMidnight = useMidnightCursedMode();
   const {
     prefs: weatherPrefs,
     updatePrefs: updateWeatherPrefs,
@@ -84,12 +87,22 @@ export const ThemePalettePopover: React.FC = () => {
   const textHsl = hexToHsl(currentTextHex);
   const activeFont = getWebFontById(customText.fontId);
 
+  const activeBgHex =
+    normalizeHex(customTheme.customBgHex || '') ||
+    (settings.theme === 'dark' ? activePreset.bgDark : activePreset.bgLight);
+  const bgHsl = hexToHsl(activeBgHex);
+
   const [hexInput, setHexInput] = useState(currentHex);
+  const [bgHexInput, setBgHexInput] = useState(activeBgHex);
   const [textHexInput, setTextHexInput] = useState(currentTextHex);
 
   useEffect(() => {
     setHexInput(currentHex);
   }, [currentHex]);
+
+  useEffect(() => {
+    setBgHexInput(activeBgHex);
+  }, [activeBgHex]);
 
   useEffect(() => {
     setTextHexInput(currentTextHex);
@@ -146,6 +159,14 @@ export const ThemePalettePopover: React.FC = () => {
     const normalized = normalizeHex(val);
     if (normalized) {
       applyCustomPrimary(normalized);
+    }
+  };
+
+  const handleBgHexInputChange = (val: string) => {
+    setBgHexInput(val);
+    const normalized = normalizeHex(val);
+    if (normalized) {
+      applyCustomBg(normalized);
     }
   };
 
@@ -343,46 +364,54 @@ export const ThemePalettePopover: React.FC = () => {
 
   return (
     <div ref={containerRef} className="relative">
-      {/* Compact Light/Dark Mode Icon Button (opens unlimited Interface & Text/Font palette) */}
+      {/* Compact Light/Dark/Flame Mode Icon Button (opens unlimited Interface & Text/Font palette) */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`relative inline-flex items-center justify-center w-8 h-8 rounded-full border transition-colors cursor-pointer ${
           open
             ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-blue-50/90 text-[var(--tbgm-primary)]'
-            : 'border-[var(--tbgm-border)] bg-white/75 dark:bg-blue-50/85 text-[var(--tbgm-text)] hover:border-[var(--tbgm-primary)]'
+            : isMidnight
+              ? 'bg-[#2a0f3d] border-fuchsia-400 text-amber-200 hover:bg-[#3a1554]'
+              : 'border-[var(--tbgm-border)] bg-white/75 dark:bg-blue-50/85 text-[var(--tbgm-text)] hover:border-[var(--tbgm-primary)]'
         }`}
-        aria-label="Chế độ sáng tối, bảng màu giao diện và bảng màu chữ"
+        aria-label="Chế độ Sáng, Tối, Ngọn Lửa 00:00 và bảng màu vô hạn"
         aria-expanded={open}
-        title="Bảng màu giao diện, màu chữ & font chữ không giới hạn"
+        title="Chế độ Sáng / Tối / Ngọn lửa 00:00 & Bảng màu vô hạn tùy chỉnh"
       >
-        {settings.theme === 'light' ? (
+        {isMidnight ? (
+          <Flame className="w-3.5 h-3.5 text-fuchsia-300" />
+        ) : settings.theme === 'light' ? (
           <Moon className="w-3.5 h-3.5" />
         ) : (
           <Sun className="w-3.5 h-3.5 text-amber-500" />
         )}
-        {(customTheme.enabled || customText.enabled) && (
+        {(customTheme.enabled || customText.enabled || isMidnight) && (
           <span
             className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white dark:border-blue-900"
             style={{
-              backgroundColor: customText.enabled ? currentTextHex : customTheme.primaryHex,
+              backgroundColor: isMidnight
+                ? '#e879f9'
+                : customText.enabled
+                  ? currentTextHex
+                  : customTheme.primaryHex,
             }}
           />
         )}
       </button>
 
-      {/* Compact Dropdown Popover with 2 Completely Separate Tabs */}
+      {/* Compact Dropdown Popover with 3 Separate Tabs */}
       {open && (
         <div
           role="dialog"
           aria-label="Bảng màu giao diện, màu chữ và font chữ không giới hạn"
-          className="fixed sm:absolute right-2.5 sm:right-0 top-13 sm:top-10 z-50 w-[min(288px,calc(100vw-2.5rem))] max-h-[66vh] overflow-y-auto rounded-2xl bakery-card border border-[var(--tbgm-border)] p-3 shadow-xl space-y-2.5"
+          className="fixed sm:absolute right-2.5 sm:right-0 top-13 sm:top-10 z-50 w-[min(296px,calc(100vw-2.5rem))] max-h-[68vh] overflow-y-auto rounded-2xl bakery-card border border-[var(--tbgm-border)] p-3 shadow-xl space-y-2.5"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 font-display font-bold text-xs">
               <Palette className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
-              <span>Bảng Màu & Font Chữ</span>
+              <span>Sáng Tối · Ngọn Lửa & Màu Vô Hạn</span>
             </div>
             <button
               type="button"
@@ -394,8 +423,8 @@ export const ThemePalettePopover: React.FC = () => {
             </button>
           </div>
 
-          {/* Light / Dark Mode Switch */}
-          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl border border-[var(--tbgm-border)] bg-black/[0.03] dark:bg-blue-50/75">
+          {/* Light / Dark / Flame 00:00 Mode Switch Bar */}
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--tbgm-border)] bg-black/[0.03] dark:bg-blue-50/75">
             <button
               type="button"
               onClick={() => updateSettings((p) => ({ ...p, theme: 'light' }))}
@@ -405,7 +434,7 @@ export const ThemePalettePopover: React.FC = () => {
                   : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
               }`}
             >
-              <Sun className="w-3 h-3" />
+              <Sun className="w-3 h-3 shrink-0" />
               <span>Sáng</span>
             </button>
             <button
@@ -417,8 +446,28 @@ export const ThemePalettePopover: React.FC = () => {
                   : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)]'
               }`}
             >
-              <Moon className="w-3 h-3" />
+              <Moon className="w-3 h-3 shrink-0" />
               <span>Tối</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMidnightCursedMode(!isMidnight)}
+              aria-pressed={isMidnight}
+              title={
+                isMidnight
+                  ? 'Tắt Chế độ Ngọn Lửa 00:00 (Tiệm Bánh Nửa Đêm)'
+                  : 'Bật Chế độ Ngọn Lửa 00:00 (Tiệm Bánh Nửa Đêm & Lò Bánh Bóng Đêm)'
+              }
+              className={`h-7 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                isMidnight
+                  ? 'bg-[#2a0f3d] border border-fuchsia-400 text-amber-200 shadow-xs'
+                  : 'text-[var(--tbgm-muted)] hover:text-purple-700'
+              }`}
+            >
+              <Flame
+                className={`w-3 h-3 shrink-0 ${isMidnight ? 'text-fuchsia-300' : 'text-purple-600'}`}
+              />
+              <span className="font-mono-num">00:00</span>
             </button>
           </div>
 
@@ -562,7 +611,7 @@ export const ThemePalettePopover: React.FC = () => {
                       </div>
                       <input
                         type="range"
-                        min={10}
+                        min={0}
                         max={100}
                         value={hsl.s}
                         onChange={(e) =>
@@ -571,60 +620,134 @@ export const ThemePalettePopover: React.FC = () => {
                         aria-label="Độ bão hòa màu giao diện"
                         className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
                         style={{
-                          background: `linear-gradient(to right, ${hslToHex(hsl.h, 10, 50)}, ${hslToHex(hsl.h, 100, 50)})`,
+                          background: `linear-gradient(to right, ${hslToHex(hsl.h, 0, 50)}, ${hslToHex(hsl.h, 100, 50)})`,
                         }}
                       />
                     </div>
                     <div>
                       <div className="flex justify-between text-[10px] font-semibold text-[var(--tbgm-muted)] mb-0.5">
-                        <span>Độ sáng</span>
+                        <span>Màu độ sáng</span>
                         <span className="font-mono-num">{hsl.l}%</span>
                       </div>
                       <input
                         type="range"
-                        min={20}
-                        max={75}
-                        value={Math.min(75, Math.max(20, hsl.l))}
+                        min={0}
+                        max={100}
+                        value={hsl.l}
                         onChange={(e) =>
                           applyCustomPrimary(hslToHex(hsl.h, hsl.s, Number(e.target.value)))
                         }
-                        aria-label="Độ sáng màu giao diện"
+                        aria-label="Màu độ sáng giao diện vô hạn"
                         className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
                         style={{
-                          background: `linear-gradient(to right, ${hslToHex(hsl.h, hsl.s, 20)}, ${hslToHex(hsl.h, hsl.s, 52)}, ${hslToHex(hsl.h, hsl.s, 75)})`,
+                          background: `linear-gradient(to right, #000000, ${hslToHex(hsl.h, hsl.s, 50)}, #ffffff)`,
                         }}
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--tbgm-border)]">
-                  <div className="text-[11px] font-bold">Màu nền web riêng</div>
+                {/* Full Unlimited Web Brightness & Background Color Spectrum */}
+                <div className="space-y-1.5 pt-1.5 border-t border-[var(--tbgm-border)]">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-bold">Màu độ sáng & nền web vô hạn</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => applyCustomBg(randomHexColor())}
+                        className="h-5.5 px-1.5 rounded-full text-[9px] font-bold border border-[var(--tbgm-border)] hover:border-[var(--tbgm-primary)] inline-flex items-center gap-0.5 cursor-pointer"
+                        title="Ngẫu nhiên màu độ sáng nền web"
+                      >
+                        <Dices className="w-2.5 h-2.5 text-[var(--tbgm-primary)]" />
+                        <span>Random</span>
+                      </button>
+                      {customTheme.customBgHex && (
+                        <button
+                          type="button"
+                          onClick={() => applyCustomBg('')}
+                          className="h-5.5 px-1.5 rounded-full text-[9px] font-bold border border-[var(--tbgm-border)] hover:border-[var(--tbgm-primary)] cursor-pointer"
+                        >
+                          Tự động
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   <div className="flex items-center gap-1.5">
                     <label
-                      className="relative w-6 h-6 rounded-md border border-[var(--tbgm-border)] overflow-hidden cursor-pointer"
-                      title="Chọn màu nền web tùy thích"
+                      className="relative w-7 h-7 rounded-lg border border-[var(--tbgm-border)] overflow-hidden shrink-0 cursor-pointer shadow-xs"
+                      title="Chọn màu độ sáng nền web vô hạn"
                     >
                       <input
                         type="color"
-                        value={
-                          customTheme.customBgHex ||
-                          (settings.theme === 'dark' ? '#141c30' : '#fff8fa')
-                        }
+                        value={activeBgHex}
                         onChange={(e) => applyCustomBg(e.target.value)}
-                        className="absolute inset-0 w-9 h-9 -top-1.5 -left-1.5 cursor-pointer"
-                        aria-label="Chọn màu nền web riêng"
+                        className="absolute inset-0 w-10 h-10 -top-1.5 -left-1.5 cursor-pointer"
+                        aria-label="Chọn màu độ sáng nền web riêng"
                       />
                     </label>
-                    {customTheme.customBgHex && (
-                      <button
-                        type="button"
-                        onClick={() => applyCustomBg('')}
-                        className="h-6 px-1.5 rounded-md text-[10px] font-bold border border-[var(--tbgm-border)] hover:border-[var(--tbgm-primary)] cursor-pointer"
-                      >
-                        Tự động
-                      </button>
-                    )}
+                    <input
+                      type="text"
+                      value={bgHexInput}
+                      onChange={(e) => handleBgHexInputChange(e.target.value)}
+                      maxLength={7}
+                      spellCheck={false}
+                      placeholder="#fff8fa"
+                      aria-label="Nhập mã màu HEX độ sáng nền web"
+                      className="flex-1 min-w-0 h-7 px-2 rounded-lg border border-[var(--tbgm-border)] bg-white/80 dark:bg-blue-50/90 font-mono-num text-[11px] font-bold uppercase focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <div className="flex justify-between text-[10px] font-semibold text-[var(--tbgm-muted)] mb-0.5">
+                        <span>Sắc màu nền</span>
+                        <span className="font-mono-num">{bgHsl.h}°</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={359}
+                        value={bgHsl.h}
+                        onChange={(e) =>
+                          applyCustomBg(
+                            hslToHex(
+                              Number(e.target.value),
+                              Math.max(25, bgHsl.s),
+                              bgHsl.l
+                            )
+                          )
+                        }
+                        aria-label="Thanh chọn sắc độ màu nền web"
+                        className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
+                        style={{
+                          background:
+                            'linear-gradient(to right, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30)',
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10px] font-semibold text-[var(--tbgm-muted)] mb-0.5">
+                        <span>Độ sáng web</span>
+                        <span className="font-mono-num">{bgHsl.l}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={bgHsl.l}
+                        onChange={(e) =>
+                          applyCustomBg(
+                            hslToHex(bgHsl.h, Math.max(15, bgHsl.s), Number(e.target.value))
+                          )
+                        }
+                        aria-label="Thanh chỉnh màu độ sáng web vô hạn"
+                        className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, #05050a, ${hslToHex(bgHsl.h, Math.max(35, bgHsl.s), 50)}, #ffffff)`,
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -857,23 +980,23 @@ export const ThemePalettePopover: React.FC = () => {
                     </div>
                     <div>
                       <div className="flex justify-between text-[10px] font-semibold text-[var(--tbgm-muted)] mb-0.5">
-                        <span>Độ sáng</span>
+                        <span>Màu độ sáng chữ</span>
                         <span className="font-mono-num">{textHsl.l}%</span>
                       </div>
                       <input
                         type="range"
-                        min={5}
-                        max={92}
-                        value={Math.min(92, Math.max(5, textHsl.l))}
+                        min={0}
+                        max={100}
+                        value={textHsl.l}
                         onChange={(e) =>
                           applyCustomTextColor(
                             hslToHex(textHsl.h, textHsl.s, Number(e.target.value))
                           )
                         }
-                        aria-label="Độ sáng màu chữ"
+                        aria-label="Màu độ sáng chữ vô hạn"
                         className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
                         style={{
-                          background: `linear-gradient(to right, ${hslToHex(textHsl.h, textHsl.s, 8)}, ${hslToHex(textHsl.h, textHsl.s, 45)}, ${hslToHex(textHsl.h, textHsl.s, 90)})`,
+                          background: `linear-gradient(to right, #000000, ${hslToHex(textHsl.h, textHsl.s, 50)}, #ffffff)`,
                         }}
                       />
                     </div>

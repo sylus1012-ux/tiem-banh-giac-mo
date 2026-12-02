@@ -84,14 +84,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.31.3',
+            : 'v4.31.9',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.31.3', releases: [] };
+  return { currentVersion: 'v4.31.9', releases: [] };
 }
 
 app.get('/api/app-version', (_req, res) => {
@@ -1654,6 +1654,126 @@ app.put('/api/prompts', (req, res) => {
     prompts: next.prompts,
     deletedPromptIds: next.deletedPromptIds,
   });
+});
+
+// ============================================================================
+// Bakery Announcements Store (/api/announcements)
+// Syncs New Character Upload Notices & Owner Web/App Modification Notices across Web & App
+// ============================================================================
+interface ServerAnnouncementsData {
+  charNotices: Array<Record<string, unknown>>;
+  deletedCharNoticeIds: string[];
+  ownerNotices: Array<Record<string, unknown>>;
+  deletedOwnerNoticeIds: string[];
+  updatedAt: number;
+}
+
+const ANNOUNCEMENTS_FILE = path.join(SHARED_MUSIC_DATA_DIR, 'bakery-announcements.json');
+
+function readAnnouncementsStore(): ServerAnnouncementsData {
+  try {
+    if (fs.existsSync(ANNOUNCEMENTS_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(ANNOUNCEMENTS_FILE, 'utf-8')) as Partial<ServerAnnouncementsData>;
+      return {
+        charNotices: Array.isArray(raw.charNotices) ? raw.charNotices : [],
+        deletedCharNoticeIds: sanitizeIdList(raw.deletedCharNoticeIds, 500),
+        ownerNotices: Array.isArray(raw.ownerNotices) ? raw.ownerNotices : [],
+        deletedOwnerNoticeIds: sanitizeIdList(raw.deletedOwnerNoticeIds, 500),
+        updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+      };
+    }
+  } catch {
+    // Fallback to empty announcements store
+  }
+  return {
+    charNotices: [],
+    deletedCharNoticeIds: [],
+    ownerNotices: [],
+    deletedOwnerNoticeIds: [],
+    updatedAt: 0,
+  };
+}
+
+function writeAnnouncementsStore(data: ServerAnnouncementsData): void {
+  try {
+    if (!fs.existsSync(SHARED_MUSIC_DATA_DIR)) {
+      fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(ANNOUNCEMENTS_FILE, JSON.stringify(data, null, 2), 'utf-8');
+  } catch {
+    // Ignore write failure
+  }
+}
+
+app.get('/api/announcements', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  return res.json(readAnnouncementsStore());
+});
+
+app.put('/api/announcements', (req, res) => {
+  if (!verifyAdminRequest(req)) {
+    return res.status(401).json({
+      error: 'Chỉ Chủ Tiệm mới có quyền đăng hoặc chỉnh sửa thông báo Tiệm Bánh.',
+    });
+  }
+  const existing = readAnnouncementsStore();
+  const body = (req.body || {}) as Partial<ServerAnnouncementsData>;
+
+  const deletedCharNoticeIds = sanitizeIdList(
+    [...(existing.deletedCharNoticeIds || []), ...(body.deletedCharNoticeIds || [])],
+    500
+  );
+  const deletedOwnerNoticeIds = sanitizeIdList(
+    [...(existing.deletedOwnerNoticeIds || []), ...(body.deletedOwnerNoticeIds || [])],
+    500
+  );
+
+  const incomingChar = Array.isArray(body.charNotices)
+    ? body.charNotices.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && typeof x.id === 'string'))
+    : [];
+  const incomingOwner = Array.isArray(body.ownerNotices)
+    ? body.ownerNotices.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && typeof x.id === 'string'))
+    : [];
+
+  // Un-delete if explicitly re-published with a newer timestamp
+  const incomingCharIds = new Set(incomingChar.map((c) => String(c.id).trim()));
+  const incomingOwnerIds = new Set(incomingOwner.map((n) => String(n.id).trim()));
+  const bodyDelCharSet = new Set(sanitizeIdList(body.deletedCharNoticeIds, 500));
+  const bodyDelOwnerSet = new Set(sanitizeIdList(body.deletedOwnerNoticeIds, 500));
+
+  const finalDelCharIds = deletedCharNoticeIds.filter(
+    (id) => bodyDelCharSet.has(id) || !incomingCharIds.has(id)
+  );
+  const finalDelOwnerIds = deletedOwnerNoticeIds.filter(
+    (id) => bodyDelOwnerSet.has(id) || !incomingOwnerIds.has(id)
+  );
+
+  const mergedCharNotices = mergeRecordsWithTombstones(
+    existing.charNotices,
+    incomingChar,
+    new Set(finalDelCharIds),
+    60,
+    true
+  );
+  const mergedOwnerNotices = mergeRecordsWithTombstones(
+    existing.ownerNotices,
+    incomingOwner,
+    new Set(finalDelOwnerIds),
+    60,
+    true
+  );
+
+  const next: ServerAnnouncementsData = {
+    charNotices: mergedCharNotices,
+    deletedCharNoticeIds: finalDelCharIds,
+    ownerNotices: mergedOwnerNotices,
+    deletedOwnerNoticeIds: finalDelOwnerIds,
+    updatedAt: Date.now(),
+  };
+  writeAnnouncementsStore(next);
+  return res.json({ ok: true, announcements: next });
 });
 
 // ============================================================================
@@ -4041,15 +4161,75 @@ async function startServer() {
     app.use((req, res, next) => {
       const accept = String(req.headers.accept || '');
       const urlPath = req.path || '';
-      if (
-        req.method === 'GET' &&
+      const isHtmlOrSrc =
+        (req.method === 'GET' || req.method === 'HEAD') &&
         (accept.includes('text/html') ||
+          urlPath === '/' ||
+          urlPath.endsWith('.html') ||
           urlPath.startsWith('/src/') ||
-          urlPath.startsWith('/@'))
-      ) {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
+          urlPath.startsWith('/@'));
+
+      if (isHtmlOrSrc) {
+        delete req.headers['if-none-match'];
+        delete req.headers['if-modified-since'];
+
+        const noStoreValue = 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0';
+        const enforceNoStoreHeaders = () => {
+          if (res.headersSent) return;
+          res.removeHeader('ETag');
+          res.removeHeader('Last-Modified');
+          res.removeHeader('Content-Length');
+          res.setHeader('Cache-Control', noStoreValue);
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
+        };
+
+        const origWriteHead = res.writeHead.bind(res);
+        res.writeHead = ((statusCode: number, ...args: unknown[]) => {
+          for (const arg of args) {
+            if (arg && typeof arg === 'object' && !Array.isArray(arg)) {
+              const hdrs = arg as Record<string, unknown>;
+              delete hdrs.ETag;
+              delete hdrs.Etag;
+              delete hdrs.etag;
+              delete hdrs['Last-Modified'];
+              delete hdrs['last-modified'];
+              delete hdrs['Content-Length'];
+              delete hdrs['content-length'];
+              delete hdrs['cache-control'];
+              hdrs['Cache-Control'] = noStoreValue;
+              hdrs.Pragma = 'no-cache';
+              hdrs.Expires = '0';
+            }
+          }
+          enforceNoStoreHeaders();
+          return (origWriteHead as (...a: unknown[]) => unknown)(
+            statusCode,
+            ...args
+          ) as ReturnType<typeof res.writeHead>;
+        }) as typeof res.writeHead;
+
+        const origEnd = res.end.bind(res);
+        res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+          enforceNoStoreHeaders();
+          if (urlPath.startsWith('/src/') && (typeof chunk === 'string' || Buffer.isBuffer(chunk))) {
+            const rawStr = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+            if (rawStr.includes('/src/')) {
+              const busted = rawStr.replace(
+                /((?:from|import)\s+["']|import\(["'])(\/src\/[^"'?]+)(["'])/g,
+                `$1$2?v=${SERVER_BOOT_VERSION}$3`
+              );
+              return (origEnd as (...a: unknown[]) => unknown)(
+                busted,
+                ...rest
+              ) as ReturnType<typeof res.end>;
+            }
+          }
+          return (origEnd as (...a: unknown[]) => unknown)(
+            chunk,
+            ...rest
+          ) as ReturnType<typeof res.end>;
+        }) as typeof res.end;
       }
       next();
     });

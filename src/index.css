@@ -59,7 +59,11 @@ select {
 
 button,
 a,
-[role="button"] {
+[role="button"],
+input,
+select,
+textarea,
+summary {
   touch-action: manipulation;
 }
 
@@ -422,6 +426,14 @@ h4,
 .tbgm-perf-grid-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 260px;
+  contain: layout style paint;
+}
+
+/* Buttery touch momentum scrolling & prevent outer viewport rubber-banding inside scrollable sheets */
+.overflow-y-auto,
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 /* Permanent legible royal-blue (xanh lam) typography across ALL features in Dark Mode */

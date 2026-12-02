@@ -127,18 +127,18 @@ export function deriveCustomThemeVars(
   const safeBg = customBgHex ? normalizeHex(customBgHex) : null;
 
   if (isDark) {
-    const pL = Math.min(72, Math.max(48, l));
-    const pS = Math.min(92, Math.max(25, s));
+    const pL = Math.min(96, Math.max(8, l));
+    const pS = Math.min(100, Math.max(0, s));
     const darkS = Math.min(36, Math.max(12, Math.round(s * 0.45)));
     const primary = hslToHex(h, pS, pL);
-    const primaryHover = hslToHex(h, pS, Math.min(80, pL + 7));
-    const secondary = hslToHex(h, Math.min(80, Math.max(22, s)), 60);
+    const primaryHover = hslToHex(h, pS, Math.min(98, pL + 7));
+    const secondary = hslToHex(h, Math.min(88, Math.max(18, s)), 60);
     const bg = safeBg || hslToHex(h, darkS, 10);
     const bgGradient =
       safeBg ||
       `linear-gradient(135deg, hsl(${h}, ${darkS}%, 10%) 0%, hsl(${(h + 20) % 360}, ${darkS}%, 13%) 55%, hsl(${(h + 340) % 360}, ${darkS}%, 9%) 100%)`;
     const card = 'rgba(234, 243, 255, 0.78)';
-    const border = hslToHex(h, Math.min(42, Math.max(15, Math.round(s * 0.5))), 58);
+    const border = hslToHex(h, Math.min(48, Math.max(12, Math.round(s * 0.5))), 58);
     const text = '#1e40af';
     const muted = '#1d4ed8';
 
@@ -155,12 +155,12 @@ export function deriveCustomThemeVars(
     };
   }
 
-  const pL = Math.min(54, Math.max(24, l));
-  const pS = Math.min(92, Math.max(18, s));
+  const pL = Math.min(96, Math.max(6, l));
+  const pS = Math.min(100, Math.max(0, s));
   const softS = Math.min(82, Math.max(16, Math.round(s * 0.85)));
   const primary = hslToHex(h, pS, pL);
-  const primaryHover = hslToHex(h, pS, Math.max(18, pL - 7));
-  const secondary = hslToHex(h, Math.min(88, Math.max(24, s)), 75);
+  const primaryHover = hslToHex(h, pS, Math.max(4, pL - 7));
+  const secondary = hslToHex(h, Math.min(88, Math.max(18, s)), 75);
   const bg = safeBg || hslToHex(h, softS, 97);
   const bgGradient =
     safeBg ||

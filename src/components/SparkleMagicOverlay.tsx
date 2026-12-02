@@ -364,7 +364,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
     variant: 'default' | 'gold' | 'boost' = 'default'
   ) => {
     const now = Date.now();
-    if (variant === 'default' && now - lastClickSparkAtRef.current < 55) return;
+    if (variant === 'default' && now - lastClickSparkAtRef.current < 110) return;
     lastClickSparkAtRef.current = now;
 
     if (
@@ -375,6 +375,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       return;
     }
 
+    const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
     const recentEffect =
       variant === 'default' &&
       lastBurstEffectRef.current &&
@@ -384,8 +385,8 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
 
     const palette = recentEffect ? recentEffect.colors : CLICK_VARIANT_COLORS[variant];
     const shapePool = recentEffect ? recentEffect.shapes : CLICK_SPARKLE_SHAPES;
-    const count = variant === 'default' ? 5 : 7;
-    const maxDist = variant === 'default' ? 40 : 56;
+    const count = variant === 'default' ? (isCompactViewport ? 3 : 4) : 6;
+    const maxDist = variant === 'default' ? 38 : 54;
     const minDist = variant === 'default' ? 14 : 22;
 
     const spawned: ActiveMagicParticle[] = [];
@@ -400,11 +401,11 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
         y,
         dx: Math.round(Math.cos(angle) * dist),
         dy: Math.round(Math.sin(angle) * dist - 8),
-        size: (variant === 'default' ? 10 : 12) + Math.floor(Math.random() * 6),
+        size: (variant === 'default' ? 10 : 12) + Math.floor(Math.random() * 5),
         color: palette[Math.floor(Math.random() * palette.length)],
         shape: shapePool[Math.floor(Math.random() * shapePool.length)],
         motion: 'radial',
-        delayMs: Math.floor(Math.random() * 25),
+        delayMs: 0,
         rotateDeg: Math.round((Math.random() - 0.5) * 32),
       });
     }
@@ -418,15 +419,14 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       size: variant === 'default' ? 28 : 40,
     };
 
-    setParticles((prev) => [...prev.slice(-14), ...spawned]);
-    setClickRings((prev) => [...prev.slice(-3), ring]);
+    const maxRetained = isCompactViewport ? 7 : 10;
+    setParticles((prev) => [...prev.slice(-maxRetained), ...spawned]);
+    setClickRings((prev) => [...prev.slice(-2), ring]);
 
-    scheduleCleanup(760, () => {
-      const ids = new Set(spawned.map((p) => p.id));
-      setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
-    });
-    scheduleCleanup(480, () => {
-      setClickRings((prev) => prev.filter((r) => r.id !== ring.id));
+    const ids = new Set(spawned.map((p) => p.id));
+    scheduleCleanup(660, () => {
+      setParticles((prev) => (prev.length === 0 ? prev : prev.filter((p) => !ids.has(p.id))));
+      setClickRings((prev) => (prev.length === 0 ? prev : prev.filter((r) => r.id !== ring.id)));
     });
   };
 
@@ -484,7 +484,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
         return;
       }
       const now = Date.now();
-      if (now - lastTapAtRef.current < 160) return;
+      if (now - lastTapAtRef.current < 220) return;
       lastTapAtRef.current = now;
 
       const recentEffect =
@@ -492,7 +492,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
           ? lastBurstEffectRef.current
           : null;
 
-      const count = 4;
+      const count = 3;
       const spawned: ActiveMagicParticle[] = [];
       for (let i = 0; i < count; i += 1) {
         particleIdRef.current += 1;
@@ -507,7 +507,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
           y: e.clientY,
           dx: Math.round(Math.cos(angle) * dist),
           dy: Math.round(Math.sin(angle) * dist - 16),
-          size: 12 + Math.floor(Math.random() * 8),
+          size: 12 + Math.floor(Math.random() * 6),
           color: colorPool[Math.floor(Math.random() * colorPool.length)],
           shape: shapePool[Math.floor(Math.random() * shapePool.length)],
           motion: 'radial',
@@ -516,10 +516,10 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
         });
       }
 
-      setParticles((prev) => [...prev.slice(-18), ...spawned]);
-      scheduleCleanup(860, () => {
-        const ids = new Set(spawned.map((p) => p.id));
-        setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
+      setParticles((prev) => [...prev.slice(-9), ...spawned]);
+      const ids = new Set(spawned.map((p) => p.id));
+      scheduleCleanup(780, () => {
+        setParticles((prev) => (prev.length === 0 ? prev : prev.filter((p) => !ids.has(p.id))));
       });
     };
 
@@ -715,7 +715,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       {burstBanner && (
         <div
           key={burstBanner.id}
-          className="fixed top-18 left-1/2 -translate-x-1/2 animate-tbgm-magic-burst-banner px-4 py-2 rounded-xl bg-white/94 border border-purple-200 shadow-[0_8px_28px_rgba(168,85,247,0.26)] backdrop-blur-md flex items-center gap-2 text-xs sm:text-sm font-bold text-[#4c1d95] whitespace-nowrap"
+          className="fixed top-18 left-1/2 -translate-x-1/2 animate-tbgm-magic-burst-banner px-4 py-2 rounded-xl bg-white/94 border border-purple-200 shadow-[0_8px_28px_rgba(168,85,247,0.26)] flex items-center gap-2 text-xs sm:text-sm font-bold text-[#4c1d95] whitespace-nowrap"
         >
           <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
           <span>{burstBanner.label}</span>

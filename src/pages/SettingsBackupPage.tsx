@@ -677,95 +677,97 @@ export const SettingsBackupPage: React.FC = () => {
       {/* TAB 3: KHO BẢO QUẢN (BACKUP / IMPORT / EXPORT) */}
       {tab === 'backup' && isAdmin && (
         <div className="space-y-5">
-          {/* Web <-> App Live Sync & PWA Update Card */}
-          <div className="bakery-card rounded-3xl p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display font-bold text-lg flex items-center gap-2">
-                  <Smartphone className="w-5 h-5 text-[var(--tbgm-primary)]" />
-                  <span>Đồng bộ Web ↔ App & Cập nhật Phiên Bản Mới</span>
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
-                  Tự động đồng bộ Cấp độ, 3 loại tiền tệ, Pokédex, Linh Thú, Túi Đồ, Điểm Danh và các góc chơi giữa trình duyệt web với App cài ngoài màn hình chính.
-                </p>
+          {/* Web <-> App Live Sync & PWA Update Card (Owner Only) */}
+          {isAdmin && (
+            <div className="bakery-card rounded-3xl p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display font-bold text-lg flex items-center gap-2">
+                    <Smartphone className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                    <span>Đồng bộ Web ↔ App & Cập nhật Phiên Bản Mới (Chủ Tiệm)</span>
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
+                    Chỉ hiển thị riêng cho Chủ Tiệm: Tự động đồng bộ Cấp độ, 3 loại tiền tệ, Pokédex, Linh Thú, Túi Đồ, Điểm Danh và các góc chơi giữa trình duyệt web với App cài ngoài màn hình chính.
+                  </p>
+                </div>
+                {lastOwnerSyncAt && (
+                  <div className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                    ✓ Đồng bộ lúc {formatDateTimeVi(lastOwnerSyncAt)}
+                  </div>
+                )}
               </div>
-              {lastOwnerSyncAt && (
-                <div className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
-                  ✓ Đồng bộ lúc {formatDateTimeVi(lastOwnerSyncAt)}
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {!isCloudOwner && (
+                  <button
+                    type="button"
+                    disabled={cloudSyncBusy}
+                    onClick={() => void connectCloudSync()}
+                    className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
+                  >
+                    <CloudUpload className={`w-4 h-4 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                    <span>
+                      {cloudSyncBusy
+                        ? 'Đang kết nối Cloud...'
+                        : '☁️ Kết Nối Cloud Sync App ↔ Web (Google)'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isSyncingOwner}
+                  onClick={() => void syncOwnerNow()}
+                  className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <CloudUpload className={`w-4 h-4 ${isSyncingOwner ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {isSyncingOwner
+                      ? 'Đang đồng bộ...'
+                      : isCloudOwner
+                        ? `☁️ Đồng bộ App ↔ Web (${cloudSyncEmail})`
+                        : 'Đồng bộ dữ liệu ngay (Web ↔ Máy chủ)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={checkingPwa}
+                  onClick={() => void handleCheckPwaUpdate()}
+                  className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 ${checkingPwa ? 'animate-spin' : ''}`} />
+                  <span>{checkingPwa ? 'Đang kiểm tra...' : 'Kiểm tra & Cập nhật App mới nhất (PWA)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerOpenUpdateNotice({
+                      mode: pwaStatus?.updateAvailable ? 'update-available' : 'history',
+                      targetVersion: pwaStatus?.pendingTargetVersion || undefined,
+                      releaseVersion: pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION,
+                      releases: pwaStatus?.latestReleases,
+                      buildVersion: pwaStatus?.appVersion,
+                    })
+                  }
+                  className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-pink-300 bg-pink-100/85 hover:bg-pink-200/90 tbgm-permanent-black inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>📜 Chi tiết Cập nhật ({pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION})</span>
+                </button>
+              </div>
+
+              {lastCloudSyncError && (
+                <div className="p-3 rounded-2xl bg-red-50/95 dark:bg-red-950/60 border border-red-300 dark:border-red-700 text-xs font-bold text-red-700 dark:text-red-200 leading-relaxed">
+                  {lastCloudSyncError}
+                </div>
+              )}
+
+              {pwaStatus?.appVersion && (
+                <div className="text-[11px] text-[var(--tbgm-muted)]">
+                  Mã phiên bản máy chủ hiện tại: <span className="font-mono font-bold">{pwaStatus.appVersion}</span>
                 </div>
               )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {!isCloudOwner && (
-                <button
-                  type="button"
-                  disabled={cloudSyncBusy}
-                  onClick={() => void connectCloudSync()}
-                  className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
-                >
-                  <CloudUpload className={`w-4 h-4 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
-                  <span>
-                    {cloudSyncBusy
-                      ? 'Đang kết nối Cloud...'
-                      : '☁️ Kết Nối Cloud Sync App ↔ Web (Google)'}
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={isSyncingOwner}
-                onClick={() => void syncOwnerNow()}
-                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <CloudUpload className={`w-4 h-4 ${isSyncingOwner ? 'animate-pulse' : ''}`} />
-                <span>
-                  {isSyncingOwner
-                    ? 'Đang đồng bộ...'
-                    : isCloudOwner
-                      ? `☁️ Đồng bộ App ↔ Web (${cloudSyncEmail})`
-                      : 'Đồng bộ dữ liệu ngay (Web ↔ Máy chủ)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={checkingPwa}
-                onClick={() => void handleCheckPwaUpdate()}
-                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-4 h-4 ${checkingPwa ? 'animate-spin' : ''}`} />
-                <span>{checkingPwa ? 'Đang kiểm tra...' : 'Kiểm tra & Cập nhật App mới nhất (PWA)'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  triggerOpenUpdateNotice({
-                    mode: pwaStatus?.updateAvailable ? 'update-available' : 'history',
-                    targetVersion: pwaStatus?.pendingTargetVersion || undefined,
-                    releaseVersion: pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION,
-                    releases: pwaStatus?.latestReleases,
-                    buildVersion: pwaStatus?.appVersion,
-                  })
-                }
-                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-pink-300 bg-pink-100/85 hover:bg-pink-200/90 tbgm-permanent-black inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>📜 Chi tiết Cập nhật ({pwaStatus?.latestReleaseVersion || CURRENT_RELEASE_VERSION})</span>
-              </button>
-            </div>
-
-            {lastCloudSyncError && (
-              <div className="p-3 rounded-2xl bg-red-50/95 dark:bg-red-950/60 border border-red-300 dark:border-red-700 text-xs font-bold text-red-700 dark:text-red-200 leading-relaxed">
-                {lastCloudSyncError}
-              </div>
-            )}
-
-            {pwaStatus?.appVersion && (
-              <div className="text-[11px] text-[var(--tbgm-muted)]">
-                Mã phiên bản máy chủ hiện tại: <span className="font-mono font-bold">{pwaStatus.appVersion}</span>
-              </div>
-            )}
-          </div>
+          )}
 
           <div className="bakery-card rounded-3xl p-6 space-y-5">
             <div className="flex items-start justify-between gap-3">

@@ -45,6 +45,7 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_owner_diary_idea_bank_v1',
   'tbgm_owner_diary_idea_timer_sec_v1',
   'tbgm_rainbow_candy_empire_v1',
+  'tbgm_bakery_announcements_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -183,6 +184,8 @@ export function dispatchExternalLocalModulesSynced(keys: string[]): void {
         window.dispatchEvent(new CustomEvent('tbgm:sweet-garden-updated'));
       } else if (key === 'tbgm_daily_activity_reset_v1') {
         window.dispatchEvent(new CustomEvent('tbgm-daily-reset-updated'));
+      } else if (key === 'tbgm_bakery_announcements_v1') {
+        window.dispatchEvent(new CustomEvent('tbgm:announcements-updated'));
       }
     }
   });
@@ -412,6 +415,44 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
             ...(Array.isArray(objB.seenReceivedCakeIds) ? objB.seenReceivedCakeIds : []),
           ])
         ),
+      });
+    }
+
+    if (key === 'tbgm_bakery_announcements_v1') {
+      const delCharIds = Array.from(
+        new Set([
+          ...(Array.isArray(objA.deletedCharNoticeIds) ? (objA.deletedCharNoticeIds as string[]) : []),
+          ...(Array.isArray(objB.deletedCharNoticeIds) ? (objB.deletedCharNoticeIds as string[]) : []),
+        ])
+      );
+      const delOwnerIds = Array.from(
+        new Set([
+          ...(Array.isArray(objA.deletedOwnerNoticeIds) ? (objA.deletedOwnerNoticeIds as string[]) : []),
+          ...(Array.isArray(objB.deletedOwnerNoticeIds) ? (objB.deletedOwnerNoticeIds as string[]) : []),
+        ])
+      );
+      const delCharSet = new Set(delCharIds);
+      const delOwnerSet = new Set(delOwnerIds);
+      const charNotices = mergeArrayById<{ id?: string; updatedAt?: number }>(
+        secondary.charNotices,
+        primary.charNotices,
+        60
+      )
+        .filter((c) => typeof c.id === 'string' && !delCharSet.has(c.id))
+        .sort((x, y) => (Number(y.updatedAt) || 0) - (Number(x.updatedAt) || 0));
+      const ownerNotices = mergeArrayById<{ id?: string; updatedAt?: number }>(
+        secondary.ownerNotices,
+        primary.ownerNotices,
+        60
+      )
+        .filter((n) => typeof n.id === 'string' && !delOwnerSet.has(n.id))
+        .sort((x, y) => (Number(y.updatedAt) || 0) - (Number(x.updatedAt) || 0));
+      return JSON.stringify({
+        charNotices,
+        deletedCharNoticeIds: delCharIds,
+        ownerNotices,
+        deletedOwnerNoticeIds: delOwnerIds,
+        updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
       });
     }
 

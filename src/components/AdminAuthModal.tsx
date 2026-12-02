@@ -306,32 +306,6 @@ export const AdminAuthModal: React.FC = () => {
                       : 'Mở khóa Chủ Tiệm'}
               </button>
             </div>
-            <div className="pt-2 border-t border-pink-200/80 space-y-2">
-              <button
-                type="button"
-                disabled={isCloudOwner ? isSyncingOwner : cloudSyncBusy}
-                onClick={() => void (isCloudOwner ? syncOwnerNow() : connectCloudSync())}
-                className="w-full h-9 px-4 rounded-full text-xs font-bold border border-purple-300 bg-white/85 hover:bg-purple-50 text-purple-800 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                {isCloudOwner ? (
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOwner ? 'animate-spin' : ''}`} />
-                ) : (
-                  <Cloud className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
-                )}
-                <span>
-                  {isCloudOwner
-                    ? `☁️ Đồng Bộ Cloud Ngay (${cloudSyncEmail})`
-                    : cloudSyncBusy
-                      ? 'Đang mở Google Cloud Sync...'
-                      : '☁️ Đồng Bộ Cloud Chủ Tiệm (Google)'}
-                </span>
-              </button>
-              {lastCloudSyncError && (
-                <div className="p-2.5 rounded-xl bg-red-50/95 border border-red-300 text-[11px] font-bold text-red-700 leading-snug">
-                  {lastCloudSyncError}
-                </div>
-              )}
-            </div>
           </form>
         )}
       </div>

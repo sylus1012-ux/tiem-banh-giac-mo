@@ -9,46 +9,16 @@ import {
   type HorrorWallpaperState,
 } from '../utils/horrorWallpaper';
 
-export const SparkleBackground: React.FC = React.memo(() => {
-  const { settings, route, activeEntertainmentLocation, entertainment } = useBakery();
-  const { randomBg, animationsEnabled } = settings;
+interface SparkleBackgroundLayerProps {
+  viewportBgSrc: string;
+  isHorrorOrCircus: boolean;
+  isHalloweenCorner: boolean;
+  showMotifs: boolean;
+  animationsEnabled: boolean;
+}
 
-  const isHorrorCorner =
-    route === 'entertainment' && activeEntertainmentLocation === 'goc-kinh-di-trinh-tham';
-  const isHauntedCircus =
-    route === 'entertainment' && activeEntertainmentLocation === 'rap-xiec-quy-am';
-  const isHalloweenCorner =
-    route === 'entertainment' && activeEntertainmentLocation === 'dem-halloween-ma-quai';
-
-  const [horrorBgState, setHorrorBgState] = useState<HorrorWallpaperState>(() =>
-    readHorrorWallpaperState()
-  );
-
-  useEffect(() => {
-    const refresh = () => setHorrorBgState(readHorrorWallpaperState());
-    window.addEventListener(HORROR_WALLPAPER_CHANGE_EVENT, refresh);
-    window.addEventListener('storage', refresh);
-    return () => {
-      window.removeEventListener(HORROR_WALLPAPER_CHANGE_EVENT, refresh);
-      window.removeEventListener('storage', refresh);
-    };
-  }, []);
-
-  const showMotifs = randomBg.sparkleEffect && randomBg.lightEffect !== 'none';
-  const activeHorrorWallpaper = isHorrorCorner
-    ? resolveActiveHorrorWallpaper(horrorBgState, entertainment.customCharacterImages)
-    : null;
-
-  const viewportBgSrc =
-    isHorrorCorner && activeHorrorWallpaper?.url
-      ? activeHorrorWallpaper.url
-      : isHauntedCircus
-        ? hauntedCircusStageImg
-        : isHalloweenCorner
-          ? '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
-          : GLOBAL_SITE_BG_IMAGE;
-
-  return (
+const SparkleBackgroundLayer: React.FC<SparkleBackgroundLayerProps> = React.memo(
+  ({ viewportBgSrc, isHorrorOrCircus, isHalloweenCorner, showMotifs, animationsEnabled }) => (
     <div
       aria-hidden="true"
       className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
@@ -63,7 +33,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
         className="absolute inset-0 w-full h-full object-cover object-center"
       />
 
-      {isHorrorCorner || isHauntedCircus ? (
+      {isHorrorOrCircus ? (
         /* Soft Gothic vignette keeping the Horror / Circus wallpaper bright and atmospheric */
         <div
           className="absolute inset-0"
@@ -86,7 +56,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
       )}
 
       {/* Subtle decorative motifs — gothic candles/moon in Horror Corner, bakery motifs elsewhere */}
-      {showMotifs && !isHorrorCorner && !isHauntedCircus && !isHalloweenCorner && (
+      {showMotifs && !isHorrorOrCircus && !isHalloweenCorner && (
         <div className="absolute inset-0 opacity-[0.14] dark:opacity-[0.10] select-none text-rose-400">
           <span
             className={`absolute top-[12%] left-[8%] text-2xl ${animationsEnabled ? 'animate-tbgm-float' : ''}`}
@@ -133,5 +103,55 @@ export const SparkleBackground: React.FC = React.memo(() => {
         </div>
       )}
     </div>
+  )
+);
+
+export const SparkleBackground: React.FC = React.memo(() => {
+  const { settings, route, activeEntertainmentLocation, entertainment } = useBakery();
+  const { randomBg, animationsEnabled } = settings;
+
+  const isHorrorCorner =
+    route === 'entertainment' && activeEntertainmentLocation === 'goc-kinh-di-trinh-tham';
+  const isHauntedCircus =
+    route === 'entertainment' && activeEntertainmentLocation === 'rap-xiec-quy-am';
+  const isHalloweenCorner =
+    route === 'entertainment' && activeEntertainmentLocation === 'dem-halloween-ma-quai';
+
+  const [horrorBgState, setHorrorBgState] = useState<HorrorWallpaperState>(() =>
+    readHorrorWallpaperState()
+  );
+
+  useEffect(() => {
+    const refresh = () => setHorrorBgState(readHorrorWallpaperState());
+    window.addEventListener(HORROR_WALLPAPER_CHANGE_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(HORROR_WALLPAPER_CHANGE_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  const showMotifs = randomBg.sparkleEffect && randomBg.lightEffect !== 'none';
+  const activeHorrorWallpaper = isHorrorCorner
+    ? resolveActiveHorrorWallpaper(horrorBgState, entertainment.customCharacterImages)
+    : null;
+
+  const viewportBgSrc =
+    isHorrorCorner && activeHorrorWallpaper?.url
+      ? activeHorrorWallpaper.url
+      : isHauntedCircus
+        ? hauntedCircusStageImg
+        : isHalloweenCorner
+          ? '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
+          : GLOBAL_SITE_BG_IMAGE;
+
+  return (
+    <SparkleBackgroundLayer
+      viewportBgSrc={viewportBgSrc}
+      isHorrorOrCircus={isHorrorCorner || isHauntedCircus}
+      isHalloweenCorner={isHalloweenCorner}
+      showMotifs={showMotifs}
+      animationsEnabled={animationsEnabled}
+    />
   );
 });

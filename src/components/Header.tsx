@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Cloud,
   Crown,
-  Flame,
   Lock,
   Menu,
   RefreshCw,
@@ -12,7 +11,6 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { Logo } from './Logo';
 import { ThemePalettePopover } from './ThemePalettePopover';
-import { setMidnightCursedMode, useMidnightCursedMode } from '../utils/dreamNightStore';
 import type { AppRoute } from '../types';
 
 interface HeaderProps {
@@ -43,8 +41,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
     syncOwnerNow,
   } = useBakery();
 
-  const newDailyQuestCount = entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length;
-  const isMidnight = useMidnightCursedMode();
+  const newDailyQuestCount = useMemo(
+    () => entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [entertainment.dailyQuests]
+  );
 
   const handleNav = (id: AppRoute) => {
     if (id === 'entertainment') {
@@ -60,7 +60,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }}
-      className="sticky top-0 z-30 h-14 sm:h-16 px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 border-b border-[var(--tbgm-border)] bg-[var(--tbgm-card)] backdrop-blur-md"
+      className="sticky top-0 z-30 h-14 sm:h-16 px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 border-b border-[var(--tbgm-border)] bg-[var(--tbgm-card)]"
     >
       <div className="absolute inset-0 bg-transparent dark:bg-black/14 pointer-events-none" />
       {/* Left: Mobile hamburger + Brand */}
@@ -78,7 +78,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
 
       {/* Center: Clean single-line navigation links */}
       <nav
-        className="relative z-10 hidden xl:flex items-center gap-5 text-sm font-bold shrink-0 bg-white/70 dark:bg-blue-50/80 px-4 py-2 rounded-2xl shadow-xs border border-white/50 dark:border-blue-300/60 backdrop-blur-xs"
+        className="relative z-10 hidden xl:flex items-center gap-5 text-sm font-bold shrink-0 bg-white/70 dark:bg-blue-50/80 px-4 py-2 rounded-2xl shadow-xs border border-white/50 dark:border-blue-300/60"
         aria-label="Điều hướng chính"
       >
         {TOP_LINKS.map((link) => {
@@ -131,26 +131,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
 
         <ThemePalettePopover />
 
-        <button
-          type="button"
-          onClick={() => setMidnightCursedMode(!isMidnight)}
-          className={`inline-flex items-center justify-center gap-1 h-8 px-2 sm:px-2.5 rounded-full border text-[11px] font-black transition-all cursor-pointer shrink-0 shadow-xs ${
-            isMidnight
-              ? 'bg-[#2a0f3d] border-fuchsia-400 text-amber-200 hover:bg-[#3a1554]'
-              : 'border-white/50 bg-white/80 dark:bg-blue-50/85 text-black dark:text-blue-800 hover:border-purple-400'
-          }`}
-          title={
-            isMidnight
-              ? 'Tắt Giờ Đóng Cửa 00:00 (Tiệm Bánh Nửa Đêm)'
-              : 'Bật Giờ Đóng Cửa 00:00 (Tiệm Bánh Nửa Đêm & Lò Bánh Bóng Đêm)'
-          }
-          aria-label="Chuyển đổi Chế độ Nửa Đêm 00:00"
-        >
-          <Flame className={`w-3.5 h-3.5 shrink-0 ${isMidnight ? 'text-fuchsia-300' : 'text-purple-600'}`} />
-          <span className="hidden sm:inline font-mono-num">00:00</span>
-        </button>
-
-        {(isAdmin || isCloudOwner) && (
+        {isAdmin && (
           <button
             type="button"
             disabled={isCloudOwner ? isSyncingOwner : cloudSyncBusy}

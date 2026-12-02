@@ -17,6 +17,29 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Forces Samsung Browser & installed WebAPK / PWA apps in dev middleware mode to fetch fresh
+      // /src/* ES modules on every build/restart instead of reusing stale disk-cached sub-modules.
+      {
+        name: 'tbgm-cache-bust-dev-modules',
+        apply: 'serve',
+        enforce: 'post',
+        transformIndexHtml(html: string): string {
+          return html.replace(
+            'src="/src/main.tsx"',
+            `src="/src/main.tsx?v=${APP_BUILD_VERSION}"`
+          );
+        },
+        transform(code: string, id: string) {
+          if (!id.includes('/src/') || id.includes('node_modules')) {
+            return null;
+          }
+          const busted = code.replace(
+            /((?:from|import)\s+["']|import\(["'])(\/src\/[^"'?]+\.(?:tsx?|jsx?|json|css))(["'])/g,
+            `$1$2?v=${APP_BUILD_VERSION}$3`
+          );
+          return busted !== code ? { code: busted, map: null } : null;
+        },
+      },
       // Copies src/assets into dist/ and writes dist/build-version.json so installed PWAs
       // always compare their exact compiled bundle ID against the live server build.
       {

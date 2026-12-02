@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Clock, Cloud, Compass, Film, MapPin, Plus, RefreshCw, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock, Cloud, Compass, Edit3, Film, MapPin, Plus, RefreshCw, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import { pushMoviesToCloud } from '../../services/cloudCatalogSync';
 import {
@@ -366,8 +366,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   const [selectedFishDetail, setSelectedFishDetail] = useState<FishSpecies | null>(null);
   const [handbookFilterRarity, setHandbookFilterRarity] = useState<string>('Tất cả');
 
-  // Cinema Admin Add Movie
+  // Cinema Admin Add / Edit Movie
   const [showAddMovie, setShowAddMovie] = useState(false);
+  const [editingMovieId, setEditingMovieId] = useState<string | null>(null);
   const [movieTitle, setMovieTitle] = useState('');
   const [movieDesc, setMovieDesc] = useState('');
   const [movieYt, setMovieYt] = useState('');
@@ -3340,6 +3341,17 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // 7. RẠP CHIẾU PHIM (With Admin YouTube Trailer Uploader)
   // ============================================================================
   if (location.mode === 'cinema') {
+    const handleStartEditMovie = (mov: (typeof entertainment.movies)[number]) => {
+      if (!isAdmin) return;
+      setEditingMovieId(mov.id);
+      setMovieTitle(mov.title || '');
+      setMovieYt(
+        mov.youtubeUrl || (mov.youtubeId ? `https://youtu.be/${mov.youtubeId}` : '')
+      );
+      setMovieDesc(mov.description || '');
+      setShowAddMovie(true);
+    };
+
     const handleAddMovie = (e: React.FormEvent) => {
       e.preventDefault();
       if (!movieTitle.trim()) return;
@@ -3349,6 +3361,37 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
         return;
       }
       const nowTs = Date.now();
+      const trimmedTitle = movieTitle.trim();
+      const trimmedDesc =
+        movieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.';
+
+      if (editingMovieId) {
+        updateEntertainment((prev) => ({
+          ...prev,
+          movies: prev.movies.map((m) =>
+            m.id === editingMovieId
+              ? {
+                  ...m,
+                  title: trimmedTitle,
+                  duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
+                  description: trimmedDesc,
+                  youtubeUrl: movieYt.trim() || undefined,
+                  youtubeId: ytId || undefined,
+                  ticketName: `Vé ${trimmedTitle.slice(0, 18)}`,
+                  updatedAt: nowTs,
+                }
+              : m
+          ),
+        }));
+        setEditingMovieId(null);
+        setMovieTitle('');
+        setMovieDesc('');
+        setMovieYt('');
+        setShowAddMovie(false);
+        pushToast(`Đã cập nhật thông tin phim "${trimmedTitle}"! 🎬✨`, 'sparkle');
+        return;
+      }
+
       const newMovieId = `mov-${nowTs}`;
       updateEntertainment((prev) => {
         const nextTimestamps = { ...(prev.deletedMovieTimestamps || {}) };
@@ -3360,14 +3403,14 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
           movies: [
             {
               id: newMovieId,
-              title: movieTitle.trim(),
+              title: trimmedTitle,
               genre: 'Sự Kiện Chủ Tiệm',
-              duration: 'Video YouTube',
-              description: movieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
+              duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
+              description: trimmedDesc,
               youtubeUrl: movieYt.trim() || undefined,
               youtubeId: ytId || undefined,
               rewardCoins: 70,
-              ticketName: `Vé ${movieTitle.trim().slice(0, 18)}`,
+              ticketName: `Vé ${trimmedTitle.slice(0, 18)}`,
               emoji: '🎬',
               updatedAt: nowTs,
             },
@@ -3382,7 +3425,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
       pushToast(
         isCloudOwner
           ? 'Đã đăng suất chiếu mới & đồng bộ Cloud App ↔ Web! 🎬☁️'
-          : 'Đã lưu phim cục bộ! Bấm "Kết nối Cloud" để đồng bộ App ↔ Web nhé 🎬☁️',
+          : 'Đã lưu phim mới trên máy! 🎬✨',
         'sparkle'
       );
     };
@@ -3468,7 +3511,17 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setShowAddMovie((v) => !v)}
+              onClick={() => {
+                if (showAddMovie && editingMovieId) {
+                  setEditingMovieId(null);
+                  setMovieTitle('');
+                  setMovieDesc('');
+                  setMovieYt('');
+                  return;
+                }
+                setEditingMovieId(null);
+                setShowAddMovie((v) => !v);
+              }}
               className="h-10 px-4 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Chủ Tiệm đăng phim / trailer YouTube
@@ -3478,7 +3531,9 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
 
         {showAddMovie && isAdmin && (
           <form onSubmit={handleAddMovie} className="bakery-card rounded-3xl p-5 space-y-3 max-w-xl">
-            <div className="font-bold text-sm">Thêm suất chiếu sự kiện mới</div>
+            <div className="font-bold text-sm">
+              {editingMovieId ? 'Chỉnh sửa thông tin phim' : 'Thêm suất chiếu sự kiện mới'}
+            </div>
             <input
               type="text"
               required
@@ -3501,9 +3556,24 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
               placeholder="Mô tả ngắn..."
               className="w-full p-3 rounded-2xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-sm"
             />
-            <button type="submit" className="h-9 px-5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer">
-              Đăng lên lịch chiếu
-            </button>
+            <div className="flex items-center gap-2">
+              <button type="submit" className="h-9 px-5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer">
+                {editingMovieId ? 'Lưu chỉnh sửa' : 'Đăng lên lịch chiếu'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddMovie(false);
+                  setEditingMovieId(null);
+                  setMovieTitle('');
+                  setMovieDesc('');
+                  setMovieYt('');
+                }}
+                className="h-9 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 cursor-pointer"
+              >
+                Huỷ
+              </button>
+            </div>
           </form>
         )}
 
@@ -3519,15 +3589,26 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteMovie(mov.id)}
-                      title="Gỡ suất chiếu này"
-                      aria-label={`Gỡ phim ${mov.title}`}
-                      className="w-7 h-7 rounded-full inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditMovie(mov)}
+                        title="Sửa thông tin phim"
+                        aria-label={`Sửa phim ${mov.title}`}
+                        className="w-7 h-7 rounded-full inline-flex items-center justify-center bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMovie(mov.id)}
+                        title="Gỡ suất chiếu này"
+                        aria-label={`Gỡ phim ${mov.title}`}
+                        className="w-7 h-7 rounded-full inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
                   <Film className="w-5 h-5 text-[var(--tbgm-muted)]" />
                 </div>

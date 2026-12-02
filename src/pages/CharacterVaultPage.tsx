@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Filter,
   Grid2x2,
@@ -173,9 +173,16 @@ export const CharacterVaultPage: React.FC = () => {
     setPage(1);
   };
 
-  const setLayout = (layout: ViewLayout) => {
-    updateSettings((prev) => ({ ...prev, layout }));
-  };
+  const setLayout = useCallback(
+    (layout: ViewLayout) => {
+      updateSettings((prev) => ({ ...prev, layout }));
+    },
+    [updateSettings]
+  );
+
+  const handleRequestDelete = useCallback((c: Character) => {
+    setDeletingChar(c);
+  }, []);
 
   const hasActiveFilter =
     Boolean(debouncedSearch) ||
@@ -476,7 +483,7 @@ export const CharacterVaultPage: React.FC = () => {
               key={char.id}
               character={char}
               layout={settings.layout}
-              onRequestDelete={(c) => setDeletingChar(c)}
+              onRequestDelete={handleRequestDelete}
             />
           ))}
         </div>

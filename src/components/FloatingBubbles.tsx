@@ -202,13 +202,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     return () => window.removeEventListener(SWEET_MINI_STARTED_EVENT, onSweetMiniStarted);
   }, [isPlayingMusic, togglePlayMusic]);
 
+  const [musicOpen, setMusicOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
-    if (!musicSleepUntilTs || musicSleepUntilTs <= Date.now()) return;
+    if (!musicOpen || !musicSleepUntilTs || musicSleepUntilTs <= Date.now()) return;
     setNowTick(Date.now());
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
     return () => window.clearInterval(id);
-  }, [musicSleepUntilTs]);
+  }, [musicOpen, musicSleepUntilTs]);
 
   const isMusicSleepingUntil6am = musicSleepUntilTs > nowTick;
   const sleepRemainingLabel = useMemo(() => {
@@ -246,10 +247,10 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   const [cinemaTab, setCinemaTab] = useState<'all' | 'favorites'>('all');
   const [activeMovieId, setActiveMovieId] = useState<string | null>(null);
   const [showAddMiniMovie, setShowAddMiniMovie] = useState(false);
+  const [editingMiniMovieId, setEditingMiniMovieId] = useState<string | null>(null);
   const [miniMovieTitle, setMiniMovieTitle] = useState('');
   const [miniMovieYt, setMiniMovieYt] = useState('');
   const [miniMovieDesc, setMiniMovieDesc] = useState('');
-  const [musicOpen, setMusicOpen] = useState(false);
 
   const cinemaPipWindowRef = useRef<Window | null>(null);
   const cinemaDragStartRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -559,6 +560,20 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     [updateEntertainment, rewardActivity]
   );
 
+  const handleStartEditMiniMovie = useCallback(
+    (mov: (typeof entertainment.movies)[number]) => {
+      if (!isAdmin) return;
+      setEditingMiniMovieId(mov.id);
+      setMiniMovieTitle(mov.title || '');
+      setMiniMovieYt(
+        mov.youtubeUrl || (mov.youtubeId ? `https://youtu.be/${mov.youtubeId}` : '')
+      );
+      setMiniMovieDesc(mov.description || '');
+      setShowAddMiniMovie(true);
+    },
+    [isAdmin]
+  );
+
   const handleAddMiniMovie = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
@@ -569,6 +584,38 @@ export const FloatingBubbles: React.FC = React.memo(() => {
         return;
       }
       const nowTs = Date.now();
+      const trimmedTitle = miniMovieTitle.trim();
+      const trimmedDesc =
+        miniMovieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.';
+
+      if (editingMiniMovieId) {
+        updateEntertainment((prev) => ({
+          ...prev,
+          movies: prev.movies.map((m) =>
+            m.id === editingMiniMovieId
+              ? {
+                  ...m,
+                  title: trimmedTitle,
+                  duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
+                  description: trimmedDesc,
+                  youtubeUrl: miniMovieYt.trim() || undefined,
+                  youtubeId: ytId || undefined,
+                  ticketName: `Vé ${trimmedTitle.slice(0, 18)}`,
+                  updatedAt: nowTs,
+                }
+              : m
+          ),
+        }));
+        setActiveMovieId(editingMiniMovieId);
+        setEditingMiniMovieId(null);
+        setMiniMovieTitle('');
+        setMiniMovieYt('');
+        setMiniMovieDesc('');
+        setShowAddMiniMovie(false);
+        pushToast(`Đã cập nhật phim "${trimmedTitle}"! 🎬✨`, 'sparkle');
+        return;
+      }
+
       const newId = `mov-${nowTs}`;
       updateEntertainment((prev) => {
         const nextTimestamps = { ...(prev.deletedMovieTimestamps || {}) };
@@ -580,15 +627,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
           movies: [
             {
               id: newId,
-              title: miniMovieTitle.trim(),
+              title: trimmedTitle,
               genre: 'Sự Kiện Chủ Tiệm',
               duration: ytId ? 'Video YouTube' : 'Suất chiếu đặc biệt',
-              description:
-                miniMovieDesc.trim() || 'Suất chiếu đặc biệt từ Chủ Tiệm Bánh Giấc Mơ.',
+              description: trimmedDesc,
               youtubeUrl: miniMovieYt.trim() || undefined,
               youtubeId: ytId || undefined,
               rewardCoins: 70,
-              ticketName: `Vé ${miniMovieTitle.trim().slice(0, 18)}`,
+              ticketName: `Vé ${trimmedTitle.slice(0, 18)}`,
               emoji: '🎬',
               updatedAt: nowTs,
             },
@@ -604,11 +650,19 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       pushToast(
         isCloudOwner
           ? 'Đã đăng suất chiếu mới & đồng bộ Cloud App ↔ Web! 🎬☁️'
-          : 'Đã lưu phim cục bộ! Bấm "Kết nối Cloud" ngay trong Rạp để đồng bộ App ↔ Web nhé 🎬☁️',
+          : 'Đã lưu phim mới trên máy! 🎬✨',
         'sparkle'
       );
     },
-    [miniMovieTitle, miniMovieYt, miniMovieDesc, isCloudOwner, updateEntertainment, pushToast]
+    [
+      editingMiniMovieId,
+      miniMovieTitle,
+      miniMovieYt,
+      miniMovieDesc,
+      isCloudOwner,
+      updateEntertainment,
+      pushToast,
+    ]
   );
 
   const handleDeleteMiniMovie = useCallback(
@@ -786,6 +840,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     }
   }, []);
 
+  const trackGenreMap = useMemo(() => {
+    const map = new Map<string, MusicGenre>();
+    entertainment.musicTracks.forEach((t) => {
+      map.set(t.id, resolveTrackGenre(t));
+    });
+    return map;
+  }, [entertainment.musicTracks]);
+
   const genreCounts = useMemo(() => {
     const counts: Record<MusicGenreTab, number> = {
       'Tất cả': entertainment.musicTracks.length,
@@ -797,15 +859,16 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       'Nhạc Âu Mỹ': 0,
       'Other Music': 0,
     };
+    const favSet = new Set(entertainment.favoriteTrackIds);
     entertainment.musicTracks.forEach((t) => {
-      if (entertainment.favoriteTrackIds.includes(t.id)) {
+      if (favSet.has(t.id)) {
         counts['Yêu thích'] += 1;
       }
-      const g = resolveTrackGenre(t);
+      const g = trackGenreMap.get(t.id) || 'Other Music';
       counts[g] += 1;
     });
     return counts;
-  }, [entertainment.musicTracks, entertainment.favoriteTrackIds]);
+  }, [entertainment.musicTracks, entertainment.favoriteTrackIds, trackGenreMap]);
 
   const trackCodeMap = useMemo(() => {
     const total = entertainment.musicTracks.length;
@@ -820,12 +883,13 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   const filteredTracks = useMemo(() => {
     if (genreFilter === 'Tất cả') return entertainment.musicTracks;
     if (genreFilter === 'Yêu thích') {
-      return entertainment.musicTracks.filter((t) =>
-        entertainment.favoriteTrackIds.includes(t.id)
-      );
+      const favSet = new Set(entertainment.favoriteTrackIds);
+      return entertainment.musicTracks.filter((t) => favSet.has(t.id));
     }
-    return entertainment.musicTracks.filter((t) => resolveTrackGenre(t) === genreFilter);
-  }, [entertainment.musicTracks, entertainment.favoriteTrackIds, genreFilter]);
+    return entertainment.musicTracks.filter(
+      (t) => (trackGenreMap.get(t.id) || 'Other Music') === genreFilter
+    );
+  }, [entertainment.musicTracks, entertainment.favoriteTrackIds, genreFilter, trackGenreMap]);
 
   // Permanent auto-advance helper: respects active genre tab & shuffle mode
   const autoAdvanceTrack = useCallback(() => {
@@ -1581,7 +1645,17 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   {!cinemaWindowMode && isAdmin && (
                     <button
                       type="button"
-                      onClick={() => setShowAddMiniMovie((v) => !v)}
+                      onClick={() => {
+                        if (showAddMiniMovie && editingMiniMovieId) {
+                          setEditingMiniMovieId(null);
+                          setMiniMovieTitle('');
+                          setMiniMovieYt('');
+                          setMiniMovieDesc('');
+                          return;
+                        }
+                        setEditingMiniMovieId(null);
+                        setShowAddMiniMovie((v) => !v);
+                      }}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-bold border cursor-pointer transition-opacity hover:opacity-90 ${
                         showAddMiniMovie ? 'tbgm-cinema-surface-active' : 'tbgm-cinema-surface'
                       }`}
@@ -1785,13 +1859,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               )}
 
-              {/* Admin Add Movie Form */}
+              {/* Admin Add / Edit Movie Form */}
               {!cinemaWindowMode && isAdmin && showAddMiniMovie && (
                 <form
                   onSubmit={handleAddMiniMovie}
                   className="relative z-10 tbgm-cinema-surface rounded-2xl p-3 border space-y-2"
                 >
-                  <div className="text-xs font-bold">Thêm suất chiếu / trailer YouTube</div>
+                  <div className="text-xs font-bold">
+                    {editingMiniMovieId ? 'Chỉnh sửa thông tin phim' : 'Thêm suất chiếu / trailer YouTube'}
+                  </div>
                   <input
                     type="text"
                     required
@@ -1817,7 +1893,13 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   <div className="flex items-center justify-end gap-1.5 pt-0.5">
                     <button
                       type="button"
-                      onClick={() => setShowAddMiniMovie(false)}
+                      onClick={() => {
+                        setShowAddMiniMovie(false);
+                        setEditingMiniMovieId(null);
+                        setMiniMovieTitle('');
+                        setMiniMovieYt('');
+                        setMiniMovieDesc('');
+                      }}
                       className="h-8 px-3 rounded-xl text-[11px] font-bold tbgm-cinema-surface border cursor-pointer hover:opacity-90"
                     >
                       Huỷ
@@ -1826,7 +1908,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       type="submit"
                       className="h-8 px-3.5 rounded-xl text-[11px] font-bold tbgm-cinema-surface-active border cursor-pointer hover:opacity-95"
                     >
-                      Đăng suất chiếu 🎬
+                      {editingMiniMovieId ? 'Lưu chỉnh sửa 🎬' : 'Đăng suất chiếu 🎬'}
                     </button>
                   </div>
                 </form>
@@ -1881,6 +1963,17 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                           className={`w-3.5 h-3.5 ${isActiveMovieFavorited ? 'fill-current' : ''}`}
                         />
                       </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditMiniMovie(activeMovie)}
+                          aria-label={`Sửa phim ${activeMovie.title}`}
+                          title="Sửa phim đang chọn"
+                          className="w-7 h-7 rounded-full tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {cinemaMovies.length > 1 && (
                         <>
                           <button
@@ -2271,15 +2364,26 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                                 <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
                               </button>
                               {isAdmin && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteMiniMovie(mov.id)}
-                                  aria-label={`Xoá phim ${mov.title}`}
-                                  title="Xoá suất chiếu"
-                                  className="w-7 h-7 rounded-lg tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditMiniMovie(mov)}
+                                    aria-label={`Sửa phim ${mov.title}`}
+                                    title="Sửa thông tin phim"
+                                    className="w-7 h-7 rounded-lg tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMiniMovie(mov.id)}
+                                    aria-label={`Xoá phim ${mov.title}`}
+                                    title="Xoá suất chiếu"
+                                    className="w-7 h-7 rounded-lg tbgm-cinema-surface border flex items-center justify-center cursor-pointer hover:opacity-90"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
                               )}
                             </div>
                           </div>
@@ -2339,15 +2443,17 @@ export const FloatingBubbles: React.FC = React.memo(() => {
 
         {/* BOTTOM BUBBLE DIRECTLY BELOW RẠP PHIM MINI: 🎵 MÁY NGHE NHẠC */}
         <div className="relative">
-          {/* Persistent Music Panel: stays mounted off-screen when collapsed so audio/YouTube NEVER resets */}
+          {/* Persistent YouTube Shell: keeps ONLY the iframe alive off-screen when collapsed so audio NEVER resets while UI stays zero-cost */}
           <div
             aria-hidden={!musicOpen}
             className={
               musicOpen
                 ? 'mb-2 w-[355px] max-w-[calc(100vw-1.5rem)] max-h-[78vh] overflow-y-auto rounded-3xl bakery-card music-player-bg p-4 shadow-xl border-2 border-pink-300 dark:border-pink-700/80'
-                : 'fixed -left-[9999px] bottom-0 w-[355px] h-[240px] opacity-0 pointer-events-none overflow-hidden'
+                : 'fixed -left-[9999px] bottom-0 w-[320px] h-[180px] opacity-0 pointer-events-none overflow-hidden'
             }
           >
+            {musicOpen && (
+              <>
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-pink-200/80 dark:border-pink-800/70">
                 <div className="flex items-center gap-2 min-w-0">
                   <Music className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
@@ -2724,9 +2830,9 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </form>
               )}
 
-              {/* Now Playing card */}
+              {/* Now Playing card header (only mounted when panel is open) */}
               {currentTrack ? (
-                <div className="mt-3 p-3 rounded-2xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/90 dark:border-pink-800/80 backdrop-blur-xs">
+                <div className="mt-3 p-3 rounded-t-2xl bg-white/80 dark:bg-rose-950/65 border border-b-0 border-pink-200/90 dark:border-pink-800/80">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -2756,34 +2862,55 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       />
                     </button>
                   </div>
+                </div>
+              ) : (
+                <div className="mt-3 p-4 rounded-2xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/90 dark:border-pink-800/80 text-center text-xs text-[var(--tbgm-muted)]">
+                  Chưa có bài hát nào trong Máy Nghe Nhạc.
+                  {isAdmin && ' Bấm "+ Thêm" để tải nhạc mới chia sẻ cho toàn tiệm!'}
+                </div>
+              )}
+              </>
+            )}
 
-                  {/* Single Persistent YouTube Embed — never unmounts when closing/opening panel */}
-                  {currentTrack.youtubeId && shouldRenderYoutubeFrame && (
-                    <div className="mt-2 rounded-xl overflow-hidden border border-pink-200 dark:border-pink-800 aspect-video bg-black">
-                      <iframe
-                        key={`yt-persistent-${currentTrack.id}-${currentTrack.youtubeId}`}
-                        ref={ytIframeRef}
-                        src={youtubeEmbedSrc}
-                        title={currentTrack.title}
-                        className="w-full h-full"
-                        allow="autoplay; encrypted-media"
-                        allowFullScreen
-                        onLoad={() => {
-                          registerYoutubeListener();
-                          sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
-                          if (isPlayingMusic && !sealBgmActive) {
-                            sendYoutubeCommand('unMute');
-                            sendYoutubeCommand('playVideo');
-                          } else {
-                            sendYoutubeCommand('pauseVideo');
-                          }
-                        }}
-                      />
+                  {/* Single Persistent YouTube Embed — stays in exact same sibling slot & never unmounts when closing/opening panel */}
+                  {currentTrack?.youtubeId && shouldRenderYoutubeFrame && (
+                    <div
+                      className={
+                        musicOpen
+                          ? 'px-3 pb-2 bg-white/80 dark:bg-rose-950/65 border-x border-pink-200/90 dark:border-pink-800/80'
+                          : 'w-full h-full'
+                      }
+                    >
+                      <div className="rounded-xl overflow-hidden border border-pink-200 dark:border-pink-800 aspect-video bg-black">
+                        <iframe
+                          key={`yt-persistent-${currentTrack.id}-${currentTrack.youtubeId}`}
+                          ref={ytIframeRef}
+                          src={youtubeEmbedSrc}
+                          title={currentTrack.title}
+                          className="w-full h-full"
+                          allow="autoplay; encrypted-media"
+                          allowFullScreen
+                          onLoad={() => {
+                            registerYoutubeListener();
+                            sendYoutubeCommand('setVolume', [Math.round(musicVolume * 100)]);
+                            if (isPlayingMusic && !sealBgmActive) {
+                              sendYoutubeCommand('unMute');
+                              sendYoutubeCommand('playVideo');
+                            } else {
+                              sendYoutubeCommand('pauseVideo');
+                            }
+                          }}
+                        />
+                      </div>
                     </div>
                   )}
 
+            {musicOpen && (
+              <>
                   {/* Playback controls — fully unlocked for both guests and Chủ Tiệm */}
-                  <div className="flex items-center justify-between gap-2 mt-3">
+                  {currentTrack && (
+                  <div className="p-3 pt-1 rounded-b-2xl bg-white/80 dark:bg-rose-950/65 border border-t-0 border-pink-200/90 dark:border-pink-800/80">
+                    <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -2847,11 +2974,6 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     </div>
                   </div>
                 </div>
-              ) : (
-                <div className="mt-3 p-4 rounded-2xl bg-white/80 dark:bg-rose-950/65 border border-pink-200/90 dark:border-pink-800/80 text-center text-xs text-[var(--tbgm-muted)] backdrop-blur-xs">
-                  Chưa có bài hát nào trong Máy Nghe Nhạc.
-                  {isAdmin && ' Bấm "+ Thêm" để tải nhạc mới chia sẻ cho toàn tiệm!'}
-                </div>
               )}
 
               {/* Inner Music List Window with HaruPlayer 2000 Artwork + Clearly Transparent Overlay */}
@@ -2864,7 +2986,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   }}
                   aria-hidden="true"
                 />
-                <div className="relative z-10 p-2.5 bg-white/10 backdrop-blur-[0.5px]">
+                <div className="relative z-10 p-2.5 bg-white/10">
                   {/* Genre Tab Filter Bar (Nhạc Việt · Nhạc Trung · Nhạc Hàn · Nhạc Nhật · Nhạc Âu Mỹ · Other Music) */}
                   {entertainment.musicTracks.length > 0 && (
                     <div className="space-y-1">
@@ -2886,7 +3008,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                               role="tab"
                               aria-selected={active}
                               onClick={() => setGenreFilter(tab.id)}
-                              className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors tabular-nums backdrop-blur-[1.5px] ${
+                              className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors tabular-nums ${
                                 active
                                   ? 'bg-[var(--tbgm-primary)]/85 text-white border-white/80 shadow-xs'
                                   : 'bg-white/25 hover:bg-white/40 border-white/65 tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.92)]'
@@ -2904,7 +3026,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   <div className="mt-2 max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
                     {filteredTracks.map((track) => {
                       const active = track.id === currentTrackId;
-                      const trackGenre = resolveTrackGenre(track);
+                      const trackGenre = trackGenreMap.get(track.id) || 'Other Music';
                       const trackCode = trackCodeMap.get(track.id) || '#00';
                       const isPreset =
                         track.isPreset ||
@@ -2912,7 +3034,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       return (
                         <div
                           key={track.id}
-                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors border backdrop-blur-[1.5px] ${
+                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors border ${
                             deleteMusicMode && isAdmin
                               ? 'bg-red-100/55 border-red-300/85'
                               : active
@@ -2978,13 +3100,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       );
                     })}
                     {filteredTracks.length === 0 && entertainment.musicTracks.length > 0 && (
-                      <div className="py-3 text-center text-[11px] font-bold tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.92)] bg-white/30 backdrop-blur-[1.5px] border border-white/65 rounded-xl">
+                      <div className="py-3 text-center text-[11px] font-bold tbgm-permanent-black [text-shadow:0_1px_0_rgba(255,255,255,0.92)] bg-white/30 border border-white/65 rounded-xl">
                         Chưa có bài hát nào thuộc thể loại “{genreFilter}”.
                       </div>
                     )}
                   </div>
                 </div>
               </div>
+              </>
+            )}
             </div>
 
           <button

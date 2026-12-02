@@ -142,8 +142,17 @@ const QUICK_BUFF_PRESETS = [100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000];
 const MidnightCountdownLabel: React.FC = React.memo(() => {
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setTick(Date.now()), 1000);
-    return () => window.clearInterval(id);
+    const syncIfVisible = () => {
+      if (document.visibilityState === 'visible') {
+        setTick(Date.now());
+      }
+    };
+    const id = window.setInterval(syncIfVisible, 1000);
+    document.addEventListener('visibilitychange', syncIfVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', syncIfVisible);
+    };
   }, []);
   return (
     <strong className="font-mono-num text-[var(--tbgm-text)]">
@@ -156,8 +165,17 @@ const HourlySpecialCountdownLabel: React.FC<{ lastCheckAt?: number }> = React.me
   ({ lastCheckAt }) => {
     const [tick, setTick] = useState(() => Date.now());
     useEffect(() => {
-      const id = window.setInterval(() => setTick(Date.now()), 1000);
-      return () => window.clearInterval(id);
+      const syncIfVisible = () => {
+        if (document.visibilityState === 'visible') {
+          setTick(Date.now());
+        }
+      };
+      const id = window.setInterval(syncIfVisible, 1000);
+      document.addEventListener('visibilitychange', syncIfVisible);
+      return () => {
+        window.clearInterval(id);
+        document.removeEventListener('visibilitychange', syncIfVisible);
+      };
     }, []);
     const anchor = lastCheckAt || tick;
     const remMs = Math.max(0, anchor + SPECIAL_QUEST_INTERVAL_MS - tick);

@@ -23,10 +23,16 @@ import type {
 } from '../types';
 import {
   auth,
+  clearFirestoreQuotaCooldown,
   db,
   handleFirestoreError,
+  isFirestoreQuotaExceeded,
   isVerifiedOwnerUser,
   OperationType,
+  probeFirestoreQuota,
+  recordFirestoreQuotaExceeded,
+  registerActiveFirestoreUnsubscribe,
+  waitForInitialConnectionCheck,
 } from './firebase';
 
 const SHARED_CHARACTERS_COLLECTION = 'shared_characters';
@@ -41,6 +47,91 @@ const MAX_CLIENT_TS = 9_999_999_999_999;
 
 const cloudOpQueues = new Map<string, Promise<unknown>>();
 const ensuredAdminUids = new Set<string>();
+
+let activeForceProbePromise: Promise<boolean> | null = null;
+let lastForceProbeTs = 0;
+let lastForceProbeOk = false;
+
+export function clearCloudQuotaCooldown(): void {
+  clearFirestoreQuotaCooldown();
+  lastForceProbeTs = 0;
+}
+
+function markQuotaExceededIfNeeded(raw: unknown): boolean {
+  return recordFirestoreQuotaExceeded(raw);
+}
+
+async function checkQuotaBlocked(force?: boolean): Promise<string | null> {
+  const quotaMsg =
+    'Cloud Firestore đã chạm hạn mức đọc miễn phí hôm nay (sẽ tự mở lại vào ngày mai). Dữ liệu vẫn đang lưu & đồng bộ qua máy chủ Tiệm Bánh anh nhé!';
+  if (force) {
+    const now = Date.now();
+    if (now - lastForceProbeTs < 10_000) {
+      return lastForceProbeOk ? null : quotaMsg;
+    }
+    if (!activeForceProbePromise) {
+      activeForceProbePromise = probeFirestoreQuota().finally(() => {
+        activeForceProbePromise = null;
+      });
+    }
+    const ok = await activeForceProbePromise;
+    lastForceProbeTs = Date.now();
+    lastForceProbeOk = ok;
+    return ok ? null : quotaMsg;
+  }
+  if (isFirestoreQuotaExceeded()) {
+    return quotaMsg;
+  }
+  const ok = await waitForInitialConnectionCheck();
+  if (!ok || isFirestoreQuotaExceeded()) {
+    return quotaMsg;
+  }
+  return null;
+}
+
+function createQuotaSafeSubscription(startListener: () => Unsubscribe): Unsubscribe {
+  if (isFirestoreQuotaExceeded()) {
+    return () => {};
+  }
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
+  void waitForInitialConnectionCheck().then((ok) => {
+    if (cancelled || !ok || isFirestoreQuotaExceeded()) return;
+    const rawUnsub = startListener();
+    innerUnsub = registerActiveFirestoreUnsubscribe(rawUnsub);
+  });
+  return () => {
+    cancelled = true;
+    if (innerUnsub) {
+      innerUnsub();
+      innerUnsub = null;
+    }
+  };
+}
+
+type CachedCharMeta = { clientUpdatedAt: number; deleted: boolean; isPublic: boolean; name: string };
+type CachedMovieMeta = {
+  clientUpdatedAt: number;
+  deleted: boolean;
+  deletedExplicitly: boolean;
+  title: string;
+  sig: string;
+};
+type CachedMusicMeta = { clientUpdatedAt: number; deleted: boolean; title: string; sig: string };
+type CachedOwnerMeta = { clientUpdatedAt: number };
+
+let cachedCharactersMeta: Map<string, CachedCharMeta> | null = null;
+let cachedMoviesMeta: Map<string, CachedMovieMeta> | null = null;
+let cachedMusicMeta: Map<string, CachedMusicMeta> | null = null;
+let cachedOwnerSyncMeta: Map<string, CachedOwnerMeta> | null = null;
+
+let lastPushedCharactersSig = '';
+let lastPushedMoviesSig = '';
+let lastPushedMusicSig = '';
+let lastPushedOwnerSyncSig = '';
+
+const compressedDataUrlCache = new Map<string, string>();
+const MAX_COMPRESSED_URL_CACHE = 200;
 
 function runSerializedCloudOp<T>(queueKey: string, task: () => Promise<T>): Promise<T> {
   const prev = cloudOpQueues.get(queueKey) ?? Promise.resolve();
@@ -102,6 +193,7 @@ async function ensureOwnerAdminDoc(): Promise<void> {
   if (!isVerifiedOwnerUser(user) || !user?.uid) return;
   const uid = user.uid.trim();
   if (!VALID_DOC_ID_RE.test(uid) || ensuredAdminUids.has(uid)) return;
+  if (isFirestoreQuotaExceeded()) return;
 
   const adminRef = doc(db, ADMINS_COLLECTION, uid);
   const adminPath = `${ADMINS_COLLECTION}/${uid}`;
@@ -118,6 +210,10 @@ async function ensureOwnerAdminDoc(): Promise<void> {
     });
     ensuredAdminUids.add(uid);
   } catch (error) {
+    if (markQuotaExceededIfNeeded(error)) {
+      ensuredAdminUids.add(uid);
+      return;
+    }
     try {
       const recheck = await getDoc(adminRef);
       if (recheck.exists()) {
@@ -328,7 +424,19 @@ async function compressDataUrlIfOversized(
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     return src;
   }
+  const cacheKey = `${maxChars}:${src.length}:${src.slice(0, 48)}:${src.slice(-32)}`;
+  const cached = compressedDataUrlCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
   return new Promise((resolve) => {
+    const finish = (out: string) => {
+      if (compressedDataUrlCache.size >= MAX_COMPRESSED_URL_CACHE) {
+        compressedDataUrlCache.clear();
+      }
+      compressedDataUrlCache.set(cacheKey, out);
+      resolve(out);
+    };
     const img = new Image();
     img.onload = () => {
       try {
@@ -341,7 +449,7 @@ async function compressDataUrlIfOversized(
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(src);
+          finish(src);
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
@@ -349,16 +457,16 @@ async function compressDataUrlIfOversized(
         for (const q of qualities) {
           const webp = canvas.toDataURL('image/webp', q);
           if (webp.length <= maxChars) {
-            resolve(webp);
+            finish(webp);
             return;
           }
         }
-        resolve(canvas.toDataURL('image/jpeg', 0.68));
+        finish(canvas.toDataURL('image/jpeg', 0.68));
       } catch {
-        resolve(src);
+        finish(src);
       }
     };
-    img.onerror = () => resolve(src);
+    img.onerror = () => finish(src);
     img.src = src;
   });
 }
@@ -404,51 +512,67 @@ export function subscribeCloudCharacters(
   isCloudOwner: boolean,
   onUpdate: (payload: { characters: Character[]; deletedIds: string[] }) => void
 ): Unsubscribe {
-  const colRef = collection(db, SHARED_CHARACTERS_COLLECTION);
-  const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
+  return createQuotaSafeSubscription(() => {
+    const colRef = collection(db, SHARED_CHARACTERS_COLLECTION);
+    const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const characters: Character[] = [];
-      const deletedIds: string[] = [];
-      snapshot.forEach((docSnap) => {
-        const raw = docSnap.data() as Partial<CloudCharacterDoc>;
-        const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
-        if (raw.deleted) {
-          deletedIds.push(id);
-          return;
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const characters: Character[] = [];
+        const deletedIds: string[] = [];
+        const nextMeta = isCloudOwner ? new Map<string, CachedCharMeta>() : null;
+        snapshot.forEach((docSnap) => {
+          const raw = docSnap.data() as Partial<CloudCharacterDoc>;
+          const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+          if (nextMeta) {
+            nextMeta.set(docSnap.id, {
+              clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+              deleted: Boolean(raw.deleted),
+              isPublic: Boolean(raw.isPublic),
+              name: typeof raw.name === 'string' ? raw.name : '',
+            });
+          }
+          if (raw.deleted) {
+            deletedIds.push(id);
+            return;
+          }
+          if (raw.characterData && typeof raw.characterData === 'object') {
+            const restoredData = restoreSanitizedFirestoreValue(
+              raw.characterData
+            ) as unknown as Character;
+            const restored = {
+              ...restoredData,
+              id,
+              updatedAt:
+                typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
+                  ? raw.clientUpdatedAt
+                  : Number((raw.characterData as Record<string, unknown>).updatedAt || 0),
+            };
+            characters.push(restored);
+          }
+        });
+        if (nextMeta) {
+          cachedCharactersMeta = nextMeta;
         }
-        if (raw.characterData && typeof raw.characterData === 'object') {
-          const restoredData = restoreSanitizedFirestoreValue(
-            raw.characterData
-          ) as unknown as Character;
-          const restored = {
-            ...restoredData,
-            id,
-            updatedAt:
-              typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
-                ? raw.clientUpdatedAt
-                : Number((raw.characterData as Record<string, unknown>).updatedAt || 0),
-          };
-          characters.push(restored);
+        onUpdate({ characters, deletedIds });
+      },
+      (error) => {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, SHARED_CHARACTERS_COLLECTION);
+        } catch {
+          // Logged via handleFirestoreError
         }
-      });
-      onUpdate({ characters, deletedIds });
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, SHARED_CHARACTERS_COLLECTION);
-      } catch {
-        // Logged via handleFirestoreError
       }
-    }
-  );
+    );
+  });
 }
 
 export function pushCharactersToCloud(
   characters: Character[],
-  deletedCharacterIds: string[]
+  deletedCharacterIds: string[],
+  options?: { force?: boolean }
 ): Promise<{ ok: boolean; pushedCount: number; skippedCount: number; error?: string }> {
   return runSerializedCloudOp(SHARED_CHARACTERS_COLLECTION, async () => {
     if (!isVerifiedOwnerUser(auth.currentUser)) {
@@ -460,36 +584,56 @@ export function pushCharactersToCloud(
       };
     }
 
+    const quotaErr = await checkQuotaBlocked(options?.force);
+    if (quotaErr) {
+      return { ok: false, pushedCount: 0, skippedCount: 0, error: quotaErr };
+    }
+
+    const payloadSig = `${characters
+      .map((c) => `${c.id}:${c.updatedAt || c.createdAt || 0}:${c.visibility}:${c.name}`)
+      .join('|')}#${deletedCharacterIds.join(',')}`;
+    if (!options?.force && payloadSig === lastPushedCharactersSig) {
+      return { ok: true, pushedCount: 0, skippedCount: characters.length };
+    }
+
     await ensureOwnerAdminDoc();
 
     const colRef = collection(db, SHARED_CHARACTERS_COLLECTION);
-    const existingMap = new Map<
-      string,
-      { clientUpdatedAt: number; deleted: boolean; isPublic: boolean; name: string }
-    >();
+    let existingMap = cachedCharactersMeta;
 
-    try {
-      const snap = await getDocs(colRef);
-      snap.forEach((d) => {
-        const data = d.data() as Partial<CloudCharacterDoc>;
-        existingMap.set(d.id, {
-          clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
-          deleted: Boolean(data.deleted),
-          isPublic: Boolean(data.isPublic),
-          name: typeof data.name === 'string' ? data.name : '',
-        });
-      });
-    } catch (error) {
+    if (!existingMap || options?.force) {
+      const freshMap = new Map<string, CachedCharMeta>();
       try {
-        handleFirestoreError(error, OperationType.LIST, SHARED_CHARACTERS_COLLECTION);
-      } catch (wrapped) {
-        return {
-          ok: false,
-          pushedCount: 0,
-          skippedCount: 0,
-          error: wrapped instanceof Error ? wrapped.message : String(error),
-        };
+        const snap = await getDocs(colRef);
+        snap.forEach((d) => {
+          const data = d.data() as Partial<CloudCharacterDoc>;
+          freshMap.set(d.id, {
+            clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
+            deleted: Boolean(data.deleted),
+            isPublic: Boolean(data.isPublic),
+            name: typeof data.name === 'string' ? data.name : '',
+          });
+        });
+        cachedCharactersMeta = freshMap;
+        existingMap = freshMap;
+      } catch (error) {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, SHARED_CHARACTERS_COLLECTION);
+        } catch (wrapped) {
+          return {
+            ok: false,
+            pushedCount: 0,
+            skippedCount: 0,
+            error: wrapped instanceof Error ? wrapped.message : String(error),
+          };
+        }
       }
+    }
+
+    if (!existingMap) {
+      existingMap = new Map();
+      cachedCharactersMeta = existingMap;
     }
 
     let pushedCount = 0;
@@ -542,47 +686,63 @@ export function pushCharactersToCloud(
             characterData,
           },
         });
+        existingMap.set(id, { clientUpdatedAt, deleted: false, isPublic, name });
         pushedCount += 1;
       } catch (wrapped) {
+        markQuotaExceededIfNeeded(wrapped);
         if (!firstError) {
           firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+        }
+        if (isFirestoreQuotaExceeded()) break;
+      }
+    }
+
+    if (!isFirestoreQuotaExceeded()) {
+      for (const rawDelId of deletedCharacterIds) {
+        const delId = String(rawDelId || '').trim();
+        if (!delId || !VALID_DOC_ID_RE.test(delId) || activeIdSet.has(delId)) continue;
+        const prev = existingMap.get(delId);
+        if (prev?.deleted) continue;
+
+        const nowMs = clampClientTimestamp(Date.now());
+        const safeName = truncateCodePoints(prev?.name || '', 280);
+        try {
+          await safeUpsertCloudDoc({
+            collectionName: SHARED_CHARACTERS_COLLECTION,
+            docId: delId,
+            knownExists: Boolean(prev),
+            createData: {
+              id: delId,
+              isPublic: false,
+              deleted: true,
+              name: safeName,
+              clientUpdatedAt: nowMs,
+              characterData: {},
+            },
+            updateData: {
+              isPublic: false,
+              deleted: true,
+              name: safeName,
+              clientUpdatedAt: nowMs,
+              characterData: {},
+            },
+          });
+          existingMap.set(delId, {
+            clientUpdatedAt: nowMs,
+            deleted: true,
+            isPublic: false,
+            name: safeName,
+          });
+          pushedCount += 1;
+        } catch (wrapped) {
+          markQuotaExceededIfNeeded(wrapped);
+          if (isFirestoreQuotaExceeded()) break;
         }
       }
     }
 
-    for (const rawDelId of deletedCharacterIds) {
-      const delId = String(rawDelId || '').trim();
-      if (!delId || !VALID_DOC_ID_RE.test(delId) || activeIdSet.has(delId)) continue;
-      const prev = existingMap.get(delId);
-      if (prev?.deleted) continue;
-
-      const nowMs = clampClientTimestamp(Date.now());
-      const safeName = truncateCodePoints(prev?.name || '', 280);
-      try {
-        await safeUpsertCloudDoc({
-          collectionName: SHARED_CHARACTERS_COLLECTION,
-          docId: delId,
-          knownExists: Boolean(prev),
-          createData: {
-            id: delId,
-            isPublic: false,
-            deleted: true,
-            name: safeName,
-            clientUpdatedAt: nowMs,
-            characterData: {},
-          },
-          updateData: {
-            isPublic: false,
-            deleted: true,
-            name: safeName,
-            clientUpdatedAt: nowMs,
-            characterData: {},
-          },
-        });
-        pushedCount += 1;
-      } catch {
-        // Continue syncing remaining tombstones (already logged via handleFirestoreError)
-      }
+    if (!firstError) {
+      lastPushedCharactersSig = payloadSig;
     }
 
     return { ok: !firstError, pushedCount, skippedCount, ...(firstError ? { error: firstError } : {}) };
@@ -630,58 +790,74 @@ export function subscribeCloudMovies(
     deletedAtById: Record<string, number>;
   }) => void
 ): Unsubscribe {
-  const colRef = collection(db, SHARED_MOVIES_COLLECTION);
-  const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
+  return createQuotaSafeSubscription(() => {
+    const colRef = collection(db, SHARED_MOVIES_COLLECTION);
+    const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const movies: CinemaMovie[] = [];
-      const deletedIds: string[] = [];
-      const explicitDeletedIds: string[] = [];
-      const deletedAtById: Record<string, number> = {};
-      snapshot.forEach((docSnap) => {
-        const raw = docSnap.data() as Partial<CloudMovieDoc>;
-        const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
-        if (raw.deleted) {
-          deletedIds.push(id);
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const movies: CinemaMovie[] = [];
+        const deletedIds: string[] = [];
+        const explicitDeletedIds: string[] = [];
+        const deletedAtById: Record<string, number> = {};
+        const nextMeta = isCloudOwner ? new Map<string, CachedMovieMeta>() : null;
+        snapshot.forEach((docSnap) => {
+          const raw = docSnap.data() as Partial<CloudMovieDoc>;
+          const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
           const mData =
             raw.movieData && typeof raw.movieData === 'object'
               ? (raw.movieData as Record<string, unknown>)
-              : {};
-          const delAtRaw = Number(mData.deletedAt || raw.clientUpdatedAt || 0);
-          if (Number.isFinite(delAtRaw) && delAtRaw > 0) {
-            deletedAtById[id] = Math.floor(delAtRaw);
-          }
-          if (mData.deletedExplicitly === true) {
-            explicitDeletedIds.push(id);
-          }
-          return;
-        }
-        if (raw.movieData && typeof raw.movieData === 'object') {
-          const dataObj = raw.movieData as unknown as CinemaMovie;
-          if (typeof dataObj.title === 'string' && dataObj.title.trim()) {
-            movies.push({
-              ...dataObj,
-              id,
-              updatedAt:
-                typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
-                  ? raw.clientUpdatedAt
-                  : dataObj.updatedAt,
+              : null;
+          if (nextMeta) {
+            nextMeta.set(docSnap.id, {
+              clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+              deleted: Boolean(raw.deleted),
+              deletedExplicitly: Boolean(mData && mData.deletedExplicitly === true),
+              title: typeof raw.title === 'string' ? raw.title : '',
+              sig: mData ? buildMovieSignature(mData as Partial<CinemaMovie>) : '',
             });
           }
+          if (raw.deleted) {
+            deletedIds.push(id);
+            const delAtRaw = Number((mData && mData.deletedAt) || raw.clientUpdatedAt || 0);
+            if (Number.isFinite(delAtRaw) && delAtRaw > 0) {
+              deletedAtById[id] = Math.floor(delAtRaw);
+            }
+            if (mData && mData.deletedExplicitly === true) {
+              explicitDeletedIds.push(id);
+            }
+            return;
+          }
+          if (mData) {
+            const dataObj = mData as unknown as CinemaMovie;
+            if (typeof dataObj.title === 'string' && dataObj.title.trim()) {
+              movies.push({
+                ...dataObj,
+                id,
+                updatedAt:
+                  typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
+                    ? raw.clientUpdatedAt
+                    : dataObj.updatedAt,
+              });
+            }
+          }
+        });
+        if (nextMeta) {
+          cachedMoviesMeta = nextMeta;
         }
-      });
-      onUpdate({ movies, deletedIds, explicitDeletedIds, deletedAtById });
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, SHARED_MOVIES_COLLECTION);
-      } catch {
-        // Logged via handleFirestoreError
+        onUpdate({ movies, deletedIds, explicitDeletedIds, deletedAtById });
+      },
+      (error) => {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, SHARED_MOVIES_COLLECTION);
+        } catch {
+          // Logged via handleFirestoreError
+        }
       }
-    }
-  );
+    );
+  });
 }
 
 export function pushMoviesToCloud(
@@ -690,6 +866,7 @@ export function pushMoviesToCloud(
   options?: {
     explicitDeleteIds?: string[];
     deletedMovieTimestamps?: Record<string, number>;
+    force?: boolean;
   }
 ): Promise<{ ok: boolean; pushedCount: number; skippedCount: number; error?: string }> {
   return runSerializedCloudOp(SHARED_MOVIES_COLLECTION, async () => {
@@ -702,41 +879,61 @@ export function pushMoviesToCloud(
       };
     }
 
+    const quotaErr = await checkQuotaBlocked(options?.force);
+    if (quotaErr) {
+      return { ok: false, pushedCount: 0, skippedCount: 0, error: quotaErr };
+    }
+
+    const payloadSig = `${movies
+      .map((m) => `${m.id}:${m.updatedAt || 0}:${buildMovieSignature(m)}`)
+      .join('||')}#${deletedMovieIds.join(',')}`;
+    if (!options?.force && !options?.explicitDeleteIds?.length && payloadSig === lastPushedMoviesSig) {
+      return { ok: true, pushedCount: 0, skippedCount: movies.length };
+    }
+
     await ensureOwnerAdminDoc();
 
     const colRef = collection(db, SHARED_MOVIES_COLLECTION);
-    const existingMap = new Map<
-      string,
-      { clientUpdatedAt: number; deleted: boolean; deletedExplicitly: boolean; title: string; sig: string }
-    >();
+    let existingMap = cachedMoviesMeta;
 
-    try {
-      const snap = await getDocs(colRef);
-      snap.forEach((d) => {
-        const data = d.data() as Partial<CloudMovieDoc>;
-        const mData =
-          data.movieData && typeof data.movieData === 'object'
-            ? (data.movieData as Record<string, unknown>)
-            : null;
-        existingMap.set(d.id, {
-          clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
-          deleted: Boolean(data.deleted),
-          deletedExplicitly: Boolean(mData && mData.deletedExplicitly === true),
-          title: typeof data.title === 'string' ? data.title : '',
-          sig: mData ? buildMovieSignature(mData as Partial<CinemaMovie>) : '',
-        });
-      });
-    } catch (error) {
+    if (!existingMap || options?.force) {
+      const freshMap = new Map<string, CachedMovieMeta>();
       try {
-        handleFirestoreError(error, OperationType.LIST, SHARED_MOVIES_COLLECTION);
-      } catch (wrapped) {
-        return {
-          ok: false,
-          pushedCount: 0,
-          skippedCount: 0,
-          error: wrapped instanceof Error ? wrapped.message : String(error),
-        };
+        const snap = await getDocs(colRef);
+        snap.forEach((d) => {
+          const data = d.data() as Partial<CloudMovieDoc>;
+          const mData =
+            data.movieData && typeof data.movieData === 'object'
+              ? (data.movieData as Record<string, unknown>)
+              : null;
+          freshMap.set(d.id, {
+            clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
+            deleted: Boolean(data.deleted),
+            deletedExplicitly: Boolean(mData && mData.deletedExplicitly === true),
+            title: typeof data.title === 'string' ? data.title : '',
+            sig: mData ? buildMovieSignature(mData as Partial<CinemaMovie>) : '',
+          });
+        });
+        cachedMoviesMeta = freshMap;
+        existingMap = freshMap;
+      } catch (error) {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, SHARED_MOVIES_COLLECTION);
+        } catch (wrapped) {
+          return {
+            ok: false,
+            pushedCount: 0,
+            skippedCount: 0,
+            error: wrapped instanceof Error ? wrapped.message : String(error),
+          };
+        }
       }
+    }
+
+    if (!existingMap) {
+      existingMap = new Map();
+      cachedMoviesMeta = existingMap;
     }
 
     let pushedCount = 0;
@@ -803,66 +1000,88 @@ export function pushMoviesToCloud(
             movieData,
           },
         });
+        existingMap.set(id, {
+          clientUpdatedAt: writeTs,
+          deleted: false,
+          deletedExplicitly: false,
+          title,
+          sig,
+        });
         pushedCount += 1;
       } catch (wrapped) {
+        markQuotaExceededIfNeeded(wrapped);
         if (!firstError) {
           firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+        }
+        if (isFirestoreQuotaExceeded()) break;
+      }
+    }
+
+    if (!isFirestoreQuotaExceeded()) {
+      for (const rawDelId of deletedMovieIds) {
+        const delId = String(rawDelId || '').trim();
+        if (!delId || !VALID_DOC_ID_RE.test(delId) || activeIdSet.has(delId)) continue;
+        const prev = existingMap.get(delId);
+        const isExplicit = explicitDeleteSet.has(delId);
+        const delTsRaw = Number(deletedTimestamps[delId] || 0);
+        const hasTimestamp = Number.isFinite(delTsRaw) && delTsRaw > 0;
+
+        if (prev?.deleted && (prev.deletedExplicitly || !isExplicit)) continue;
+
+        if (prev && !prev.deleted && !isExplicit && (!hasTimestamp || delTsRaw <= prev.clientUpdatedAt)) {
+          continue;
+        }
+        if (!prev && !isExplicit && !hasTimestamp && !/^mov-[12]$/.test(delId)) {
+          continue;
+        }
+
+        const nowMs = clampClientTimestamp(
+          hasTimestamp ? Math.max(delTsRaw, (prev?.clientUpdatedAt || 0) + 1) : Date.now()
+        );
+        const safeTitle = truncateCodePoints(prev?.title || '', 240);
+        const tombstoneData: Record<string, unknown> =
+          isExplicit || hasTimestamp ? { deletedExplicitly: true, deletedAt: nowMs } : {};
+        try {
+          await safeUpsertCloudDoc({
+            collectionName: SHARED_MOVIES_COLLECTION,
+            docId: delId,
+            knownExists: Boolean(prev),
+            createData: {
+              id: delId,
+              isPublic: false,
+              deleted: true,
+              title: safeTitle,
+              clientUpdatedAt: nowMs,
+              movieData: tombstoneData,
+            },
+            updateData: {
+              isPublic: false,
+              deleted: true,
+              title: safeTitle,
+              clientUpdatedAt: nowMs,
+              movieData: tombstoneData,
+            },
+          });
+          existingMap.set(delId, {
+            clientUpdatedAt: nowMs,
+            deleted: true,
+            deletedExplicitly: Boolean(isExplicit || hasTimestamp),
+            title: safeTitle,
+            sig: '',
+          });
+          pushedCount += 1;
+        } catch (wrapped) {
+          markQuotaExceededIfNeeded(wrapped);
+          if (!firstError) {
+            firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+          }
+          if (isFirestoreQuotaExceeded()) break;
         }
       }
     }
 
-    for (const rawDelId of deletedMovieIds) {
-      const delId = String(rawDelId || '').trim();
-      if (!delId || !VALID_DOC_ID_RE.test(delId) || activeIdSet.has(delId)) continue;
-      const prev = existingMap.get(delId);
-      const isExplicit = explicitDeleteSet.has(delId);
-      const delTsRaw = Number(deletedTimestamps[delId] || 0);
-      const hasTimestamp = Number.isFinite(delTsRaw) && delTsRaw > 0;
-
-      if (prev?.deleted && (prev.deletedExplicitly || !isExplicit)) continue;
-
-      // Never allow a stale legacy tombstone without a newer explicit timestamp to wipe an active Firestore movie
-      if (prev && !prev.deleted && !isExplicit && (!hasTimestamp || delTsRaw <= prev.clientUpdatedAt)) {
-        continue;
-      }
-      // Do not seed Firestore with stale non-preset tombstones that don't even exist on Firestore
-      if (!prev && !isExplicit && !hasTimestamp && !/^mov-[12]$/.test(delId)) {
-        continue;
-      }
-
-      const nowMs = clampClientTimestamp(
-        hasTimestamp ? Math.max(delTsRaw, (prev?.clientUpdatedAt || 0) + 1) : Date.now()
-      );
-      const safeTitle = truncateCodePoints(prev?.title || '', 240);
-      const tombstoneData: Record<string, unknown> =
-        isExplicit || hasTimestamp ? { deletedExplicitly: true, deletedAt: nowMs } : {};
-      try {
-        await safeUpsertCloudDoc({
-          collectionName: SHARED_MOVIES_COLLECTION,
-          docId: delId,
-          knownExists: Boolean(prev),
-          createData: {
-            id: delId,
-            isPublic: false,
-            deleted: true,
-            title: safeTitle,
-            clientUpdatedAt: nowMs,
-            movieData: tombstoneData,
-          },
-          updateData: {
-            isPublic: false,
-            deleted: true,
-            title: safeTitle,
-            clientUpdatedAt: nowMs,
-            movieData: tombstoneData,
-          },
-        });
-        pushedCount += 1;
-      } catch (wrapped) {
-        if (!firstError) {
-          firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
-        }
-      }
+    if (!firstError) {
+      lastPushedMoviesSig = payloadSig;
     }
 
     return { ok: !firstError, pushedCount, skippedCount, ...(firstError ? { error: firstError } : {}) };
@@ -905,49 +1124,68 @@ export function subscribeCloudMusic(
     deletedTrackIds: string[];
   }) => void
 ): Unsubscribe {
-  const colRef = collection(db, SHARED_MUSIC_COLLECTION);
-  const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
+  return createQuotaSafeSubscription(() => {
+    const colRef = collection(db, SHARED_MUSIC_COLLECTION);
+    const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const tracks: MusicTrack[] = [];
-      const deletedPresetIds: string[] = [];
-      const deletedTrackIds: string[] = [];
-      snapshot.forEach((docSnap) => {
-        const raw = docSnap.data() as Partial<CloudMusicDoc>;
-        const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
-        if (raw.deleted) {
-          if (PRESET_MUSIC_TRACK_ID_SET.has(id)) {
-            deletedPresetIds.push(id);
-          } else {
-            deletedTrackIds.push(id);
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const tracks: MusicTrack[] = [];
+        const deletedPresetIds: string[] = [];
+        const deletedTrackIds: string[] = [];
+        const nextMeta = isCloudOwner ? new Map<string, CachedMusicMeta>() : null;
+        snapshot.forEach((docSnap) => {
+          const raw = docSnap.data() as Partial<CloudMusicDoc>;
+          const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+          if (nextMeta) {
+            nextMeta.set(docSnap.id, {
+              clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+              deleted: Boolean(raw.deleted),
+              title: typeof raw.title === 'string' ? raw.title : '',
+              sig:
+                raw.trackData && typeof raw.trackData === 'object'
+                  ? buildTrackSignature(raw.trackData as Partial<MusicTrack>)
+                  : '',
+            });
           }
-          return;
-        }
-        if (raw.trackData && typeof raw.trackData === 'object') {
-          const tData = raw.trackData as unknown as MusicTrack;
-          if (typeof tData.title === 'string' && tData.title.trim()) {
-            tracks.push({ ...tData, id });
+          if (raw.deleted) {
+            if (PRESET_MUSIC_TRACK_ID_SET.has(id)) {
+              deletedPresetIds.push(id);
+            } else {
+              deletedTrackIds.push(id);
+            }
+            return;
           }
+          if (raw.trackData && typeof raw.trackData === 'object') {
+            const tData = raw.trackData as unknown as MusicTrack;
+            if (typeof tData.title === 'string' && tData.title.trim()) {
+              tracks.push({ ...tData, id });
+            }
+          }
+        });
+        if (nextMeta) {
+          cachedMusicMeta = nextMeta;
         }
-      });
-      onUpdate({ tracks, deletedPresetIds, deletedTrackIds });
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, SHARED_MUSIC_COLLECTION);
-      } catch {
-        // Logged via handleFirestoreError
+        onUpdate({ tracks, deletedPresetIds, deletedTrackIds });
+      },
+      (error) => {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, SHARED_MUSIC_COLLECTION);
+        } catch {
+          // Logged via handleFirestoreError
+        }
       }
-    }
-  );
+    );
+  });
 }
 
 export function pushMusicToCloud(
   tracks: MusicTrack[],
   deletedPresetIds: string[],
-  deletedTrackIds: string[]
+  deletedTrackIds: string[],
+  options?: { force?: boolean }
 ): Promise<{ ok: boolean; pushedCount: number; skippedCount: number; error?: string }> {
   return runSerializedCloudOp(SHARED_MUSIC_COLLECTION, async () => {
     if (!isVerifiedOwnerUser(auth.currentUser)) {
@@ -959,39 +1197,59 @@ export function pushMusicToCloud(
       };
     }
 
+    const quotaErr = await checkQuotaBlocked(options?.force);
+    if (quotaErr) {
+      return { ok: false, pushedCount: 0, skippedCount: 0, error: quotaErr };
+    }
+
+    const payloadSig = `${tracks
+      .map((t) => `${t.id}:${buildTrackSignature(t)}`)
+      .join('||')}#${deletedPresetIds.join(',')}/${deletedTrackIds.join(',')}`;
+    if (!options?.force && payloadSig === lastPushedMusicSig) {
+      return { ok: true, pushedCount: 0, skippedCount: tracks.length };
+    }
+
     await ensureOwnerAdminDoc();
 
     const colRef = collection(db, SHARED_MUSIC_COLLECTION);
-    const existingMap = new Map<
-      string,
-      { clientUpdatedAt: number; deleted: boolean; title: string; sig: string }
-    >();
+    let existingMap = cachedMusicMeta;
 
-    try {
-      const snap = await getDocs(colRef);
-      snap.forEach((d) => {
-        const data = d.data() as Partial<CloudMusicDoc>;
-        existingMap.set(d.id, {
-          clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
-          deleted: Boolean(data.deleted),
-          title: typeof data.title === 'string' ? data.title : '',
-          sig:
-            data.trackData && typeof data.trackData === 'object'
-              ? buildTrackSignature(data.trackData as Partial<MusicTrack>)
-              : '',
-        });
-      });
-    } catch (error) {
+    if (!existingMap || options?.force) {
+      const freshMap = new Map<string, CachedMusicMeta>();
       try {
-        handleFirestoreError(error, OperationType.LIST, SHARED_MUSIC_COLLECTION);
-      } catch (wrapped) {
-        return {
-          ok: false,
-          pushedCount: 0,
-          skippedCount: 0,
-          error: wrapped instanceof Error ? wrapped.message : String(error),
-        };
+        const snap = await getDocs(colRef);
+        snap.forEach((d) => {
+          const data = d.data() as Partial<CloudMusicDoc>;
+          freshMap.set(d.id, {
+            clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
+            deleted: Boolean(data.deleted),
+            title: typeof data.title === 'string' ? data.title : '',
+            sig:
+              data.trackData && typeof data.trackData === 'object'
+                ? buildTrackSignature(data.trackData as Partial<MusicTrack>)
+                : '',
+          });
+        });
+        cachedMusicMeta = freshMap;
+        existingMap = freshMap;
+      } catch (error) {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, SHARED_MUSIC_COLLECTION);
+        } catch (wrapped) {
+          return {
+            ok: false,
+            pushedCount: 0,
+            skippedCount: 0,
+            error: wrapped instanceof Error ? wrapped.message : String(error),
+          };
+        }
       }
+    }
+
+    if (!existingMap) {
+      existingMap = new Map();
+      cachedMusicMeta = existingMap;
     }
 
     let pushedCount = 0;
@@ -1051,46 +1309,57 @@ export function pushMusicToCloud(
             trackData,
           },
         });
+        existingMap.set(id, { clientUpdatedAt: writeTs, deleted: false, title, sig });
         pushedCount += 1;
       } catch (wrapped) {
+        markQuotaExceededIfNeeded(wrapped);
         if (!firstError) {
           firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+        }
+        if (isFirestoreQuotaExceeded()) break;
+      }
+    }
+
+    if (!isFirestoreQuotaExceeded()) {
+      for (const delId of allDeletedIds) {
+        if (!VALID_DOC_ID_RE.test(delId) || activeIdSet.has(delId)) continue;
+        const prev = existingMap.get(delId);
+        if (prev?.deleted) continue;
+
+        const nowMs = clampClientTimestamp(Date.now());
+        const safeTitle = truncateCodePoints(prev?.title || '', 240);
+        try {
+          await safeUpsertCloudDoc({
+            collectionName: SHARED_MUSIC_COLLECTION,
+            docId: delId,
+            knownExists: Boolean(prev),
+            createData: {
+              id: delId,
+              isPublic: false,
+              deleted: true,
+              title: safeTitle,
+              clientUpdatedAt: nowMs,
+              trackData: {},
+            },
+            updateData: {
+              isPublic: false,
+              deleted: true,
+              title: safeTitle,
+              clientUpdatedAt: nowMs,
+              trackData: {},
+            },
+          });
+          existingMap.set(delId, { clientUpdatedAt: nowMs, deleted: true, title: safeTitle, sig: '' });
+          pushedCount += 1;
+        } catch (wrapped) {
+          markQuotaExceededIfNeeded(wrapped);
+          if (isFirestoreQuotaExceeded()) break;
         }
       }
     }
 
-    for (const delId of allDeletedIds) {
-      if (!VALID_DOC_ID_RE.test(delId) || activeIdSet.has(delId)) continue;
-      const prev = existingMap.get(delId);
-      if (prev?.deleted) continue;
-
-      const nowMs = clampClientTimestamp(Date.now());
-      const safeTitle = truncateCodePoints(prev?.title || '', 240);
-      try {
-        await safeUpsertCloudDoc({
-          collectionName: SHARED_MUSIC_COLLECTION,
-          docId: delId,
-          knownExists: Boolean(prev),
-          createData: {
-            id: delId,
-            isPublic: false,
-            deleted: true,
-            title: safeTitle,
-            clientUpdatedAt: nowMs,
-            trackData: {},
-          },
-          updateData: {
-            isPublic: false,
-            deleted: true,
-            title: safeTitle,
-            clientUpdatedAt: nowMs,
-            trackData: {},
-          },
-        });
-        pushedCount += 1;
-      } catch {
-        // Continue remaining tombstones (already logged via handleFirestoreError)
-      }
+    if (!firstError) {
+      lastPushedMusicSig = payloadSig;
     }
 
     return { ok: !firstError, pushedCount, skippedCount, ...(firstError ? { error: firstError } : {}) };
@@ -1183,75 +1452,87 @@ export function subscribeOwnerCloudSync(
   if (!isCloudOwner) {
     return () => {};
   }
-  const colRef = collection(db, OWNER_CLOUD_SYNC_COLLECTION);
-  const q = query(colRef, where('ownerOnly', '==', true));
+  return createQuotaSafeSubscription(() => {
+    const colRef = collection(db, OWNER_CLOUD_SYNC_COLLECTION);
+    const q = query(colRef, where('ownerOnly', '==', true));
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      if (snapshot.empty) return;
-      const update: OwnerCloudSyncUpdate = { clientUpdatedAt: 0 };
-      let hasAnyDoc = false;
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const nextMeta = new Map<string, CachedOwnerMeta>();
+        snapshot.forEach((d) => {
+          const raw = d.data() as Partial<OwnerCloudSyncFirestoreDoc>;
+          nextMeta.set(d.id, {
+            clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+          });
+        });
+        cachedOwnerSyncMeta = nextMeta;
 
-      snapshot.forEach((docSnap) => {
-        const raw = docSnap.data() as Partial<OwnerCloudSyncFirestoreDoc>;
-        const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
-        const ts = typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0;
-        if (ts > update.clientUpdatedAt) {
-          update.clientUpdatedAt = ts;
+        if (snapshot.empty) return;
+        const update: OwnerCloudSyncUpdate = { clientUpdatedAt: 0 };
+        let hasAnyDoc = false;
+
+        snapshot.forEach((docSnap) => {
+          const raw = docSnap.data() as Partial<OwnerCloudSyncFirestoreDoc>;
+          const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+          const ts = typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0;
+          if (ts > update.clientUpdatedAt) {
+            update.clientUpdatedAt = ts;
+          }
+          const payloadRaw =
+            raw.payloadData && typeof raw.payloadData === 'object' ? raw.payloadData : null;
+          if (!payloadRaw) return;
+          const payload = restoreSanitizedFirestoreValue(payloadRaw) as Record<string, unknown>;
+          hasAnyDoc = true;
+
+          if (id === OWNER_DOC_ENTERTAINMENT) {
+            if (payload.data && typeof payload.data === 'object') {
+              update.entertainment = payload.data as Partial<EntertainmentState>;
+            }
+          } else if (id === OWNER_DOC_PROFILE) {
+            if (payload.profile && typeof payload.profile === 'object') {
+              update.profile = payload.profile as Partial<AppSettings['profile']>;
+            }
+            if (payload.themeSettings && typeof payload.themeSettings === 'object') {
+              update.themeSettings = payload.themeSettings as Partial<AppSettings>;
+            }
+            if (payload.deviceUserAccounts && typeof payload.deviceUserAccounts === 'object') {
+              update.deviceUserAccounts = payload.deviceUserAccounts as DeviceUserAccountStore;
+            }
+          } else if (id === OWNER_DOC_LOCAL_MODULES) {
+            if (payload.modules && typeof payload.modules === 'object') {
+              update.localModules = payload.modules as Record<string, string>;
+            }
+          } else if (id === OWNER_DOC_PROMPTS) {
+            if (Array.isArray(payload.prompts)) {
+              update.prompts = payload.prompts as PromptItem[];
+            }
+            if (Array.isArray(payload.deletedPromptIds)) {
+              update.deletedPromptIds = payload.deletedPromptIds as string[];
+            }
+            if (Array.isArray(payload.customCharacterImages)) {
+              update.customCharacterImages = payload.customCharacterImages as CustomCharImage[];
+            }
+            if (Array.isArray(payload.deletedCustomImageIds)) {
+              update.deletedCustomImageIds = payload.deletedCustomImageIds as string[];
+            }
+          }
+        });
+
+        if (hasAnyDoc) {
+          onUpdate(update);
         }
-        const payloadRaw =
-          raw.payloadData && typeof raw.payloadData === 'object' ? raw.payloadData : null;
-        if (!payloadRaw) return;
-        const payload = restoreSanitizedFirestoreValue(payloadRaw) as Record<string, unknown>;
-        hasAnyDoc = true;
-
-        if (id === OWNER_DOC_ENTERTAINMENT) {
-          if (payload.data && typeof payload.data === 'object') {
-            update.entertainment = payload.data as Partial<EntertainmentState>;
-          }
-        } else if (id === OWNER_DOC_PROFILE) {
-          if (payload.profile && typeof payload.profile === 'object') {
-            update.profile = payload.profile as Partial<AppSettings['profile']>;
-          }
-          if (payload.themeSettings && typeof payload.themeSettings === 'object') {
-            update.themeSettings = payload.themeSettings as Partial<AppSettings>;
-          }
-          if (payload.deviceUserAccounts && typeof payload.deviceUserAccounts === 'object') {
-            update.deviceUserAccounts = payload.deviceUserAccounts as DeviceUserAccountStore;
-          }
-        } else if (id === OWNER_DOC_LOCAL_MODULES) {
-          if (payload.modules && typeof payload.modules === 'object') {
-            update.localModules = payload.modules as Record<string, string>;
-          }
-        } else if (id === OWNER_DOC_PROMPTS) {
-          if (Array.isArray(payload.prompts)) {
-            update.prompts = payload.prompts as PromptItem[];
-          }
-          if (Array.isArray(payload.deletedPromptIds)) {
-            update.deletedPromptIds = payload.deletedPromptIds as string[];
-          }
-          if (Array.isArray(payload.customCharacterImages)) {
-            update.customCharacterImages = payload.customCharacterImages as CustomCharImage[];
-          }
-          if (Array.isArray(payload.deletedCustomImageIds)) {
-            update.deletedCustomImageIds = payload.deletedCustomImageIds as string[];
-          }
+      },
+      (error) => {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, OWNER_CLOUD_SYNC_COLLECTION);
+        } catch {
+          // Logged via handleFirestoreError
         }
-      });
-
-      if (hasAnyDoc) {
-        onUpdate(update);
       }
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, OWNER_CLOUD_SYNC_COLLECTION);
-      } catch {
-        // Logged via handleFirestoreError
-      }
-    }
-  );
+    );
+  });
 }
 
 export function pushOwnerCloudSync(params: {
@@ -1261,34 +1542,57 @@ export function pushOwnerCloudSync(params: {
   themeSettings: Partial<AppSettings>;
   deviceUserAccounts: DeviceUserAccountStore;
   localModules: Record<string, string>;
+  force?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
   return runSerializedCloudOp(OWNER_CLOUD_SYNC_COLLECTION, async () => {
     if (!isVerifiedOwnerUser(auth.currentUser)) {
       return { ok: false, error: 'Chưa kết nối Google Chủ Tiệm.' };
     }
 
+    const quotaErr = await checkQuotaBlocked(params.force);
+    if (quotaErr) {
+      return { ok: false, error: quotaErr };
+    }
+
+    const ent = params.entertainment;
+    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${ent.exp}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
+    if (!params.force && ownerSig === lastPushedOwnerSyncSig) {
+      return { ok: true };
+    }
+
     await ensureOwnerAdminDoc();
 
     const colRef = collection(db, OWNER_CLOUD_SYNC_COLLECTION);
-    const existingMap = new Map<string, { clientUpdatedAt: number }>();
+    let existingMap = cachedOwnerSyncMeta;
 
-    try {
-      const snap = await getDocs(query(colRef, where('ownerOnly', '==', true)));
-      snap.forEach((d) => {
-        const data = d.data() as Partial<OwnerCloudSyncFirestoreDoc>;
-        existingMap.set(d.id, {
-          clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
-        });
-      });
-    } catch (error) {
+    if (!existingMap || params.force) {
+      const freshMap = new Map<string, CachedOwnerMeta>();
       try {
-        handleFirestoreError(error, OperationType.LIST, OWNER_CLOUD_SYNC_COLLECTION);
-      } catch (wrapped) {
-        return {
-          ok: false,
-          error: wrapped instanceof Error ? wrapped.message : String(error),
-        };
+        const snap = await getDocs(query(colRef, where('ownerOnly', '==', true)));
+        snap.forEach((d) => {
+          const data = d.data() as Partial<OwnerCloudSyncFirestoreDoc>;
+          freshMap.set(d.id, {
+            clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
+          });
+        });
+        cachedOwnerSyncMeta = freshMap;
+        existingMap = freshMap;
+      } catch (error) {
+        markQuotaExceededIfNeeded(error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, OWNER_CLOUD_SYNC_COLLECTION);
+        } catch (wrapped) {
+          return {
+            ok: false,
+            error: wrapped instanceof Error ? wrapped.message : String(error),
+          };
+        }
       }
+    }
+
+    if (!existingMap) {
+      existingMap = new Map();
+      cachedOwnerSyncMeta = existingMap;
     }
 
     const clientTs = clampClientTimestamp(params.clientUpdatedAt || Date.now());
@@ -1393,11 +1697,18 @@ export function pushOwnerCloudSync(params: {
             payloadData: entry.payloadData,
           },
         });
+        existingMap.set(entry.docId, { clientUpdatedAt: clientTs });
       } catch (wrapped) {
+        markQuotaExceededIfNeeded(wrapped);
         if (!firstError) {
           firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
         }
+        if (isFirestoreQuotaExceeded()) break;
       }
+    }
+
+    if (!firstError) {
+      lastPushedOwnerSyncSig = ownerSig;
     }
 
     return firstError ? { ok: false, error: firstError } : { ok: true };

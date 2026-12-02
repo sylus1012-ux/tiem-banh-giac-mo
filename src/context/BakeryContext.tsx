@@ -2,11 +2,13 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
+  isFirestoreQuotaExceeded,
   isVerifiedOwnerUser,
   signInOwnerWithGoogle,
   signOutCloudSync,
 } from '../services/firebase';
 import {
+  clearCloudQuotaCooldown,
   formatCloudSyncError,
   pushCharactersToCloud,
   pushMoviesToCloud,
@@ -168,6 +170,8 @@ import {
 import { ToastMessage, useToastActions } from './ToastContext';
 import { resolveKuromiSafeAvatar } from '../components/KuromiFaceLogo';
 import { CurrencyVisualContext, type CurrencyVisualContextValue } from './CurrencyVisualContext';
+import { publishCharacterReleaseNotice } from '../services/announcementsStore';
+import { triggerOpenUpdateNotice } from '../utils/pwaUpdate';
 
 export type { ToastMessage };
 
@@ -686,6 +690,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [adminModalOpen, setAdminModalOpen] = useState(false);
 
   // Cloud Firestore real-time sync state (bridges App ais-pre <-> Web ais-dev)
+  const [cloudAuthReady, setCloudAuthReady] = useState(false);
   const [isCloudOwner, setIsCloudOwner] = useState<boolean>(() =>
     isVerifiedOwnerUser(auth.currentUser)
   );
@@ -1978,9 +1983,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         refreshSharedMusicTracks(),
         refreshPermanentProgress(),
       ]);
-      if (!isAdminRef.current && !isCloudOwnerRef.current) {
-        pushToast('Đã đồng bộ dữ liệu cửa tiệm mới nhất từ máy chủ! ✨', 'sparkle');
-        return true;
+      if (!isAdminRef.current) {
+        return false;
       }
       const catalogPushed = isAdminRef.current
         ? await publishCatalogNowRef.current({ retryOnFail: true })
@@ -1988,17 +1992,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       let cloudSyncOk = false;
       const cloudErrors: string[] = [];
       if (isCloudOwnerRef.current) {
+        clearCloudQuotaCooldown();
         const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
-          pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current),
+          pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current, { force: true }),
           pushMoviesToCloud(
             entertainmentRef.current.movies || [],
             entertainmentRef.current.deletedMovieIds || [],
-            { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps }
+            { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps, force: true }
           ),
           pushMusicToCloud(
             entertainmentRef.current.musicTracks || [],
             entertainmentRef.current.deletedPresetTrackIds || [],
-            entertainmentRef.current.deletedTrackIds || []
+            entertainmentRef.current.deletedTrackIds || [],
+            { force: true }
           ),
           pushOwnerCloudSync({
             clientUpdatedAt: Math.max(
@@ -2010,6 +2016,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
             deviceUserAccounts: userAccountStoreRef.current,
             localModules: readLocalModulesSnapshot(),
+            force: true,
           }),
         ]);
         cloudSyncOk = Boolean(charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok);
@@ -2018,7 +2025,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             cloudErrors.push(formatCloudSyncError(r.error));
           }
         }
-        if (cloudSyncOk) {
+        if (cloudSyncOk || isFirestoreQuotaExceeded()) {
           setLastCloudSyncError(null);
         } else if (cloudErrors.length > 0) {
           setLastCloudSyncError(cloudErrors[0]);
@@ -2036,13 +2043,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         pushToast('Đã đồng bộ dữ liệu & phát hiện bản cập nhật mới — đang tải lại app ngay! ✨', 'sparkle');
         return true;
       }
-      if (isCloudOwnerRef.current && cloudErrors.length > 0) {
+      if (isCloudOwnerRef.current && cloudErrors.length > 0 && !(catalogPushed || pulled || pushed)) {
         pushToast(cloudErrors[0], 'error');
         return false;
       }
       if (ok) {
         setLastOwnerSyncAt(Date.now());
-        if (isCloudOwnerRef.current) {
+        if (isCloudOwnerRef.current && cloudErrors.length > 0) {
+          pushToast(
+            'Đã lưu & đồng bộ qua máy chủ Tiệm Bánh! (Cloud Firestore hôm nay đã chạm hạn mức đọc miễn phí, mai sẽ tự mở lại) ✨',
+            'sparkle'
+          );
+        } else if (isCloudOwnerRef.current) {
           pushToast(
             'Đã đồng bộ Cloud App ↔ Web thành công — mọi nhân vật, phim, nhạc & chỉnh sửa mới đều đã khớp! ☁️💜',
             'sparkle'
@@ -2070,6 +2082,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   ]);
 
   const connectCloudSync = useCallback(async (): Promise<boolean> => {
+    if (!isAdminRef.current) return false;
     setCloudSyncBusy(true);
     setLastCloudSyncError(null);
     try {
@@ -2085,17 +2098,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsCloudOwner(true);
       isCloudOwnerRef.current = true;
       setCloudSyncEmail(user.email || null);
+      clearCloudQuotaCooldown();
       const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
-        pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current),
+        pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current, { force: true }),
         pushMoviesToCloud(
           entertainmentRef.current.movies || [],
           entertainmentRef.current.deletedMovieIds || [],
-          { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps }
+          { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps, force: true }
         ),
         pushMusicToCloud(
           entertainmentRef.current.musicTracks || [],
           entertainmentRef.current.deletedPresetTrackIds || [],
-          entertainmentRef.current.deletedTrackIds || []
+          entertainmentRef.current.deletedTrackIds || [],
+          { force: true }
         ),
         pushOwnerCloudSync({
           clientUpdatedAt: Math.max(
@@ -2107,6 +2122,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
           deviceUserAccounts: userAccountStoreRef.current,
           localModules: readLocalModulesSnapshot(),
+          force: true,
         }),
       ]);
       if (charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok) {
@@ -2177,21 +2193,29 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Track Firebase Auth state across reloads so Cloud Sync stays active automatically
   useEffect(() => {
+    const fallbackTimer = window.setTimeout(() => {
+      setCloudAuthReady(true);
+    }, 1500);
     const unsub = onAuthStateChanged(auth, (user) => {
+      window.clearTimeout(fallbackTimer);
       const verifiedOwner = isVerifiedOwnerUser(user);
       setIsCloudOwner(verifiedOwner);
       isCloudOwnerRef.current = verifiedOwner;
       setCloudSyncEmail(verifiedOwner ? user?.email || null : null);
+      setCloudAuthReady(true);
       if (verifiedOwner) {
         setLastCloudSyncError(null);
       }
     });
-    return () => unsub();
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsub();
+    };
   }, []);
 
   // Real-time Cloud Firestore listener: pulls any character uploaded from App or Web immediately
   useEffect(() => {
-    if (!dbHydrated) return;
+    if (!dbHydrated || !cloudAuthReady) return;
     const unsub = subscribeCloudCharacters(isCloudOwner, ({ characters: cloudChars, deletedIds: cloudDeletedIds }) => {
       if (cloudChars.length === 0 && cloudDeletedIds.length === 0) return;
 
@@ -2241,63 +2265,66 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     return () => unsub();
-  }, [dbHydrated, isCloudOwner]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner]);
 
-  // Self-healing Cloud push: when Owner is signed in to Cloud Sync & local DB is ready, upload characters, movies, music & owner state
+  // Self-healing Cloud push: deferred slightly so onSnapshot populates metadata caches first (0 getDocs scans)
   useEffect(() => {
-    if (!dbHydrated || !isCloudOwner) return;
-    const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
-    if (charactersRef.current.length > 0 || deletedCharacterIdsRef.current.length > 0) {
-      tasks.push(pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current));
-    }
-    const ent = entertainmentRef.current;
-    prevMoviesSigRef.current = `${(ent.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${(ent.deletedMovieIds || []).join('|')}`;
-    if ((ent.movies || []).length > 0 || (ent.deletedMovieIds || []).length > 0) {
+    if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
+    const timer = window.setTimeout(() => {
+      const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
+      if (charactersRef.current.length > 0 || deletedCharacterIdsRef.current.length > 0) {
+        tasks.push(pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current));
+      }
+      const ent = entertainmentRef.current;
+      prevMoviesSigRef.current = `${(ent.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${(ent.deletedMovieIds || []).join('|')}`;
+      if ((ent.movies || []).length > 0 || (ent.deletedMovieIds || []).length > 0) {
+        tasks.push(
+          pushMoviesToCloud(ent.movies || [], ent.deletedMovieIds || [], {
+            deletedMovieTimestamps: ent.deletedMovieTimestamps,
+          })
+        );
+      }
+      if (
+        (ent.musicTracks || []).length > 0 ||
+        (ent.deletedPresetTrackIds || []).length > 0 ||
+        (ent.deletedTrackIds || []).length > 0
+      ) {
+        tasks.push(
+          pushMusicToCloud(
+            ent.musicTracks || [],
+            ent.deletedPresetTrackIds || [],
+            ent.deletedTrackIds || []
+          )
+        );
+      }
       tasks.push(
-        pushMoviesToCloud(ent.movies || [], ent.deletedMovieIds || [], {
-          deletedMovieTimestamps: ent.deletedMovieTimestamps,
+        pushOwnerCloudSync({
+          clientUpdatedAt: Math.max(
+            ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+            1
+          ),
+          entertainment: ent,
+          profile: settingsRef.current.profile,
+          themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+          deviceUserAccounts: userAccountStoreRef.current,
+          localModules: readLocalModulesSnapshot(),
         })
       );
-    }
-    if (
-      (ent.musicTracks || []).length > 0 ||
-      (ent.deletedPresetTrackIds || []).length > 0 ||
-      (ent.deletedTrackIds || []).length > 0
-    ) {
-      tasks.push(
-        pushMusicToCloud(
-          ent.musicTracks || [],
-          ent.deletedPresetTrackIds || [],
-          ent.deletedTrackIds || []
-        )
-      );
-    }
-    tasks.push(
-      pushOwnerCloudSync({
-        clientUpdatedAt: Math.max(
-          ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
-          1
-        ),
-        entertainment: ent,
-        profile: settingsRef.current.profile,
-        themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
-        deviceUserAccounts: userAccountStoreRef.current,
-        localModules: readLocalModulesSnapshot(),
-      })
-    );
-    void Promise.all(tasks).then((results) => {
-      const failed = results.find((r) => !r.ok && r.error);
-      if (failed?.error) {
-        setLastCloudSyncError(formatCloudSyncError(failed.error));
-      } else {
-        setLastCloudSyncError(null);
-      }
-    });
-  }, [dbHydrated, isCloudOwner]);
+      void Promise.all(tasks).then((results) => {
+        const failed = results.find((r) => !r.ok && r.error);
+        if (failed?.error && !isFirestoreQuotaExceeded()) {
+          setLastCloudSyncError(formatCloudSyncError(failed.error));
+        } else {
+          setLastCloudSyncError((prev) => (prev === null ? prev : null));
+        }
+      });
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner]);
 
   // Real-time Cloud Firestore listener for Cinema Movies (App <-> Web)
   useEffect(() => {
-    if (!dbHydrated) return;
+    if (!dbHydrated || !cloudAuthReady) return;
     const unsub = subscribeCloudMovies(
       isCloudOwner,
       ({ movies: cloudMovies, deletedIds: cloudDeletedIds, explicitDeletedIds, deletedAtById }) => {
@@ -2378,7 +2405,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     );
     return () => unsub();
-  }, [dbHydrated, isCloudOwner, pushOwnerFullSync]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, pushOwnerFullSync]);
 
   // Immediate reactive Cloud push whenever Owner adds or deletes a movie locally
   useEffect(() => {
@@ -2394,7 +2421,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       void pushMoviesToCloud(entertainment.movies || [], entertainment.deletedMovieIds || [], {
         deletedMovieTimestamps: entertainment.deletedMovieTimestamps,
       }).then((res) => {
-        if (!res.ok && res.error) {
+        if (!res.ok && res.error && !isFirestoreQuotaExceeded()) {
           const msg = formatCloudSyncError(res.error);
           setLastCloudSyncError(msg);
           pushToast(msg, 'error');
@@ -2409,7 +2436,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Real-time Cloud Firestore listener for Music Tracks (App <-> Web)
   useEffect(() => {
-    if (!dbHydrated) return;
+    if (!dbHydrated || !cloudAuthReady) return;
     const unsub = subscribeCloudMusic(
       isCloudOwner,
       ({ tracks: cloudTracks, deletedPresetIds: cloudDelPresets, deletedTrackIds: cloudDelTracks }) => {
@@ -2500,11 +2527,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     );
     return () => unsub();
-  }, [dbHydrated, isCloudOwner, pickRandomTrackId, syncMissingMusicToServer]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, pickRandomTrackId, syncMissingMusicToServer]);
 
   // Real-time Cloud Firestore listener for Owner progression, profile, theme/seal & local modules
   useEffect(() => {
-    if (!dbHydrated || !isCloudOwner) return;
+    if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
     const unsub = subscribeOwnerCloudSync(isCloudOwner, (remote) => {
       const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
       const remoteTs = typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
@@ -3088,7 +3115,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     scheduleMidnight();
 
-    const intervalId = window.setInterval(checkAndResetDailyQuests, 15000);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkAndResetDailyQuests();
+      }
+    }, 15000);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkAndResetDailyQuests();
@@ -3827,7 +3858,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       // 2) Check recurring daily schedule (offHour:offMinute -> 06:00 AM)
       const quiet = isMusicQuietHours(now, musicOffTime.hour, musicOffTime.minute, 6, 0);
-      setIsMusicQuietWindow(quiet);
+      setIsMusicQuietWindow((prev) => (prev === quiet ? prev : quiet));
       const nextPeriod: 'quiet' | 'open' = quiet ? 'quiet' : 'open';
       const prevPeriod = lastSchedulePeriodRef.current;
 
@@ -3870,7 +3901,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     evaluateMusicSchedule();
-    const intervalId = window.setInterval(evaluateMusicSchedule, 10_000);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        evaluateMusicSchedule();
+      }
+    }, 10_000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         evaluateMusicSchedule();
@@ -4181,6 +4216,24 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           `Nhân vật "${char.name || 'Mới'}" đã được thêm vào Tiệm Bánh Giấc Mơ! (+${starReward.totalCount} Star ⭐) ♡`,
           'fresh-baked'
         );
+        void publishCharacterReleaseNotice({
+          characterId: savedChar.id,
+          characterName: savedChar.name || 'Nhân vật mới',
+          characterTitle: savedChar.roleTitle || savedChar.slogan || '',
+          characterAvatar: savedChar.avatar || '🧁',
+          tags: Array.isArray(savedChar.tags) ? savedChar.tags : [],
+          badge: 'Char Mới Ra Lò',
+          message:
+            (savedChar.slogan && savedChar.slogan.trim()) ||
+            (savedChar.description && savedChar.description.trim()) ||
+            `Nhân vật mới "${savedChar.name || 'Mới'}" vừa được Chủ Tiệm đăng tải lên cả Web và App!`,
+          adminToken: adminTokenRef.current,
+        }).then(() => {
+          triggerOpenUpdateNotice({
+            mode: 'history',
+            initialTab: 'char-updates',
+          });
+        });
       } else {
         pushToast(
           `Đã cất nhân vật vào Tiệm Bánh Giấc Mơ! (+${starReward.totalCount} Star ⭐) ♡`,
@@ -5000,9 +5053,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const cleanNextInventory = (updatedRaw.inventory || []).filter(
           (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
         );
-        const prevInvSig = JSON.stringify(prevCleanInventory.map((i) => [i.id, i.quantity]));
-        const nextInvSig = JSON.stringify(cleanNextInventory.map((i) => [i.id, i.quantity]));
-        const inventoryChanged = prevInvSig !== nextInvSig;
+        const inventoryChanged =
+          prevCleanInventory.length !== cleanNextInventory.length ||
+          prevCleanInventory.some(
+            (item, idx) =>
+              item.id !== cleanNextInventory[idx].id ||
+              item.quantity !== cleanNextInventory[idx].quantity
+          );
         const nextInventoryUpdatedAt = inventoryChanged
           ? Math.max(Date.now(), (prev.inventoryUpdatedAt || 0) + 1)
           : Math.max(prev.inventoryUpdatedAt || 0, updatedRaw.inventoryUpdatedAt || 0);

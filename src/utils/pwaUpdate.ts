@@ -15,8 +15,11 @@ export interface PwaUpdateStatus {
   pendingTargetVersion: string | null;
 }
 
+export type UpdateNoticeTab = 'char-updates' | 'owner-updates' | 'system-history';
+
 export interface UpdateNoticeDetail {
   mode: 'update-available' | 'just-updated' | 'history';
+  initialTab?: UpdateNoticeTab;
   targetVersion?: string;
   releaseVersion?: string;
   releases?: AppReleaseNote[];
@@ -340,6 +343,13 @@ export function initPwaLiveSync(): void {
       if (document.visibilityState === 'hidden' || isUserActivelyTyping()) return;
       void checkServerVersionChange(false).then(({ changed, targetVersion }) => {
         if (changed) {
+          if (
+            status.latestReleaseVersion &&
+            status.latestReleaseVersion !== CURRENT_RELEASE_VERSION &&
+            !isUserActivelyTyping()
+          ) {
+            safeReloadOnce(false, targetVersion || status.latestReleaseVersion);
+          }
           if (targetVersion && notifiedTargetVersionInSession === targetVersion) {
             return;
           }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookHeart,
   Cloud,
@@ -74,8 +74,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     return () => window.removeEventListener(SWEET_GARDEN_EVENT, computeUnread);
   }, [activeUserAccount?.id, activeUserAccount?.displayName, settings.profile?.displayName, isAdmin]);
 
-  const favCount = characters.filter((c) => c.favorite).length;
-  const newDailyQuestCount = entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length;
+  const favCount = useMemo(
+    () => characters.filter((c) => c.favorite).length,
+    [characters]
+  );
+  const newDailyQuestCount = useMemo(
+    () => entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [entertainment.dailyQuests]
+  );
 
   const bakeryNav: Array<{
     id: AppRoute;
@@ -291,7 +297,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
             <BookHeart className="w-3.5 h-3.5" />
             <span>{isAdmin ? 'Chế độ Chủ Tiệm (Đang mở)' : 'Tiệm Bánh Giấc Mơ · TBGM'}</span>
           </div>
-          {(isAdmin || isCloudOwner) && (
+          {isAdmin && (
             <div className="mt-2.5 space-y-1.5">
               <button
                 type="button"
@@ -331,6 +337,36 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
             </div>
           )}
           <PWAInstallButton />
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                triggerOpenUpdateNotice({
+                  mode: 'history',
+                  releaseVersion: CURRENT_RELEASE_VERSION,
+                  initialTab: 'char-updates',
+                });
+              }}
+              className="h-8 px-2 rounded-xl text-[11px] font-bold border border-rose-200/80 bg-rose-50/90 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            >
+              <span>🧁 TB Char mới</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                triggerOpenUpdateNotice({
+                  mode: 'history',
+                  releaseVersion: CURRENT_RELEASE_VERSION,
+                  initialTab: 'owner-updates',
+                });
+              }}
+              className="h-8 px-2 rounded-xl text-[11px] font-bold border border-amber-200/80 bg-amber-50/90 hover:bg-amber-100 text-amber-800 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            >
+              <span>{isAdmin ? '✍️ Viết TB Web/App' : '📢 TB Web/App'}</span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -338,9 +374,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
               triggerOpenUpdateNotice({
                 mode: 'history',
                 releaseVersion: CURRENT_RELEASE_VERSION,
+                initialTab: 'system-history',
               });
             }}
-            className="mt-2 w-full h-8 px-3 rounded-xl text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 hover:bg-white text-[var(--tbgm-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="mt-1.5 w-full h-8 px-3 rounded-xl text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 hover:bg-white text-[var(--tbgm-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <span>📜 Nhật ký cập nhật</span>
             <span className="font-mono font-extrabold text-[var(--tbgm-primary)]">
@@ -363,12 +400,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/45"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
           <aside className="relative w-72 max-w-[85vw] h-full menu-bg-surface border-r border-[var(--tbgm-border)] shadow-xl flex flex-col">
-            <div className="flex items-center justify-between px-4 h-14 border-b border-[var(--tbgm-border)] bg-white/40 dark:bg-black/25 backdrop-blur-[2px]">
+            <div className="flex items-center justify-between px-4 h-14 border-b border-[var(--tbgm-border)] bg-white/40 dark:bg-black/25">
               <span className="font-display font-bold text-sm text-[var(--tbgm-text)]">
                 Tiệm Bánh Giấc Mơ
               </span>

@@ -1,11 +1,60 @@
 {
-  "currentVersion": "v4.31.3",
+  "currentVersion": "v4.31.9",
   "releases": [
+    {
+      "version": "v4.31.9",
+      "date": "02/12/2026",
+      "title": "Thêm Tab Thông Báo Đăng Tải Char Mới & Tab Riêng Viết Thông Báo Chỉnh Sửa Web & App",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Thêm tab riêng '🧁 Char Mới': Tự động bật và đẩy thông báo lên cả Web và App trên máy ngay khi anh đăng tải nhân vật mới, đồng thời cho phép anh chọn bất kỳ nhân vật nào để viết/sửa/xóa lời nhắn thông báo ra mắt kèm nút bấm vào trò chuyện ngay.",
+        "Thêm tab riêng '✍️ Viết TB Web & App': Cho phép anh tự tay soạn tiêu đề, nhãn phiên bản và các gạch đầu dòng thông báo chỉnh sửa Web & App, phát đồng bộ tức thì lên cả trình duyệt Web lẫn App cài trong máy.",
+        "Thêm 2 nút mở nhanh '🧁 TB Char mới' và '✍️ Viết TB Web/App' ngay trong thanh Menu Sidebar để truy cập 1 chạm."
+      ]
+    },
+    {
+      "version": "v4.31.8",
+      "date": "02/12/2026",
+      "title": "Khóa Riêng Mục Đồng Bộ Cloud Web ↔ App Chỉ Mình Chủ Tiệm Thấy & Bổ Sung 37 Khung Avatar HD",
+      "highlights": [
+        "Khóa ẩn hoàn toàn mọi nút và khu vực Đồng Bộ Cloud Web ↔ App trên thanh Header, Menu Sidebar, Cổng đăng nhập Chủ Tiệm, Cài Đặt Sao Lưu và Rạp Phim — chỉ duy nhất một mình anh (khi đã mở khóa Chủ Tiệm) mới nhìn thấy và sử dụng được.",
+        "Thêm mới trọn bộ 37 khung avatar vào tab Khung Đặc Biệt trong Shop Khung Avatar: bộ Pastel Thiên Thần/Tai Thỏ/Tai Mèo/Jirai, bộ 12 Cung Hoàng Đạo Trăng Sao, bộ 4 khung Tân Xuân Chibi và bộ khung Sự Kiện Sắc Màu.",
+        "Tách nền trong suốt 100% cả viền ngoài lẫn lòng tròn bên trong, xoá sạch watermark và nâng cấp độ nét chuẩn HD 512×512 sắc nét."
+      ]
+    },
+    {
+      "version": "v4.31.6",
+      "date": "02/12/2026",
+      "title": "Đồng Bộ Giao Diện Nút Ngọn Lửa 00:00 Trong Mục Sáng Tối Trên Cả App Trong Máy & Web",
+      "highlights": [
+        "Ép làm mới toàn bộ bộ nhớ đệm module trên App cài trong máy (Samsung Browser / WebAPK) để nút Ngọn Lửa 00:00 nằm gọn hoàn toàn bên trong bảng Sáng / Tối đồng bộ 100% với bản Web.",
+        "Rút ngắn dòng thông báo khi bật chế độ 00:00 thành nhãn nhỏ gọn `00:00 · Đêm` ở góc trên và mở khóa bảng màu độ sáng & màu nền web vô hạn 16,7 triệu màu.",
+        "Khóa ngắt mạch bảo vệ hạn mức Cloud Firestore trong bộ nhớ trình duyệt và giữ nút Đồng Bộ luôn xanh mượt không báo đỏ."
+      ]
+    },
+    {
+      "version": "v4.31.5",
+      "date": "02/12/2026",
+      "title": "Xếp Ngọn Lửa 00:00 Vào Mục Sáng Tối, Màu Độ Sáng Vô Hạn & Tối Ưu Siêu Mượt",
+      "highlights": [
+        "Gom gọn chế độ Ngọn Lửa 00:00 vào ngay trong bảng Sáng / Tối, đồng thời rút ngắn dòng thông báo khi bật thành nhãn nhỏ gọn `00:00 · Đêm` không che lấp bất kỳ tính năng nào.",
+        "Nâng cấp thanh Màu Độ Sáng & Màu Nền Web thành bảng màu vô hạn 16,7 triệu màu tùy chỉnh tự do từ 0% đến 100%.",
+        "Tối ưu bộ nhớ đệm đồng bộ Cloud Firestore, thu gọn DOM ẩn của Máy Nghe Nhạc (vẫn phát YouTube liên tục), giảm tải hiệu ứng chạm và bộ đếm nền giúp App & Web chạy siêu mượt vĩnh viễn."
+      ]
+    },
+    {
+      "version": "v4.31.4",
+      "date": "02/12/2026",
+      "title": "Thêm Nút Sửa Phim Đã Đăng Trong Rạp Phim Mini & Rạp Chiếu Phim",
+      "highlights": [
+        "Thêm nút Sửa phim (biểu tượng cây bút) ngay trên khung phim đang chiếu và từng dòng danh sách trong Rạp Phim Mini để anh sửa tên phim, link YouTube hoặc mô tả chỉ với 1 chạm.",
+        "Thêm nút Sửa thông tin phim trực tiếp trên từng thẻ phim trong Rạp Chiếu Phim thuộc Góc Giải Trí, giúp chỉnh sửa nhanh gọn cả trên App và Web mà không cần xoá đi đăng lại."
+      ]
+    },
     {
       "version": "v4.31.3",
       "date": "02/12/2026",
       "title": "Nút Đồng Bộ Cloud Trực Tiếp Trên App & Sửa Hiển Thị Lỗi Cloud Sync",
-      "badge": "Mới nhất",
       "highlights": [
         "Thêm nút Đồng Bộ Cloud App ↔ Web ngay trên thanh Header đầu trang, trong Menu Sidebar và trong cổng Chủ Tiệm để anh bấm 1 chạm là kết nối/đồng bộ trên cả App lẫn Web.",
         "Sửa lỗi che giấu thông báo lỗi Cloud Firestore khi bấm Đồng Bộ Ngay và hiển thị rõ ràng nguyên nhân/mã lỗi đăng nhập Google hoặc quyền Cloud ngay trên màn hình.",
