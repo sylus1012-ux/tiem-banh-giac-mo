@@ -150,9 +150,15 @@ export const AnimeWalkingCatLuna: React.FC = () => {
       {modalOpen && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
           <div className="bakery-card max-w-2xl w-full max-h-[85vh] rounded-3xl p-6 sm:p-8 flex flex-col gap-5 border-2 border-indigo-400 dark:border-indigo-600 bg-white dark:bg-slate-900 shadow-2xl relative overflow-hidden">
-            {/* Soft decorative background glow */}
-            <div className="absolute -top-20 -right-20 w-52 h-52 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-20 -left-20 w-52 h-52 rounded-full bg-purple-500/20 blur-3xl pointer-events-none" />
+            {/* Soft decorative background glow (zero-blur GPU gradient) */}
+            <div
+              className="absolute -top-20 -right-20 w-52 h-52 rounded-full pointer-events-none"
+              style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.22) 0%, transparent 70%)' }}
+            />
+            <div
+              className="absolute -bottom-20 -left-20 w-52 h-52 rounded-full pointer-events-none"
+              style={{ background: 'radial-gradient(circle, rgba(168,85,247,0.22) 0%, transparent 70%)' }}
+            />
 
             <div className="flex items-start justify-between gap-4 relative z-10 border-b border-[var(--tbgm-border)] pb-4">
               <div className="flex items-center gap-3.5">

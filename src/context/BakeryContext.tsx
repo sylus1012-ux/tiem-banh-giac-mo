@@ -10,6 +10,9 @@ import {
 import {
   clearCloudQuotaCooldown,
   formatCloudSyncError,
+  type OwnerCloudSyncUpdate,
+  pullCloudCharactersOnce,
+  pullOwnerCloudSyncOnce,
   pushCharactersToCloud,
   pushMoviesToCloud,
   pushMusicToCloud,
@@ -54,6 +57,7 @@ import {
   DEFAULT_TAGS,
   DEFAULT_TEMPLATES,
   DEFAULT_WORLDS,
+  PERMANENTLY_REMOVED_TAG_NAMES,
 } from '../data/presets';
 import {
   createDefaultEntertainmentState,
@@ -708,6 +712,56 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
   const [lastCloudSyncError, setLastCloudSyncError] = useState<string | null>(null);
+  const [cloudListenerGen, setCloudListenerGen] = useState(0);
+
+  const reconcileTagsWithCharacters = useCallback(
+    (
+      chars: Character[],
+      currentTags: TagItem[],
+      currentDeletedTags: string[]
+    ): { tags: TagItem[]; deletedTagNames: string[]; changed: boolean } => {
+      const hardBlocked = new Set(PERMANENTLY_REMOVED_TAG_NAMES.map((n) => n.toLowerCase()));
+      const existingNames = new Set(currentTags.map((t) => t.name.trim().toLowerCase()));
+      const additions: TagItem[] = [];
+      const revivedKeys = new Set<string>();
+      const baseNow = Date.now();
+      let idx = 0;
+
+      for (const ch of chars) {
+        const genreClean = typeof ch.genre === 'string' ? ch.genre.trim() : '';
+        const genreKey = genreClean.toLowerCase();
+        const candidates = [
+          ...(genreClean ? [genreClean] : []),
+          ...(Array.isArray(ch.tags) ? ch.tags : []),
+        ];
+        for (const rawName of candidates) {
+          if (typeof rawName !== 'string') continue;
+          const cleanName = rawName.trim();
+          if (!cleanName) continue;
+          const key = cleanName.toLowerCase();
+          if (hardBlocked.has(key) || existingNames.has(key)) continue;
+          existingNames.add(key);
+          revivedKeys.add(key);
+          additions.push({
+            id: `tag-sync-${baseNow}-${idx++}-${Math.random().toString(36).slice(2, 6)}`,
+            name: cleanName,
+            color: '#ffe0ec',
+            icon: '',
+            isGenre: Boolean(genreKey && genreKey === key),
+          });
+        }
+      }
+
+      if (additions.length === 0) {
+        return { tags: currentTags, deletedTagNames: currentDeletedTags, changed: false };
+      }
+
+      const nextDeletedTags = currentDeletedTags.filter((n) => !revivedKeys.has(n.toLowerCase()));
+      const nextTags = mergeAndDedupeTags([...currentTags, ...additions], nextDeletedTags);
+      return { tags: nextTags, deletedTagNames: nextDeletedTags, changed: true };
+    },
+    []
+  );
 
   // Passwordless Device User Account (auto-saved strictly in IndexedDB on this device)
   const [userAccountStore, setUserAccountStore] = useState<DeviceUserAccountStore>({
@@ -1456,27 +1510,65 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               .filter(Boolean)
           : []
       );
+      const localActiveTagNames = new Set(
+        tagsRef.current.map((t) => t.name.trim().toLowerCase()).filter(Boolean)
+      );
+      const localTagsVaultTs = readTagsVault()?.updatedAt || 0;
+      const localTagsNewerThanRemote = localTagsVaultTs > remoteUpdatedAt;
+      const incomingDeletedList = Array.isArray(data.deletedTagNames)
+        ? data.deletedTagNames.map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+        : [];
       const nextDeletedTags = Array.from(
         new Set([
           ...deletedTagNamesRef.current.filter((n) => !incomingActiveTagNames.has(n)),
-          ...(Array.isArray(data.deletedTagNames)
-            ? data.deletedTagNames.map((n) => String(n).trim().toLowerCase()).filter(Boolean)
-            : []),
+          ...(localTagsNewerThanRemote
+            ? incomingDeletedList.filter((n) => !localActiveTagNames.has(n))
+            : incomingDeletedList),
         ])
       );
-      if (Array.isArray(data.deletedTagNames) || incomingActiveTagNames.size > 0) {
-        deletedTagNamesRef.current = nextDeletedTags;
-        setDeletedTagNames(nextDeletedTags);
-        void dbService.saveDeletedTagNames(nextDeletedTags);
-      }
-      if (Array.isArray(data.tags) && data.tags.length > 0) {
-        const merged = mergeAndDedupeTags(
-          [...tagsRef.current, ...data.tags],
-          nextDeletedTags
+      const mergedTagBase =
+        Array.isArray(data.tags) && data.tags.length > 0
+          ? mergeAndDedupeTags([...tagsRef.current, ...data.tags], nextDeletedTags)
+          : tagsRef.current;
+      const reconciledRemoteTags = reconcileTagsWithCharacters(
+        charactersRef.current,
+        mergedTagBase,
+        nextDeletedTags
+      );
+      const prevTagsSig = `${tagsRef.current.map((t) => t.name.toLowerCase()).sort().join('|')}#${deletedTagNamesRef.current.sort().join('|')}`;
+      const nextTagsSig = `${reconciledRemoteTags.tags.map((t) => t.name.toLowerCase()).sort().join('|')}#${reconciledRemoteTags.deletedTagNames.sort().join('|')}`;
+      if (prevTagsSig !== nextTagsSig) {
+        deletedTagNamesRef.current = reconciledRemoteTags.deletedTagNames;
+        setDeletedTagNames(reconciledRemoteTags.deletedTagNames);
+        void dbService.saveDeletedTagNames(reconciledRemoteTags.deletedTagNames);
+        tagsRef.current = reconciledRemoteTags.tags;
+        setTags(reconciledRemoteTags.tags);
+        void dbService.saveTags(reconciledRemoteTags.tags);
+        writeTagsVault(
+          reconciledRemoteTags.tags,
+          reconciledRemoteTags.deletedTagNames,
+          Math.max(remoteUpdatedAt, localTagsVaultTs) || Date.now()
         );
-        tagsRef.current = merged;
-        setTags(merged);
-        void dbService.saveTags(merged);
+      }
+
+      if (isAdminSession && dbHydratedRef.current) {
+        const srvTagSet = new Set(
+          Array.isArray(localData?.tags)
+            ? localData!.tags
+                .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+                .filter(Boolean)
+            : []
+        );
+        const localTagsAhead = reconciledRemoteTags.tags.some(
+          (t) => !srvTagSet.has(t.name.trim().toLowerCase())
+        );
+        if (localTagsAhead) {
+          void publishCatalogNowRef.current({
+            tags: reconciledRemoteTags.tags,
+            deletedTagNames: reconciledRemoteTags.deletedTagNames,
+            retryOnFail: true,
+          });
+        }
       }
 
       // Losslessly merge Prompts & Custom Character Images from server catalog into hydrated EntertainmentState
@@ -1966,7 +2058,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
         1
       );
+      const existingTagsVault = readTagsVault();
+      if (
+        !existingTagsVault ||
+        existingTagsVault.tags.length !== tagsRef.current.length ||
+        existingTagsVault.deletedTagNames.length !== deletedTagNamesRef.current.length
+      ) {
+        writeTagsVault(
+          tagsRef.current,
+          deletedTagNamesRef.current,
+          existingTagsVault?.updatedAt || clientTs
+        );
+      }
       const localModules = readLocalModulesSnapshot();
+      const tagsUpdatedAt = readTagsVault()?.updatedAt || clientTs;
       let serverOk = false;
       let cloudOk = false;
 
@@ -1981,6 +2086,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
             deviceUserAccounts: userAccountStoreRef.current,
             localModules,
+            tags: tagsRef.current,
+            deletedTagNames: deletedTagNamesRef.current,
+            tagsUpdatedAt,
+            collections: collectionsRef.current,
+            deletedCollectionIds: deletedCollectionIdsRef.current,
           });
           cloudOk = cloudRes.ok;
           if (cloudOk) {
@@ -2147,6 +2257,290 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [getAdminRequestHeaders, pushOwnerFullSync]);
 
+  const applyIncomingCloudCharacters = useCallback(
+    (payload: { characters: Character[]; deletedIds: string[] }) => {
+      const { characters: cloudChars, deletedIds: cloudDeletedIds } = payload;
+      if (cloudChars.length === 0 && cloudDeletedIds.length === 0) return;
+
+      const localBefore = charactersRef.current;
+      const localById = new Map(localBefore.map((c) => [c.id, c]));
+      const mergedDeleted = Array.from(
+        new Set([...deletedCharacterIdsRef.current, ...cloudDeletedIds])
+      );
+      const deletedSet = new Set(mergedDeleted);
+
+      // Preserve local version history when merging cloud records
+      const enrichedCloudChars = cloudChars.map((cc) => {
+        const existingLocal = localById.get(cc.id);
+        if (existingLocal && Array.isArray(existingLocal.versions) && existingLocal.versions.length > 0) {
+          return { ...cc, versions: existingLocal.versions };
+        }
+        return cc;
+      });
+
+      const merged = mergeCharacterLists([localBefore, enrichedCloudChars], mergedDeleted);
+      const changedChars = merged.filter((m) => {
+        const prev = localById.get(m.id);
+        return !prev || Number(m.updatedAt || 0) > Number(prev.updatedAt || 0);
+      });
+      const removedIds = localBefore
+        .filter((c) => deletedSet.has(c.id))
+        .map((c) => c.id);
+
+      const reconciled = reconcileTagsWithCharacters(
+        merged,
+        tagsRef.current,
+        deletedTagNamesRef.current
+      );
+
+      if (changedChars.length > 0 || removedIds.length > 0) {
+        deletedCharacterIdsRef.current = mergedDeleted;
+        setDeletedCharacterIds(mergedDeleted);
+        void dbService.saveDeletedCharacterIds(mergedDeleted);
+
+        charactersRef.current = merged;
+        setCharacters(merged);
+        void dbService.saveCharacters(merged);
+      }
+
+      if (reconciled.changed) {
+        deletedTagNamesRef.current = reconciled.deletedTagNames;
+        setDeletedTagNames(reconciled.deletedTagNames);
+        void dbService.saveDeletedTagNames(reconciled.deletedTagNames);
+
+        tagsRef.current = reconciled.tags;
+        setTags(reconciled.tags);
+        void dbService.saveTags(reconciled.tags);
+        writeTagsVault(reconciled.tags, reconciled.deletedTagNames);
+      }
+
+      if (
+        (changedChars.length > 0 || removedIds.length > 0 || reconciled.changed) &&
+        isAdminRef.current
+      ) {
+        void publishCatalogNowRef.current({
+          characters: merged,
+          deletedCharacterIds: mergedDeleted,
+          tags: reconciled.tags,
+          deletedTagNames: reconciled.deletedTagNames,
+          retryOnFail: false,
+        });
+      }
+    },
+    [reconcileTagsWithCharacters]
+  );
+
+  const applyIncomingOwnerCloudSync = useCallback(
+    (remote: OwnerCloudSyncUpdate) => {
+      const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
+      const remoteTs = typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
+      const preferRemote = remoteTs > localTs;
+
+      if (remote.entertainment) {
+        const prevEnt = entertainmentRef.current;
+        let mergedEnt = mergeOwnerEntertainment(prevEnt, remote.entertainment, preferRemote);
+        if (Array.isArray(remote.prompts) || Array.isArray(remote.deletedPromptIds)) {
+          const incomingPromptIds = new Set((remote.prompts || []).map((p) => p.id));
+          const mergedDeletedPrompts = sanitizeIdList(
+            [
+              ...(mergedEnt.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
+              ...(remote.deletedPromptIds || []),
+            ],
+            1000
+          );
+          const mergedPrompts = mergePromptLists(
+            [mergedEnt.prompts, remote.prompts],
+            mergedDeletedPrompts
+          );
+          mergedEnt = {
+            ...mergedEnt,
+            prompts: mergedPrompts,
+            deletedPromptIds: mergedDeletedPrompts,
+          };
+          writePromptsVault(mergedPrompts, mergedDeletedPrompts);
+        }
+        if (
+          Array.isArray(remote.customCharacterImages) ||
+          Array.isArray(remote.deletedCustomImageIds)
+        ) {
+          const incomingImgIds = new Set((remote.customCharacterImages || []).map((i) => i.id));
+          const mergedDeletedImgs = sanitizeIdList(
+            [
+              ...(mergedEnt.deletedCustomImageIds || []).filter((id) => !incomingImgIds.has(id)),
+              ...(remote.deletedCustomImageIds || []),
+            ],
+            1000
+          );
+          const mergedImages = mergeCustomCharImages(
+            [mergedEnt.customCharacterImages, remote.customCharacterImages],
+            mergedDeletedImgs
+          );
+          mergedEnt = {
+            ...mergedEnt,
+            customCharacterImages: mergedImages,
+            deletedCustomImageIds: mergedDeletedImgs,
+          };
+        }
+
+        const prevSig = JSON.stringify(stripCatalogFieldsForOwnerSync(prevEnt));
+        const nextSig = JSON.stringify(stripCatalogFieldsForOwnerSync(mergedEnt));
+        if (prevSig !== nextSig) {
+          skipNextOwnerPushRef.current = true;
+          skipNextCloudOwnerSyncPushRef.current = true;
+          entertainmentRef.current = mergedEnt;
+          setEntertainment(mergedEnt);
+          writePermanentProgressVault(mergedEnt);
+          void dbService.saveEntertainment(mergedEnt);
+          broadcastSyncSignal('entertainment');
+        }
+      }
+
+      if (remote.profile || remote.themeSettings) {
+        const prevSettings = settingsRef.current;
+        const mergedSettings = mergeOwnerSettings(
+          prevSettings,
+          {
+            profile: remote.profile,
+            themeSettings: remote.themeSettings,
+          },
+          preferRemote
+        );
+        if (JSON.stringify(mergedSettings) !== JSON.stringify(prevSettings)) {
+          skipNextOwnerPushRef.current = true;
+          skipNextCloudOwnerSyncPushRef.current = true;
+          settingsRef.current = mergedSettings;
+          setSettings(mergedSettings);
+          void dbService.saveSettings(mergedSettings);
+          broadcastSyncSignal('settings');
+        }
+      }
+
+      if (remote.deviceUserAccounts) {
+        const prevAcc = userAccountStoreRef.current;
+        const mergedAcc = mergeDeviceAccountStores(
+          prevAcc,
+          remote.deviceUserAccounts,
+          preferRemote
+        );
+        if (JSON.stringify(mergedAcc) !== JSON.stringify(prevAcc)) {
+          skipNextOwnerPushRef.current = true;
+          skipNextCloudOwnerSyncPushRef.current = true;
+          userAccountStoreRef.current = mergedAcc;
+          setUserAccountStore(mergedAcc);
+          void dbService.saveDeviceUserAccounts(mergedAcc);
+          broadcastSyncSignal('accounts');
+        }
+      }
+
+      if (remote.localModules && Object.keys(remote.localModules).length > 0) {
+        const changedKeys = applyMergedLocalModules(remote.localModules, preferRemote);
+        if (changedKeys.length > 0) {
+          broadcastSyncSignal('local-module');
+        }
+      }
+
+      let catalogTagsOrColsChanged = false;
+      if (Array.isArray(remote.tags) || Array.isArray(remote.deletedTagNames)) {
+        const localVaultTs = readTagsVault()?.updatedAt || 0;
+        const remoteTagsTs = typeof remote.tagsUpdatedAt === 'number' ? remote.tagsUpdatedAt : remoteTs;
+        const remoteTags = Array.isArray(remote.tags) ? remote.tags : [];
+        const localTags = tagsRef.current;
+        const remoteWins =
+          remoteTagsTs !== localVaultTs
+            ? remoteTagsTs > localVaultTs
+            : remoteTags.length >= localTags.length;
+
+        const primaryTags = remoteWins ? remoteTags : localTags;
+        const secondaryTags = remoteWins ? localTags : remoteTags;
+        const primaryDeleted = remoteWins
+          ? (remote.deletedTagNames || []).map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+          : deletedTagNamesRef.current;
+        const secondaryDeleted = remoteWins
+          ? deletedTagNamesRef.current
+          : (remote.deletedTagNames || []).map((n) => String(n).trim().toLowerCase()).filter(Boolean);
+
+        const primaryActiveNames = new Set(
+          primaryTags.map((t) => t.name.trim().toLowerCase()).filter(Boolean)
+        );
+        const mergedDeletedTags = Array.from(
+          new Set([
+            ...primaryDeleted,
+            ...secondaryDeleted.filter((n) => !primaryActiveNames.has(n)),
+          ])
+        );
+        const mergedTagsBase = mergeAndDedupeTags(
+          [...primaryTags, ...secondaryTags],
+          mergedDeletedTags
+        );
+        const reconciled = reconcileTagsWithCharacters(
+          charactersRef.current,
+          mergedTagsBase,
+          mergedDeletedTags
+        );
+        const prevTagSig = `${tagsRef.current.map((t) => t.name.toLowerCase()).sort().join('|')}#${deletedTagNamesRef.current.sort().join('|')}`;
+        const nextTagSig = `${reconciled.tags.map((t) => t.name.toLowerCase()).sort().join('|')}#${reconciled.deletedTagNames.sort().join('|')}`;
+        if (prevTagSig !== nextTagSig) {
+          catalogTagsOrColsChanged = true;
+          deletedTagNamesRef.current = reconciled.deletedTagNames;
+          setDeletedTagNames(reconciled.deletedTagNames);
+          void dbService.saveDeletedTagNames(reconciled.deletedTagNames);
+
+          tagsRef.current = reconciled.tags;
+          setTags(reconciled.tags);
+          void dbService.saveTags(reconciled.tags);
+          writeTagsVault(
+            reconciled.tags,
+            reconciled.deletedTagNames,
+            Math.max(localVaultTs, remoteTagsTs) || Date.now()
+          );
+        }
+      }
+
+      if (Array.isArray(remote.collections) || Array.isArray(remote.deletedCollectionIds)) {
+        const mergedDelCols = sanitizeDeletedCollectionIds([
+          ...deletedCollectionIdsRef.current,
+          ...(remote.deletedCollectionIds || []),
+        ]);
+        const byId = new Map<string, CollectionItem>();
+        for (const col of [...collectionsRef.current, ...(remote.collections || [])]) {
+          if (!col || !col.id) continue;
+          byId.set(col.id, col);
+        }
+        const mergedCols = filterDeletedCollections(Array.from(byId.values()), mergedDelCols);
+        if (
+          JSON.stringify(mergedCols) !== JSON.stringify(collectionsRef.current) ||
+          mergedDelCols.length !== deletedCollectionIdsRef.current.length
+        ) {
+          catalogTagsOrColsChanged = true;
+          deletedCollectionIdsRef.current = mergedDelCols;
+          setDeletedCollectionIds(mergedDelCols);
+          void dbService.saveDeletedCollectionIds(mergedDelCols);
+          collectionsRef.current = mergedCols;
+          setCollections(mergedCols);
+          void dbService.saveCollections(mergedCols);
+        }
+      }
+
+      if (catalogTagsOrColsChanged && isAdminRef.current) {
+        void publishCatalogNowRef.current({
+          tags: tagsRef.current,
+          deletedTagNames: deletedTagNamesRef.current,
+          collections: collectionsRef.current,
+          deletedCollectionIds: deletedCollectionIdsRef.current,
+          retryOnFail: false,
+        });
+      }
+
+      const reconciledTs = Math.max(localTs, remoteTs);
+      if (reconciledTs > 0) {
+        ownerDataUpdatedAtRef.current = reconciledTs;
+        setOwnerSyncTimestampExact(reconciledTs);
+      }
+      setLastOwnerSyncAt(Date.now());
+    },
+    [reconcileTagsWithCharacters]
+  );
+
   const syncOwnerNow = useCallback(async (): Promise<boolean> => {
     setIsSyncingOwner(true);
     try {
@@ -2163,13 +2557,35 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         return false;
       }
-      const catalogPushed = isAdminRef.current
-        ? await publishCatalogNowRef.current({ retryOnFail: true })
-        : false;
+
       let cloudSyncOk = false;
       const cloudErrors: string[] = [];
       if (isCloudOwnerRef.current) {
+        const wasQuotaBlocked = isFirestoreQuotaExceeded();
         clearCloudQuotaCooldown();
+        // 1) PULL latest Cloud characters & owner tags/collections FIRST so Web/App merge cleanly before pushing back
+        const [pulledCharsRes, pulledOwnerRes] = await Promise.all([
+          pullCloudCharactersOnce(true, { force: true }),
+          pullOwnerCloudSyncOnce(true, { force: true }),
+        ]);
+        if (pulledCharsRes.ok) {
+          applyIncomingCloudCharacters({
+            characters: pulledCharsRes.characters,
+            deletedIds: pulledCharsRes.deletedIds,
+          });
+        }
+        if (pulledOwnerRes.ok && pulledOwnerRes.update) {
+          applyIncomingOwnerCloudSync(pulledOwnerRes.update);
+        }
+        if (wasQuotaBlocked && (pulledCharsRes.ok || pulledOwnerRes.ok)) {
+          setCloudListenerGen((g) => g + 1);
+        }
+
+        // Ensure tags vault mirrors live state before building localModules snapshot
+        const existingVaultTs = readTagsVault()?.updatedAt || Date.now();
+        writeTagsVault(tagsRef.current, deletedTagNamesRef.current, existingVaultTs);
+
+        // 2) PUSH unified characters, movies, music, tags & owner state to Cloud Firestore
         const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
           pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current, { force: true }),
           pushMoviesToCloud(
@@ -2193,11 +2609,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
             deviceUserAccounts: userAccountStoreRef.current,
             localModules: readLocalModulesSnapshot(),
+            tags: tagsRef.current,
+            deletedTagNames: deletedTagNamesRef.current,
+            tagsUpdatedAt: existingVaultTs,
+            collections: collectionsRef.current,
+            deletedCollectionIds: deletedCollectionIdsRef.current,
             force: true,
           }),
         ]);
         cloudSyncOk = Boolean(charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok);
-        for (const r of [moviesRes, charsRes, musicRes, ownerRes]) {
+        for (const r of [pulledCharsRes, pulledOwnerRes, moviesRes, charsRes, musicRes, ownerRes]) {
           if (!r.ok && r.error) {
             cloudErrors.push(formatCloudSyncError(r.error));
           }
@@ -2208,6 +2629,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setLastCloudSyncError(cloudErrors[0]);
         }
       }
+
+      // 3) Persist the newly merged catalog (all chars + all tags + collections) to THIS origin's Express server too
+      const catalogPushed = isAdminRef.current
+        ? await publishCatalogNowRef.current({
+            characters: charactersRef.current,
+            deletedCharacterIds: deletedCharacterIdsRef.current,
+            tags: tagsRef.current,
+            deletedTagNames: deletedTagNamesRef.current,
+            collections: collectionsRef.current,
+            deletedCollectionIds: deletedCollectionIdsRef.current,
+            retryOnFail: true,
+          })
+        : false;
       const pulled = isAdminRef.current ? await pullOwnerFullSync() : false;
       if (isCloudOwnerRef.current) {
         skipNextCloudOwnerSyncPushRef.current = true;
@@ -2226,19 +2660,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (ok) {
         setLastOwnerSyncAt(Date.now());
+        const syncedSummary = `${charactersRef.current.length} nhân vật · ${tagsRef.current.length} thể loại/tag`;
         if (isCloudOwnerRef.current && cloudErrors.length > 0) {
           pushToast(
-            'Đã lưu & đồng bộ qua máy chủ Tiệm Bánh! (Cloud Firestore hôm nay đã chạm hạn mức đọc miễn phí, mai sẽ tự mở lại) ✨',
+            `Đã lưu & đồng bộ qua máy chủ Tiệm Bánh (${syncedSummary})! (Cloud Firestore hôm nay đã chạm hạn mức đọc miễn phí, mai sẽ tự mở lại) ✨`,
             'sparkle'
           );
         } else if (isCloudOwnerRef.current) {
           pushToast(
-            'Đã đồng bộ Cloud App ↔ Web thành công — mọi nhân vật, phim, nhạc & chỉnh sửa mới đều đã khớp! ☁️💜',
+            `Đã đồng bộ Cloud App ↔ Web thành công (${syncedSummary}) — mọi dữ liệu đã khớp! ☁️💜`,
             'sparkle'
           );
         } else {
           pushToast(
-            'Đã đồng bộ máy chủ hiện tại! Bấm nút "☁️ Cloud Sync" để kết nối Google đồng bộ App ↔ Web nhé!',
+            `Đã đồng bộ máy chủ hiện tại (${syncedSummary})! Bấm nút "☁️ Cloud" để kết nối Google đồng bộ App ↔ Web nhé!`,
             'info'
           );
         }
@@ -2253,6 +2688,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     refreshPublicCatalog,
     refreshSharedMusicTracks,
     refreshPermanentProgress,
+    applyIncomingCloudCharacters,
+    applyIncomingOwnerCloudSync,
     pullOwnerFullSync,
     pushOwnerFullSync,
     pushToast,
@@ -2276,6 +2713,26 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       isCloudOwnerRef.current = true;
       setCloudSyncEmail(user.email || null);
       clearCloudQuotaCooldown();
+      setCloudListenerGen((g) => g + 1);
+
+      // Pull existing Cloud characters & owner tags/collections first so both sides merge losslessly
+      const [pulledCharsRes, pulledOwnerRes] = await Promise.all([
+        pullCloudCharactersOnce(true, { force: true }),
+        pullOwnerCloudSyncOnce(true, { force: true }),
+      ]);
+      if (pulledCharsRes.ok) {
+        applyIncomingCloudCharacters({
+          characters: pulledCharsRes.characters,
+          deletedIds: pulledCharsRes.deletedIds,
+        });
+      }
+      if (pulledOwnerRes.ok && pulledOwnerRes.update) {
+        applyIncomingOwnerCloudSync(pulledOwnerRes.update);
+      }
+
+      const existingVaultTs = readTagsVault()?.updatedAt || Date.now();
+      writeTagsVault(tagsRef.current, deletedTagNamesRef.current, existingVaultTs);
+
       const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
         pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current, { force: true }),
         pushMoviesToCloud(
@@ -2299,14 +2756,30 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
           deviceUserAccounts: userAccountStoreRef.current,
           localModules: readLocalModulesSnapshot(),
+          tags: tagsRef.current,
+          deletedTagNames: deletedTagNamesRef.current,
+          tagsUpdatedAt: existingVaultTs,
+          collections: collectionsRef.current,
+          deletedCollectionIds: deletedCollectionIdsRef.current,
           force: true,
         }),
       ]);
+      if (isAdminRef.current) {
+        void publishCatalogNowRef.current({
+          characters: charactersRef.current,
+          deletedCharacterIds: deletedCharacterIdsRef.current,
+          tags: tagsRef.current,
+          deletedTagNames: deletedTagNamesRef.current,
+          collections: collectionsRef.current,
+          deletedCollectionIds: deletedCollectionIdsRef.current,
+          retryOnFail: false,
+        });
+      }
       if (charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok) {
         setLastCloudSyncError(null);
         setLastOwnerSyncAt(Date.now());
         pushToast(
-          '☁️ Đã kết nối Cloud Sync thành công — mọi nhân vật, phim, nhạc & dữ liệu Chủ Tiệm đã đồng bộ App ↔ Web!',
+          `☁️ Đã kết nối Cloud Sync thành công (${charactersRef.current.length} nhân vật · ${tagsRef.current.length} thể loại/tag đã đồng bộ App ↔ Web)!`,
           'sparkle'
         );
         return true;
@@ -2354,7 +2827,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setCloudSyncBusy(false);
     }
-  }, [pushToast]);
+  }, [applyIncomingCloudCharacters, applyIncomingOwnerCloudSync, pushToast]);
 
   const disconnectCloudSync = useCallback(async (): Promise<void> => {
     try {
@@ -2393,61 +2866,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Real-time Cloud Firestore listener: pulls any character uploaded from App or Web immediately
   useEffect(() => {
     if (!dbHydrated || !cloudAuthReady) return;
-    const unsub = subscribeCloudCharacters(isCloudOwner, ({ characters: cloudChars, deletedIds: cloudDeletedIds }) => {
-      if (cloudChars.length === 0 && cloudDeletedIds.length === 0) return;
-
-      const localBefore = charactersRef.current;
-      const localById = new Map(localBefore.map((c) => [c.id, c]));
-      const mergedDeleted = Array.from(
-        new Set([...deletedCharacterIdsRef.current, ...cloudDeletedIds])
-      );
-      const deletedSet = new Set(mergedDeleted);
-
-      // Preserve local version history when merging cloud records
-      const enrichedCloudChars = cloudChars.map((cc) => {
-        const existingLocal = localById.get(cc.id);
-        if (existingLocal && Array.isArray(existingLocal.versions) && existingLocal.versions.length > 0) {
-          return { ...cc, versions: existingLocal.versions };
-        }
-        return cc;
-      });
-
-      const merged = mergeCharacterLists([localBefore, enrichedCloudChars], mergedDeleted);
-      const changedChars = merged.filter((m) => {
-        const prev = localById.get(m.id);
-        return !prev || Number(m.updatedAt || 0) > Number(prev.updatedAt || 0);
-      });
-      const removedIds = localBefore
-        .filter((c) => deletedSet.has(c.id))
-        .map((c) => c.id);
-
-      if (changedChars.length > 0 || removedIds.length > 0) {
-        deletedCharacterIdsRef.current = mergedDeleted;
-        setDeletedCharacterIds(mergedDeleted);
-        void dbService.saveDeletedCharacterIds(mergedDeleted);
-
-        charactersRef.current = merged;
-        setCharacters(merged);
-        void dbService.saveCharacters(merged);
-
-        // Also persist newly arrived cloud characters to this origin's local Express disk if Owner
-        if (isAdminRef.current) {
-          void publishCatalogNowRef.current({
-            characters: merged,
-            deletedCharacterIds: mergedDeleted,
-            retryOnFail: false,
-          });
-        }
-      }
-    });
-
+    const unsub = subscribeCloudCharacters(isCloudOwner, applyIncomingCloudCharacters);
     return () => unsub();
-  }, [dbHydrated, cloudAuthReady, isCloudOwner]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, applyIncomingCloudCharacters]);
 
   // Self-healing Cloud push: deferred slightly so onSnapshot populates metadata caches first (0 getDocs scans)
   useEffect(() => {
     if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
     const timer = window.setTimeout(() => {
+      const existingVaultTs = readTagsVault()?.updatedAt || Date.now();
+      writeTagsVault(tagsRef.current, deletedTagNamesRef.current, existingVaultTs);
+
       const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
       if (charactersRef.current.length > 0 || deletedCharacterIdsRef.current.length > 0) {
         tasks.push(pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current));
@@ -2485,6 +2914,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
           deviceUserAccounts: userAccountStoreRef.current,
           localModules: readLocalModulesSnapshot(),
+          tags: tagsRef.current,
+          deletedTagNames: deletedTagNamesRef.current,
+          tagsUpdatedAt: existingVaultTs,
+          collections: collectionsRef.current,
+          deletedCollectionIds: deletedCollectionIdsRef.current,
         })
       );
       void Promise.all(tasks).then((results) => {
@@ -2497,7 +2931,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
     }, 1800);
     return () => window.clearTimeout(timer);
-  }, [dbHydrated, cloudAuthReady, isCloudOwner]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen]);
 
   // Real-time Cloud Firestore listener for Cinema Movies (App <-> Web)
   useEffect(() => {
@@ -2582,7 +3016,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     );
     return () => unsub();
-  }, [dbHydrated, cloudAuthReady, isCloudOwner, pushOwnerFullSync]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, pushOwnerFullSync]);
 
   // Immediate reactive Cloud push whenever Owner adds or deletes a movie locally
   useEffect(() => {
@@ -2704,128 +3138,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     );
     return () => unsub();
-  }, [dbHydrated, cloudAuthReady, isCloudOwner, pickRandomTrackId, syncMissingMusicToServer]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, pickRandomTrackId, syncMissingMusicToServer]);
 
-  // Real-time Cloud Firestore listener for Owner progression, profile, theme/seal & local modules
+  // Real-time Cloud Firestore listener for Owner progression, profile, theme/seal, tags & local modules
   useEffect(() => {
     if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
-    const unsub = subscribeOwnerCloudSync(isCloudOwner, (remote) => {
-      const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
-      const remoteTs = typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
-      const preferRemote = remoteTs > localTs;
-
-      if (remote.entertainment) {
-        const prevEnt = entertainmentRef.current;
-        let mergedEnt = mergeOwnerEntertainment(prevEnt, remote.entertainment, preferRemote);
-        if (Array.isArray(remote.prompts) || Array.isArray(remote.deletedPromptIds)) {
-          const incomingPromptIds = new Set((remote.prompts || []).map((p) => p.id));
-          const mergedDeletedPrompts = sanitizeIdList(
-            [
-              ...(mergedEnt.deletedPromptIds || []).filter((id) => !incomingPromptIds.has(id)),
-              ...(remote.deletedPromptIds || []),
-            ],
-            1000
-          );
-          const mergedPrompts = mergePromptLists(
-            [mergedEnt.prompts, remote.prompts],
-            mergedDeletedPrompts
-          );
-          mergedEnt = {
-            ...mergedEnt,
-            prompts: mergedPrompts,
-            deletedPromptIds: mergedDeletedPrompts,
-          };
-          writePromptsVault(mergedPrompts, mergedDeletedPrompts);
-        }
-        if (
-          Array.isArray(remote.customCharacterImages) ||
-          Array.isArray(remote.deletedCustomImageIds)
-        ) {
-          const incomingImgIds = new Set((remote.customCharacterImages || []).map((i) => i.id));
-          const mergedDeletedImgs = sanitizeIdList(
-            [
-              ...(mergedEnt.deletedCustomImageIds || []).filter((id) => !incomingImgIds.has(id)),
-              ...(remote.deletedCustomImageIds || []),
-            ],
-            1000
-          );
-          const mergedImages = mergeCustomCharImages(
-            [mergedEnt.customCharacterImages, remote.customCharacterImages],
-            mergedDeletedImgs
-          );
-          mergedEnt = {
-            ...mergedEnt,
-            customCharacterImages: mergedImages,
-            deletedCustomImageIds: mergedDeletedImgs,
-          };
-        }
-
-        const prevSig = JSON.stringify(stripCatalogFieldsForOwnerSync(prevEnt));
-        const nextSig = JSON.stringify(stripCatalogFieldsForOwnerSync(mergedEnt));
-        if (prevSig !== nextSig) {
-          skipNextOwnerPushRef.current = true;
-          skipNextCloudOwnerSyncPushRef.current = true;
-          entertainmentRef.current = mergedEnt;
-          setEntertainment(mergedEnt);
-          writePermanentProgressVault(mergedEnt);
-          void dbService.saveEntertainment(mergedEnt);
-          broadcastSyncSignal('entertainment');
-        }
-      }
-
-      if (remote.profile || remote.themeSettings) {
-        const prevSettings = settingsRef.current;
-        const mergedSettings = mergeOwnerSettings(
-          prevSettings,
-          {
-            profile: remote.profile,
-            themeSettings: remote.themeSettings,
-          },
-          preferRemote
-        );
-        if (JSON.stringify(mergedSettings) !== JSON.stringify(prevSettings)) {
-          skipNextOwnerPushRef.current = true;
-          skipNextCloudOwnerSyncPushRef.current = true;
-          settingsRef.current = mergedSettings;
-          setSettings(mergedSettings);
-          void dbService.saveSettings(mergedSettings);
-          broadcastSyncSignal('settings');
-        }
-      }
-
-      if (remote.deviceUserAccounts) {
-        const prevAcc = userAccountStoreRef.current;
-        const mergedAcc = mergeDeviceAccountStores(
-          prevAcc,
-          remote.deviceUserAccounts,
-          preferRemote
-        );
-        if (JSON.stringify(mergedAcc) !== JSON.stringify(prevAcc)) {
-          skipNextOwnerPushRef.current = true;
-          skipNextCloudOwnerSyncPushRef.current = true;
-          userAccountStoreRef.current = mergedAcc;
-          setUserAccountStore(mergedAcc);
-          void dbService.saveDeviceUserAccounts(mergedAcc);
-          broadcastSyncSignal('accounts');
-        }
-      }
-
-      if (remote.localModules && Object.keys(remote.localModules).length > 0) {
-        const changedKeys = applyMergedLocalModules(remote.localModules, preferRemote);
-        if (changedKeys.length > 0) {
-          broadcastSyncSignal('local-module');
-        }
-      }
-
-      const reconciledTs = Math.max(localTs, remoteTs);
-      if (reconciledTs > 0) {
-        ownerDataUpdatedAtRef.current = reconciledTs;
-        setOwnerSyncTimestampExact(reconciledTs);
-      }
-      setLastOwnerSyncAt(Date.now());
-    });
+    const unsub = subscribeOwnerCloudSync(isCloudOwner, applyIncomingOwnerCloudSync);
     return () => unsub();
-  }, [dbHydrated, isCloudOwner]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, applyIncomingOwnerCloudSync]);
 
   const loadDatabase = useCallback(async () => {
     setDbError(null);
@@ -3157,11 +3477,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               ])
             )
           : data.deletedTagNames;
-      deletedTagNamesRef.current = sourceDeletedTags;
-      setDeletedTagNames(sourceDeletedTags);
-      void dbService.saveDeletedTagNames(sourceDeletedTags);
-
-      const sourceTags = mergeAndDedupeTags(
+      const sourceTagsBase = mergeAndDedupeTags(
         [
           ...(data.tags || []),
           ...(remoteCatalog?.initialized && Array.isArray(remoteCatalog.tags)
@@ -3170,9 +3486,48 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ],
         sourceDeletedTags
       );
-      tagsRef.current = sourceTags;
-      setTags(sourceTags);
-      void dbService.saveTags(sourceTags);
+      const reconciledHydratedTags = reconcileTagsWithCharacters(
+        mergedHydratedChars,
+        sourceTagsBase,
+        sourceDeletedTags
+      );
+      deletedTagNamesRef.current = reconciledHydratedTags.deletedTagNames;
+      setDeletedTagNames(reconciledHydratedTags.deletedTagNames);
+      void dbService.saveDeletedTagNames(reconciledHydratedTags.deletedTagNames);
+
+      tagsRef.current = reconciledHydratedTags.tags;
+      setTags(reconciledHydratedTags.tags);
+      void dbService.saveTags(reconciledHydratedTags.tags);
+
+      const hydratedTagsVault = readTagsVault();
+      if (
+        !hydratedTagsVault ||
+        hydratedTagsVault.tags.length !== reconciledHydratedTags.tags.length ||
+        reconciledHydratedTags.changed
+      ) {
+        writeTagsVault(
+          reconciledHydratedTags.tags,
+          reconciledHydratedTags.deletedTagNames,
+          hydratedTagsVault?.updatedAt || remoteCatalog?.updatedAt || Date.now()
+        );
+      }
+      if (isAdminRef.current && remoteCatalog?.initialized) {
+        const srvTagNames = new Set(
+          (remoteCatalog.tags || [])
+            .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+            .filter(Boolean)
+        );
+        const hydratedTagsAhead = reconciledHydratedTags.tags.some(
+          (t) => !srvTagNames.has(t.name.trim().toLowerCase())
+        );
+        if (hydratedTagsAhead) {
+          void publishCatalogNowRef.current({
+            tags: reconciledHydratedTags.tags,
+            deletedTagNames: reconciledHydratedTags.deletedTagNames,
+            retryOnFail: true,
+          });
+        }
+      }
 
       setTemplates(data.templates);
       setChats(data.chats);
@@ -3497,12 +3852,34 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 2000);
       };
       try {
-        // Mirror character catalog to Cloud Firestore in parallel whenever Cloud Sync is active
-        if (isCloudOwnerRef.current && !overrides?.useKeepalive) {
+        // Mirror character catalog & tags to Cloud Firestore in parallel whenever Cloud Sync is active
+        if (isCloudOwnerRef.current) {
           void pushCharactersToCloud(
             overrides?.characters ?? charactersRef.current,
             overrides?.deletedCharacterIds ?? deletedCharacterIdsRef.current
           );
+          if (overrides?.tags || overrides?.deletedTagNames || overrides?.collections) {
+            const tagsToPush = overrides?.tags ?? tagsRef.current;
+            const delTagsToPush = overrides?.deletedTagNames ?? deletedTagNamesRef.current;
+            const tagsTs = readTagsVault()?.updatedAt || Date.now();
+            writeTagsVault(tagsToPush, delTagsToPush, tagsTs);
+            void pushOwnerCloudSync({
+              clientUpdatedAt: Math.max(
+                ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+                1
+              ),
+              entertainment: entertainmentRef.current,
+              profile: settingsRef.current.profile,
+              themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+              deviceUserAccounts: userAccountStoreRef.current,
+              localModules: readLocalModulesSnapshot(),
+              tags: tagsToPush,
+              deletedTagNames: delTagsToPush,
+              tagsUpdatedAt: tagsTs,
+              collections: overrides?.collections ?? collectionsRef.current,
+              deletedCollectionIds: overrides?.deletedCollectionIds ?? deletedCollectionIdsRef.current,
+            });
+          }
         }
         const r = await fetch('/api/public/catalog', {
           method: 'PUT',
@@ -3518,10 +3895,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             method: 'PUT',
             credentials: 'include',
             keepalive: allowKeepalive,
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Requested-With': 'TBGM-Admin',
-            },
+            headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
             body: bodyStr,
           }).catch(() => undefined);
         }
@@ -3643,6 +4017,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             tagsRef.current = nextTags;
             setTags(nextTags);
             void dbService.saveTags(nextTags);
+            if (isAdminRef.current) {
+              void publishCatalogNowRef.current({
+                tags: nextTags,
+                deletedTagNames: nextDel,
+                retryOnFail: false,
+              });
+            }
           }
         }
         return;

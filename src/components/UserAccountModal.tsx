@@ -4,6 +4,7 @@ import {
   Check,
   Dices,
   Frame,
+  Image as ImageIcon,
   ImagePlus,
   LogIn,
   LogOut,
@@ -36,6 +37,22 @@ import {
   AoiHeartCrestAvatar,
   MYSTICAL_HEART_FRAMES,
 } from './AoiHeartCrestAvatar';
+import {
+  type ConcreteEntryAnimationMode,
+  findWelcomeGateBackground,
+  isValidEntryAnimationMode,
+  LOCAL_ENTRY_ANIMATION_STORAGE_KEY,
+  LOCAL_ENTRY_AUTO_BG_STORAGE_KEY,
+  LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY,
+  LOCAL_ENTRY_BG_STORAGE_KEY,
+  pickRandomGateBackground,
+  resolveConcreteEntryMode,
+  WELCOME_ENTRY_MODES,
+  WELCOME_GATE_BACKGROUNDS,
+  type WelcomeEntryAnimationMode,
+} from '../data/welcomeEntryAnimationsData';
+import { WelcomeEntryAnimationStage } from './WelcomeEntryAnimationStage';
+import { WelcomeGateLiveBackground } from './WelcomeGateLiveBackground';
 
 const DEFAULT_SEAL_RING_SWATCHES = [
   '#818cf8',
@@ -192,12 +209,304 @@ export const UserAccountModal: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [sealAudioUnlocked, setSealAudioUnlocked] = useState(() => bakeryAudio.isUnlocked());
   const [sealStyleOpen, setSealStyleOpen] = useState(false);
-  const [sealStyleTab, setSealStyleTab] = useState<'color' | 'font'>('color');
+  const [sealStyleTab, setSealStyleTab] = useState<'animation' | 'background' | 'color' | 'font'>(
+    'animation'
+  );
   const sealStylePopoverRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const knockTimerRef = useRef<number | null>(null);
 
   const sealAppearance = settings.sealAppearance || {};
+  const syncedEntryAnimation = isValidEntryAnimationMode(sealAppearance.entryAnimation)
+    ? sealAppearance.entryAnimation
+    : null;
+  const [localEntryPref, setLocalEntryPref] = useState<WelcomeEntryAnimationMode>(() => {
+    if (syncedEntryAnimation) return syncedEntryAnimation;
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_ANIMATION_STORAGE_KEY);
+      if (isValidEntryAnimationMode(saved)) return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'envelope';
+  });
+
+  // Gate Background state (17 pastel backgrounds + random mode + optional auto-rotate)
+  const syncedEntryBgId =
+    typeof sealAppearance.entryBgId === 'string' && sealAppearance.entryBgId.trim()
+      ? sealAppearance.entryBgId.trim()
+      : null;
+  const [localEntryBgId, setLocalEntryBgId] = useState<string>(() => {
+    if (syncedEntryBgId) return syncedEntryBgId;
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_BG_STORAGE_KEY);
+      if (saved && (saved === 'random' || saved === 'classic-room' || findWelcomeGateBackground(saved))) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'random';
+  });
+
+  const [localAutoRandomBg, setLocalAutoRandomBg] = useState<boolean>(() => {
+    if (typeof sealAppearance.entryAutoRandomBg === 'boolean') {
+      return sealAppearance.entryAutoRandomBg;
+    }
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_AUTO_BG_STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // Ignore
+    }
+    return true;
+  });
+
+  const [localAutoRandomWish, setLocalAutoRandomWish] = useState<boolean>(() => {
+    if (typeof sealAppearance.entryAutoRandomWish === 'boolean') {
+      return sealAppearance.entryAutoRandomWish;
+    }
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // Ignore
+    }
+    return true;
+  });
+
+  // Keep local states synchronized whenever Owner cloud/app sync updates sealAppearance
+  useEffect(() => {
+    if (syncedEntryAnimation) {
+      setLocalEntryPref(syncedEntryAnimation);
+      try {
+        window.localStorage.setItem(LOCAL_ENTRY_ANIMATION_STORAGE_KEY, syncedEntryAnimation);
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+  }, [syncedEntryAnimation]);
+
+  useEffect(() => {
+    if (syncedEntryBgId) {
+      setLocalEntryBgId(syncedEntryBgId);
+      try {
+        window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, syncedEntryBgId);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [syncedEntryBgId]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoRandomBg === 'boolean') {
+      setLocalAutoRandomBg(sealAppearance.entryAutoRandomBg);
+      try {
+        window.localStorage.setItem(
+          LOCAL_ENTRY_AUTO_BG_STORAGE_KEY,
+          String(sealAppearance.entryAutoRandomBg)
+        );
+      } catch {
+        // Ignore
+      }
+    }
+  }, [sealAppearance.entryAutoRandomBg]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoRandomWish === 'boolean') {
+      setLocalAutoRandomWish(sealAppearance.entryAutoRandomWish);
+      try {
+        window.localStorage.setItem(
+          LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY,
+          String(sealAppearance.entryAutoRandomWish)
+        );
+      } catch {
+        // Ignore
+      }
+    }
+  }, [sealAppearance.entryAutoRandomWish]);
+
+  const activeEntryBgId = syncedEntryBgId || localEntryBgId;
+  const autoRandomBgEnabled =
+    typeof sealAppearance.entryAutoRandomBg === 'boolean'
+      ? sealAppearance.entryAutoRandomBg
+      : localAutoRandomBg;
+  const autoRandomWishEnabled =
+    typeof sealAppearance.entryAutoRandomWish === 'boolean'
+      ? sealAppearance.entryAutoRandomWish
+      : localAutoRandomWish;
+
+  const [displayedGateBg, setDisplayedGateBg] = useState(() => {
+    const fixed = findWelcomeGateBackground(activeEntryBgId);
+    return fixed || pickRandomGateBackground();
+  });
+
+  useEffect(() => {
+    if (activeEntryBgId === 'classic-room') return;
+    const fixed = findWelcomeGateBackground(activeEntryBgId);
+    if (fixed) {
+      setDisplayedGateBg(fixed);
+    } else {
+      setDisplayedGateBg((prev) => prev || pickRandomGateBackground());
+    }
+  }, [activeEntryBgId]);
+
+  // Auto-cycle smoothly across all 17 uploaded pastel backgrounds when enabled & in random mode
+  useEffect(() => {
+    if (!autoRandomBgEnabled || activeEntryBgId !== 'random') return;
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id));
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [autoRandomBgEnabled, activeEntryBgId]);
+
+  const activeGateBgUrl =
+    activeEntryBgId === 'classic-room' ? THEME_ROOM_BG_PATH : displayedGateBg.url;
+
+  const handleSelectGateBg = (nextBgId: string) => {
+    setLocalEntryBgId(nextBgId);
+    const fixed = findWelcomeGateBackground(nextBgId);
+    if (fixed) {
+      setDisplayedGateBg(fixed);
+    } else if (nextBgId === 'random') {
+      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id));
+    }
+    const nextAutoBg = nextBgId === 'random' ? autoRandomBgEnabled : false;
+    setLocalAutoRandomBg(nextAutoBg);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, nextBgId);
+      window.localStorage.setItem(LOCAL_ENTRY_AUTO_BG_STORAGE_KEY, String(nextAutoBg));
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entryBgId: nextBgId,
+        entryAutoRandomBg: nextAutoBg,
+      },
+    }));
+    if (fixed) {
+      pushToast(`Đã đặt nền ghé tiệm: ${fixed.name} ✨`, 'sparkle');
+    } else if (nextBgId === 'random') {
+      pushToast(
+        `Đã chuyển sang nền ngẫu nhiên từ ${WELCOME_GATE_BACKGROUNDS.length} nền lung linh! ✨`,
+        'sparkle'
+      );
+    } else {
+      pushToast('Đã chuyển về nền phòng sao cổ điển.', 'info');
+    }
+  };
+
+  const handleToggleAutoRandomBg = (nextEnabled?: boolean) => {
+    const target = typeof nextEnabled === 'boolean' ? nextEnabled : !autoRandomBgEnabled;
+    setLocalAutoRandomBg(target);
+    if (target) {
+      setLocalEntryBgId('random');
+      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id));
+    }
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_AUTO_BG_STORAGE_KEY, String(target));
+      if (target) window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, 'random');
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entryAutoRandomBg: target,
+        ...(target ? { entryBgId: 'random' } : {}),
+      },
+    }));
+    pushToast(
+      target
+        ? `Đã bật tự động đổi nền ngẫu nhiên mỗi 8 giây (${WELCOME_GATE_BACKGROUNDS.length} nền)! ✨`
+        : 'Đã tắt tự động đổi nền.',
+      target ? 'sparkle' : 'info'
+    );
+  };
+
+  const handleRollGateBgNow = () => {
+    const picked = pickRandomGateBackground(displayedGateBg?.id);
+    setDisplayedGateBg(picked);
+    if (activeEntryBgId !== 'random') {
+      setLocalEntryBgId(picked.id);
+      try {
+        window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, picked.id);
+      } catch {
+        // Ignore
+      }
+      updateSettings((prev) => ({
+        ...prev,
+        sealAppearance: {
+          ...(prev.sealAppearance || {}),
+          entryBgId: picked.id,
+        },
+      }));
+    }
+    bakeryAudio.playBakeryBell('gate');
+  };
+
+  const handleToggleAutoRandomWish = (nextEnabled?: boolean) => {
+    const target = typeof nextEnabled === 'boolean' ? nextEnabled : !autoRandomWishEnabled;
+    setLocalAutoRandomWish(target);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY, String(target));
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entryAutoRandomWish: target,
+      },
+    }));
+    pushToast(
+      target
+        ? 'Đã bật tự động random lời chúc ngọt ngào ngẫu nhiên! 💌✨'
+        : 'Đã tắt tự động đổi lời chúc.',
+      target ? 'sparkle' : 'info'
+    );
+  };
+
+  const activeEntrySelection: WelcomeEntryAnimationMode = syncedEntryAnimation || localEntryPref;
+  const [resolvedConcreteMode, setResolvedConcreteMode] = useState<ConcreteEntryAnimationMode>(() =>
+    resolveConcreteEntryMode(activeEntrySelection)
+  );
+
+  useEffect(() => {
+    setResolvedConcreteMode(resolveConcreteEntryMode(activeEntrySelection));
+  }, [activeEntrySelection]);
+
+  const handleSelectEntryAnimation = (nextMode: WelcomeEntryAnimationMode) => {
+    setLocalEntryPref(nextMode);
+    setResolvedConcreteMode(resolveConcreteEntryMode(nextMode));
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_ANIMATION_STORAGE_KEY, nextMode);
+      window.dispatchEvent(new Event('tbgm-entry-animation-changed'));
+    } catch {
+      // Ignore storage write errors
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entryAnimation: nextMode,
+      },
+    }));
+    const meta = WELCOME_ENTRY_MODES.find((m) => m.id === nextMode);
+    if (meta) {
+      bakeryAudio.playBakeryBell('gate');
+      pushToast(`Đã đổi hoạt ảnh ghé tiệm sang: ${meta.accentEmoji} ${meta.label}`, 'sparkle');
+    }
+  };
+
   const autoRandomColorEnabled = sealAppearance.autoRandomColor !== false;
   const activeSealRingHex = normalizeHex(sealAppearance.ringColorHex || '') || '#818cf8';
   const hasCustomSealRing = Boolean(normalizeHex(sealAppearance.ringColorHex || ''));
@@ -586,35 +895,29 @@ export const UserAccountModal: React.FC = () => {
       aria-modal="true"
       aria-label="Cổng Con Dấu & Tài Khoản Thiết Bị"
     >
-      {/* Full-Bleed Bright Pastel Starry Room Theme Backdrop (Permanently fixed for both Owner & Guest users) */}
-      <div
-        className="fixed inset-0 bg-cover bg-center opacity-100 brightness-110 saturate-105 pointer-events-none"
-        style={{
-          backgroundImage: `url('${THEME_ROOM_BG_PATH}')`,
-        }}
-        aria-hidden="true"
+      {/* Full-Bleed True Live-Wallpaper Welcome Gate Background (actual giant butterfly flapping & flying, rolling cloud seas, floating big painted stars, 3D parallax crystal stars, rotating underwater mandala, directional cyber circuitry waves) */}
+      <WelcomeGateLiveBackground
+        bgId={activeEntryBgId === 'classic-room' ? 'classic-room' : displayedGateBg.id}
+        bgUrl={activeGateBgUrl}
+        effect={activeEntryBgId === 'classic-room' ? 'stars' : displayedGateBg.effect}
+        enabled={stage === 'gate' && settings.animationsEnabled !== false}
       />
-      {/* Airy Light Pastel Highlight Veil (keeps starry room crisp & bright) */}
+      {/* Airy Light Pastel Highlight Veil */}
       <div
         className="fixed inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.06) 0%, rgba(248, 238, 255, 0.16) 62%, rgba(235, 218, 255, 0.28) 100%)',
-        }}
-        aria-hidden="true"
-      />
-      {/* Soft Luminous Pastel Bokeh Glow */}
-      <div
-        className="fixed inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse at 72% 28%, rgba(255, 240, 252, 0.26), transparent 52%), radial-gradient(ellipse at 26% 72%, rgba(224, 242, 254, 0.22), transparent 52%)',
+            'radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.05) 0%, rgba(248, 238, 255, 0.14) 64%, rgba(235, 218, 255, 0.24) 100%)',
         }}
         aria-hidden="true"
       />
 
       {/* Delicate Pastel Hairline Vertical Lines & Luminous Center Spine */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      <div
+        className="fixed inset-0 pointer-events-none overflow-hidden"
+        style={{ contain: 'layout style paint' }}
+        aria-hidden="true"
+      >
         {/* Left Hairline Pair */}
         <div className="absolute top-0 bottom-0 left-[4%] sm:left-[4.5%] w-px bg-white/45" />
         <div className="absolute top-0 bottom-0 left-[7%] sm:left-[7.2%] w-px bg-purple-300/25" />
@@ -635,10 +938,10 @@ export const UserAccountModal: React.FC = () => {
           }}
         />
         <div
-          className="absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 w-28 h-56 rounded-full blur-2xl opacity-45"
+          className="absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 w-40 h-64 rounded-full opacity-45"
           style={{
             background:
-              'radial-gradient(circle, rgba(255,255,255,0.72) 0%, rgba(216,180,254,0.38) 55%, transparent 100%)',
+              'radial-gradient(circle, rgba(255,255,255,0.52) 0%, rgba(216,180,254,0.22) 48%, transparent 72%)',
           }}
         />
 
@@ -699,13 +1002,13 @@ export const UserAccountModal: React.FC = () => {
           </span>
         </button>
 
-        {/* Unlimited Outer Circle Color Palette, Magic Circles & Font Button right beneath Nhạc Con Dấu */}
+        {/* Unlimited Outer Circle Color Palette, Entry Animation Switcher & Font Button */}
         <button
           type="button"
           onClick={() => setSealStyleOpen((v) => !v)}
           aria-expanded={sealStyleOpen}
-          aria-label="Mở bảng màu không giới hạn, vòng phép và font chữ Con Dấu"
-          title="Đổi màu vòng tròn Con Dấu, chọn vòng phép & font chữ"
+          aria-label="Mở tuỳ chỉnh hoạt ảnh ghé tiệm, bảng màu không giới hạn và font chữ"
+          title="Đổi hoạt ảnh ghé tiệm, bảng màu không giới hạn & font chữ"
           className={`h-10 px-3.5 rounded-full border text-[#3b1d68] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer backdrop-blur-md shadow-md transition-colors ${
             sealStyleOpen
               ? 'bg-white border-purple-400 ring-2 ring-purple-300/60'
@@ -713,35 +1016,59 @@ export const UserAccountModal: React.FC = () => {
           }`}
         >
           <SealPaletteDot autoEnabled={autoRandomColorEnabled} fallbackHex={activeSealRingHex} />
-          <Palette className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
-          <span>Bảng màu &amp; Font</span>
+          <Sparkles className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
+          <span>Hoạt ảnh &amp; Màu</span>
         </button>
 
         {sealStyleOpen && (
-          <div className="w-[316px] sm:w-[348px] max-w-[calc(100vw-2rem)] max-h-[72dvh] overflow-y-auto rounded-3xl bg-white/95 border border-purple-200/95 p-3.5 shadow-[0_18px_48px_rgba(88,28,135,0.28)] text-[#2e1e4b] tbgm-surface-keep-colors space-y-3">
+          <div className="w-[320px] sm:w-[360px] max-w-[calc(100vw-2rem)] max-h-[74dvh] overflow-y-auto rounded-3xl bg-white/95 border border-purple-200/95 p-3.5 shadow-[0_18px_48px_rgba(88,28,135,0.28)] text-[#2e1e4b] tbgm-surface-keep-colors space-y-3">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-purple-100">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Palette className="w-4 h-4 text-[#6d28d9] shrink-0" />
+                <Sparkles className="w-4 h-4 text-[#6d28d9] shrink-0" />
                 <span className="text-xs font-extrabold text-[#3b1d68] truncate">
-                  Con Dấu: Bảng Màu &amp; Font
+                  Giao Diện Ghé Tiệm · Hoạt Ảnh &amp; Màu
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setSealStyleOpen(false)}
-                aria-label="Đóng bảng tuỳ chỉnh Con Dấu"
+                aria-label="Đóng bảng tuỳ chỉnh giao diện ghé tiệm"
                 className="w-7 h-7 rounded-full bg-purple-50 hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* 2 Mode Tabs: Color, Font */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
+            {/* 4 Mode Tabs: Animation, Background, Color, Font */}
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
+              <button
+                type="button"
+                onClick={() => setSealStyleTab('animation')}
+                className={`h-8 px-1.5 rounded-xl text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  sealStyleTab === 'animation'
+                    ? 'bg-[#6d28d9] text-white shadow-xs'
+                    : 'text-[#4c1d95] hover:bg-white/70'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span className="truncate">Hoạt ảnh</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSealStyleTab('background')}
+                className={`h-8 px-1.5 rounded-xl text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  sealStyleTab === 'background'
+                    ? 'bg-[#6d28d9] text-white shadow-xs'
+                    : 'text-[#4c1d95] hover:bg-white/70'
+                }`}
+              >
+                <ImageIcon className="w-3 h-3 shrink-0" />
+                <span className="truncate">Background</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setSealStyleTab('color')}
-                className={`h-8 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`h-8 px-1.5 rounded-xl text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   sealStyleTab === 'color'
                     ? 'bg-[#6d28d9] text-white shadow-xs'
                     : 'text-[#4c1d95] hover:bg-white/70'
@@ -753,7 +1080,7 @@ export const UserAccountModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSealStyleTab('font')}
-                className={`h-8 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`h-8 px-1.5 rounded-xl text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   sealStyleTab === 'font'
                     ? 'bg-[#6d28d9] text-white shadow-xs'
                     : 'text-[#4c1d95] hover:bg-white/70'
@@ -764,7 +1091,180 @@ export const UserAccountModal: React.FC = () => {
               </button>
             </div>
 
-            {sealStyleTab === 'color' ? (
+            {sealStyleTab === 'animation' ? (
+              <div className="space-y-2.5">
+                {/* Auto Random Sweet Wish / Blessing Toggle */}
+                <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold text-[#3b1d68]">
+                      Tự động random lời chúc ngẫu nhiên
+                    </div>
+                    <div className="text-[10px] text-[#6b4d8a]">
+                      Tự đổi thư ngọt &amp; lời chúc phúc liên tục mỗi 6–7s
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAutoRandomWish()}
+                    className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 ${
+                      autoRandomWishEnabled
+                        ? 'bg-[#6d28d9] text-white shadow-xs'
+                        : 'bg-white border border-purple-200 text-[#4c1d95]'
+                    }`}
+                  >
+                    {autoRandomWishEnabled ? 'Đang bật' : 'Đã tắt'}
+                  </button>
+                </div>
+
+                <div className="text-[10.5px] font-semibold text-[#5b21b6] px-1">
+                  Tự do chọn hoạt ảnh chào mừng lúc ghé tiệm (đồng bộ App &amp; Web):
+                </div>
+                <div className="space-y-1.5">
+                  {WELCOME_ENTRY_MODES.map((item) => {
+                    const selected = activeEntrySelection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectEntryAnimation(item.id)}
+                        className={`w-full text-left p-2 rounded-2xl border transition-all cursor-pointer flex items-center gap-2.5 ${
+                          selected
+                            ? 'bg-purple-100/95 border-purple-400 ring-2 ring-purple-300/40 shadow-xs'
+                            : 'bg-purple-50/55 border-purple-100 hover:bg-purple-50'
+                        }`}
+                      >
+                        <div className="w-11 h-11 rounded-xl bg-white/90 border border-purple-100 flex items-center justify-center shrink-0 overflow-hidden p-1">
+                          {item.assetPath ? (
+                            <img
+                              src={item.assetPath}
+                              alt={item.label}
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <span className="text-xl leading-none">{item.accentEmoji}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-extrabold text-[#2e1e4b] truncate">
+                            {item.accentEmoji} {item.label}
+                          </div>
+                          <div className="text-[10px] text-[#6b4d8a] leading-snug line-clamp-2">
+                            {item.subtitle}
+                          </div>
+                        </div>
+                        {selected && <Check className="w-4 h-4 text-[#6d28d9] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : sealStyleTab === 'background' ? (
+              <div className="space-y-2.5">
+                {/* Auto Random Background Control (34 Curated Animated & Pastel Backgrounds) */}
+                <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold text-[#3b1d68]">
+                        Tự đổi nền ngẫu nhiên ({WELCOME_GATE_BACKGROUNDS.length} nền)
+                      </div>
+                      <div className="text-[10px] text-[#6b4d8a] truncate">
+                        Đang hiện:{' '}
+                        {activeEntryBgId === 'classic-room'
+                          ? 'Nền phòng sao cổ điển'
+                          : displayedGateBg.name}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAutoRandomBg()}
+                      className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 ${
+                        autoRandomBgEnabled && activeEntryBgId === 'random'
+                          ? 'bg-[#6d28d9] text-white shadow-xs'
+                          : 'bg-white border border-purple-200 text-[#4c1d95]'
+                      }`}
+                    >
+                      {autoRandomBgEnabled && activeEntryBgId === 'random' ? 'Đang bật' : 'Đã tắt'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleRollGateBgNow}
+                      className="h-7 px-2 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[10px] font-bold text-[#4c1d95] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Dices className="w-3 h-3 shrink-0" />
+                      <span className="truncate">Đổi nền ngay</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectGateBg('random')}
+                      className={`h-7 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                        activeEntryBgId === 'random'
+                          ? 'bg-[#6d28d9] border-purple-500 text-white'
+                          : 'bg-white hover:bg-purple-50 border-purple-200 text-[#4c1d95]'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        Ngẫu nhiên {WELCOME_GATE_BACKGROUNDS.length} nền
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 34 Curated Animated & Pastel Gate Backgrounds Grid (Fast Lightweight Thumbnails) */}
+                <div className="text-[10.5px] font-semibold text-[#5b21b6] px-1">
+                  Bộ sưu tập {WELCOME_GATE_BACKGROUNDS.length} nền ghé tiệm (chạm để chọn cố định):
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {WELCOME_GATE_BACKGROUNDS.map((bg, idx) => {
+                    const isFixedSelected = activeEntryBgId === bg.id;
+                    const isCurrentlyShowing =
+                      activeEntryBgId === 'random' && displayedGateBg.id === bg.id;
+                    const hasMotion = Boolean(bg.effect && bg.effect !== 'none');
+                    return (
+                      <button
+                        key={bg.id}
+                        type="button"
+                        onClick={() => handleSelectGateBg(bg.id)}
+                        title={bg.name}
+                        className={`group relative rounded-2xl overflow-hidden border-2 text-left transition-transform cursor-pointer aspect-[3/4] ${
+                          isFixedSelected
+                            ? 'border-[#6d28d9] ring-2 ring-purple-300/60 scale-[1.02] shadow-md'
+                            : isCurrentlyShowing
+                              ? 'border-pink-400 shadow-sm'
+                              : 'border-purple-100 hover:border-purple-300'
+                        }`}
+                        style={{ contain: 'layout style paint' }}
+                      >
+                        <img
+                          src={bg.thumbUrl}
+                          alt={bg.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                        {hasMotion && !isFixedSelected && (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-full bg-[#24113d]/75 text-[8px] font-extrabold text-amber-200 leading-none">
+                            ✨ Động
+                          </span>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 bg-gradient-to-t from-[#24113d]/85 via-[#24113d]/50 to-transparent">
+                          <div className="text-[9px] font-bold text-white leading-tight line-clamp-2 drop-shadow-xs">
+                            {idx + 1}. {bg.name}
+                          </div>
+                        </div>
+                        {isFixedSelected && (
+                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#6d28d9] text-white flex items-center justify-center shadow-sm">
+                            <Check className="w-3 h-3" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : sealStyleTab === 'color' ? (
               <div className="space-y-3">
                 {/* 5-second Auto Random Color Control for Con Dấu & "GHÉ TIỆM MUA BÁNH" */}
                 <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 space-y-2">
@@ -1176,23 +1676,26 @@ export const UserAccountModal: React.FC = () => {
         <X className="w-4 h-4" />
       </button>
 
-      {/* STAGE 1: BRIGHT PASTEL CON DẤU GATE */}
+      {/* STAGE 1: INTERACTIVE WELCOME ENTRY ANIMATION GATE */}
       {stage === 'gate' ? (
-        <div className="relative z-20 flex flex-col items-center justify-center min-h-[100dvh] w-full px-5 py-12 text-center">
-          {/* Centerpiece: Sapphire-Blue & Light-Purple Halo Frame with Kuromi + Overlapping 3D Kuromi Con Dấu */}
-          <AoiHeartCrestAvatar
+        <div className="relative z-20 flex flex-col items-center justify-center min-h-[100dvh] w-full px-4 pt-20 pb-8 text-center">
+          {/* Centerpiece: Freely Switchable Transparent Unlimited-Color Entry Animation */}
+          <WelcomeEntryAnimationStage
+            mode={resolvedConcreteMode}
+            autoRandomColor={autoRandomColorEnabled}
+            autoRandomWish={autoRandomWishEnabled}
+            onToggleAutoRandomWish={() => handleToggleAutoRandomWish()}
+            customColorHex={hasCustomSealRing ? activeSealRingHex : undefined}
+            fontCssFamily={activeSealFont.cssFamily}
             avatarUrl={avatarUrl}
             frameId={frameId}
             displayName={displayName || 'Kuromi'}
-            sealMotto={gateCaption}
-            size="gate"
-            showSeal
-            sealInteractive
-            sealKnocking={knocking}
-            onSealClick={handleKnockSeal}
+            gateCaption={gateCaption}
+            knocking={knocking}
+            onEnterShop={handleKnockSeal}
           />
 
-          {/* Fixed Default Frosted Pill Title Frame Beneath Con Dấu */}
+          {/* Primary Frosted Pill CTA Beneath Active Animation */}
           <SealGateMottoButton
             caption={gateCaption}
             fontCssFamily={activeSealFont.cssFamily}
@@ -1213,6 +1716,48 @@ export const UserAccountModal: React.FC = () => {
                 : ''}
             </div>
           )}
+
+          {/* Free 1-Tap Animation Mode Switcher Dock (4 New Transparent Modes + Classic Seal + Random) */}
+          <div className="relative z-20 mt-4 w-full max-w-[430px] px-1">
+            <div
+              className="flex flex-wrap items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-white/72 border border-purple-200/85 backdrop-blur-md shadow-[0_8px_24px_rgba(124,90,178,0.16)]"
+              role="radiogroup"
+              aria-label="Chọn hoạt ảnh ghé tiệm mua bánh"
+            >
+              {WELCOME_ENTRY_MODES.map((item) => {
+                const selected = activeEntrySelection === item.id;
+                return (
+                  <button
+                    key={`gate-mode-${item.id}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => handleSelectEntryAnimation(item.id)}
+                    title={item.subtitle}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                      selected
+                        ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 text-white shadow-sm scale-[1.02]'
+                        : 'bg-white/80 hover:bg-white text-[#3b1d68] border border-purple-100/90'
+                    }`}
+                  >
+                    {item.assetPath ? (
+                      <img
+                        src={item.assetPath}
+                        alt=""
+                        aria-hidden="true"
+                        className="w-4 h-4 object-contain shrink-0"
+                      />
+                    ) : (
+                      <span className="text-xs leading-none" aria-hidden="true">
+                        {item.accentEmoji}
+                      </span>
+                    )}
+                    <span className="whitespace-nowrap">{item.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : (
         /* STAGE 2: BRIGHT LUMINOUS FROSTED PASTEL GLASS MODAL */
@@ -1225,7 +1770,7 @@ export const UserAccountModal: React.FC = () => {
               className="min-h-[38px] px-3 rounded-xl bg-white/88 hover:bg-white border border-purple-200/90 text-xs font-bold text-[#3b1d68] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shadow-xs"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-              <span>Xem Con Dấu</span>
+              <span>Xem Hoạt Ảnh</span>
             </button>
             {activeUserAccount && !creatingNew && (
               <>

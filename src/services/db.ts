@@ -178,7 +178,11 @@ export function readTagsVault(): PermanentTagsVault | null {
   }
 }
 
-export function writeTagsVault(tags?: TagItem[], deletedTagNames?: string[]): void {
+export function writeTagsVault(
+  tags?: TagItem[],
+  deletedTagNames?: string[],
+  updatedAt?: number
+): void {
   if (typeof window === 'undefined') return;
   try {
     const existing = readTagsVault();
@@ -210,10 +214,14 @@ export function writeTagsVault(tags?: TagItem[], deletedTagNames?: string[]): vo
         isGenre: Boolean(item.isGenre),
       });
     }
+    const resolvedTs =
+      typeof updatedAt === 'number' && Number.isFinite(updatedAt) && updatedAt > 0
+        ? Math.floor(updatedAt)
+        : Date.now();
     const payload: PermanentTagsVault = {
       tags: cleanTags,
       deletedTagNames: cleanDeleted,
-      updatedAt: Date.now(),
+      updatedAt: resolvedTs,
     };
     window.localStorage.setItem(PERMANENT_TAGS_VAULT_KEY, JSON.stringify(payload));
   } catch {

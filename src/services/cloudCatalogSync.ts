@@ -15,11 +15,13 @@ import type {
   AppSettings,
   Character,
   CinemaMovie,
+  CollectionItem,
   CustomCharImage,
   DeviceUserAccountStore,
   EntertainmentState,
   MusicTrack,
   PromptItem,
+  TagItem,
 } from '../types';
 import {
   auth,
@@ -109,7 +111,13 @@ function createQuotaSafeSubscription(startListener: () => Unsubscribe): Unsubscr
   };
 }
 
-type CachedCharMeta = { clientUpdatedAt: number; deleted: boolean; isPublic: boolean; name: string };
+type CachedCharMeta = {
+  clientUpdatedAt: number;
+  deleted: boolean;
+  isPublic: boolean;
+  name: string;
+  tagsSig: string;
+};
 type CachedMovieMeta = {
   clientUpdatedAt: number;
   deleted: boolean;
@@ -339,6 +347,11 @@ export interface OwnerCloudSyncUpdate {
   deletedPromptIds?: string[];
   customCharacterImages?: CustomCharImage[];
   deletedCustomImageIds?: string[];
+  tags?: TagItem[];
+  deletedTagNames?: string[];
+  tagsUpdatedAt?: number;
+  collections?: CollectionItem[];
+  deletedCollectionIds?: string[];
 }
 
 function sanitizeFirestoreValue(value: unknown, depth = 0, inArray = false): unknown {
@@ -471,6 +484,32 @@ async function compressDataUrlIfOversized(
   });
 }
 
+function buildCharacterTagsSig(charLike: { genre?: unknown; tags?: unknown } | null | undefined): string {
+  if (!charLike || typeof charLike !== 'object') return '';
+  const genre = typeof charLike.genre === 'string' ? charLike.genre.trim().toLowerCase() : '';
+  const tags = Array.isArray(charLike.tags)
+    ? charLike.tags
+        .map((t) => (typeof t === 'string' ? t.trim().toLowerCase() : ''))
+        .filter(Boolean)
+        .sort()
+        .join(',')
+    : '';
+  return `${genre}|${tags}`;
+}
+
+function scrubNonAvatarDataUrls(
+  value: Record<string, unknown>,
+  maxChars: number
+): Record<string, unknown> {
+  const savedAvatar = value.avatar;
+  const scrubbed = scrubOversizedDataUrls(
+    { ...value, avatar: '' },
+    maxChars
+  ) as Record<string, unknown>;
+  scrubbed.avatar = savedAvatar;
+  return scrubbed;
+}
+
 async function prepareCharacterForCloud(
   character: Character
 ): Promise<Record<string, unknown>> {
@@ -492,7 +531,19 @@ async function prepareCharacterForCloud(
     sanitized.avatar = await compressDataUrlIfOversized(sanitized.avatar, 85_000);
   }
   if (approxUtf8Bytes(sanitized) > 740_000) {
-    sanitized = scrubOversizedDataUrls(sanitized, 90_000) as Record<string, unknown>;
+    sanitized = scrubNonAvatarDataUrls(sanitized, 60_000);
+  }
+  if (approxUtf8Bytes(sanitized) > 780_000) {
+    if (typeof sanitized.avatar === 'string' && sanitized.avatar.startsWith('data:image/')) {
+      sanitized.avatar = await compressDataUrlIfOversized(sanitized.avatar, 50_000);
+    }
+    sanitized = scrubNonAvatarDataUrls(sanitized, 20_000);
+  }
+  if (approxUtf8Bytes(sanitized) > 840_000) {
+    sanitized = scrubNonAvatarDataUrls(sanitized, 0);
+  }
+  if (approxUtf8Bytes(sanitized) > 880_000) {
+    sanitized = scrubOversizedDataUrls(sanitized, 0) as Record<string, unknown>;
   }
   const keys = Object.keys(sanitized);
   if (keys.length > 120) {
@@ -525,21 +576,26 @@ export function subscribeCloudCharacters(
         snapshot.forEach((docSnap) => {
           const raw = docSnap.data() as Partial<CloudCharacterDoc>;
           const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+          const charRawData =
+            raw.characterData && typeof raw.characterData === 'object'
+              ? (raw.characterData as Record<string, unknown>)
+              : null;
           if (nextMeta) {
             nextMeta.set(docSnap.id, {
               clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
               deleted: Boolean(raw.deleted),
               isPublic: Boolean(raw.isPublic),
               name: typeof raw.name === 'string' ? raw.name : '',
+              tagsSig: buildCharacterTagsSig(charRawData),
             });
           }
           if (raw.deleted) {
             deletedIds.push(id);
             return;
           }
-          if (raw.characterData && typeof raw.characterData === 'object') {
+          if (charRawData) {
             const restoredData = restoreSanitizedFirestoreValue(
-              raw.characterData
+              charRawData
             ) as unknown as Character;
             const restored = {
               ...restoredData,
@@ -547,7 +603,7 @@ export function subscribeCloudCharacters(
               updatedAt:
                 typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
                   ? raw.clientUpdatedAt
-                  : Number((raw.characterData as Record<string, unknown>).updatedAt || 0),
+                  : Number(charRawData.updatedAt || 0),
             };
             characters.push(restored);
           }
@@ -567,6 +623,74 @@ export function subscribeCloudCharacters(
       }
     );
   });
+}
+
+export async function pullCloudCharactersOnce(
+  isCloudOwner: boolean,
+  options?: { force?: boolean }
+): Promise<{ ok: boolean; characters: Character[]; deletedIds: string[]; error?: string }> {
+  const quotaErr = await checkQuotaBlocked(options?.force);
+  if (quotaErr) {
+    return { ok: false, characters: [], deletedIds: [], error: quotaErr };
+  }
+  try {
+    const colRef = collection(db, SHARED_CHARACTERS_COLLECTION);
+    const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
+    const snapshot = await getDocs(q);
+    const characters: Character[] = [];
+    const deletedIds: string[] = [];
+    const nextMeta = isCloudOwner ? new Map<string, CachedCharMeta>() : null;
+    snapshot.forEach((docSnap) => {
+      const raw = docSnap.data() as Partial<CloudCharacterDoc>;
+      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+      const charRawData =
+        raw.characterData && typeof raw.characterData === 'object'
+          ? (raw.characterData as Record<string, unknown>)
+          : null;
+      if (nextMeta) {
+        nextMeta.set(docSnap.id, {
+          clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+          deleted: Boolean(raw.deleted),
+          isPublic: Boolean(raw.isPublic),
+          name: typeof raw.name === 'string' ? raw.name : '',
+          tagsSig: buildCharacterTagsSig(charRawData),
+        });
+      }
+      if (raw.deleted) {
+        deletedIds.push(id);
+        return;
+      }
+      if (charRawData) {
+        const restoredData = restoreSanitizedFirestoreValue(
+          charRawData
+        ) as unknown as Character;
+        characters.push({
+          ...restoredData,
+          id,
+          updatedAt:
+            typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
+              ? raw.clientUpdatedAt
+              : Number(charRawData.updatedAt || 0),
+        });
+      }
+    });
+    if (nextMeta) {
+      cachedCharactersMeta = nextMeta;
+    }
+    return { ok: true, characters, deletedIds };
+  } catch (error) {
+    markQuotaExceededIfNeeded(error);
+    try {
+      handleFirestoreError(error, OperationType.LIST, SHARED_CHARACTERS_COLLECTION);
+    } catch (wrapped) {
+      return {
+        ok: false,
+        characters: [],
+        deletedIds: [],
+        error: wrapped instanceof Error ? wrapped.message : String(error),
+      };
+    }
+  }
 }
 
 export function pushCharactersToCloud(
@@ -590,7 +714,10 @@ export function pushCharactersToCloud(
     }
 
     const payloadSig = `${characters
-      .map((c) => `${c.id}:${c.updatedAt || c.createdAt || 0}:${c.visibility}:${c.name}`)
+      .map(
+        (c) =>
+          `${c.id}:${c.updatedAt || c.createdAt || 0}:${c.visibility}:${c.name}:${buildCharacterTagsSig(c)}`
+      )
       .join('|')}#${deletedCharacterIds.join(',')}`;
     if (!options?.force && payloadSig === lastPushedCharactersSig) {
       return { ok: true, pushedCount: 0, skippedCount: characters.length };
@@ -607,11 +734,16 @@ export function pushCharactersToCloud(
         const snap = await getDocs(colRef);
         snap.forEach((d) => {
           const data = d.data() as Partial<CloudCharacterDoc>;
+          const charRawData =
+            data.characterData && typeof data.characterData === 'object'
+              ? (data.characterData as Record<string, unknown>)
+              : null;
           freshMap.set(d.id, {
             clientUpdatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : 0,
             deleted: Boolean(data.deleted),
             isPublic: Boolean(data.isPublic),
             name: typeof data.name === 'string' ? data.name : '',
+            tagsSig: buildCharacterTagsSig(charRawData),
           });
         });
         cachedCharactersMeta = freshMap;
@@ -650,14 +782,17 @@ export function pushCharactersToCloud(
       const clientUpdatedAt = clampClientTimestamp(char.updatedAt || char.createdAt || Date.now());
       const isPublic = char.visibility !== 'private';
       const name = truncateCodePoints(char.name || '', 280);
+      const tagsSig = buildCharacterTagsSig(char);
       const prev = existingMap.get(id);
 
       if (
+        !options?.force &&
         prev &&
         !prev.deleted &&
         prev.clientUpdatedAt >= clientUpdatedAt &&
         prev.isPublic === isPublic &&
-        prev.name === name
+        prev.name === name &&
+        prev.tagsSig === tagsSig
       ) {
         skippedCount += 1;
         continue;
@@ -686,7 +821,7 @@ export function pushCharactersToCloud(
             characterData,
           },
         });
-        existingMap.set(id, { clientUpdatedAt, deleted: false, isPublic, name });
+        existingMap.set(id, { clientUpdatedAt, deleted: false, isPublic, name, tagsSig });
         pushedCount += 1;
       } catch (wrapped) {
         markQuotaExceededIfNeeded(wrapped);
@@ -732,6 +867,7 @@ export function pushCharactersToCloud(
             deleted: true,
             isPublic: false,
             name: safeName,
+            tagsSig: '',
           });
           pushedCount += 1;
         } catch (wrapped) {
@@ -1445,6 +1581,79 @@ function trimLocalModulesForFirestore(
   return finalOut;
 }
 
+function parseOwnerCloudSyncSnapshot(
+  docs: Array<{ id: string; data: Partial<OwnerCloudSyncFirestoreDoc> }>
+): { update: OwnerCloudSyncUpdate; hasAnyDoc: boolean; meta: Map<string, CachedOwnerMeta> } {
+  const meta = new Map<string, CachedOwnerMeta>();
+  const update: OwnerCloudSyncUpdate = { clientUpdatedAt: 0 };
+  let hasAnyDoc = false;
+
+  for (const entry of docs) {
+    const raw = entry.data;
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : entry.id;
+    const ts = typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0;
+    meta.set(entry.id, { clientUpdatedAt: ts });
+    if (ts > update.clientUpdatedAt) {
+      update.clientUpdatedAt = ts;
+    }
+    const payloadRaw =
+      raw.payloadData && typeof raw.payloadData === 'object' ? raw.payloadData : null;
+    if (!payloadRaw) continue;
+    const payload = restoreSanitizedFirestoreValue(payloadRaw) as Record<string, unknown>;
+    hasAnyDoc = true;
+
+    if (id === OWNER_DOC_ENTERTAINMENT) {
+      if (payload.data && typeof payload.data === 'object') {
+        update.entertainment = payload.data as Partial<EntertainmentState>;
+      }
+    } else if (id === OWNER_DOC_PROFILE) {
+      if (payload.profile && typeof payload.profile === 'object') {
+        update.profile = payload.profile as Partial<AppSettings['profile']>;
+      }
+      if (payload.themeSettings && typeof payload.themeSettings === 'object') {
+        update.themeSettings = payload.themeSettings as Partial<AppSettings>;
+      }
+      if (payload.deviceUserAccounts && typeof payload.deviceUserAccounts === 'object') {
+        update.deviceUserAccounts = payload.deviceUserAccounts as DeviceUserAccountStore;
+      }
+    } else if (id === OWNER_DOC_LOCAL_MODULES) {
+      if (payload.modules && typeof payload.modules === 'object') {
+        update.localModules = payload.modules as Record<string, string>;
+      }
+    } else if (id === OWNER_DOC_PROMPTS) {
+      if (Array.isArray(payload.prompts)) {
+        update.prompts = payload.prompts as PromptItem[];
+      }
+      if (Array.isArray(payload.deletedPromptIds)) {
+        update.deletedPromptIds = payload.deletedPromptIds as string[];
+      }
+      if (Array.isArray(payload.customCharacterImages)) {
+        update.customCharacterImages = payload.customCharacterImages as CustomCharImage[];
+      }
+      if (Array.isArray(payload.deletedCustomImageIds)) {
+        update.deletedCustomImageIds = payload.deletedCustomImageIds as string[];
+      }
+      if (Array.isArray(payload.tags)) {
+        update.tags = payload.tags as TagItem[];
+      }
+      if (Array.isArray(payload.deletedTagNames)) {
+        update.deletedTagNames = payload.deletedTagNames as string[];
+      }
+      if (typeof payload.tagsUpdatedAt === 'number' && Number.isFinite(payload.tagsUpdatedAt)) {
+        update.tagsUpdatedAt = payload.tagsUpdatedAt;
+      }
+      if (Array.isArray(payload.collections)) {
+        update.collections = payload.collections as CollectionItem[];
+      }
+      if (Array.isArray(payload.deletedCollectionIds)) {
+        update.deletedCollectionIds = payload.deletedCollectionIds as string[];
+      }
+    }
+  }
+
+  return { update, hasAnyDoc, meta };
+}
+
 export function subscribeOwnerCloudSync(
   isCloudOwner: boolean,
   onUpdate: (payload: OwnerCloudSyncUpdate) => void
@@ -1459,66 +1668,15 @@ export function subscribeOwnerCloudSync(
     return onSnapshot(
       q,
       (snapshot) => {
-        const nextMeta = new Map<string, CachedOwnerMeta>();
-        snapshot.forEach((d) => {
-          const raw = d.data() as Partial<OwnerCloudSyncFirestoreDoc>;
-          nextMeta.set(d.id, {
-            clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+        const docs: Array<{ id: string; data: Partial<OwnerCloudSyncFirestoreDoc> }> = [];
+        snapshot.forEach((docSnap) => {
+          docs.push({
+            id: docSnap.id,
+            data: docSnap.data() as Partial<OwnerCloudSyncFirestoreDoc>,
           });
         });
-        cachedOwnerSyncMeta = nextMeta;
-
-        if (snapshot.empty) return;
-        const update: OwnerCloudSyncUpdate = { clientUpdatedAt: 0 };
-        let hasAnyDoc = false;
-
-        snapshot.forEach((docSnap) => {
-          const raw = docSnap.data() as Partial<OwnerCloudSyncFirestoreDoc>;
-          const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
-          const ts = typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0;
-          if (ts > update.clientUpdatedAt) {
-            update.clientUpdatedAt = ts;
-          }
-          const payloadRaw =
-            raw.payloadData && typeof raw.payloadData === 'object' ? raw.payloadData : null;
-          if (!payloadRaw) return;
-          const payload = restoreSanitizedFirestoreValue(payloadRaw) as Record<string, unknown>;
-          hasAnyDoc = true;
-
-          if (id === OWNER_DOC_ENTERTAINMENT) {
-            if (payload.data && typeof payload.data === 'object') {
-              update.entertainment = payload.data as Partial<EntertainmentState>;
-            }
-          } else if (id === OWNER_DOC_PROFILE) {
-            if (payload.profile && typeof payload.profile === 'object') {
-              update.profile = payload.profile as Partial<AppSettings['profile']>;
-            }
-            if (payload.themeSettings && typeof payload.themeSettings === 'object') {
-              update.themeSettings = payload.themeSettings as Partial<AppSettings>;
-            }
-            if (payload.deviceUserAccounts && typeof payload.deviceUserAccounts === 'object') {
-              update.deviceUserAccounts = payload.deviceUserAccounts as DeviceUserAccountStore;
-            }
-          } else if (id === OWNER_DOC_LOCAL_MODULES) {
-            if (payload.modules && typeof payload.modules === 'object') {
-              update.localModules = payload.modules as Record<string, string>;
-            }
-          } else if (id === OWNER_DOC_PROMPTS) {
-            if (Array.isArray(payload.prompts)) {
-              update.prompts = payload.prompts as PromptItem[];
-            }
-            if (Array.isArray(payload.deletedPromptIds)) {
-              update.deletedPromptIds = payload.deletedPromptIds as string[];
-            }
-            if (Array.isArray(payload.customCharacterImages)) {
-              update.customCharacterImages = payload.customCharacterImages as CustomCharImage[];
-            }
-            if (Array.isArray(payload.deletedCustomImageIds)) {
-              update.deletedCustomImageIds = payload.deletedCustomImageIds as string[];
-            }
-          }
-        });
-
+        const { update, hasAnyDoc, meta } = parseOwnerCloudSyncSnapshot(docs);
+        cachedOwnerSyncMeta = meta;
         if (hasAnyDoc) {
           onUpdate(update);
         }
@@ -1535,6 +1693,44 @@ export function subscribeOwnerCloudSync(
   });
 }
 
+export async function pullOwnerCloudSyncOnce(
+  isCloudOwner: boolean,
+  options?: { force?: boolean }
+): Promise<{ ok: boolean; update: OwnerCloudSyncUpdate | null; error?: string }> {
+  if (!isCloudOwner || !isVerifiedOwnerUser(auth.currentUser)) {
+    return { ok: false, update: null };
+  }
+  const quotaErr = await checkQuotaBlocked(options?.force);
+  if (quotaErr) {
+    return { ok: false, update: null, error: quotaErr };
+  }
+  try {
+    const colRef = collection(db, OWNER_CLOUD_SYNC_COLLECTION);
+    const snapshot = await getDocs(query(colRef, where('ownerOnly', '==', true)));
+    const docs: Array<{ id: string; data: Partial<OwnerCloudSyncFirestoreDoc> }> = [];
+    snapshot.forEach((docSnap) => {
+      docs.push({
+        id: docSnap.id,
+        data: docSnap.data() as Partial<OwnerCloudSyncFirestoreDoc>,
+      });
+    });
+    const { update, hasAnyDoc, meta } = parseOwnerCloudSyncSnapshot(docs);
+    cachedOwnerSyncMeta = meta;
+    return { ok: true, update: hasAnyDoc ? update : null };
+  } catch (error) {
+    markQuotaExceededIfNeeded(error);
+    try {
+      handleFirestoreError(error, OperationType.LIST, OWNER_CLOUD_SYNC_COLLECTION);
+    } catch (wrapped) {
+      return {
+        ok: false,
+        update: null,
+        error: wrapped instanceof Error ? wrapped.message : String(error),
+      };
+    }
+  }
+}
+
 export function pushOwnerCloudSync(params: {
   clientUpdatedAt: number;
   entertainment: EntertainmentState;
@@ -1542,6 +1738,11 @@ export function pushOwnerCloudSync(params: {
   themeSettings: Partial<AppSettings>;
   deviceUserAccounts: DeviceUserAccountStore;
   localModules: Record<string, string>;
+  tags?: TagItem[];
+  deletedTagNames?: string[];
+  tagsUpdatedAt?: number;
+  collections?: CollectionItem[];
+  deletedCollectionIds?: string[];
   force?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
   return runSerializedCloudOp(OWNER_CLOUD_SYNC_COLLECTION, async () => {
@@ -1555,7 +1756,14 @@ export function pushOwnerCloudSync(params: {
     }
 
     const ent = params.entertainment;
-    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${ent.exp}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
+    const tagsSig = Array.isArray(params.tags)
+      ? `${params.tags.length}:${params.tags.map((t) => t.name.trim().toLowerCase()).sort().join(',')}`
+      : '';
+    const delTagsSig = Array.isArray(params.deletedTagNames)
+      ? `${params.deletedTagNames.length}:${[...params.deletedTagNames].sort().join(',')}`
+      : '';
+    const tagsVaultLen = params.localModules?.tbgm_permanent_tags_vault_v1?.length || 0;
+    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${ent.exp}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}:${tagsVaultLen}|${tagsSig}|${delTagsSig}|${params.tagsUpdatedAt || 0}|${params.collections?.length || 0}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
     if (!params.force && ownerSig === lastPushedOwnerSyncSig) {
       return { ok: true };
     }
@@ -1636,18 +1844,36 @@ export function pushOwnerCloudSync(params: {
       modules: compactModules,
     }) as Record<string, unknown>;
 
-    // 4. owner-prompts (prompts & custom character image URLs, safely bounded under 740 KB)
+    // 4. owner-prompts (prompts, custom character images, plus exact tags & collections catalog)
     const compactImages = await Promise.all(
       (params.entertainment.customCharacterImages || []).slice(0, 120).map(async (img) => ({
         ...img,
         imageUrl: await compressDataUrlIfOversized(img.imageUrl || '', 100_000),
       }))
     );
+    const catalogExtras: Record<string, unknown> = {};
+    if (Array.isArray(params.tags)) {
+      catalogExtras.tags = params.tags.slice(0, 300);
+    }
+    if (Array.isArray(params.deletedTagNames)) {
+      catalogExtras.deletedTagNames = params.deletedTagNames.slice(0, 300);
+    }
+    if (typeof params.tagsUpdatedAt === 'number' && Number.isFinite(params.tagsUpdatedAt)) {
+      catalogExtras.tagsUpdatedAt = clampClientTimestamp(params.tagsUpdatedAt);
+    }
+    if (Array.isArray(params.collections)) {
+      catalogExtras.collections = params.collections.slice(0, 200);
+    }
+    if (Array.isArray(params.deletedCollectionIds)) {
+      catalogExtras.deletedCollectionIds = params.deletedCollectionIds.slice(0, 200);
+    }
+
     let promptsPayloadRaw = sanitizeFirestoreValue({
       prompts: params.entertainment.prompts || [],
       deletedPromptIds: params.entertainment.deletedPromptIds || [],
       customCharacterImages: compactImages,
       deletedCustomImageIds: params.entertainment.deletedCustomImageIds || [],
+      ...catalogExtras,
     }) as Record<string, unknown>;
     if (approxUtf8Bytes(promptsPayloadRaw) > 740_000) {
       promptsPayloadRaw = sanitizeFirestoreValue({
@@ -1655,6 +1881,7 @@ export function pushOwnerCloudSync(params: {
         deletedPromptIds: params.entertainment.deletedPromptIds || [],
         customCharacterImages: compactImages.filter((i) => !i.imageUrl.startsWith('data:')),
         deletedCustomImageIds: params.entertainment.deletedCustomImageIds || [],
+        ...catalogExtras,
       }) as Record<string, unknown>;
     }
 

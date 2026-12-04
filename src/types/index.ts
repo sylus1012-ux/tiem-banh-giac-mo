@@ -414,6 +414,17 @@ export interface SealAppearanceConfig {
   savedTitleTextColors?: string[];
   titleFrameColorOpacity?: number;
   autoRandomColor?: boolean;
+  entryAnimation?:
+    | 'envelope'
+    | 'spirit'
+    | 'hourglass'
+    | 'windchime'
+    | 'musicbox'
+    | 'seal'
+    | 'random';
+  entryBgId?: string;
+  entryAutoRandomBg?: boolean;
+  entryAutoRandomWish?: boolean;
 }
 
 export interface AppSettings {

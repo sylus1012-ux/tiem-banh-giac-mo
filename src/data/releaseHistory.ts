@@ -6,14 +6,96 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.32';
+export const CURRENT_RELEASE_VERSION = 'v4.32.41';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.41',
+    date: '04/12/2026',
+    title: 'Bướm Pha Lê Lớn Bay Đi Hẳn Rồi Quay Lại & Thêm Đàn Bướm Pha Lê Nhỏ Vỗ Cánh 3D',
+    badge: 'Mới nhất',
+    highlights: [
+      'Nâng cấp đường bay cho chú bướm pha lê tím lớn: vỗ cánh 3D lượn giữa trời, bay vút đi hẳn ra ngoài khung hình rồi lượn vòng quay trở lại siêu mượt.',
+      'Bổ sung đàn 5 chú bướm pha lê nhỏ phát sáng cũng vỗ cánh 3D bay lượn đan xen khắp bầu trời đêm và nền mây bướm, đồng bộ tức thì Web & App.',
+    ],
+  },
+  {
+    version: 'v4.32.40',
+    date: '04/12/2026',
+    title: 'Hoạt Ảnh Nền Live Wallpaper Thật: Bướm Lớn Vỗ Cánh Bay 3D, Mây Thật Trôi Liền Mạch, Sao Lớn Bay Xoay & Mạch Công Nghệ Chạy Sóng',
+    highlights: [
+      'Tách lớp trực tiếp từ ảnh nền thật thay vì dán hiệu ứng phụ: chú bướm pha lê tím lớn vỗ 2 cánh 3D bay lượn thật trên nền đêm, 2 tầng mây nền trời đêm sao băng trôi cuộn liên tục, 3 ngôi sao lớn nền sóng hồng bay xoay lấp lánh và bầu trời sao pha lê trôi nổi chiều sâu 3D.',
+      'Thủy cung cổng ánh sáng xoay thật vòng tròn ánh sáng thánh tích cùng tia nước & đàn cá bóng mờ bơi qua; các nền công nghệ Cyber chạy sóng năng lượng theo đúng hướng mũi tên lên/xuống/chéo cùng vòng radar sáng đồng bộ mượt 60fps trên cả Web & App.',
+    ],
+  },
+  {
+    version: 'v4.32.39',
+    date: '04/12/2026',
+    title: 'Làm Lại Hoạt Ảnh Cát Thật Chảy Bên Trong Kính Đồng Hồ Cát Ngân Hà (Gỡ Thanh Màu & Giọt Giả)',
+    highlights: [
+      'Gỡ bỏ hoàn toàn thanh màu dọc và các giọt vẽ giả đè bên ngoài đồng hồ cát; tách lớp kính rỗng trong suốt giữ nguyên ánh trăng phản chiếu ở mặt trước.',
+      'Hoạt ảnh cát ngân hà thật bên trong bầu kính trên tụt xuống mượt mà, giọt ngân hà vẽ gốc nhỏ rơi dọc cổ kính cùng bụi sao mịn, và bầu kính dưới dâng đầy đồng bộ đổi màu vô hạn trên cả Web & App.',
+    ],
+  },
+  {
+    version: 'v4.32.38',
+    date: '04/12/2026',
+    title: 'Thêm 17 Nền Động Lung Linh (34 Nền · Xoá Tai Nghe), Đồng Hồ Cát Nhỏ Giọt Mới, Hộp Nhạc Đu Quay & Tối Ưu Chống Lag 60fps Vĩnh Viễn',
+    highlights: [
+      'Bổ sung 17 nền ghé tiệm mới (nâng tổng 34 nền, đã xoá sạch tai nghe trên nền công nghệ ánh trăng) kèm hoạt ảnh chuyển động GPU lung linh cho bướm bay, sao lấp lánh, cá bơi & bong bóng, mưa sao băng, giao diện công nghệ, lửa xanh, lông vũ & cánh hoa đào.',
+      'Thay mới hoàn toàn Đồng hồ cát vũ trụ chảy nhỏ giọt nhiều màu không giới hạn và bổ sung hoạt ảnh thứ 5 Hộp Nhạc Đu Quay xoá nền lung linh, đổi màu vô hạn & tự random điều ước/giai điệu.',
+      'Đồng bộ trọn bộ 5 hoạt ảnh + 34 nền + biểu tượng góc dưới phải giữa App cài máy ↔ Web, đồng thời tối ưu chống lag triệt để (thumbnail nhẹ cho tab Background, xoá blur nặng, cô lập GPU) cho Web và App chạy mượt vĩnh viễn.',
+    ],
+  },
+  {
+    version: 'v4.32.37',
+    date: '04/12/2026',
+    title: 'Đồng Bộ Biểu Tượng Góc Dưới Phải Theo Hoạt Ảnh Ghé Tiệm Đang Chọn & Đổi Màu Vô Hạn',
+    highlights: [
+      'Biểu tượng nổi góc dưới bên phải tự động biến đổi khớp hoàn toàn với hoạt ảnh ghé tiệm đang chọn (Phong thư, Linh thú, Đồng hồ cát, Chuông gió, Con dấu hoặc tự random luân phiên cả 4 biểu tượng khi bật chế độ Ngẫu nhiên).',
+      'Giữ nguyên ảnh xoá nền trong suốt, đồng bộ đổi màu không giới hạn và đồng bộ tức thì giữa App cài máy ↔ Web.',
+    ],
+  },
+  {
+    version: 'v4.32.36',
+    date: '04/12/2026',
+    title: 'Bộ 17 Nền Ghé Tiệm Pastel Mới, Tab Background Trong Bảng Màu & Tự Động Random Lời Chúc',
+    highlights: [
+      'Cập nhật trọn bộ 17 nền pastel mới làm nền giao diện ghé tiệm (tự động đổi ngẫu nhiên hoặc chọn cố định tuỳ thích) và bổ sung riêng tab Background trong bảng tuỳ chỉnh Hoạt ảnh & Màu.',
+      'Thêm cơ chế tự động random lời chúc ngọt ngào / điều ước ngẫu nhiên liên tục cho cả 4 hoạt ảnh chào mừng và đồng bộ ngay giữa App cài máy ↔ Web.',
+    ],
+  },
+  {
+    version: 'v4.32.35',
+    date: '04/12/2026',
+    title: 'Chỉnh Thẳng Hoàn Toàn Phong Thư & Hoạt Ảnh Mở Nắp 3D Trồi Giấy Thư Từ Bên Trong',
+    highlights: [
+      'Cân phẳng phối cảnh 4 góc cho phong thư thẳng tắp hoàn toàn (không còn nghiêng lệch) và tách riêng lớp nắp mèo + dấu sáp 3D với thân phong thư.',
+      'Nâng cấp hoạt ảnh tự động mở nắp phong thư gập lên thật 3D để tờ giấy thư viết tay mang thông điệp ngọt ngào ngẫu nhiên trồi thẳng từ bên trong túi thư lên, đồng bộ ngay App & Web.',
+    ],
+  },
+  {
+    version: 'v4.32.34',
+    date: '04/12/2026',
+    title: '4 Hoạt Ảnh Ghé Tiệm Mua Bánh Tự Do Chuyển Đổi (Xoá Nền · Đổi Màu Không Giới Hạn) & Đồng Bộ App ↔ Web',
+    highlights: [
+      'Bổ sung cơ chế chuyển đổi tự do 4 hoạt ảnh chào mừng mới xoá nền hoàn toàn (không còn cố định Con Dấu): Phong thư để thẳng tự động mở kèm 165+ thông điệp ngọt ngào ngẫu nhiên, Linh thú ban điều ước / lời chúc phúc ngẫu nhiên, Đồng hồ cát giữ nguyên góc chảy cát đa sắc không giới hạn và Chuông gió đổi màu vô hạn kèm hiệu ứng ngọt ngào ngẫu nhiên.',
+      'Hỗ trợ random màu sắc không giới hạn, chọn màu tự do và đồng bộ trực tiếp lựa chọn hoạt ảnh ghé tiệm giữa cả App cài máy lẫn Web.',
+    ],
+  },
+  {
+    version: 'v4.32.33',
+    date: '04/12/2026',
+    title: 'Đồng Bộ Chính Xác Toàn Bộ Nhân Vật & Thư Viện Thể Loại/Tag Giữa App Cài Máy ↔ Web',
+    highlights: [
+      'Sửa triệt để lỗi bỏ qua lệnh đẩy Cloud khi lưu nhân vật mới (useKeepalive) và nâng cấp cơ chế nén thông minh để mọi nhân vật mới trên App luôn đẩy ngay lên Cloud Firestore không sót chiếc bánh nào.',
+      'Đồng bộ trực tiếp toàn bộ danh sách Thể loại/Tag & Bộ sưu tập qua Cloud Firestore, tự động kéo (Pull) trước khi đẩy (Push) khi bấm Đồng Bộ Ngay và tự ghi đầy đủ sang máy chủ Web.',
+    ],
+  },
   {
     version: 'v4.32.32',
     date: '04/12/2026',
     title: 'Làm Gọn Khung Chào Mừng Ghé Tiệm & Đưa Nút Nướng Nhân Vật Mới Lên Trên Khám Phá Nhân Vật',
-    badge: 'Mới nhất',
     highlights: [
       'Gỡ bỏ 3 nút Tiệc Trà & Tiên Tri, Vườn Ngọt Ngào và Tiệm Gà Rán Pha Lê Xanh khỏi khung chào mừng đầu trang cho thoáng đẹp.',
       'Đẩy nút Nướng nhân vật mới lên ngay phía trên Khám phá nhân vật và đồng bộ bản mới v4.32.32 cho cả Web lẫn App cài máy.',

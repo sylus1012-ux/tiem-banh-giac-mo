@@ -85,14 +85,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.32',
+            : 'v4.32.41',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.32', releases: [] };
+  return { currentVersion: 'v4.32.41', releases: [] };
 }
 
 app.get('/api/app-version', (_req, res) => {

@@ -35,6 +35,16 @@ import { pushMoviesToCloud } from '../services/cloudCatalogSync';
 import type { MusicGenre, MusicTrack } from '../types';
 import { bakeryAudio, extractSafeYoutubeId, formatDateVi } from '../utils/helpers';
 import { useSealAutoColors } from '../utils/sealAutoColor';
+import {
+  type ConcreteEntryAnimationMode,
+  FIVE_NEW_MODES,
+  isValidEntryAnimationMode,
+  LOCAL_ENTRY_ANIMATION_STORAGE_KEY,
+  paletteFromHex,
+  resolveConcreteEntryMode,
+  WELCOME_ENTRY_ASSETS,
+  type WelcomeEntryAnimationMode,
+} from '../data/welcomeEntryAnimationsData';
 import { resolveKuromiSafeAvatar } from './KuromiFaceLogo';
 import { SweetMiniMusicBar } from './SweetMiniMusicBar';
 import {
@@ -109,16 +119,189 @@ interface FloatingSealOrbProps {
   animationsEnabled: boolean;
   ringColorHex?: string;
   autoRandomColor?: boolean;
+  entryAnimation?: WelcomeEntryAnimationMode;
   activeUserAccount?: { displayName: string; avatarUrl?: string } | null;
   onOpen: () => void;
 }
 
+const ENTRY_ORB_META: Record<
+  Exclude<ConcreteEntryAnimationMode, 'seal'>,
+  { src: string; label: string; animClass: string; imgScaleClass: string }
+> = {
+  envelope: {
+    src: WELCOME_ENTRY_ASSETS.envelope,
+    label: 'Phong Thư Phép Thuật',
+    animClass: 'tbgm-float-gentle',
+    imgScaleClass: 'w-14 h-14 sm:w-16 sm:h-16',
+  },
+  spirit: {
+    src: WELCOME_ENTRY_ASSETS.spirit,
+    label: 'Linh Thú Ban Điều Ước',
+    animClass: 'tbgm-float-gentle',
+    imgScaleClass: 'w-15 h-15 sm:w-[68px] sm:h-[68px]',
+  },
+  hourglass: {
+    src: WELCOME_ENTRY_ASSETS.hourglass,
+    label: 'Đồng Hồ Cát Ngân Hà',
+    animClass: 'tbgm-float-gentle',
+    imgScaleClass: 'w-15 h-15 sm:w-[68px] sm:h-[68px]',
+  },
+  windchime: {
+    src: WELCOME_ENTRY_ASSETS.windchime,
+    label: 'Chuông Gió Đổi Màu',
+    animClass: 'tbgm-windchime-sway',
+    imgScaleClass: 'w-15 h-15 sm:w-[68px] sm:h-[68px]',
+  },
+  musicbox: {
+    src: WELCOME_ENTRY_ASSETS.musicbox,
+    label: 'Hộp Nhạc Đu Quay',
+    animClass: 'tbgm-carousel-waltz',
+    imgScaleClass: 'w-15 h-15 sm:w-[68px] sm:h-[68px]',
+  },
+};
+
 const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
-  ({ animationsEnabled, ringColorHex, autoRandomColor, activeUserAccount, onOpen }) => {
+  ({
+    animationsEnabled,
+    ringColorHex,
+    autoRandomColor,
+    entryAnimation,
+    activeUserAccount,
+    onOpen,
+  }) => {
     const autoEnabled = autoRandomColor !== false;
     const autoColors = useSealAutoColors(autoEnabled);
     const activeHex = (autoEnabled ? autoColors?.ringHex : ringColorHex) || '';
 
+    const [localPref, setLocalPref] = useState<WelcomeEntryAnimationMode>(() => {
+      if (isValidEntryAnimationMode(entryAnimation)) return entryAnimation;
+      try {
+        const saved = window.localStorage.getItem(LOCAL_ENTRY_ANIMATION_STORAGE_KEY);
+        if (isValidEntryAnimationMode(saved)) return saved;
+      } catch {
+        // Ignore storage errors
+      }
+      return 'envelope';
+    });
+
+    useEffect(() => {
+      if (isValidEntryAnimationMode(entryAnimation)) {
+        setLocalPref(entryAnimation);
+      }
+    }, [entryAnimation]);
+
+    useEffect(() => {
+      const syncFromEvent = () => {
+        try {
+          const saved = window.localStorage.getItem(LOCAL_ENTRY_ANIMATION_STORAGE_KEY);
+          if (isValidEntryAnimationMode(saved)) setLocalPref(saved);
+        } catch {
+          // Ignore
+        }
+      };
+      window.addEventListener('tbgm-entry-animation-changed', syncFromEvent);
+      return () => window.removeEventListener('tbgm-entry-animation-changed', syncFromEvent);
+    }, []);
+
+    const effectiveSelection: WelcomeEntryAnimationMode = isValidEntryAnimationMode(entryAnimation)
+      ? entryAnimation
+      : localPref;
+
+    const [concreteMode, setConcreteMode] = useState<ConcreteEntryAnimationMode>(() =>
+      resolveConcreteEntryMode(effectiveSelection)
+    );
+
+    useEffect(() => {
+      setConcreteMode(resolveConcreteEntryMode(effectiveSelection));
+    }, [effectiveSelection]);
+
+    // When user selects 'random' mode, periodically rotate the bottom-right emblem across all 5 transparent artworks
+    useEffect(() => {
+      if (effectiveSelection !== 'random') return;
+      const id = window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        setConcreteMode((prev) => {
+          const pool = FIVE_NEW_MODES.filter((m) => m !== prev);
+          return pool[Math.floor(Math.random() * pool.length)] || 'envelope';
+        });
+      }, 7000);
+      return () => window.clearInterval(id);
+    }, [effectiveSelection]);
+
+    const orbPalette = useMemo(
+      () => paletteFromHex(activeHex || undefined, concreteMode),
+      [activeHex, concreteMode]
+    );
+
+    // Render transparent unlimited-color artwork emblem for the 4 new entry animations
+    if (concreteMode !== 'seal') {
+      const meta = ENTRY_ORB_META[concreteMode];
+      return (
+        <div className="fixed bottom-3 right-3 z-40 flex items-center tbgm-seal-touch-lock">
+          <button
+            type="button"
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={onOpen}
+            className="group relative tbgm-seal-touch-lock inline-flex items-center justify-center w-16 h-16 sm:w-[74px] sm:h-[74px] bg-transparent border-0 cursor-pointer overflow-visible transition-transform duration-300 hover:scale-110 active:scale-95 focus:outline-none"
+            aria-label={
+              activeUserAccount
+                ? `${meta.label} · ${activeUserAccount.displayName} — chạm để ghé tiệm mua bánh`
+                : `${meta.label} — chạm để ghé tiệm mua bánh`
+            }
+            title={
+              activeUserAccount
+                ? `${activeUserAccount.displayName} · ${meta.label}`
+                : `${meta.label} · Ghé tiệm mua bánh`
+            }
+          >
+            {/* Lightweight GPU Radial Ambient Halo (zero blur filter cost) */}
+            <span
+              className="pointer-events-none absolute -inset-1 rounded-full opacity-60 transition-colors duration-700"
+              style={{
+                background: `radial-gradient(circle, ${orbPalette.primaryHex}88 0%, ${orbPalette.secondaryHex}30 48%, transparent 72%)`,
+              }}
+              aria-hidden="true"
+            />
+            {/* Tiny Orbiting Twinkle Stars */}
+            <span
+              className={`pointer-events-none absolute -top-0.5 right-0.5 text-[11px] leading-none transition-colors duration-700 ${
+                animationsEnabled ? 'tbgm-sweet-twinkle' : ''
+              }`}
+              style={{ color: orbPalette.primaryHex }}
+              aria-hidden="true"
+            >
+              ✦
+            </span>
+            <span
+              className={`pointer-events-none absolute bottom-0.5 left-0 text-[10px] leading-none transition-colors duration-700 ${
+                animationsEnabled ? 'tbgm-sweet-twinkle' : ''
+              }`}
+              style={{ color: orbPalette.secondaryHex, animationDelay: '0.7s' }}
+              aria-hidden="true"
+            >
+              ✧
+            </span>
+            {/* Transparent Cutout Emblem Synchronized to Selected Animation & Unlimited Color */}
+            <img
+              src={meta.src}
+              alt={meta.label}
+              draggable={false}
+              decoding="async"
+              className={`relative z-10 object-contain select-none transition-transform duration-500 ${
+                meta.imgScaleClass
+              } ${animationsEnabled ? meta.animClass : ''}`}
+              style={{
+                filter: `hue-rotate(${orbPalette.hueShiftDeg}deg) saturate(1.15) drop-shadow(0 5px 12px ${orbPalette.primaryHex}77)`,
+              }}
+            />
+          </button>
+        </div>
+      );
+    }
+
+    // Classic Kuromi Seal Orb when 'seal' mode is selected
     return (
       <div className="fixed bottom-3 right-3 z-40 flex items-center tbgm-seal-touch-lock">
         <button
@@ -1230,11 +1413,12 @@ export const FloatingBubbles: React.FC = React.memo(() => {
         />
       )}
 
-      {/* Bottom-Right Corner: Permanently Locked Kuromi Con Dấu Orb */}
+      {/* Bottom-Right Corner: Dynamic Entry Animation Emblem (syncs with selected animation & unlimited colors) */}
       <FloatingSealOrb
         animationsEnabled={Boolean(settings.animationsEnabled)}
         ringColorHex={settings.sealAppearance?.ringColorHex}
         autoRandomColor={settings.sealAppearance?.autoRandomColor}
+        entryAnimation={settings.sealAppearance?.entryAnimation}
         activeUserAccount={activeUserAccount}
         onOpen={handleOpenSealModal}
       />

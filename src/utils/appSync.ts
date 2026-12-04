@@ -461,24 +461,36 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
     }
 
     if (key === 'tbgm_permanent_tags_vault_v1') {
-      const primaryTags = Array.isArray(primary.tags)
-        ? (primary.tags as Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }>)
+      const tsA = Number(objA.updatedAt) || 0;
+      const tsB = Number(objB.updatedAt) || 0;
+      const tagsA = Array.isArray(objA.tags)
+        ? (objA.tags as Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }>)
         : [];
-      const secondaryTags = Array.isArray(secondary.tags)
-        ? (secondary.tags as Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }>)
+      const tagsB = Array.isArray(objB.tags)
+        ? (objB.tags as Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }>)
         : [];
+      const chooseRemoteAsPrimary =
+        tsB !== tsA ? tsB > tsA : tagsB.length !== tagsA.length ? tagsB.length > tagsA.length : preferRemote;
+      const primaryVault = chooseRemoteAsPrimary ? objB : objA;
+      const secondaryVault = chooseRemoteAsPrimary ? objA : objB;
+      const primaryTags = chooseRemoteAsPrimary ? tagsB : tagsA;
+      const secondaryTags = chooseRemoteAsPrimary ? tagsA : tagsB;
       const primaryActiveSet = new Set(
         primaryTags
           .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
           .filter(Boolean)
       );
       const primaryDelSet = new Set(
-        Array.isArray(primary.deletedTagNames)
-          ? (primary.deletedTagNames as string[]).map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+        Array.isArray(primaryVault.deletedTagNames)
+          ? (primaryVault.deletedTagNames as string[])
+              .map((n) => String(n).trim().toLowerCase())
+              .filter(Boolean)
           : []
       );
-      const secondaryDelList = Array.isArray(secondary.deletedTagNames)
-        ? (secondary.deletedTagNames as string[]).map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+      const secondaryDelList = Array.isArray(secondaryVault.deletedTagNames)
+        ? (secondaryVault.deletedTagNames as string[])
+            .map((n) => String(n).trim().toLowerCase())
+            .filter(Boolean)
         : [];
       const mergedDelNames = Array.from(
         new Set([
@@ -514,7 +526,7 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
       return JSON.stringify({
         tags: mergedTags,
         deletedTagNames: mergedDelNames,
-        updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
+        updatedAt: Math.max(tsA, tsB),
       });
     }
 

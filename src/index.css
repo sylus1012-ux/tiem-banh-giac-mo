@@ -347,10 +347,8 @@ h4,
 .tbgm-love-dream-scope .bakery-card,
 .dark .tbgm-love-dream-scope .bakery-card {
   position: relative;
-  background: rgba(255, 255, 255, 0.30) !important;
+  background: rgba(255, 255, 255, 0.34) !important;
   background-image: none !important;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   border-color: rgba(168, 85, 247, 0.5) !important;
   color: #000000 !important;
 }
@@ -500,6 +498,19 @@ h4,
 [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+/* Isolate full-screen overlays & modals so animations inside never trigger whole-page reflows */
+.fixed.inset-0 {
+  contain: layout style;
+}
+
+/* Cap extreme GPU blur passes on mobile touch GPUs (Samsung Browser / PWA) for permanent 60fps smoothness */
+@media (hover: none) and (pointer: coarse) {
+  .blur-3xl,
+  .blur-2xl {
+    filter: blur(18px) !important;
+  }
 }
 
 /* Skip off-screen layout/paint work on long scrollable card grids */
@@ -2828,6 +2839,1128 @@ h4,
   transform-origin: left center;
   animation: tbgm-news-progress 3s linear forwards;
   will-change: transform;
+}
+
+/* 4 Welcome Entry Animations (GPU-only transform & opacity) */
+@keyframes tbgm-float-gentle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes tbgm-windchime-sway {
+  0%,
+  100% {
+    transform: rotate(-5.5deg);
+  }
+  50% {
+    transform: rotate(5.5deg);
+  }
+}
+
+@keyframes tbgm-letter-rise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-sand-fall {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(0, 82px, 0) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-sand-stream {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translateX(-50%) scaleY(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1.04);
+  }
+}
+
+@keyframes tbgm-sweet-drift {
+  0% {
+    transform: translate3d(0, 14px, 0) scale(0.65) rotate(-10deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(0, -34px, 0) scale(1.08) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-sweet-twinkle {
+  0%,
+  100% {
+    transform: scale(0.78) rotate(0deg);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.22) rotate(16deg);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-orbit-slow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.tbgm-float-gentle {
+  animation: tbgm-float-gentle 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-windchime-sway {
+  transform-origin: 50% 6%;
+  animation: tbgm-windchime-sway 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-letter-rise {
+  animation: tbgm-letter-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tbgm-sand-fall {
+  animation: tbgm-sand-fall 1.4s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-sand-stream {
+  animation: tbgm-sand-stream 1.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-sweet-drift {
+  animation: tbgm-sweet-drift 3.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-sweet-twinkle {
+  animation: tbgm-sweet-twinkle 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-orbit-slow {
+  animation: tbgm-orbit-slow 24s linear infinite;
+  will-change: transform;
+}
+
+/* Real internal-glass cosmic hourglass sand flow & carousel music box GPU keyframes */
+@keyframes tbgm-hg-upper-drain {
+  0% {
+    transform: translate3d(-2px, -16px, 0);
+  }
+  20% {
+    transform: translate3d(3px, 14px, 0);
+  }
+  42% {
+    transform: translate3d(-3px, 46px, 0);
+  }
+  64% {
+    transform: translate3d(2.5px, 78px, 0);
+  }
+  84% {
+    transform: translate3d(-1.5px, 102px, 0);
+  }
+  91% {
+    transform: translate3d(0px, 102px, 0);
+  }
+  92% {
+    transform: translate3d(-2px, -16px, 0);
+  }
+  100% {
+    transform: translate3d(-2px, -16px, 0);
+  }
+}
+
+@keyframes tbgm-hg-lower-fill {
+  0% {
+    transform: translate3d(2px, 66px, 0);
+  }
+  20% {
+    transform: translate3d(-3px, 40px, 0);
+  }
+  42% {
+    transform: translate3d(3px, 12px, 0);
+  }
+  64% {
+    transform: translate3d(-2.5px, -14px, 0);
+  }
+  84% {
+    transform: translate3d(1.5px, -34px, 0);
+  }
+  91% {
+    transform: translate3d(0px, -34px, 0);
+  }
+  92% {
+    transform: translate3d(2px, 66px, 0);
+  }
+  100% {
+    transform: translate3d(2px, 66px, 0);
+  }
+}
+
+@keyframes tbgm-hg-auto-flip {
+  0%,
+  85% {
+    transform: rotate(0deg) scale(1);
+  }
+  91% {
+    transform: rotate(180deg) scale(0.95);
+  }
+  98%,
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes tbgm-hg-real-drop {
+  0% {
+    transform: translate3d(0, 0px, 0) scale(0.42, 0.52);
+    opacity: 0;
+  }
+  14% {
+    transform: translate3d(0, 6px, 0) scale(0.78, 1.08);
+    opacity: 0.96;
+  }
+  28% {
+    transform: translate3d(0, 14px, 0) scale(0.96, 1.06);
+    opacity: 1;
+  }
+  82% {
+    transform: translate3d(0, 104px, 0) scale(0.92, 1.02);
+    opacity: 0.98;
+  }
+  94% {
+    transform: translate3d(0, 120px, 0) scale(1.12, 0.65);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(0, 126px, 0) scale(1.18, 0.45);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-hg-micro-grain {
+  0% {
+    transform: translate3d(0, 0px, 0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.88;
+  }
+  82% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(0, 126px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-hg-upper-grain {
+  0% {
+    transform: translate3d(0, 0px, 0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(0, 56px, 0) scale(0.45);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-carousel-waltz {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-2.2deg);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(2.2deg);
+  }
+}
+
+.tbgm-hg-upper-drain {
+  animation: tbgm-hg-upper-drain 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-hg-lower-fill {
+  animation: tbgm-hg-lower-fill 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-hg-auto-flip {
+  transform-origin: 50% 50%;
+  animation: tbgm-hg-auto-flip 11s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+  will-change: transform;
+}
+
+.tbgm-hg-real-drop {
+  transform-box: fill-box;
+  transform-origin: 50% 25%;
+  animation: tbgm-hg-real-drop 1.95s cubic-bezier(0.36, 0.02, 0.72, 0.96) infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-hg-micro-grain {
+  animation: tbgm-hg-micro-grain 1.45s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-hg-upper-grain {
+  animation: tbgm-hg-upper-grain 2.6s ease-in infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-carousel-waltz {
+  transform-origin: 50% 60%;
+  animation: tbgm-carousel-waltz 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Lightweight GPU-only Welcome Gate animated background effects */
+@keyframes tbgm-bg-butterfly-flight {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-6deg) scale(0.82);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate3d(26px, -36vh, 0) rotate(8deg) scale(1.04);
+    opacity: 0.92;
+  }
+  85% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(-18px, -78vh, 0) rotate(-8deg) scale(0.88);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-bg-wing-beat {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.42);
+  }
+}
+
+@keyframes tbgm-bg-star-pulse {
+  0%,
+  100% {
+    transform: scale(0.72) rotate(0deg);
+    opacity: 0.32;
+  }
+  50% {
+    transform: scale(1.18) rotate(14deg);
+    opacity: 0.95;
+  }
+}
+
+@keyframes tbgm-bg-fish-swim {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(62vw, -18px, 0);
+    opacity: 0.84;
+  }
+  90% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(124vw, 8px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-bg-fish-swim-rev {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(-62vw, 16px, 0);
+    opacity: 0.84;
+  }
+  90% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-124vw, -8px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-bg-bubble-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.75;
+  }
+  82% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(12px, -88vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-bg-meteor-streak {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-32deg) scaleX(0.35);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.96;
+  }
+  32% {
+    transform: translate3d(-58vw, 36vh, 0) rotate(-32deg) scaleX(1.05);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(-58vw, 36vh, 0) rotate(-32deg) scaleX(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-bg-tech-scan {
+  0% {
+    transform: translate3d(0, -22vh, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 108vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-bg-tech-pulse {
+  0%,
+  100% {
+    transform: scale(0.84);
+    opacity: 0.28;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.86;
+  }
+}
+
+@keyframes tbgm-bg-gentle-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.82;
+  }
+  50% {
+    transform: translate3d(26px, 50vh, 0) rotate(120deg);
+    opacity: 0.86;
+  }
+  88% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-14px, 104vh, 0) rotate(240deg);
+    opacity: 0;
+  }
+}
+
+.tbgm-bg-butterfly-flight {
+  animation: tbgm-bg-butterfly-flight 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-wing-beat {
+  animation: tbgm-bg-wing-beat 0.52s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-bg-star-pulse {
+  animation: tbgm-bg-star-pulse 3s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-fish-swim {
+  animation: tbgm-bg-fish-swim 14s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-fish-swim-rev {
+  animation: tbgm-bg-fish-swim-rev 14s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-bubble-rise {
+  animation: tbgm-bg-bubble-rise 7.5s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-meteor-streak {
+  animation: tbgm-bg-meteor-streak 5s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-tech-scan {
+  animation: tbgm-bg-tech-scan 6.8s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-tech-pulse {
+  animation: tbgm-bg-tech-pulse 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-bg-gentle-fall {
+  animation: tbgm-bg-gentle-fall 9.6s linear infinite;
+  will-change: transform, opacity;
+}
+
+/* ============================================================================
+ * TRUE LIVE WALLPAPER GPU KEYFRAMES (animating real objects inside backgrounds)
+ * ============================================================================ */
+@keyframes tbgm-live-bg-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.02);
+  }
+  50% {
+    transform: translate3d(0, -1.2%, 0) scale(1.06);
+  }
+}
+
+@keyframes tbgm-live-wave-flow {
+  0%,
+  100% {
+    transform: translate3d(-1.8%, -1%, 0) scale(1.07);
+  }
+  33% {
+    transform: translate3d(1.6%, 1.2%, 0) scale(1.1);
+  }
+  66% {
+    transform: translate3d(0.6%, -1.4%, 0) scale(1.08);
+  }
+}
+
+@keyframes tbgm-live-shimmer-sweep {
+  0% {
+    transform: translate3d(-65%, -25%, 0);
+    opacity: 0.15;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(65%, 25%, 0);
+    opacity: 0.15;
+  }
+}
+
+@keyframes tbgm-live-pulse-soft {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+/* Giant Crystal Butterfly: Graceful Hover -> Flies Completely Off-Screen -> Swoops Back In! */
+@keyframes tbgm-live-butterfly-flight {
+  0% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  16% {
+    transform: translate3d(20px, -24px, 0) rotate(4deg) scale(1.03);
+    opacity: 1;
+  }
+  32% {
+    transform: translate3d(-18px, -12px, 0) rotate(-3deg) scale(0.99);
+    opacity: 1;
+  }
+  44% {
+    transform: translate3d(28vw, -22vh, 0) rotate(12deg) scale(0.94);
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(125vw, -74vh, 0) rotate(22deg) scale(0.72);
+    opacity: 0;
+  }
+  64% {
+    transform: translate3d(130vw, -80vh, 0) rotate(22deg) scale(0.7);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(-120vw, 62vh, 0) rotate(-18deg) scale(0.74);
+    opacity: 0;
+  }
+  72% {
+    transform: translate3d(-105vw, 54vh, 0) rotate(-16deg) scale(0.78);
+    opacity: 0.9;
+  }
+  88% {
+    transform: translate3d(-16vw, 8vh, 0) rotate(-6deg) scale(0.96);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Small Crystal Butterflies Sweeping Smoothly Across the Night Sky */
+@keyframes tbgm-live-mini-bf-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.78);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  35% {
+    transform: translate3d(44vw, -22vh, 0) scale(1.02);
+    opacity: 0.95;
+  }
+  70% {
+    transform: translate3d(88vw, -48vh, 0) scale(0.92);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(132vw, -76vh, 0) scale(0.75);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-live-mini-bf-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.76);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  38% {
+    transform: translate3d(-46vw, -20vh, 0) scale(1.04);
+    opacity: 0.94;
+  }
+  72% {
+    transform: translate3d(-92vw, -44vh, 0) scale(0.9);
+    opacity: 0.86;
+  }
+  100% {
+    transform: translate3d(-132vw, -72vh, 0) scale(0.74);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-live-wing-left {
+  0%,
+  100% {
+    transform: rotateY(4deg);
+  }
+  46% {
+    transform: rotateY(58deg);
+  }
+}
+
+@keyframes tbgm-live-wing-right {
+  0%,
+  100% {
+    transform: rotateY(-4deg);
+  }
+  46% {
+    transform: rotateY(-58deg);
+  }
+}
+
+/* Seamless Drifting Cloud Seas (Night Meteors) */
+@keyframes tbgm-live-cloud-drift-slow {
+  0% {
+    transform: translate3d(0%, 0px, 0);
+  }
+  50% {
+    transform: translate3d(-25%, -6px, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0px, 0);
+  }
+}
+
+@keyframes tbgm-live-cloud-drift-front {
+  0% {
+    transform: translate3d(-50%, 0px, 0);
+  }
+  50% {
+    transform: translate3d(-25%, 7px, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0px, 0);
+  }
+}
+
+/* Real Painted Big Stars Floating, Rocking & Shimmering (Pink Wave) */
+@keyframes tbgm-live-star-orbit-a {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(-8deg) scale(0.96);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(-10px, 12px, 0) rotate(12deg) scale(1.09);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-live-star-orbit-b {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(10deg) scale(0.94);
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate3d(12px, -10px, 0) rotate(-14deg) scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-live-star-orbit-c {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(-10deg) scale(0.95);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(-12px, -12px, 0) rotate(10deg) scale(1.08);
+    opacity: 1;
+  }
+}
+
+/* 3D Multi-Plane Crystal Stars Parallax */
+@keyframes tbgm-live-cosmos-drift {
+  0%,
+  100% {
+    transform: translate3d(-2.5%, -2%, 0) scale(1.08) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(2.5%, 2.2%, 0) scale(1.13) rotate(1.2deg);
+  }
+}
+
+@keyframes tbgm-live-cosmos-counter {
+  0%,
+  100% {
+    transform: translate3d(3%, 2.4%, 0) scale(1.12) rotate(1.4deg);
+    opacity: 0.52;
+  }
+  50% {
+    transform: translate3d(-3%, -2.6%, 0) scale(1.18) rotate(-1.4deg);
+    opacity: 0.84;
+  }
+}
+
+/* Aquarium Arch Rotating Sacred Mandala & Water Caustic Rays */
+@keyframes tbgm-live-mandala-spin {
+  0% {
+    transform: rotate(0deg) scale(0.98);
+    opacity: 0.72;
+  }
+  50% {
+    transform: rotate(180deg) scale(1.04);
+    opacity: 0.92;
+  }
+  100% {
+    transform: rotate(360deg) scale(0.98);
+    opacity: 0.72;
+  }
+}
+
+@keyframes tbgm-live-water-rays {
+  0%,
+  100% {
+    transform: translate3d(-4%, 0, 0) skewX(-3deg);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(4%, 0, 0) skewX(3deg);
+    opacity: 0.48;
+  }
+}
+
+/* Cyber Grid & Cyber Galaxy Live Directional Circuitry Waves */
+@keyframes tbgm-live-cyber-scroll-down {
+  0% {
+    transform: translate3d(0, -5%, 0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(0, 3%, 0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 8%, 0);
+    opacity: 0.2;
+  }
+}
+
+@keyframes tbgm-live-cyber-scroll-up {
+  0% {
+    transform: translate3d(0, 8%, 0);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(0, -2%, 0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, -7%, 0);
+    opacity: 0.25;
+  }
+}
+
+@keyframes tbgm-live-beam-down {
+  0% {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 260%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-live-beam-up {
+  0% {
+    transform: translate3d(0, 100%, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, -260%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-live-node-sonar {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.55);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1.95);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-live-cyber-diag-drift {
+  0%,
+  100% {
+    transform: translate3d(2%, 1%, 0) scale(1.04);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(-2.5%, -1.2%, 0) scale(1.06);
+    opacity: 0.88;
+  }
+}
+
+@keyframes tbgm-live-diag-pulse {
+  0% {
+    transform: translate3d(45%, 20%, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-45%, -20%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-live-flame-rise {
+  0%,
+  100% {
+    transform: translate3d(0, 3%, 0) scale(1.03, 1.04);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(0, -4%, 0) scale(1.06, 1.12);
+    opacity: 0.82;
+  }
+}
+
+.tbgm-live-bg-breathe {
+  animation: tbgm-live-bg-breathe 12s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-live-wave-flow {
+  animation: tbgm-live-wave-flow 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-live-shimmer-sweep {
+  animation: tbgm-live-shimmer-sweep 8.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-pulse-soft {
+  animation: tbgm-live-pulse-soft 3.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-butterfly-flight {
+  animation: tbgm-live-butterfly-flight 15.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-mini-bf-a {
+  animation: tbgm-live-mini-bf-a 11.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-mini-bf-b {
+  animation: tbgm-live-mini-bf-b 12.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-wing-left {
+  animation: tbgm-live-wing-left 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+.tbgm-live-wing-right {
+  animation: tbgm-live-wing-right 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+.tbgm-live-cloud-drift-slow {
+  animation: tbgm-live-cloud-drift-slow 26s linear infinite;
+  will-change: transform;
+}
+
+.tbgm-live-cloud-drift-front {
+  animation: tbgm-live-cloud-drift-front 17s linear infinite;
+  will-change: transform;
+}
+
+.tbgm-live-star-orbit-a {
+  animation: tbgm-live-star-orbit-a 5.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-star-orbit-b {
+  animation: tbgm-live-star-orbit-b 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-star-orbit-c {
+  animation: tbgm-live-star-orbit-c 5.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-cosmos-drift {
+  animation: tbgm-live-cosmos-drift 15s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-live-cosmos-counter {
+  animation: tbgm-live-cosmos-counter 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-mandala-spin {
+  animation: tbgm-live-mandala-spin 26s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-water-rays {
+  animation: tbgm-live-water-rays 7.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-cyber-scroll-down {
+  animation: tbgm-live-cyber-scroll-down 3.2s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-cyber-scroll-up {
+  animation: tbgm-live-cyber-scroll-up 3.2s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-beam-down {
+  animation: tbgm-live-beam-down 3.4s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-beam-up {
+  animation: tbgm-live-beam-up 3.4s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-node-sonar {
+  animation: tbgm-live-node-sonar 2.8s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-cyber-diag-drift {
+  animation: tbgm-live-cyber-diag-drift 6.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-diag-pulse-a {
+  animation: tbgm-live-diag-pulse 4.4s linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-diag-pulse-b {
+  animation: tbgm-live-diag-pulse 5.8s linear 2.2s infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-live-flame-rise {
+  animation: tbgm-live-flame-rise 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbgm-float-gentle,
+  .tbgm-windchime-sway,
+  .tbgm-sand-fall,
+  .tbgm-sand-stream,
+  .tbgm-sweet-drift,
+  .tbgm-sweet-twinkle,
+  .tbgm-orbit-slow,
+  .tbgm-hg-upper-drain,
+  .tbgm-hg-lower-fill,
+  .tbgm-hg-auto-flip,
+  .tbgm-hg-real-drop,
+  .tbgm-hg-micro-grain,
+  .tbgm-hg-upper-grain,
+  .tbgm-carousel-waltz,
+  .tbgm-bg-butterfly-flight,
+  .tbgm-bg-wing-beat,
+  .tbgm-bg-star-pulse,
+  .tbgm-bg-fish-swim,
+  .tbgm-bg-fish-swim-rev,
+  .tbgm-bg-bubble-rise,
+  .tbgm-bg-meteor-streak,
+  .tbgm-bg-tech-scan,
+  .tbgm-bg-tech-pulse,
+  .tbgm-bg-gentle-fall,
+  .tbgm-live-bg-breathe,
+  .tbgm-live-wave-flow,
+  .tbgm-live-shimmer-sweep,
+  .tbgm-live-pulse-soft,
+  .tbgm-live-butterfly-flight,
+  .tbgm-live-mini-bf-a,
+  .tbgm-live-mini-bf-b,
+  .tbgm-live-wing-left,
+  .tbgm-live-wing-right,
+  .tbgm-live-cloud-drift-slow,
+  .tbgm-live-cloud-drift-front,
+  .tbgm-live-star-orbit-a,
+  .tbgm-live-star-orbit-b,
+  .tbgm-live-star-orbit-c,
+  .tbgm-live-cosmos-drift,
+  .tbgm-live-cosmos-counter,
+  .tbgm-live-mandala-spin,
+  .tbgm-live-water-rays,
+  .tbgm-live-cyber-scroll-down,
+  .tbgm-live-cyber-scroll-up,
+  .tbgm-live-beam-down,
+  .tbgm-live-beam-up,
+  .tbgm-live-node-sonar,
+  .tbgm-live-cyber-diag-drift,
+  .tbgm-live-diag-pulse-a,
+  .tbgm-live-diag-pulse-b,
+  .tbgm-live-flame-rise {
+    animation: none !important;
+  }
 }
 
 
