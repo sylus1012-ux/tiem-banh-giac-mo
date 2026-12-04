@@ -38,7 +38,7 @@ export const FESTIVAL_CORNER_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'xuong-socola-nghe-thuat',
     name: 'Xưởng Socola Nghệ Thuật',
-    district: FESTIVAL_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🫕',
     tagline: 'Đổ khuôn socola thủ công, nhúng Fondue dâu tây & gói quà tặng nhân vật',
     description:

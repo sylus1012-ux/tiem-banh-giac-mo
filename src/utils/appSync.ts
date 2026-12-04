@@ -46,6 +46,10 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_owner_diary_idea_timer_sec_v1',
   'tbgm_rainbow_candy_empire_v1',
   'tbgm_bakery_announcements_v1',
+  'tbgm_permanent_tags_vault_v1',
+  'tbgm_lovedream_studio_v1',
+  'tbgm_lovedream_custom_outfit_cards_v2',
+  'tbgm_lovedream_equipped_coord_v2',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -452,6 +456,64 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
         deletedCharNoticeIds: delCharIds,
         ownerNotices,
         deletedOwnerNoticeIds: delOwnerIds,
+        updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
+      });
+    }
+
+    if (key === 'tbgm_permanent_tags_vault_v1') {
+      const primaryTags = Array.isArray(primary.tags)
+        ? (primary.tags as Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }>)
+        : [];
+      const secondaryTags = Array.isArray(secondary.tags)
+        ? (secondary.tags as Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }>)
+        : [];
+      const primaryActiveSet = new Set(
+        primaryTags
+          .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+          .filter(Boolean)
+      );
+      const primaryDelSet = new Set(
+        Array.isArray(primary.deletedTagNames)
+          ? (primary.deletedTagNames as string[]).map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+          : []
+      );
+      const secondaryDelList = Array.isArray(secondary.deletedTagNames)
+        ? (secondary.deletedTagNames as string[]).map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+        : [];
+      const mergedDelNames = Array.from(
+        new Set([
+          ...Array.from(primaryDelSet),
+          ...secondaryDelList.filter((n) => !primaryActiveSet.has(n)),
+        ])
+      );
+      const blockedSet = new Set([
+        'bá đạo',
+        'yandere',
+        'tsundere',
+        'kuudere',
+        'dandere',
+        'cold',
+        'soft',
+        'villain',
+        'ceo',
+        'oc',
+        'anime world',
+        ...mergedDelNames,
+      ]);
+      const seenNames = new Set<string>();
+      const mergedTags: Array<{ id?: string; name?: string; icon?: string; color?: string; isGenre?: boolean }> = [];
+      for (const item of [...primaryTags, ...secondaryTags]) {
+        if (!item || typeof item !== 'object' || typeof item.name !== 'string') continue;
+        const cleanName = item.name.trim();
+        if (!cleanName) continue;
+        const nameKey = cleanName.toLowerCase();
+        if (blockedSet.has(nameKey) || seenNames.has(nameKey)) continue;
+        seenNames.add(nameKey);
+        mergedTags.push({ ...item, name: cleanName });
+      }
+      return JSON.stringify({
+        tags: mergedTags,
+        deletedTagNames: mergedDelNames,
         updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
       });
     }

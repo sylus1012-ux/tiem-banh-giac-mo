@@ -453,12 +453,12 @@ export const UpdateNotificationModal: React.FC = () => {
     });
     return subscribePwaUpdateStatus((next) => {
       if (next.appVersion) setBuildVersion(next.appVersion);
-      if (mode === 'update-available' && next.latestReleases.length > 0) {
+      if (next.latestReleases.length > 0) {
         setReleases(next.latestReleases);
         setReleaseVersion(next.latestReleaseVersion);
       }
     });
-  }, [open, mode]);
+  }, [open]);
 
   // Ensure BGM always stops when modal closes/unmounts
   useEffect(() => {

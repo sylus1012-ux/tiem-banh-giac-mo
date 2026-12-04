@@ -413,6 +413,7 @@ export interface SealAppearanceConfig {
   titleTextColorHex?: string;
   savedTitleTextColors?: string[];
   titleFrameColorOpacity?: number;
+  autoRandomColor?: boolean;
 }
 
 export interface AppSettings {

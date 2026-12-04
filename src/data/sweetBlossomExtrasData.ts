@@ -10,7 +10,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tiem-banh-kep-crepe',
     name: 'Tiệm Bánh Kếp Hoa Quả Nhật Bản',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🥞',
     tagline: 'Chọn vỏ bánh crepe pastel, phết kem tươi, xếp 3 loại trái cây & cuộn ốc quế',
     description:
@@ -42,7 +42,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tiem-nuoc-hoa-keo-bong',
     name: 'Tiệm Nước Hoa Kẹo Bông & Mùi Hương',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Góc Cửa Tiệm',
     emoji: '🧴',
     tagline: 'Phối 3 tầng hương hoa trái, chọn lọ pha lê & xịt tỏa hương ngọt dịu',
     description:
@@ -74,7 +74,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'quay-keo-duong-dalgona',
     name: 'Quầy Kẹo Đường Dalgona & Khuôn Hình Ngọt',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🍯',
     tagline: 'Đun đường mật ong, dập khuôn Trái Tim · Thỏ Nhí & tách viền kẹo khéo léo',
     description:
@@ -106,7 +106,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tiem-bo-hoa-tuoi-ruy-bang',
     name: 'Tiệm Bó Hoa Tươi & Thiệp Ruy-Băng',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Góc Cửa Tiệm',
     emoji: '💐',
     tagline: 'Chọn 5 cành hoa pastel, bọc giấy lụa & thắt nơ tặng người thương yêu',
     description:
@@ -122,7 +122,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'quay-lam-mochi-kem-dau',
     name: 'Quầy Làm Mochi Kem Dâu Nhân Chảy',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🍡',
     tagline: 'Nhào vỏ bột nếp dẻo mịn, nhồi nhân kem dâu tan chảy & xếp hộp quà gỗ',
     description:
@@ -186,7 +186,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'quan-pudding-thach-cau-vong',
     name: 'Quán Pudding & Thạch Cầu Vồng Núng Nính',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🍮',
     tagline: 'Đổ 3 tầng pudding sắc cầu vồng, rưới caramel & chạm cho bánh rung núng nính',
     description:
@@ -202,7 +202,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'cua-hang-kep-toc-no-buom',
     name: 'Cửa Hàng Kẹp Tóc & Nơ Bướm Kawaii',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Góc Cửa Tiệm',
     emoji: '🦋',
     tagline: 'Phối kẹp tóc ngọc trai, nơ lụa & charm bướm hồng ướm lên mẫu chibi',
     description:
@@ -218,7 +218,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'ban-tiec-tra-chieu-cong-chua',
     name: 'Bàn Tiệc Trà Chiều Công Chúa Ba Tầng',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🍰',
     tagline: 'Bày biện khay bánh 3 tầng hoàng gia, rót trà hoa hồng & mời tiệc chiều',
     description:
@@ -234,7 +234,7 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'may-lam-keo-bong-gon-hinh-thu',
     name: 'Máy Làm Kẹo Bông Gòn Hình Thú Đám Mây',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '☁️',
     tagline: 'Quay tơ đường nhiều màu thành hình Thỏ Bông, Gấu Mây & gắn mắt cười',
     description:

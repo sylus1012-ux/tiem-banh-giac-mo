@@ -26,6 +26,8 @@ import {
   getLocalDateKey,
   getMidnightCountdownLabel,
   HAUNTED_STREET_DISTRICT,
+  isSpecialEventQuest,
+  LOVE_DREAM_SYSTEM_DISTRICT,
   RAINBOW_CANDY_EMPIRE_DISTRICT,
   RAINBOW_MUSHROOM_DISTRICT,
   SPECIAL_QUEST_INTERVAL_MS,
@@ -83,9 +85,6 @@ const ShopsView = lazy(() =>
 const PokemonWorldHubView = lazy(() =>
   import('./PokemonWorldHubView').then((m) => ({ default: m.PokemonWorldHubView }))
 );
-const HouseDecoratorView = lazy(() =>
-  import('./HouseDecoratorView').then((m) => ({ default: m.HouseDecoratorView }))
-);
 const ActivityLocationView = lazy(() =>
   import('./ActivityLocationView').then((m) => ({ default: m.ActivityLocationView }))
 );
@@ -121,6 +120,9 @@ const RainbowMushroomForestView = lazy(() =>
 );
 const RainbowCandyEmpireView = lazy(() =>
   import('./RainbowCandyEmpireView').then((m) => ({ default: m.RainbowCandyEmpireView }))
+);
+const AikatsuWorldView = lazy(() =>
+  import('./AikatsuWorldView').then((m) => ({ default: m.AikatsuWorldView }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -195,7 +197,8 @@ const NextQuestCountdownBadge: React.FC<{
   resetVersion: number;
   paused?: boolean;
   onSpawn: () => void;
-}> = React.memo(({ resetVersion, paused = false, onSpawn }) => {
+  variant?: 'normal' | 'special';
+}> = React.memo(({ resetVersion, paused = false, onSpawn, variant = 'normal' }) => {
   const [secLeft, setSecLeft] = useState(AUTO_QUEST_SPAWN_INTERVAL_SEC);
 
   useEffect(() => {
@@ -216,20 +219,43 @@ const NextQuestCountdownBadge: React.FC<{
     return () => window.clearInterval(intervalId);
   }, [resetVersion, paused, onSpawn]);
 
+  const isSpecial = variant === 'special';
+
   return (
-    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50/95 dark:bg-pink-950/50 border border-pink-200/90 dark:border-pink-800/70 text-[11px] font-bold text-[var(--tbgm-text)]">
-      <Sparkles className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
+    <button
+      type="button"
+      onClick={() => {
+        setSecLeft(AUTO_QUEST_SPAWN_INTERVAL_SEC);
+        onSpawn();
+      }}
+      title={
+        isSpecial
+          ? 'Tự động làm mới nhiệm vụ lễ hội / sự kiện mỗi 5 giây (nhấn để làm mới ngay)'
+          : 'Tự động làm mới nhiệm vụ mỗi 5 giây (nhấn để làm mới ngay)'
+      }
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors shadow-2xs ${
+        isSpecial
+          ? 'bg-amber-50/95 dark:bg-amber-950/50 border-amber-300/90 dark:border-amber-700/80 hover:border-amber-500'
+          : 'bg-pink-50/95 dark:bg-pink-950/50 border-pink-300/90 dark:border-pink-700/80 hover:border-rose-400'
+      }`}
+    >
+      <RefreshCw
+        className={`w-3.5 h-3.5 shrink-0 animate-spin ${
+          isSpecial ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--tbgm-primary)]'
+        }`}
+        style={{ animationDuration: '5s' }}
+      />
       <span>
-        {paused ? (
-          'Đã đủ nhiệm vụ hôm nay'
-        ) : (
-          <>
-            Nhiệm vụ mới sau{' '}
-            <strong className="font-mono-num text-[var(--tbgm-primary)]">{secLeft}s</strong>
-          </>
-        )}
+        Làm mới nhiệm vụ sau{' '}
+        <strong
+          className={`font-mono-num ${
+            isSpecial ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--tbgm-primary)]'
+          }`}
+        >
+          {secLeft}s
+        </strong>
       </span>
-    </div>
+    </button>
   );
 });
 
@@ -361,6 +387,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
         const isHauntedStreet = district === HAUNTED_STREET_DISTRICT;
         const isRainbowMushroomFolder = district === RAINBOW_MUSHROOM_DISTRICT;
         const isRainbowCandyEmpireFolder = district === RAINBOW_CANDY_EMPIRE_DISTRICT;
+        const isLoveDreamFolder = district === LOVE_DREAM_SYSTEM_DISTRICT;
         return (
           <section
             key={district}
@@ -372,6 +399,8 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                   <span>🕯️</span>
                 ) : isRainbowCandyEmpireFolder ? (
                   <span>🌈</span>
+                ) : isLoveDreamFolder ? (
+                  <span>🦋</span>
                 ) : isRainbowMushroomFolder ? (
                   <span>🍄</span>
                 ) : (
@@ -400,7 +429,10 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
 
             <div
               className={`relative z-10 ${
-                isSweetDiaryFolder || isRainbowMushroomFolder || isRainbowCandyEmpireFolder
+                isSweetDiaryFolder ||
+                isRainbowMushroomFolder ||
+                isRainbowCandyEmpireFolder ||
+                isLoveDreamFolder
                   ? 'grid grid-cols-1 gap-4'
                   : isHauntedStreet
                     ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
@@ -413,12 +445,14 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                 const isCircusCard = loc.id === 'rap-xiec-quy-am';
                 const isRainbowMushroomCard = isRainbowMushroomFolder;
                 const isRainbowCandyEmpireCard = isRainbowCandyEmpireFolder;
+                const isLoveDreamCard = isLoveDreamFolder;
                 const isDarkGothicCard = isHorrorCard || isCircusCard;
                 const isWhiteTextDarkCard = isDarkGothicCard || isRainbowMushroomCard;
                 const isCandyLand =
                   !isHalloweenCard &&
                   !isWhiteTextDarkCard &&
                   !isRainbowCandyEmpireCard &&
+                  !isLoveDreamCard &&
                   (district === SWEET_CORNER_DISTRICT ||
                     district === SWEET_DIARY_DISTRICT ||
                     district === FESTIVAL_CORNER_DISTRICT);
@@ -518,9 +552,11 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
                             : isRainbowCandyEmpireCard
                               ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
-                              : isRainbowMushroomCard
-                                ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
-                                : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                              : isLoveDreamCard
+                                ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
+                                : isRainbowMushroomCard
+                                  ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
+                                  : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                     }`}
                   >
                     {isCandyLand && <SweetFairyDust compact />}
@@ -532,10 +568,12 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                               ? 'bg-red-950/75 border border-red-400/55 shadow-sm'
                               : isRainbowCandyEmpireCard
                                 ? 'bg-white/75 border border-pink-300/75 shadow-xs'
-                                : ''
+                                : isLoveDreamCard
+                                  ? 'bg-white/55 border border-purple-300/75 shadow-xs'
+                                  : ''
                           }`}
                           style={
-                            isRainbowMushroomCard || isRainbowCandyEmpireCard
+                            isRainbowMushroomCard || isRainbowCandyEmpireCard || isLoveDreamCard
                               ? undefined
                               : { backgroundColor: loc.accentColor }
                           }
@@ -618,14 +656,18 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                       </div>
                       <h3
                         className={`font-display font-bold text-base mt-3 ${
-                          isWhiteTextDarkCard ? 'text-white' : isHalloweenCard ? 'text-black' : ''
+                          isWhiteTextDarkCard
+                            ? 'text-white'
+                            : isHalloweenCard || isLoveDreamCard
+                              ? 'text-black'
+                              : ''
                         }`}
                       >
                         {loc.name}
                       </h3>
                       <p
                         className={`text-xs mt-1 leading-relaxed ${
-                          isHalloweenCard
+                          isHalloweenCard || isLoveDreamCard
                             ? 'text-black font-semibold'
                             : isWhiteTextDarkCard
                               ? 'text-white/95'
@@ -638,7 +680,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
 
                     <div
                       className={`relative z-10 pt-2.5 border-t text-[11px] font-semibold flex items-center justify-between gap-2 flex-wrap ${
-                        isHalloweenCard || isRainbowCandyEmpireCard
+                        isHalloweenCard || isRainbowCandyEmpireCard || isLoveDreamCard
                           ? 'border-slate-900/25 text-black'
                           : isRainbowMushroomCard
                             ? 'border-red-300/40 text-white'
@@ -724,6 +766,7 @@ export const EntertainmentHubPage: React.FC = () => {
     claimDailyQuest,
     suggestNewDailyQuest,
     spawnRandomDailyQuest,
+    spawnRandomSpecialQuest,
     checkHourlySpecialQuestSpawn,
     markDailyQuestsSeen,
     setLuckyGiftModalOpen,
@@ -732,12 +775,41 @@ export const EntertainmentHubPage: React.FC = () => {
     castSparkleMagicBurst,
   } = useBakery();
 
-  const newDailyQuestCount = useMemo(
-    () => entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length,
+  const normalDailyQuests = useMemo(
+    () => entertainment.dailyQuests.filter((q) => !isSpecialEventQuest(q)),
     [entertainment.dailyQuests]
   );
 
+  const specialDailyQuests = useMemo(
+    () => entertainment.dailyQuests.filter((q) => isSpecialEventQuest(q)),
+    [entertainment.dailyQuests]
+  );
+
+  const newNormalQuestCount = useMemo(
+    () => normalDailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [normalDailyQuests]
+  );
+
+  const newSpecialQuestCount = useMemo(
+    () => specialDailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [specialDailyQuests]
+  );
+
+  const claimableNormalQuestCount = useMemo(
+    () => normalDailyQuests.filter((q) => !q.claimed && q.progress >= q.target).length,
+    [normalDailyQuests]
+  );
+
+  const claimableSpecialQuestCount = useMemo(
+    () => specialDailyQuests.filter((q) => !q.claimed && q.progress >= q.target).length,
+    [specialDailyQuests]
+  );
+
+  const newDailyQuestCount = newNormalQuestCount + newSpecialQuestCount;
+
+  const [questTab, setQuestTab] = useState<'normal' | 'special'>('normal');
   const [manualQuestResetTick, setManualQuestResetTick] = useState(0);
+  const [manualSpecialQuestResetTick, setManualSpecialQuestResetTick] = useState(0);
 
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showShops, setShowShops] = useState(false);
@@ -896,30 +968,32 @@ export const EntertainmentHubPage: React.FC = () => {
   }, []);
 
   const groupedByDistrict = useMemo(() => {
+    const DISTRICT_ORDER = [
+      SWEET_DIARY_DISTRICT,
+      SWEET_CORNER_DISTRICT,
+      FESTIVAL_CORNER_DISTRICT,
+      'Pokemon World',
+      'Khu Rừng Kỳ Ảo',
+      'Góc Thú Cưng / Linh Thú',
+      'Thị Trấn Thú Nhồi Bông',
+      'Phố Ẩm Thực',
+      'Góc Cửa Tiệm',
+      'Khu Minigame May Mắn & Trí Tuệ',
+      'Thư Giãn & Thu Hoạch',
+      RAINBOW_CANDY_EMPIRE_DISTRICT,
+      LOVE_DREAM_SYSTEM_DISTRICT,
+      HAUNTED_STREET_DISTRICT,
+      RAINBOW_MUSHROOM_DISTRICT,
+    ];
     const groups = new Map<string, typeof ENTERTAINMENT_LOCATIONS>();
+    DISTRICT_ORDER.forEach((d) => groups.set(d, []));
     ENTERTAINMENT_LOCATIONS.forEach((loc) => {
       if (!isAdmin && (loc.id === 'nhat-ky-chu-tiem' || loc.id === 'rung-nam-pha-le')) return;
       const arr = groups.get(loc.district) || [];
       arr.push(loc);
       groups.set(loc.district, arr);
     });
-    const entries = Array.from(groups.entries());
-    const empireIdx = entries.findIndex(([d]) => d === RAINBOW_CANDY_EMPIRE_DISTRICT);
-    if (empireIdx >= 0) {
-      const [empireGroup] = entries.splice(empireIdx, 1);
-      entries.push(empireGroup);
-    }
-    const hauntedIdx = entries.findIndex(([d]) => d === HAUNTED_STREET_DISTRICT);
-    if (hauntedIdx >= 0) {
-      const [hauntedGroup] = entries.splice(hauntedIdx, 1);
-      entries.push(hauntedGroup);
-    }
-    const mushroomIdx = entries.findIndex(([d]) => d === RAINBOW_MUSHROOM_DISTRICT);
-    if (mushroomIdx >= 0) {
-      const [mushroomGroup] = entries.splice(mushroomIdx, 1);
-      entries.push(mushroomGroup);
-    }
-    return entries;
+    return Array.from(groups.entries()).filter(([, list]) => list.length > 0);
   }, [isAdmin]);
 
   // Sub-views (lazy-loaded on demand so Góc Giải Trí opens instantly)
@@ -995,6 +1069,12 @@ export const EntertainmentHubPage: React.FC = () => {
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
+      } else if (loc.mode === 'aikatsu-world') {
+        content = (
+          <AikatsuWorldView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
       } else if (loc.mode === 'board-game-cafe') {
         content = (
           <BoardGameCafeView
@@ -1010,13 +1090,6 @@ export const EntertainmentHubPage: React.FC = () => {
         content = (
           <PokemonWorldHubView
             initialLocationId={loc.id}
-            onBack={() => setActiveEntertainmentLocation(null)}
-          />
-        );
-      } else if (loc.mode === 'clean-house' || loc.mode === 'decorate-house') {
-        content = (
-          <HouseDecoratorView
-            mode={loc.mode}
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
@@ -1086,7 +1159,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 🍰 Góc Giải Trí — Tiệm Bánh Giấc Mơ
               </h1>
               <p className="text-sm text-[var(--tbgm-muted)] mt-1.5 max-w-2xl leading-relaxed">
-                Thế giới giải trí phép thuật với 275 địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
+                Thế giới phép thuật giải trí với 347 địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
               </p>
             </div>
           </div>
@@ -1189,9 +1262,9 @@ export const EntertainmentHubPage: React.FC = () => {
               type="button"
               onClick={() => setShowDirectoryModal(true)}
               className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bakery-btn-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap shadow-sm"
-              title="Tra cứu tổng hợp 275 địa điểm & tính năng giải trí"
+              title="Tra cứu tổng hợp 347 địa điểm, tính năng & ý tưởng giải trí"
             >
-              <span>🧭 Tra Cứu 275 Tính Năng</span>
+              <span>🧭 Tra Cứu 347 Tính Năng</span>
             </button>
             <button
               type="button"
@@ -1211,7 +1284,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
         {/* Strict Rule Notice */}
         <div className="p-3.5 rounded-2xl bg-white/85 border border-[var(--tbgm-border)] text-xs tbgm-permanent-black leading-relaxed font-medium">
-          <strong>⚠️ Quy định chung:</strong> Tất cả 275 địa điểm và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
+          <strong>⚠️ Quy định chung:</strong> Tất cả 347 địa điểm, tính năng và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
         </div>
 
         {/* Vertical Stats Column: Level/EXP, Pokédex, Linh Thú */}
@@ -1506,7 +1579,7 @@ export const EntertainmentHubPage: React.FC = () => {
       </Suspense>
 
       {/* DAILY DREAM MISSION PANEL */}
-      <section className="bakery-card rounded-3xl p-5 sm:p-6 space-y-3">
+      <section className="bakery-card rounded-3xl p-5 sm:p-6 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display font-bold text-lg flex flex-wrap items-center gap-2">
             <ClipboardList className="w-5 h-5 text-[var(--tbgm-primary)]" />
@@ -1524,48 +1597,6 @@ export const EntertainmentHubPage: React.FC = () => {
             )}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <NextQuestCountdownBadge
-              resetVersion={manualQuestResetTick}
-              paused={
-                entertainment.dailyQuests.length >= 9 &&
-                !entertainment.dailyQuests.some(
-                  (q) =>
-                    q.claimed ||
-                    (q.questCategory !== 'holiday' &&
-                      q.questCategory !== 'surprise' &&
-                      q.progress === 0)
-                )
-              }
-              onSpawn={spawnRandomDailyQuest}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                suggestNewDailyQuest();
-                setManualQuestResetTick((n) => n + 1);
-              }}
-              disabled={!entertainment.dailyQuests.some((q) => !q.claimed && q.progress < q.target)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
-              title="Random ngẫu nhiên một nhiệm vụ khác từ bộ cơ sở dữ liệu"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
-              <span>Gợi ý nhiệm vụ mới</span>
-            </button>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/95 dark:bg-indigo-950/50 border border-indigo-200/90 dark:border-indigo-700/70 text-[11px] font-bold text-[var(--tbgm-text)]">
-              <span>🎊 Lễ / Bất Ngờ (1h):</span>
-              <HourlySpecialCountdownLabel lastCheckAt={entertainment.lastSpecialQuestCheckAt} />
-            </div>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => checkHourlySpecialQuestSpawn({ forceSpawn: true })}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50/95 dark:bg-amber-950/45 hover:border-amber-500 text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
-                title="Chủ Tiệm: Gọi thử 1 Nhiệm vụ Ngày Lễ / Bất Ngờ ngay"
-              >
-                <Crown className="w-3 h-3 text-amber-600" />
-                <span>Thử sự kiện</span>
-              </button>
-            )}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50/90 dark:bg-rose-950/50 border border-[var(--tbgm-border)] text-[11px] font-medium text-[var(--tbgm-muted)]">
               <Clock3 className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
               <span>
@@ -1575,127 +1606,293 @@ export const EntertainmentHubPage: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {entertainment.dailyQuests.map((q) => {
-            const done = q.progress >= q.target;
-            const isHoliday = q.questCategory === 'holiday';
-            const isSurprise = q.questCategory === 'surprise';
-            const isSpecial = isHoliday || isSurprise;
-            const dreamDrops = q.rewardDreamDrops;
-            const dreamTotal = dreamDrops ? sumDreamDrops(dreamDrops) : q.rewardCoins;
-            const candyTotal = q.rewardCandyCount ?? (isSpecial ? 420 : 175);
-            const starTotal = q.rewardStarCount ?? (isSpecial ? 420 : 175);
-            return (
-              <div
-                key={q.id}
-                className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
-                  isHoliday
-                    ? 'border-amber-400/90 bg-gradient-to-br from-amber-50/95 via-rose-50/92 to-orange-50/95 dark:from-amber-50/90 dark:via-rose-50/88 dark:to-orange-50/90 tbgm-permanent-black ring-1 ring-amber-300/70 shadow-sm'
-                    : isSurprise
-                      ? 'border-indigo-400/90 bg-gradient-to-br from-sky-50/95 via-indigo-50/92 to-purple-100/92 dark:from-sky-50/90 dark:via-indigo-50/88 dark:to-purple-100/90 tbgm-permanent-black ring-1 ring-purple-300/70 shadow-sm'
-                      : q.isNew && !q.claimed
-                        ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
-                        : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
+
+        {/* 2-TAB SWITCHER (LƯỚT NGANG): KHO NHIỆM VỤ THƯỜNG vs NHIỆM VỤ ĐẶC BIỆT */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+          <div className="w-full sm:w-auto max-w-full overflow-x-auto pb-1 -mb-1 scrollbar-thin">
+            <div className="inline-flex flex-nowrap items-center gap-1.5 p-1 rounded-2xl bg-white/75 dark:bg-black/25 border border-[var(--tbgm-border)] min-w-max">
+              <button
+                type="button"
+                onClick={() => setQuestTab('normal')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  questTab === 'normal'
+                    ? 'bakery-btn-primary shadow-sm'
+                    : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] hover:bg-white/70 dark:hover:bg-white/10'
                 }`}
               >
-                <div className="min-w-0 space-y-1">
-                  {isSpecial && (
-                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs ${
-                          isHoliday
-                            ? 'bg-gradient-to-r from-amber-500 to-rose-500'
-                            : 'bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500'
-                        }`}
-                      >
-                        {isHoliday ? '🎊 Ngày Lễ · Quà Đặc Biệt' : '🪄 Bất Ngờ · Hiếm (1h)'}
-                      </span>
-                      {q.specialEventName && (
-                        <span className="text-[10px] font-bold text-indigo-900/80 truncate">
-                          {q.specialEventName}
+                <span>📋 Kho Nhiệm Vụ Thường</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num leading-none ${
+                    questTab === 'normal'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-rose-100/90 text-rose-700 dark:bg-rose-950/70 dark:text-rose-200'
+                  }`}
+                >
+                  {normalDailyQuests.length}
+                </span>
+                {claimableNormalQuestCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                    🎁 {claimableNormalQuestCount}
+                  </span>
+                )}
+                {newNormalQuestCount > 0 && questTab !== 'normal' && (
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuestTab('special')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  questTab === 'special'
+                    ? 'bg-gradient-to-r from-amber-500 via-rose-500 to-purple-500 text-white shadow-sm'
+                    : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] hover:bg-amber-50/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <span>🎊 Nhiệm Vụ Đặc Biệt</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num leading-none ${
+                    questTab === 'special'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-amber-100/95 text-amber-800 dark:bg-amber-950/70 dark:text-amber-200'
+                  }`}
+                >
+                  {specialDailyQuests.length}
+                </span>
+                {claimableSpecialQuestCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                    🎁 {claimableSpecialQuestCount}
+                  </span>
+                )}
+                {newSpecialQuestCount > 0 && questTab !== 'special' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold leading-none animate-pulse">
+                    {newSpecialQuestCount} mới
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className={questTab === 'normal' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+              <NextQuestCountdownBadge
+                resetVersion={manualQuestResetTick}
+                paused={false}
+                onSpawn={spawnRandomDailyQuest}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  suggestNewDailyQuest(undefined, 'normal');
+                  setManualQuestResetTick((n) => n + 1);
+                }}
+                disabled={!normalDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                title="Random ngẫu nhiên một nhiệm vụ thường khác từ kho cơ sở dữ liệu"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+                <span>Gợi ý nhiệm vụ mới</span>
+              </button>
+            </div>
+
+            <div className={questTab === 'special' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+              <NextQuestCountdownBadge
+                resetVersion={manualSpecialQuestResetTick}
+                paused={false}
+                onSpawn={spawnRandomSpecialQuest}
+                variant="special"
+              />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/95 dark:bg-indigo-950/50 border border-indigo-200/90 dark:border-indigo-700/70 text-[11px] font-bold text-[var(--tbgm-text)]">
+                <span>🎊 Lễ / Bất Ngờ (5p):</span>
+                <HourlySpecialCountdownLabel lastCheckAt={entertainment.lastSpecialQuestCheckAt} />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  suggestNewDailyQuest(undefined, 'special');
+                  setManualSpecialQuestResetTick((n) => n + 1);
+                }}
+                disabled={!specialDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-300 bg-white/90 dark:bg-black/25 hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                title="Đổi ngẫu nhiên một nhiệm vụ lễ hội hoặc sự kiện khác"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
+                <span>Đổi nhiệm vụ lễ hội</span>
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    checkHourlySpecialQuestSpawn({ forceSpawn: true });
+                    setManualSpecialQuestResetTick((n) => n + 1);
+                    setQuestTab('special');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50/95 dark:bg-amber-950/45 hover:border-amber-500 text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                  title="Chủ Tiệm: Gọi thêm 1 Nhiệm vụ Lễ Hội / Sự Kiện Bất Ngờ ngay"
+                >
+                  <Crown className="w-3 h-3 text-amber-600" />
+                  <span>Gọi thêm sự kiện</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {questTab === 'special' && (
+          <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-50/95 via-rose-50/90 to-purple-50/95 border border-amber-300/80 text-xs tbgm-permanent-black font-medium flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>✨ Kho Lễ Hội &amp; Sự Kiện Riêng Biệt:</strong> Toàn bộ nhiệm vụ Ngày Lễ, Lễ Hội Mùa (Valentine 14/2, Hoa Đăng, Giáng Sinh Noel, Ánh Sáng Linh Thú...) và Sự Kiện Bất Ngờ đều tập trung tại đây kèm quà thưởng cao &amp; vật phẩm giới hạn.
+            </span>
+          </div>
+        )}
+
+        {(questTab === 'special' ? specialDailyQuests : normalDailyQuests).length === 0 ? (
+          <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20 text-center space-y-2.5">
+            <div className="text-sm font-bold text-[var(--tbgm-text)]">
+              {questTab === 'special'
+                ? 'Hiện chưa có nhiệm vụ Lễ Hội / Sự Kiện nào trong danh sách'
+                : 'Hiện chưa có nhiệm vụ thường nào trong danh sách'}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                questTab === 'special'
+                  ? checkHourlySpecialQuestSpawn({ forceSpawn: true })
+                  : spawnRandomDailyQuest()
+              }
+              className="px-4 py-2 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+            >
+              {questTab === 'special' ? '🎊 Gọi Nhiệm Vụ Lễ Hội Ngay' : '✨ Tạo Nhiệm Vụ Thường'}
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {(questTab === 'special' ? specialDailyQuests : normalDailyQuests).map((q) => {
+              const done = q.progress >= q.target;
+              const isHoliday = q.questCategory === 'holiday';
+              const isSurprise = q.questCategory === 'surprise';
+              const isSpecial = isSpecialEventQuest(q);
+              const dreamDrops = q.rewardDreamDrops;
+              const dreamTotal = dreamDrops ? sumDreamDrops(dreamDrops) : q.rewardCoins;
+              const candyTotal = q.rewardCandyCount ?? (isSpecial ? 420 : 175);
+              const starTotal = q.rewardStarCount ?? (isSpecial ? 420 : 175);
+              return (
+                <div
+                  key={q.id}
+                  className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
+                    isHoliday || (isSpecial && !isSurprise)
+                      ? 'border-amber-400/90 bg-gradient-to-br from-amber-50/95 via-rose-50/92 to-orange-50/95 dark:from-amber-50/90 dark:via-rose-50/88 dark:to-orange-50/90 tbgm-permanent-black ring-1 ring-amber-300/70 shadow-sm'
+                      : isSurprise
+                        ? 'border-indigo-400/90 bg-gradient-to-br from-sky-50/95 via-indigo-50/92 to-purple-100/92 dark:from-sky-50/90 dark:via-indigo-50/88 dark:to-purple-100/90 tbgm-permanent-black ring-1 ring-purple-300/70 shadow-sm'
+                        : q.isNew && !q.claimed
+                          ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
+                          : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    {isSpecial && (
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs ${
+                            isSurprise
+                              ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500'
+                              : 'bg-gradient-to-r from-amber-500 to-rose-500'
+                          }`}
+                        >
+                          {isSurprise ? '🪄 Sự Kiện Bất Ngờ · Hiếm' : '🎊 Lễ Hội · Quà Đặc Biệt'}
+                        </span>
+                        {q.specialEventName && (
+                          <span className="text-[10px] font-bold text-indigo-900/80 truncate">
+                            {q.specialEventName}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-bold leading-snug">{q.title}</div>
+                      {q.isNew && !q.claimed && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0">
+                          Mới
                         </span>
                       )}
                     </div>
-                  )}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs font-bold leading-snug">{q.title}</div>
-                    {q.isNew && !q.claimed && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0">
-                        Mới
+                    <div className="text-[11px] font-mono-num text-[var(--tbgm-muted)]">
+                      Tiến độ: {q.progress}/{q.target}
+                    </div>
+                    <div className="text-[11px] font-mono-num flex items-center gap-3 flex-wrap">
+                      <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
+                        <KonpeitoIcon size="xs" tier="A" />
+                        <span>+{dreamTotal} Dream</span>
                       </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] font-mono-num text-[var(--tbgm-muted)]">
-                    Tiến độ: {q.progress}/{q.target}
-                  </div>
-                  <div className="text-[11px] font-mono-num flex items-center gap-3 flex-wrap">
-                    <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
-                      <KonpeitoIcon size="xs" tier="A" />
-                      <span>+{dreamTotal} Dream</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
-                      <CandyIcon size="xs" />
-                      <span>+{candyTotal} Candy</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
-                      <StarIcon size="xs" />
-                      <span>+{starTotal} Star</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300">
-                      <span>⚡ +350~400 EXP</span>
-                    </span>
-                  </div>
-                  {q.specialBonusItem && (
-                    <div className="pt-0.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 border border-amber-300/90 text-[10px] font-extrabold text-amber-950">
-                        <span>{q.specialBonusItem.emoji}</span>
-                        <span>+1 {q.specialBonusItem.name}</span>
-                        <span className="opacity-75">({q.specialBonusItem.rarity})</span>
+                      <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
+                        <CandyIcon size="xs" />
+                        <span>+{candyTotal} Candy</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
+                        <StarIcon size="xs" />
+                        <span>+{starTotal} Star</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300">
+                        <span>⚡ +350~400 EXP</span>
                       </span>
                     </div>
-                  )}
-                </div>
-                <div className="flex items-center justify-end gap-2 flex-wrap">
-                  {q.claimed ? (
-                    <span className="text-xs font-bold tbgm-permanent-black inline-flex items-center gap-1 shrink-0">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Đã nhận
-                    </span>
-                  ) : done ? (
-                    <button
-                      type="button"
-                      onClick={() => claimDailyQuest(q.id)}
-                      className="px-3 py-1.5 rounded-full text-xs font-bold bakery-btn-primary shrink-0 cursor-pointer"
-                    >
-                      Nhận quà
-                    </button>
-                  ) : (
-                    <>
+                    {q.specialBonusItem && (
+                      <div className="pt-0.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 border border-amber-300/90 text-[10px] font-extrabold text-amber-950">
+                          <span>{q.specialBonusItem.emoji}</span>
+                          <span>+1 {q.specialBonusItem.name}</span>
+                          <span className="opacity-75">({q.specialBonusItem.rarity})</span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-end gap-2 flex-wrap">
+                    {q.claimed ? (
+                      <span className="text-xs font-bold tbgm-permanent-black inline-flex items-center gap-1 shrink-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Đã nhận
+                      </span>
+                    ) : done ? (
                       <button
                         type="button"
-                        onClick={() => suggestNewDailyQuest(q.id)}
-                        className="px-2.5 py-1.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 hover:border-rose-400 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
-                        title="Random một nhiệm vụ khác từ cơ sở dữ liệu"
+                        onClick={() => claimDailyQuest(q.id)}
+                        className="px-3 py-1.5 rounded-full text-xs font-bold bakery-btn-primary shrink-0 cursor-pointer"
                       >
-                        <RefreshCw className="w-3 h-3 text-[var(--tbgm-primary)]" />
-                        <span>Gợi ý nhiệm vụ mới</span>
+                        Nhận quà
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (q.isNew) markDailyQuestsSeen(q.id);
-                          setActiveEntertainmentLocation(q.locationId);
-                        }}
-                        className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 shrink-0 cursor-pointer"
-                      >
-                        Đi làm
-                      </button>
-                    </>
-                  )}
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            suggestNewDailyQuest(q.id, isSpecial ? 'special' : 'normal')
+                          }
+                          className="px-2.5 py-1.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 hover:border-rose-400 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                          title={
+                            isSpecial
+                              ? 'Đổi sang một nhiệm vụ lễ hội hoặc sự kiện khác'
+                              : 'Random một nhiệm vụ thường khác từ cơ sở dữ liệu'
+                          }
+                        >
+                          <RefreshCw className="w-3 h-3 text-[var(--tbgm-primary)]" />
+                          <span>{isSpecial ? 'Đổi sự kiện khác' : 'Gợi ý nhiệm vụ mới'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (q.isNew) markDailyQuestsSeen(q.id);
+                            setActiveEntertainmentLocation(q.locationId);
+                          }}
+                          className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 shrink-0 cursor-pointer"
+                        >
+                          Đi làm
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
 

@@ -317,6 +317,86 @@ h4,
   opacity: 1 !important;
 }
 
+/* Love Dream Outfit Card System — ảnh nền Love Dream Card Collection Book trong suốt, chữ đen sắc nét */
+.tbgm-love-dream-card,
+.dark .tbgm-love-dream-card {
+  position: relative;
+  overflow: hidden;
+  background-color: #faf5ff !important;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.24), rgba(255, 248, 255, 0.30)),
+    url('/assets/aistudio/file_0000000010888211a2f48556bde18765_9d7167c8.png') !important;
+  background-size: cover !important;
+  background-position: center !important;
+  border-color: rgba(168, 85, 247, 0.65);
+  color: #000000 !important;
+}
+
+.tbgm-love-dream-scope,
+.dark .tbgm-love-dream-scope {
+  position: relative;
+  background-color: #faf5ff;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 248, 255, 0.22)),
+    url('/assets/aistudio/file_0000000010888211a2f48556bde18765_9d7167c8.png');
+  background-size: cover;
+  background-position: center top;
+  background-attachment: scroll;
+  border: 2px solid rgba(168, 85, 247, 0.45);
+  color: #000000 !important;
+}
+
+.tbgm-love-dream-scope .bakery-card,
+.dark .tbgm-love-dream-scope .bakery-card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.30) !important;
+  background-image: none !important;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  border-color: rgba(168, 85, 247, 0.5) !important;
+  color: #000000 !important;
+}
+
+.tbgm-love-dream-card,
+.dark .tbgm-love-dream-card,
+.tbgm-love-dream-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.dark .tbgm-love-dream-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.tbgm-love-dream-scope,
+.dark .tbgm-love-dream-scope,
+.tbgm-love-dream-scope *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-rose-500"]):not([class*="bg-rose-500"] *):not([class*="bg-indigo-600"]):not([class*="bg-indigo-600"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-slate-900"]):not([class*="bg-slate-900"] *):not([class*="bg-slate-950"]):not([class*="bg-slate-950"] *):not([class*="bg-amber-500"]):not([class*="bg-amber-500"] *):not([class*="bg-sky-500"]):not([class*="bg-sky-500"] *):not([class*="bg-sky-600"]):not([class*="bg-sky-600"] *),
+.dark .tbgm-love-dream-scope *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-rose-500"]):not([class*="bg-rose-500"] *):not([class*="bg-indigo-600"]):not([class*="bg-indigo-600"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-slate-900"]):not([class*="bg-slate-900"] *):not([class*="bg-slate-950"]):not([class*="bg-slate-950"] *):not([class*="bg-amber-500"]):not([class*="bg-amber-500"] *):not([class*="bg-sky-500"]):not([class*="bg-sky-500"] *):not([class*="bg-sky-600"]):not([class*="bg-sky-600"] *) {
+  color: #000000 !important;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.96), 0 0 8px rgba(255, 255, 255, 0.86);
+}
+
+.tbgm-love-dream-scope .bakery-btn-primary,
+.tbgm-love-dream-scope .bakery-btn-primary *,
+.tbgm-love-dream-scope .tbgm-permanent-white,
+.tbgm-love-dream-scope .tbgm-permanent-white * {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+.tbgm-love-dream-scope input,
+.tbgm-love-dream-scope select,
+.tbgm-love-dream-scope textarea {
+  background-color: rgba(255, 255, 255, 0.65) !important;
+  color: #000000 !important;
+}
+
+.tbgm-love-dream-scope [class*="bg-white"]:not([class*="bg-white/"]):not(.bakery-btn-primary):not(.tbgm-permanent-white),
+.tbgm-love-dream-scope [class*="bg-rose-50"]:not(.bakery-btn-primary):not(.tbgm-permanent-white),
+.dark .tbgm-love-dream-scope [class*="dark:bg-slate-8"]:not(.bakery-btn-primary):not(.tbgm-permanent-white),
+.dark .tbgm-love-dream-scope [class*="dark:bg-slate-9"]:not(.bakery-btn-primary):not(.tbgm-permanent-white) {
+  background-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.tbgm-love-dream-scope input::placeholder,
+.tbgm-love-dream-scope textarea::placeholder,
+.dark .tbgm-love-dream-scope input::placeholder,
+.dark .tbgm-love-dream-scope textarea::placeholder {
+  color: rgba(0, 0, 0, 0.65) !important;
+  opacity: 1 !important;
+}
+
 /* Nhật Ký Kẹo Ngọt — Ảnh số 1 (Sweet Spot MAX HD) cho giao diện chính bên ngoài & độ nét tối đa cho toàn bộ mục bên trong */
 .tbgm-sweet-diary-card,
 .dark .tbgm-sweet-diary-card {

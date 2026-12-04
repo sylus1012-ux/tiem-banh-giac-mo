@@ -8,11 +8,31 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  setLogLevel,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+setLogLevel('silent');
+
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = (() => {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+})();
 export const auth = getAuth(app);
 void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
 
@@ -36,7 +56,7 @@ export interface FirestoreErrorInfo {
     email?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
-    tenantId?: string | null;
+    tenantId?: boolean | string | null;
     providerInfo?: {
       providerId?: string | null;
       email?: string | null;
@@ -80,6 +100,19 @@ function stopAllActiveFirestoreListeners(): void {
       // Ignore unsubscribe errors
     }
   }
+}
+
+export function isOfflineFirestoreError(raw: unknown): boolean {
+  const code = (raw as { code?: string } | null)?.code || '';
+  if (code === 'unavailable') return true;
+  const msg = raw instanceof Error ? raw.message : String(raw ?? '');
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('client is offline') ||
+    lower.includes('could not reach cloud firestore backend') ||
+    lower.includes('failed to get document because the client is offline') ||
+    lower.includes('network error')
+  );
 }
 
 export function isQuotaExceededError(raw: unknown): boolean {
@@ -139,6 +172,7 @@ export function handleFirestoreError(
   path: string | null
 ): never {
   const isQuota = recordFirestoreQuotaExceeded(error);
+  const isOffline = isOfflineFirestoreError(error);
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -156,7 +190,9 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  if (!isQuota) {
+  if (isOffline) {
+    // Transient offline/network state: rely on local/server fallback without triggering error overlays
+  } else if (!isQuota) {
     console.error('Firestore Error: ', JSON.stringify(errInfo));
   } else {
     console.warn('Firestore Quota Reached (Circuit-Breaker Active):', path || operationType);
@@ -189,8 +225,8 @@ async function testConnection(): Promise<boolean> {
     if (recordFirestoreQuotaExceeded(error)) {
       return false;
     }
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isOfflineFirestoreError(error)) {
+      return true;
     }
     return true;
   }

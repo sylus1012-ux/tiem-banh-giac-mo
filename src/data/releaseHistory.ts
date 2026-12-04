@@ -1,5 +1,3 @@
-import releaseData from './releaseHistory.json';
-
 export interface AppReleaseNote {
   version: string;
   date: string;
@@ -8,6 +6,299 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION: string = releaseData.currentVersion;
+export const CURRENT_RELEASE_VERSION = 'v4.32.32';
 
-export const APP_RELEASE_HISTORY: AppReleaseNote[] = releaseData.releases;
+export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.32',
+    date: '04/12/2026',
+    title: 'Làm Gọn Khung Chào Mừng Ghé Tiệm & Đưa Nút Nướng Nhân Vật Mới Lên Trên Khám Phá Nhân Vật',
+    badge: 'Mới nhất',
+    highlights: [
+      'Gỡ bỏ 3 nút Tiệc Trà & Tiên Tri, Vườn Ngọt Ngào và Tiệm Gà Rán Pha Lê Xanh khỏi khung chào mừng đầu trang cho thoáng đẹp.',
+      'Đẩy nút Nướng nhân vật mới lên ngay phía trên Khám phá nhân vật và đồng bộ bản mới v4.32.32 cho cả Web lẫn App cài máy.',
+    ],
+  },
+  {
+    version: 'v4.32.31',
+    date: '04/12/2026',
+    title: 'Đưa Love Dream Outfit Card System Ra Mục Riêng Ngay Dưới Đế Quốc Kẹo Cầu Vồng & Ảnh Nền Collection Book Trong Suốt Chữ Đen',
+    highlights: [
+      'Tách riêng Love Dream Outfit Card System thành mục độc lập nằm ngay bên dưới Đế Quốc Kẹo Cầu Vồng trong Góc Giải Trí.',
+      'Áp dụng ảnh nền Love Dream Card Collection Book trong suốt với chữ đen sắc nét cho cả thẻ mục bên ngoài lẫn toàn bộ không gian 16 tính năng bên trong, đồng bộ trọn vẹn Web & App.',
+    ],
+  },
+  {
+    version: 'v4.32.30',
+    date: '04/12/2026',
+    title: 'Xoá Sạch Toàn Bộ Phụ Kiện Outfit Trong Love Dream (Chuẩn Bị Ảnh Mới) & Đồng Bộ App ↔ Web',
+    highlights: [
+      'Xoá bỏ hoàn toàn toàn bộ thẻ phụ kiện Outfit (cả 8 thẻ phụ kiện mặc định lẫn 8 thẻ phụ kiện ô thứ 4), bộ lọc Phụ kiện và khay chọn phụ kiện trong Love Dream Outfit Card System để chờ bộ ảnh phụ kiện mới của anh.',
+      'Chuyển Phòng Thay Đồ, My Lookbook, Bìa Tạp Chí, Xưởng Chế Tác DR, Đấu Trường Style và Full Coord Bonus (+450 AP) sang chuẩn trọn bộ 3 món TOPS · BOTTOMS · SHOES sắc nét, đồng bộ App ↔ Web.',
+    ],
+  },
+  {
+    version: 'v4.32.29',
+    date: '04/12/2026',
+    title: 'Đẩy Cập Nhật Tức Thì Cho App (Hết Kẹt v4.32.27) & Đồng Bộ Trọn Bộ 16 Mục Love Dream',
+    highlights: [
+      'Khắc phục triệt để lỗi App cài máy (PWA) bị kẹt bản v4.32.27 do trình duyệt giữ cache 304 cho index.html: gỡ bỏ hoàn toàn ETag/304 cho khung HTML, gắn mã phiên bản trực tiếp vào URL module và khôi phục tín hiệu cập nhật an toàn từ Service Worker.',
+      'Rút ngắn chu kỳ tự kiểm tra bản mới xuống 10 giây để App và Web luôn khớp ngay bản v4.32.29 cùng trọn bộ 16 mục Love Dream Outfit Card System.',
+    ],
+  },
+  {
+    version: 'v4.32.28',
+    date: '04/12/2026',
+    title: 'Siêu Bản Cập Nhật Love Dream Outfit Card System (16 Mục Toàn Diện) & Đồng Bộ App ↔ Web',
+    highlights: [
+      'Bổ sung trọn bộ 12 nâng cấp mới cho Love Dream: Ô Phụ Kiện Thứ 4 (Full 4-Piece +450 AP), Gacha Booster x1/x10 & Album %, Sổ Tay My Lookbook gắn Nhân Vật, Đấu Trường Style (S/SS/SSS), Thẻ Hologram 3D & Nâng Sao ★1→★5.',
+      'Thêm 7 khu vực mới: Xưởng Chế Tác Dream Rare (DR), Giải Đấu 4 Mùa (Huy Chương & Khung Sân Khấu), Studio Bìa Tạp Chí (tải ảnh PNG), Nhóm Idol Duo/Trio, Phòng Bói Phong Cách (+30% Bonus), Bảng Xếp Hạng Brand & Hào Quang, và Quầy Đơn Thiết Kế.',
+      'Nâng cấp thanh tab lướt ngang 1 hàng mượt mà, bộ lọc Đã sưu tầm / Yêu thích, cập nhật đầy đủ mô tả tính năng và đồng bộ toàn bộ tiến trình Love Dream hai chiều App ↔ Web.',
+    ],
+  },
+  {
+    version: 'v4.32.27',
+    date: '04/12/2026',
+    title: 'Chống Trắng Trang Tuyệt Đối Trên Samsung Browser, Tối Ưu Tải Nhanh Gzip & Ngừng Tự Reload Ảo',
+    highlights: [
+      'Phục vụ trực tiếp gói bundle đã nén gzip siêu nhẹ (~95% dung lượng nhẹ hơn so với tải rời 19.5MB), giúp Web & Preview mở tức thì trên điện thoại Samsung Browser và giảm mạnh RAM máy chủ.',
+      'Loại bỏ hoàn toàn vòng lặp tự reload ảo mỗi khi máy chủ khởi động lại và bỏ chặn fetch trong Service Worker gây treo tải module.',
+      'Thêm màn hình chờ pastel & cơ chế tự khôi phục kèm nút "Tải lại Tiệm Bánh" ngay trong khung khởi động để không bao giờ bị màn hình trắng xoá.',
+    ],
+  },
+  {
+    version: 'v4.32.26',
+    date: '04/12/2026',
+    title: 'Cầu Đồng Bộ Trực Tiếp App ↔ Web Không Phụ Thuộc Hạn Mức Cloud Firestore',
+    highlights: [
+      'Bổ sung cầu đồng bộ trực tiếp giữa App (ais-pre) và Web (ais-dev) cho toàn bộ Nhân vật, 64 Tags (kèm Thanh Mai Trúc Mã), Prompt và Ảnh — tự động kéo & đẩy hai chiều ngay cả khi Cloud Firestore chạm hạn mức đọc miễn phí trong ngày.',
+    ],
+  },
+  {
+    version: 'v4.32.25',
+    date: '04/12/2026',
+    title: 'Đồng Bộ Đủ 64 Tags Kèm Tag Mới "Thanh Mai Trúc Mã" Cho Cả Web & App',
+    highlights: [
+      'Bổ sung tag mới "Thanh Mai Trúc Mã" vào kho thể loại chuẩn, danh mục máy chủ và kho lưu trữ tag vĩnh viễn, đồng bộ tròn 64 tags khớp hoàn toàn giữa Web và App.',
+    ],
+  },
+  {
+    version: 'v4.32.24',
+    date: '04/12/2026',
+    title: 'Tab Daily Mission Lướt Ngang, Nút Làm Mới 5s Cho Nhiệm Vụ Đặc Biệt & Giảm Chu Kỳ Sự Kiện Xuống 5 Phút',
+    highlights: [
+      'Nâng cấp thanh chuyển đổi giữa Kho Nhiệm Vụ Thường và Nhiệm Vụ Đặc Biệt thành dạng tab lướt ngang mượt mà trên 1 hàng duy nhất.',
+      'Bổ sung nút đếm ngược "Làm mới nhiệm vụ sau 5s" cho cả tab Nhiệm Vụ Đặc Biệt (tự xoay vòng lễ hội & sự kiện mỗi 5 giây hoặc nhấn để đổi ngay).',
+      'Rút ngắn chu kỳ xuất hiện sự kiện Lễ / Bất Ngờ từ 1 giờ xuống còn 5 phút.',
+    ],
+  },
+  {
+    version: 'v4.32.23',
+    date: '04/12/2026',
+    title: 'Đồng Bộ Toàn Bộ Tổng Số 347 Tính Năng & Tách Riêng Tab Nhiệm Vụ Đặc Biệt (Lễ Hội & Sự Kiện)',
+    highlights: [
+      'Cập nhật đồng bộ toàn bộ nút Tra Cứu 347 Tính Năng, khung Quy Định Chung và toàn hệ thống từ 349 xuống 347 tính năng.',
+      'Thêm tab riêng "🎊 Nhiệm Vụ Đặc Biệt" trong Daily Mission để gom trọn toàn bộ nhiệm vụ Ngày Lễ, Lễ Hội Mùa (Valentine 14/2, Hoa Đăng, Giáng Sinh Noel, Ánh Sáng Linh Thú...) và Sự Kiện Bất Ngờ vào một kho riêng biệt.',
+      'Tách hoàn toàn kho Nhiệm Vụ Thường (tự xoay vòng 5s, tối đa 9 nhiệm vụ) với kho Nhiệm Vụ Đặc Biệt (kèm nút đổi nhiệm vụ lễ hội riêng và quà tặng giới hạn).',
+    ],
+  },
+  {
+    version: 'v4.32.22',
+    date: '04/12/2026',
+    title: 'Xoá Vĩnh Viễn Tag Anime World & Cơ Chế Lưu Vĩnh Viễn Các Tags Mới Tạo Thêm',
+    highlights: [
+      'Xoá vĩnh viễn tag Anime World khỏi kho thể loại, bộ lọc mặc định và danh sách gợi ý trên toàn hệ thống.',
+      'Tích hợp Kho Lưu Trữ Vĩnh Viễn đa tầng cho các Tag/Thể loại mới tạo thêm (đồng bộ tức thì vào LocalStorage Vault, IndexedDB, Máy chủ Danh mục & Owner Full-Sync), đảm bảo mọi tag mới tạo không bao giờ bị mất khi tải lại trang hay chuyển đổi giữa Web và App.',
+    ],
+  },
+  {
+    version: 'v4.32.21',
+    date: '04/12/2026',
+    title: 'Khắc Phục Lỗi Trắng Màn Hình Preview, Xoá Vĩnh Viễn Khu Nhà & Sáng Tạo & Cập Nhật Tổng 347 Tính Năng',
+    highlights: [
+      'Khắc phục triệt để lỗi xung đột định tuyến module ảnh /src/assets/*?import khiến màn hình Preview bị trắng trên trình duyệt.',
+      'Xoá vĩnh viễn danh mục Khu Nhà & Sáng Tạo kèm 2 tính năng Dọn Nhà và Trang Trí Nhà giúp Web & App nhẹ và mượt hơn.',
+      'Cập nhật đồng bộ tổng số tính năng trên mô tả Góc Giải Trí và bảng tra cứu thành 347 địa điểm & hoạt động ngọt ngào đa sắc màu.',
+    ],
+  },
+  {
+    version: 'v4.32.19',
+    date: '04/12/2026',
+    title: 'Khắc Phục Triệt Để Kẹt Phiên Bản 32.14 Trên App & Đồng Bộ Trọn Bộ 8 Bộ Thẻ PR (24 Thẻ Lẻ)',
+    highlights: [
+      'Khắc phục tận gốc lỗi gói build bị phình dung lượng gấp đôi (nhân bản thư mục ảnh public/ vào dist/) khiến máy chủ App (ais-pre) bị kẹt ở bản v4.32.14 không nhận được bản mới từ Web.',
+      'Tối ưu dung lượng gói build nhẹ gấp 4 lần và nâng cấp Service Worker tự động ép làm mới khi nhảy phiên bản, đảm bảo App cài trên điện thoại và Web luôn đồng bộ tức thì sau mỗi lần cập nhật.',
+      'Đồng bộ đầy đủ 8 bộ sưu tập PR (24 ô khung thẻ riêng lẻ TOPS · BOTTOMS · SHOES kèm mã thẻ chuẩn) trong Love Dream Outfit Card System.',
+    ],
+  },
+  {
+    version: 'v4.32.18',
+    date: '04/12/2026',
+    title: 'Cập Nhật Thêm 5 Bộ Thẻ PR Mới (15 Ô Khung Thẻ Lẻ) Vào Love Dream Outfit Card System',
+    highlights: [
+      'Tải lên và tách riêng lẻ thêm 5 bảng thẻ PR mới (15 ô khung thẻ riêng biệt TOPS · BOTTOMS · SHOES) vào Love Dream Outfit Card System, nâng tổng bộ sưu tập lên 8 bộ PR (24 thẻ riêng lẻ).',
+      'Bổ sung trọn bộ mã thẻ chuẩn theo ảnh: Forest Melody (FM-01-004 · FM-01-005 · FM-01-006), Synthetic Dream Set III (SD-01-001..003), Bunny Parade (BP-01-001..003), Stardust Angel (SA-01-001..003) và Synthetic Dream Set IV (SD-01-001..003).',
+      'Đồng bộ tức thì toàn bộ 24 ô khung thẻ PR kèm Băng Chuyền Ngắm Thẻ HD và Thanh Tìm Kiếm ở đầu trang cho cả Web và App trên máy.',
+    ],
+  },
+  {
+    version: 'v4.32.17',
+    date: '04/12/2026',
+    title: 'Đổi Tên Tính Năng Thành Love Dream Outfit Card System, Đưa Thanh Tìm Kiếm Card Lên Đầu & Xoá Vĩnh Viễn Các Brand Gốc Anime',
+    highlights: [
+      'Xoá vĩnh viễn toàn bộ các brand gốc trong Anime, chỉ giữ lại bộ sưu tập PR của anh: Synthetic Dream (Set I & Set II) và Bunny Arcade cùng 9 ô khung thẻ riêng lẻ (SD-01-001..003, BA-01-001..003).',
+      'Đổi tên mục tính năng trong Góc Cửa Tiệm thành "Love Dream Outfit Card System".',
+      'Đưa khung Tìm Kiếm & Lọc Thẻ Outfit Card lên ngay trên đầu tính năng và đồng bộ tức thì cho cả Web lẫn App.',
+    ],
+  },
+  {
+    version: 'v4.32.16',
+    date: '04/12/2026',
+    title: 'Đồng Bộ Tức Thì App & Web: 3 Bộ Thẻ PR (Synthetic Dream I & II, Bunny Arcade) Tách Ô Riêng Kèm Mã Số',
+    highlights: [
+      'Ép làm mới bộ nhớ đệm phiên bản trên App cài trong máy để lên thẳng bản mới nhất đồng bộ 100% với Web.',
+      'Tải và tách riêng lẻ trọn bộ 9 thẻ Outfit Card PR từ 3 bảng ảnh gốc: Synthetic Dream Set I (SD-01-001 · SD-01-002 · SD-01-003), Synthetic Dream Set II (SD-01-001 · SD-01-002 · SD-01-003) và Bunny Arcade (BA-01-001 · BA-01-002 · BA-01-003).',
+      'Mỗi món (TOPS · BOTTOMS · SHOES) đều có ô khung thẻ riêng biệt kèm đúng mã số thẻ, Style, 5 sao vàng, Appeal Point (970 / 990 / 950 / 960 / 980 / 920) và Băng Chuyền Ngắm Thẻ HD.',
+    ],
+  },
+  {
+    version: 'v4.32.14',
+    date: '04/12/2026',
+    title: 'Khôi Phục Bộ Đếm Làm Mới Nhiệm Vụ Sau 5s Liên Tục & Tính Năng Aikatsu World',
+    highlights: [
+      'Khôi phục huy hiệu đếm ngược "Làm mới nhiệm vụ sau 5s" chạy liên tục không bị dừng ở trạng thái "Đã đủ nhiệm vụ hôm nay" khi danh sách đủ 9 nhiệm vụ.',
+      'Tự động xoay vòng làm mới nhiệm vụ mỗi 5 giây (ưu tiên thay nhiệm vụ đã nhận hoặc chưa làm, giữ nguyên nhiệm vụ đã hoàn thành chờ nhận thưởng và nhiệm vụ Lễ/Bất Ngờ).',
+      'Bổ sung thế giới thần tượng Aikatsu World vào Góc Cửa Tiệm kèm từng ô khung thẻ Outfit Card riêng (#AK-01 đến #AK-24+), Băng Chuyền HD và Tự Tách Khung Thẻ.',
+    ],
+  },
+  {
+    version: 'v4.32.13',
+    date: '04/12/2026',
+    title: 'Ra Mắt Tính Năng Aikatsu World — Tủ Thẻ Outfit Card Riêng Kèm Mã Số, Băng Chuyền HD & Tự Tách Khung Thẻ',
+    highlights: [
+      'Bổ sung thế giới thần tượng Aikatsu World vào Góc Cửa Tiệm với từng ô khung thẻ Outfit Card riêng biệt kèm mã số (#AK-01 đến #AK-24+).',
+      'Tích hợp Băng Chuyền Ngắm Outfit HD (High-Resolution Horizontal Carousel), Phòng Thay Đồ Aikatsu System, Sân Khấu Biểu Diễn Live và công cụ Tự Tải Ảnh & Tách Khung Card Hàng Loạt.',
+      'Đồng bộ tự động siêu mượt vĩnh viễn trên cả Web và App cài trên máy.',
+    ],
+  },
+  {
+    version: 'v4.32.6',
+    date: '02/12/2026',
+    title: 'Gom Các Tính Năng Đồ Ăn Về Phố Ẩm Thực, Đổi Tên Xưởng Nấu Sốt Phủ Gà Rán & Gom Các Cửa Tiệm Về Góc Cửa Tiệm',
+    highlights: [
+      'Xếp toàn bộ các tính năng liên quan đến đồ ăn, thức uống & làm bánh xuống khu vực Phố Ẩm Thực.',
+      'Đổi tên mục nấu sốt gà rán thành “Xưởng Nấu Sốt Phủ Gà Rán” tại Phố Ẩm Thực.',
+      'Xếp toàn bộ các cửa tiệm (Tiệm Hoa Ép & Làm Bookmark Cổ Tích, Tiệm Xâu Vòng Tay Hạt Cườm & Charm Dâu, Tiệm Nước Hoa Kẹo Bông & Mùi Hương, Tiệm Bó Hoa Tươi & Thiệp Ruy-Băng, Cửa Hàng Kẹp Tóc & Nơ Bướm Kawaii...) xuống khu vực Góc Cửa Tiệm và đồng bộ ngay cho cả Web lẫn App.',
+    ],
+  },
+  {
+    version: 'v4.32.5',
+    date: '02/12/2026',
+    title: 'Trợ Lý Kẹo Ngọt Bổ Sung +54 Idea Mới & Tối Ưu Siêu Mượt',
+    highlights: [
+      'Giữ nguyên toàn bộ câu chữ mô tả gốc của hệ thống, chỉ cập nhật số lượng tính năng (347 tính năng, 98 tính năng Rừng Nấm Pha Lê, 52 Ô Khung Ý Tưởng Kỳ Án, 144+ ý tưởng mở rộng).',
+      'Bổ sung trọn bộ 54 idea mới vào Rừng Nấm Pha Lê Cầu Vồng, Kho Idea Nhật Ký Chủ Tiệm, Góc Kinh Dị Trinh Thám và Kho Idea Mở Rộng.',
+      'Tối ưu chống lag toàn diện cho cả Web và App chạy siêu mượt.',
+    ],
+  },
+  {
+    version: 'v4.32.2',
+    date: '02/12/2026',
+    title: 'Cố Định Khung Mặc Định Nút “GHÉ TIỆM MUA BÁNH” & Giữ Nguyên Đổi Màu Chữ',
+    highlights: [
+      'Xoá toàn bộ các mẫu khung chữ phụ của nút “GHÉ TIỆM MUA BÁNH” trong cổng Con Dấu, giữ cố định khung mặc định Pastel trong trẻo.',
+      'Giữ nguyên cơ chế đổi màu chữ không giới hạn và đổi Font chữ cho nút “GHÉ TIỆM MUA BÁNH” cũng như màu vòng tròn Con Dấu.',
+      'Nạp trực tiếp toàn bộ hộp thoại vào gói khởi chạy chính giúp mở cổng tài khoản siêu tốc trên cả Web và App.',
+    ],
+  },
+  {
+    version: 'v4.31.9',
+    date: '02/12/2026',
+    title: 'Thêm Tab Thông Báo Đăng Tải Char Mới & Tab Riêng Viết Thông Báo Chỉnh Sửa Web & App',
+    highlights: [
+      "Thêm tab riêng '🧁 Char Mới': Tự động bật và đẩy thông báo lên cả Web và App trên máy ngay khi anh đăng tải nhân vật mới, đồng thời cho phép anh chọn bất kỳ nhân vật nào để viết/sửa/xóa lời nhắn thông báo ra mắt kèm nút bấm vào trò chuyện ngay.",
+      "Thêm tab riêng '✍️ Viết TB Web & App': Cho phép anh tự tay soạn tiêu đề, nhãn phiên bản và các gạch đầu dòng thông báo chỉnh sửa Web & App, phát đồng bộ tức thì lên cả trình duyệt Web lẫn App cài trong máy.",
+      "Thêm 2 nút mở nhanh '🧁 TB Char mới' và '✍️ Viết TB Web/App' ngay trong thanh Menu Sidebar để truy cập 1 chạm.",
+    ],
+  },
+  {
+    version: 'v4.31.8',
+    date: '02/12/2026',
+    title: 'Khóa Riêng Mục Đồng Bộ Cloud Web ↔ App Chỉ Mình Chủ Tiệm Thấy & Bổ Sung 37 Khung Avatar HD',
+    highlights: [
+      'Khóa ẩn hoàn toàn mọi nút và khu vực Đồng Bộ Cloud Web ↔ App trên thanh Header, Menu Sidebar, Cổng đăng nhập Chủ Tiệm, Cài Đặt Sao Lưu và Rạp Phim — chỉ duy nhất một mình anh (khi đã mở khóa Chủ Tiệm) mới nhìn thấy và sử dụng được.',
+      'Thêm mới trọn bộ 37 khung avatar vào tab Khung Đặc Biệt trong Shop Khung Avatar: bộ Pastel Thiên Thần/Tai Thỏ/Tai Mèo/Jirai, bộ 12 Cung Hoàng Đạo Trăng Sao, bộ 4 khung Tân Xuân Chibi và bộ khung Sự Kiện Sắc Màu.',
+      'Tách nền trong suốt 100% cả viền ngoài lẫn lòng tròn bên trong, xoá sạch watermark và nâng cấp độ nét chuẩn HD 512×512 sắc nét.',
+    ],
+  },
+  {
+    version: 'v4.31.6',
+    date: '02/12/2026',
+    title: 'Đồng Bộ Giao Diện Nút Ngọn Lửa 00:00 Trong Mục Sáng Tối Trên Cả App Trong Máy & Web',
+    highlights: [
+      'Ép làm mới toàn bộ bộ nhớ đệm module trên App cài trong máy (Samsung Browser / WebAPK) để nút Ngọn Lửa 00:00 nằm gọn hoàn toàn bên trong bảng Sáng / Tối đồng bộ 100% với bản Web.',
+      'Rút ngắn dòng thông báo khi bật chế độ 00:00 thành nhãn nhỏ gọn `00:00 · Đêm` ở góc trên và mở khóa bảng màu độ sáng & màu nền web vô hạn 16,7 triệu màu.',
+      'Khóa ngắt mạch bảo vệ hạn mức Cloud Firestore trong bộ nhớ trình duyệt và giữ nút Đồng Bộ luôn xanh mượt không báo đỏ.',
+    ],
+  },
+  {
+    version: 'v4.31.5',
+    date: '02/12/2026',
+    title: 'Xếp Ngọn Lửa 00:00 Vào Mục Sáng Tối, Màu Độ Sáng Vô Hạn & Tối Ưu Siêu Mượt',
+    highlights: [
+      'Gom gọn chế độ Ngọn Lửa 00:00 vào ngay trong bảng Sáng / Tối, đồng thời rút ngắn dòng thông báo khi bật thành nhãn nhỏ gọn `00:00 · Đêm` không che lấp bất kỳ tính năng nào.',
+      'Nâng cấp thanh Màu Độ Sáng & Màu Nền Web thành bảng màu vô hạn 16,7 triệu màu tùy chỉnh tự do từ 0% đến 100%.',
+      'Tối ưu bộ nhớ đệm đồng bộ Cloud Firestore, thu gọn DOM ẩn của Máy Nghe Nhạc (vẫn phát YouTube liên tục), giảm tải hiệu ứng chạm và bộ đếm nền giúp App & Web chạy siêu mượt vĩnh viễn.',
+    ],
+  },
+  {
+    version: 'v4.31.4',
+    date: '02/12/2026',
+    title: 'Thêm Nút Sửa Phim Đã Đăng Trong Rạp Phim Mini & Rạp Chiếu Phim',
+    highlights: [
+      'Thêm nút Sửa phim (biểu tượng cây bút) ngay trên khung phim đang chiếu và từng dòng danh sách trong Rạp Phim Mini để anh sửa tên phim, link YouTube hoặc mô tả chỉ với 1 chạm.',
+      'Thêm nút Sửa thông tin phim trực tiếp trên từng thẻ phim trong Rạp Chiếu Phim thuộc Góc Giải Trí, giúp chỉnh sửa nhanh gọn cả trên App và Web mà không cần xoá đi đăng lại.',
+    ],
+  },
+  {
+    version: 'v4.31.3',
+    date: '02/12/2026',
+    title: 'Nút Đồng Bộ Cloud Trực Tiếp Trên App & Sửa Hiển Thị Lỗi Cloud Sync',
+    highlights: [
+      'Thêm nút Đồng Bộ Cloud App ↔ Web ngay trên thanh Header đầu trang, trong Menu Sidebar và trong cổng Chủ Tiệm để anh bấm 1 chạm là kết nối/đồng bộ trên cả App lẫn Web.',
+      'Sửa lỗi che giấu thông báo lỗi Cloud Firestore khi bấm Đồng Bộ Ngay và hiển thị rõ ràng nguyên nhân/mã lỗi đăng nhập Google hoặc quyền Cloud ngay trên màn hình.',
+      'Tự động nén & bảo vệ dữ liệu lồng mảng/vượt 1MB trước khi gửi lên Cloud Firestore để nhân vật, phim, nhạc và sổ tay Chủ Tiệm đồng bộ mượt mà giữa App và Web.',
+    ],
+  },
+  {
+    version: 'v4.31.2',
+    date: '02/12/2026',
+    title: 'Khôi Phục & Chống Nuốt Phim Khi Đồng Bộ Cloud App ↔ Web',
+    highlights: [
+      'Ngăn chặn triệt để lỗi danh sách xoá cũ (stale tombstone) từ Web/máy cũ vô tình xoá mất phim đang có trên App khi đồng bộ Cloud Firestore và Express.',
+      'Thêm dấu thời gian xác nhận xoá phim (deletedMovieTimestamps) và cơ chế tiếp tục đồng bộ hết danh sách ngay cả khi một bản ghi đơn lẻ gặp sự cố.',
+      'Thêm nút Kết nối Cloud / Đồng bộ ngay trực tiếp bên trong Rạp Phim Mini và Rạp Chiếu Phim để anh kiểm tra và bật đồng bộ Google Cloud Sync ngay trên cả App và Web.',
+    ],
+  },
+  {
+    version: 'v4.31.1',
+    date: '02/12/2026',
+    title: 'Sửa Lỗi Quyền Ghi Cloud Sync & Đồng Bộ Phim/Nhạc Chủ Tiệm',
+    highlights: [
+      'Cập nhật và triển khai lại Firestore Security Rules cho /owner_cloud_sync và /shared_movies để Chủ Tiệm (sylus1012@gmail.com) tạo & cập nhật dữ liệu đám mây mượt mà không còn lỗi Missing or insufficient permissions.',
+      'Thêm hàng đợi tuần tự chống xung đột ghi đè khi App và Web đồng bộ đồng thời cùng lúc và tự động khởi tạo bản ghi quyền Chủ Tiệm (/admins/{uid}).',
+      'Mở rộng giới hạn trường dữ liệu cho /shared_characters, /shared_movies và /shared_music để đồng bộ ổn định mọi phim và nhân vật mới.',
+    ],
+  },
+  {
+    version: 'v4.31.0',
+    date: '02/12/2026',
+    title: 'Nâng Cấp Đồng Bộ Cloud Sync Thời Gian Thực Toàn Diện App ↔ Web',
+    highlights: [
+      'Mở rộng Cloud Sync Google Firestore cho Rạp Chiếu Phim Mini (/shared_movies): mọi phim & trailer mới đăng hoặc gỡ trên App đều đồng bộ tức thì sang Web và ngược lại, khắc phục triệt để lỗi ghi đè kẹt danh sách phim.',
+      'Đồng bộ thời gian thực Máy Nghe Nhạc (/shared_music): bài hát thêm mới, đổi thể loại và danh sách xóa vĩnh viễn được đồng bộ trực tiếp qua Firestore giữa App và Web.',
+      'Đồng bộ đám mây dữ liệu Chủ Tiệm (/owner_cloud_sync): Kho Lệnh, Kho Ảnh, Nhật Ký, Minigame, Con Dấu, Bảng Màu & Khung Tiêu Đề tự động khớp giữa App cài máy và Web.',
+      'Cập nhật nút gỡ phim cho Chủ Tiệm ngay trong Rạp Chiếu Phim cùng cơ chế gộp dữ liệu chống ghi đè trên máy chủ.',
+    ],
+  },
+];

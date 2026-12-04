@@ -487,11 +487,15 @@ const DayNightMagicGarden: React.FC = () => {
   const [gardenMode, setGardenMode] = useState<'day' | 'night'>('night');
   const [selectedSeedId, setSelectedSeedId] = useState('night-rose');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const hasGrowingPlot = state.gardenPlots.some((p) =>
+    Boolean(p.plantId && typeof p.readyAt === 'number' && p.readyAt > nowMs)
+  );
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    if (!hasGrowingPlot) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [hasGrowingPlot]);
 
   const switchMode = (m: 'day' | 'night') => {
     setGardenMode(m);

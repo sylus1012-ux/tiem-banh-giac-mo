@@ -254,7 +254,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                 Tra Cứu Tính Năng &amp; Sưu Tập Kẹo ✨
               </h3>
               <p className="text-[11px] sm:text-xs font-semibold opacity-85 truncate">
-                Tìm kiếm toàn bộ 275 tính năng, 150 địa điểm &amp; góc tương tác, 90 ý tưởng mở rộng &amp; Candy Rank!
+                Tìm kiếm toàn bộ 347 tính năng, 202 địa điểm &amp; góc tương tác, 144+ ý tưởng mở rộng &amp; Candy Rank!
               </p>
             </div>
           </div>
@@ -291,7 +291,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                   : 'bg-white/90 border-rose-200 hover:bg-rose-50'
               }`}
             >
-              Tất Cả (275 Tính Năng &amp; Ý Tưởng)
+              Tất Cả (347 Tính Năng &amp; Ý Tưởng)
             </button>
             <button
               type="button"
@@ -313,7 +313,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                   : 'bg-white/90 border-rose-200 hover:bg-rose-50'
               }`}
             >
-              99+ Ý Tưởng
+              144+ Ý Tưởng
             </button>
             <button
               type="button"
@@ -526,7 +526,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
           {(selectedTab === 'all' || selectedTab === 'ideas') && (
             <div className="space-y-4 pt-1 tbgm-perf-section">
               <h4 className="font-display font-bold text-xs sm:text-sm uppercase tracking-wider bg-white/90 px-3 py-1 rounded-full border border-indigo-200 inline-block">
-                💡 Danh Mục 99+ Ý Tưởng Mới Mở Rộng
+                💡 Danh Mục 144+ Ý Tưởng Mới Mở Rộng
               </h4>
               {filteredIdeas.map((cat) => (
                 <div

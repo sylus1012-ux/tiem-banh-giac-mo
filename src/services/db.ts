@@ -126,7 +126,100 @@ function readLocalFallback<T>(key: string): T | undefined {
 export const PERMANENT_PROGRESS_VAULT_KEY = 'tbgm_permanent_progress_vault_v1';
 export const PERMANENT_THEME_VAULT_KEY = 'tbgm_permanent_theme_vault_v1';
 export const PERMANENT_PROMPTS_VAULT_KEY = 'tbgm_permanent_prompts_vault_v1';
+export const PERMANENT_TAGS_VAULT_KEY = 'tbgm_permanent_tags_vault_v1';
 export const PERMANENT_DELETED_CHARS_KEY = 'tbgm_deleted_character_ids_v1';
+
+export interface PermanentTagsVault {
+  tags: TagItem[];
+  deletedTagNames: string[];
+  updatedAt: number;
+}
+
+export function readTagsVault(): PermanentTagsVault | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PERMANENT_TAGS_VAULT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PermanentTagsVault>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const removedSet = new Set(PERMANENTLY_REMOVED_TAG_NAMES.map((n) => n.toLowerCase()));
+    const deletedTagNames = Array.isArray(parsed.deletedTagNames)
+      ? Array.from(
+          new Set(
+            parsed.deletedTagNames
+              .map((n) => String(n).trim().toLowerCase())
+              .filter(Boolean)
+          )
+        )
+      : [];
+    const deletedSet = new Set([...removedSet, ...deletedTagNames]);
+    const tags = Array.isArray(parsed.tags)
+      ? parsed.tags.filter(
+          (t): t is TagItem =>
+            Boolean(
+              t &&
+                typeof t === 'object' &&
+                typeof t.name === 'string' &&
+                t.name.trim() &&
+                !deletedSet.has(t.name.trim().toLowerCase())
+            )
+        )
+      : [];
+    return {
+      tags,
+      deletedTagNames,
+      updatedAt:
+        typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt)
+          ? parsed.updatedAt
+          : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeTagsVault(tags?: TagItem[], deletedTagNames?: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = readTagsVault();
+    const removedSet = new Set(PERMANENTLY_REMOVED_TAG_NAMES.map((n) => n.toLowerCase()));
+    const rawDeleted = deletedTagNames ?? existing?.deletedTagNames ?? [];
+    const cleanDeleted = Array.from(
+      new Set(
+        rawDeleted
+          .map((n) => String(n).trim().toLowerCase())
+          .filter((n) => Boolean(n && !removedSet.has(n)))
+      )
+    );
+    const deletedSet = new Set([...removedSet, ...cleanDeleted]);
+    const rawTags = tags ?? existing?.tags ?? [];
+    const seen = new Set<string>();
+    const cleanTags: TagItem[] = [];
+    for (const item of rawTags) {
+      if (!item || typeof item !== 'object' || typeof item.name !== 'string') continue;
+      const cleanName = item.name.trim();
+      if (!cleanName) continue;
+      const key = cleanName.toLowerCase();
+      if (deletedSet.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      cleanTags.push({
+        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `tag-${key}`,
+        name: cleanName,
+        icon: typeof item.icon === 'string' ? item.icon : '',
+        color: typeof item.color === 'string' && item.color.trim() ? item.color.trim() : '#ffd6e4',
+        isGenre: Boolean(item.isGenre),
+      });
+    }
+    const payload: PermanentTagsVault = {
+      tags: cleanTags,
+      deletedTagNames: cleanDeleted,
+      updatedAt: Date.now(),
+    };
+    window.localStorage.setItem(PERMANENT_TAGS_VAULT_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export interface PermanentPromptsVault {
   prompts: PromptItem[];
@@ -1825,11 +1918,68 @@ export const dbService = {
         ? rawAccountStore.accounts.map((acc) => acc?.frameId)
         : [];
 
-    const deletedTagNames = Array.isArray(deletedTagNamesRaw)
-      ? Array.from(new Set(deletedTagNamesRaw.map((n) => String(n).trim().toLowerCase()).filter(Boolean)))
-      : [];
+    const fallbackTags = readLocalFallback<TagItem[]>('tags');
+    const fallbackDeletedTags = readLocalFallback<string[]>('deleted_tag_names');
+    const tagsVault = readTagsVault();
+    const backupTagLists = backups.flatMap((snap) =>
+      Array.isArray(snap?.data?.tags) ? snap.data.tags : []
+    );
+    const characterDerivedTags: TagItem[] = [];
+    for (const ch of resolvedCharacters) {
+      if (!ch || typeof ch !== 'object') continue;
+      if (typeof ch.genre === 'string' && ch.genre.trim()) {
+        const gName = ch.genre.trim();
+        characterDerivedTags.push({
+          id: `tag-char-genre-${gName.toLowerCase()}`,
+          name: gName,
+          icon: '',
+          color: '#ffd6e4',
+          isGenre: true,
+        });
+      }
+      if (Array.isArray(ch.tags)) {
+        for (const tName of ch.tags) {
+          if (typeof tName === 'string' && tName.trim()) {
+            const clean = tName.trim();
+            characterDerivedTags.push({
+              id: `tag-char-${clean.toLowerCase()}`,
+              name: clean,
+              icon: '',
+              color: '#ffe0ec',
+              isGenre: false,
+            });
+          }
+        }
+      }
+    }
 
-    const mergedTags = mergeAndDedupeTags(tags, deletedTagNames);
+    const activeVaultTagNames = new Set(
+      (tagsVault?.tags || [])
+        .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+        .filter(Boolean)
+    );
+    const deletedTagNames = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(deletedTagNamesRaw) ? deletedTagNamesRaw : []),
+          ...(Array.isArray(fallbackDeletedTags) ? fallbackDeletedTags : []),
+          ...(tagsVault?.deletedTagNames || []),
+        ]
+          .map((n) => String(n).trim().toLowerCase())
+          .filter((n) => Boolean(n && !activeVaultTagNames.has(n)))
+      )
+    );
+
+    const mergedTags = mergeAndDedupeTags(
+      [
+        ...(tagsVault?.tags || []),
+        ...(Array.isArray(tags) ? tags : []),
+        ...(Array.isArray(fallbackTags) ? fallbackTags : []),
+        ...backupTagLists,
+        ...characterDerivedTags,
+      ],
+      deletedTagNames
+    );
     const tagsChanged =
       !tags ||
       mergedTags.length !== tags.length ||
@@ -1929,6 +2079,7 @@ export const dbService = {
 
     writePermanentProgressVault(initial.entertainment);
     writePromptsVault(initial.entertainment.prompts, initial.entertainment.deletedPromptIds || []);
+    writeTagsVault(initial.tags, initial.deletedTagNames);
     if (deletedCharacterIds.length > 0) {
       writeDeletedCharacterIdsSync(deletedCharacterIds);
     }
@@ -1949,7 +2100,7 @@ export const dbService = {
       }
       if (!worlds) seeds.push(['worlds', initial.worlds]);
       if (tagsChanged) seeds.push(['tags', initial.tags]);
-      if (!templates) seeds.push(['templates', initial.templates]);
+      if (! templates) seeds.push(['templates', initial.templates]);
       const settingsRestoredFromVault =
         !settings ||
         settings.activeSquirrelThemeId !== initial.settings.activeSquirrelThemeId ||
@@ -2012,8 +2163,14 @@ export const dbService = {
   saveCollections: (data: CollectionItem[]) => idbSet('collections', data),
   saveDeletedCollectionIds: (data: string[]) => idbSet('deleted_collection_ids', data),
   saveWorlds: (data: WorldItem[]) => idbSet('worlds', data),
-  saveTags: (data: TagItem[]) => idbSet('tags', data),
-  saveDeletedTagNames: (data: string[]) => idbSet('deleted_tag_names', data),
+  saveTags: (data: TagItem[]) => {
+    writeTagsVault(data, undefined);
+    return idbSet('tags', data);
+  },
+  saveDeletedTagNames: (data: string[]) => {
+    writeTagsVault(undefined, data);
+    return idbSet('deleted_tag_names', data);
+  },
   saveTemplates: (data: CharacterTemplate[]) => idbSet('templates', data),
   saveChats: (data: ChatSession[]) => idbSet('chats', data),
   saveSettings: (data: AppSettings) => {

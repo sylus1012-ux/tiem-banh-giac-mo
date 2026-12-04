@@ -9,7 +9,17 @@ import {VitePWA} from 'vite-plugin-pwa';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  const APP_BUILD_VERSION = String(Date.now());
+  let releaseTag = 'v4.32.29';
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { currentVersion?: string };
+    if (typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()) {
+      releaseTag = parsed.currentVersion.trim();
+    }
+  } catch {
+    // ignore
+  }
+  const APP_BUILD_VERSION = `${releaseTag}-${Date.now()}`;
   return {
     define: {
       __TBGM_BUILD_VERSION__: JSON.stringify(APP_BUILD_VERSION),
@@ -34,14 +44,18 @@ export default defineConfig(() => {
             return null;
           }
           const busted = code.replace(
-            /((?:from|import)\s+["']|import\(["'])(\/src\/[^"'?]+\.(?:tsx?|jsx?|json|css))(["'])/g,
-            `$1$2?v=${APP_BUILD_VERSION}$3`
+            /((?:from|import)\s+["']|import\(["'])(\/src\/[^"']+)(["'])/g,
+            (_match, prefix: string, spec: string, quote: string) => {
+              const cleaned = spec.replace(/([?&])v=[^&"']+/g, '').replace(/[?&]$/, '');
+              const sep = cleaned.includes('?') ? '&' : '?';
+              return `${prefix}${cleaned}${sep}v=${APP_BUILD_VERSION}${quote}`;
+            }
           );
           return busted !== code ? { code: busted, map: null } : null;
         },
       },
-      // Copies src/assets into dist/ and writes dist/build-version.json so installed PWAs
-      // always compare their exact compiled bundle ID against the live server build.
+      // Writes dist/build-version.json so installed PWAs always compare their exact
+      // compiled bundle ID against the live server build without duplicating public/ or src/assets.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -50,12 +64,7 @@ export default defineConfig(() => {
             return;
           }
           const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir)) {
-            if (fs.existsSync(srcAssets)) {
-              fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-            }
             fs.writeFileSync(
               path.join(distDir, 'build-version.json'),
               JSON.stringify({buildVersion: APP_BUILD_VERSION, builtAt: Date.now()}),
@@ -72,6 +81,8 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
     },
     optimizeDeps: {
+      holdUntilCrawlEnd: true,
+      entries: ['index.html', 'src/main.tsx', 'src/App.tsx', 'src/pages/**/*.tsx'],
       include: [
         'react',
         'react-dom',
@@ -80,9 +91,14 @@ export default defineConfig(() => {
         'react/jsx-dev-runtime',
         'lucide-react',
         'canvas-confetti',
+        'recharts',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
       ],
     },
     build: {
+      copyPublicDir: false,
       sourcemap: false,
       cssCodeSplit: true,
       target: 'es2020',

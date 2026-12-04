@@ -820,6 +820,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
 
   const [corridorStage, setCorridorStage] = useState<number>(1);
   const [escapedRoom13, setEscapedRoom13] = useState<boolean>(false);
+  const [horrorIdeasGroupFilter, setHorrorIdeasGroupFilter] = useState<
+    'all' | 'classic' | 'haunted-0333' | 'creepy-cute'
+  >('all');
+  const [showAllHorrorIdeas, setShowAllHorrorIdeas] = useState<boolean>(false);
 
   const suspectCharacters = useMemo(() => {
     if (characters.length >= 3) return characters.slice(0, 4);
@@ -3023,91 +3027,141 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       )}
 
       {/* ==================================================================== */}
-      {/* KHO 16 Ô KHUNG Ý TƯỞNG & ĐỀ XUẤT KỲ ÁN KINH DỊ RIÊNG LẺ (HORROR IDEAS) */}
+      {/* KHO 52 Ô KHUNG Ý TƯỞNG & ĐỀ XUẤT KỲ ÁN KINH DỊ · MA ÁM · CREEPY-CUTE */}
       {/* ==================================================================== */}
-      <div className="space-y-4 pt-2">
-        <div className="bakery-card rounded-3xl p-5 border-2 border-amber-500/45 tbgm-permanent-white text-white space-y-1 shadow-xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-950/85 border border-amber-500/50 text-xs font-extrabold tbgm-permanent-white text-white">
-            <span>🕯️ 16 Ô KHUNG Ý TƯỞNG &amp; ĐỀ XUẤT KỲ ÁN KINH DỊ RIÊNG LẺ</span>
-          </div>
-          <h3 className="font-display font-bold text-lg sm:text-xl tbgm-permanent-white text-white">
-            🩸 Bộ Sưu Tập 16 Ý Tưởng Cốt Truyện Kinh Dị / Trinh Thám Rùng Rợn
-          </h3>
-          <p className="text-xs font-semibold tbgm-permanent-white text-white/90">
-            Chạm vào nút trên bất kỳ ô khung ý tưởng nào bên dưới để nạp thẳng vào AI Kiến Tạo Hồ Sơ Kỳ Án hoặc sao chép sang Nhật Ký Chủ Tiệm.
-          </p>
-        </div>
+      {(() => {
+        const filteredHorrorIdeas =
+          horrorIdeasGroupFilter === 'all'
+            ? HORROR_DETECTIVE_IDEAS
+            : HORROR_DETECTIVE_IDEAS.filter(
+                (item) => (item.group || 'classic') === horrorIdeasGroupFilter
+              );
+        const visibleHorrorIdeas =
+          showAllHorrorIdeas || horrorIdeasGroupFilter !== 'all'
+            ? filteredHorrorIdeas
+            : filteredHorrorIdeas.slice(0, 12);
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-          {HORROR_DETECTIVE_IDEAS.map((idea) => (
-            <div
-              key={idea.id}
-              className="bakery-card tbgm-perf-grid-card rounded-3xl p-5 border-2 border-amber-500/40 tbgm-permanent-white text-white flex flex-col justify-between gap-3 shadow-xl"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="w-10 h-10 rounded-2xl bg-black/55 border-2 border-amber-500/45 flex items-center justify-center text-xl shrink-0">
-                    {idea.icon}
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-purple-950/85 border border-purple-400/50 text-[10px] font-extrabold text-right tbgm-permanent-white text-white">
-                    {idea.atmosphereTag}
-                  </span>
-                </div>
-
-                <h4 className="font-display font-bold text-sm sm:text-base leading-snug tbgm-permanent-white text-white">
-                  {idea.title}
-                </h4>
-
-                <div className="text-[11px] font-extrabold px-2.5 py-1 rounded-xl bg-amber-950/70 border border-amber-500/45 tbgm-permanent-white text-white">
-                  📍 Hiện trường: {idea.setting}
-                </div>
-
-                <p className="text-xs font-semibold leading-relaxed tbgm-permanent-white text-white/95">
-                  {idea.prompt}
-                </p>
-
-                <div className="p-2.5 rounded-2xl bg-black/50 border border-rose-500/45 text-[11px] font-bold leading-relaxed tbgm-permanent-white text-white">
-                  🔍 <strong className="text-amber-200">Manh mối:</strong> {idea.clueHook}
-                </div>
+        return (
+          <div className="space-y-4 pt-2 tbgm-perf-section">
+            <div className="bakery-card rounded-3xl p-5 border-2 border-amber-500/45 tbgm-permanent-white text-white space-y-2.5 shadow-xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-950/85 border border-amber-500/50 text-xs font-extrabold tbgm-permanent-white text-white">
+                <span>🕯️ 52 Ô KHUNG Ý TƯỞNG &amp; ĐỀ XUẤT KỲ ÁN KINH DỊ MỚI</span>
               </div>
+              <h3 className="font-display font-bold text-lg sm:text-xl tbgm-permanent-white text-white">
+                🩸 Bộ Sưu Tập 52 Ý Tưởng Cốt Truyện Kinh Dị, Trinh Thám &amp; Tâm Linh
+              </h3>
+              <p className="text-xs font-semibold tbgm-permanent-white text-white/90">
+                Chạm vào bất kỳ ô nào bên dưới để nạp thẳng vào AI Kiến Tạo Hồ Sơ Kỳ Án hoặc sao chép sang Nhật Ký Chủ Tiệm.
+              </p>
 
-              <div className="pt-2 border-t border-amber-500/30 flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAiCaseTheme(idea.title);
-                    setAiCaseCustomHint(`${idea.prompt} — Manh mối: ${idea.clueHook}`);
-                    setSelectedFeatureFilter('ai-cold-case');
-                    bakeryAudio.playChime(587.33);
-                    pushToast(
-                      `🪦 Đã nạp ý tưởng "${idea.title}" vào khung AI Kiến Tạo Hồ Sơ Kỳ Án!`,
-                      'sparkle'
-                    );
-                  }}
-                  className="w-full h-9 px-3 rounded-full bg-rose-800/85 hover:bg-rose-700 border-2 border-amber-400/65 text-xs font-extrabold cursor-pointer tbgm-permanent-white text-white"
-                >
-                  🪦 Nạp Vào Khung AI Tạo Kỳ Án
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const fullText = `${idea.title}\nBối cảnh: ${idea.setting}\nCốt truyện: ${idea.prompt}\nManh mối: ${idea.clueHook}`;
-                    void navigator.clipboard?.writeText(fullText);
-                    pushToast(
-                      `📖 Đã sao chép cốt truyện "${idea.title}" để anh dán vào Nhật Ký hoặc AI!`,
-                      'sparkle'
-                    );
-                  }}
-                  className="w-full h-8 px-3 rounded-full bg-black/55 hover:bg-rose-950/75 border border-amber-500/45 text-[11px] font-extrabold cursor-pointer tbgm-permanent-white text-white inline-flex items-center justify-center gap-1"
-                >
-                  <span>📋 Sao Chép Cốt Truyện Kinh Dị</span>
-                </button>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {[
+                  { id: 'all' as const, label: `🌟 Tất Cả (${HORROR_DETECTIVE_IDEAS.length})` },
+                  { id: 'classic' as const, label: '🩸 16 Kỳ Án Cổ Điển' },
+                  { id: 'haunted-0333' as const, label: '🕯️ 18 Kinh Dị & Ma Ám 03:33' },
+                  { id: 'creepy-cute' as const, label: '🖤 18 Ngọt Ngào Ma Mị (Creepy-Cute)' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHorrorIdeasGroupFilter(tab.id)}
+                    className={`h-8 px-3.5 rounded-full text-xs font-extrabold cursor-pointer border transition-colors tbgm-permanent-white text-white ${
+                      horrorIdeasGroupFilter === tab.id
+                        ? 'bg-rose-800 border-amber-400 shadow-xs'
+                        : 'bg-black/55 border-amber-500/40 hover:bg-rose-950/75'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-      </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+              {visibleHorrorIdeas.map((idea) => (
+                <div
+                  key={idea.id}
+                  className="bakery-card tbgm-perf-grid-card rounded-3xl p-5 border-2 border-amber-500/40 tbgm-permanent-white text-white flex flex-col justify-between gap-3 shadow-xl"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="w-10 h-10 rounded-2xl bg-black/55 border-2 border-amber-500/45 flex items-center justify-center text-xl shrink-0">
+                        {idea.icon}
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-purple-950/85 border border-purple-400/50 text-[10px] font-extrabold text-right tbgm-permanent-white text-white">
+                        {idea.atmosphereTag}
+                      </span>
+                    </div>
+
+                    <h4 className="font-display font-bold text-sm sm:text-base leading-snug tbgm-permanent-white text-white">
+                      {idea.title}
+                    </h4>
+
+                    <div className="text-[11px] font-extrabold px-2.5 py-1 rounded-xl bg-amber-950/70 border border-amber-500/45 tbgm-permanent-white text-white">
+                      📍 Hiện trường: {idea.setting}
+                    </div>
+
+                    <p className="text-xs font-semibold leading-relaxed tbgm-permanent-white text-white/95">
+                      {idea.prompt}
+                    </p>
+
+                    <div className="p-2.5 rounded-2xl bg-black/50 border border-rose-500/45 text-[11px] font-bold leading-relaxed tbgm-permanent-white text-white">
+                      🔍 <strong className="text-amber-200">Manh mối:</strong> {idea.clueHook}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-amber-500/30 flex flex-col gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAiCaseTheme(idea.title);
+                        setAiCaseCustomHint(`${idea.prompt} — Manh mối: ${idea.clueHook}`);
+                        setSelectedFeatureFilter('ai-cold-case');
+                        bakeryAudio.playChime(587.33);
+                        pushToast(
+                          `🪦 Đã nạp ý tưởng "${idea.title}" vào khung AI Kiến Tạo Hồ Sơ Kỳ Án!`,
+                          'sparkle'
+                        );
+                      }}
+                      className="w-full h-9 px-3 rounded-full bg-rose-800/85 hover:bg-rose-700 border-2 border-amber-400/65 text-xs font-extrabold cursor-pointer tbgm-permanent-white text-white"
+                    >
+                      🪦 Nạp Vào Khung AI Tạo Kỳ Án
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fullText = `${idea.title}\nBối cảnh: ${idea.setting}\nCốt truyện: ${idea.prompt}\nManh mối: ${idea.clueHook}`;
+                        void navigator.clipboard?.writeText(fullText);
+                        pushToast(
+                          `📖 Đã sao chép cốt truyện "${idea.title}" để anh dán vào Nhật Ký hoặc AI!`,
+                          'sparkle'
+                        );
+                      }}
+                      className="w-full h-8 px-3 rounded-full bg-black/55 hover:bg-rose-950/75 border border-amber-500/45 text-[11px] font-extrabold cursor-pointer tbgm-permanent-white text-white inline-flex items-center justify-center gap-1"
+                    >
+                      <span>📋 Sao Chép Cốt Truyện Kinh Dị</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {filteredHorrorIdeas.length > visibleHorrorIdeas.length && (
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAllHorrorIdeas(true)}
+                  className="h-10 px-6 rounded-full bg-rose-900/90 hover:bg-rose-800 border-2 border-amber-400/80 text-xs sm:text-sm font-extrabold cursor-pointer tbgm-permanent-white text-white shadow-lg"
+                >
+                  🕯️ Xem toàn bộ {filteredHorrorIdeas.length} ô khung ý tưởng kỳ án (+
+                  {filteredHorrorIdeas.length - visibleHorrorIdeas.length} ô còn lại)
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

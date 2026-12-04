@@ -9,6 +9,7 @@ import {
   type SweetMissionCelebrationDetail,
 } from '../utils/confetti';
 import type { MysticalHeartFrameVariant } from '../types';
+import { useSealAutoColors } from '../utils/sealAutoColor';
 import {
   isLegacyOrDefaultAvatar,
   KUROMI_DEFAULT_AVATAR_PATH,
@@ -212,8 +213,15 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
     const dims = SIZE_CONFIG[size];
     const baseSealTheme = heartPreset || MYSTICAL_HEART_FRAMES[0];
 
+    const autoRandomEnabled =
+      Boolean(showSeal && !customRingColor) &&
+      settings.sealAppearance?.autoRandomColor !== false;
+    const autoColors = useSealAutoColors(autoRandomEnabled);
+
     const effectiveRingHex = normalizeHex(
-      customRingColor ?? settings.sealAppearance?.ringColorHex ?? ''
+      customRingColor ??
+        (autoRandomEnabled ? autoColors?.ringHex : settings.sealAppearance?.ringColorHex) ??
+        ''
     );
     const sealTheme = useMemo(() => {
       if (!effectiveRingHex) {
@@ -346,6 +354,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
             strokeOpacity="0.62"
             strokeWidth="1.8"
             strokeDasharray="10 6 3 6"
+            className="transition-colors duration-700"
           />
           <circle cx="60" cy="2.5" r="2.2" fill="#ffffff" fillOpacity="0.95" />
           <circle cx="60" cy="117.5" r="2" fill={sealTheme.starColor} fillOpacity="0.95" />
@@ -360,6 +369,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
           stroke={sealTheme.sealRimStroke}
           strokeOpacity="0.62"
           strokeWidth="1.2"
+          className="transition-colors duration-700"
         />
 
         {/* Recessed Inner Step Ring */}
@@ -418,9 +428,9 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
       <div className="relative inline-flex items-center justify-center tbgm-seal-touch-lock">
         {/* Soft Halo Behind Con Dấu */}
         <div
-          className="animate-tbgm-seal-idle-halo pointer-events-none absolute -inset-3 rounded-full blur-lg opacity-25 z-0"
+          className="animate-tbgm-seal-idle-halo pointer-events-none absolute -inset-3 rounded-full opacity-30 transition-colors duration-700 z-0"
           style={{
-            background: `radial-gradient(circle, ${sealTheme.gradStart}55 0%, ${sealTheme.gradEnd}33 55%, transparent 100%)`,
+            background: `radial-gradient(circle, ${sealTheme.gradStart}66 0%, ${sealTheme.gradEnd}38 55%, transparent 100%)`,
           }}
           aria-hidden="true"
         />
@@ -506,7 +516,8 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
             src={catalogFrame.image}
             alt={catalogFrame.name}
             draggable={false}
-            className="pointer-events-none absolute inset-0 w-full h-full scale-[1.24] object-contain z-20 drop-shadow-xs select-none"
+            decoding="async"
+            className="pointer-events-none absolute inset-0 w-full h-full scale-[1.24] object-contain z-20 select-none"
           />
         )}
       </div>
@@ -522,6 +533,7 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
               src={resolvedAvatar}
               alt={displayName || catalogFrame.name}
               draggable={false}
+              decoding="async"
               className={`w-full h-full object-cover select-none ${
                 usingDefaultKuromi ? 'object-[50%_58%] scale-[1.32]' : ''
               }`}
@@ -532,7 +544,8 @@ export const AoiHeartCrestAvatar: React.FC<AoiHeartCrestAvatarProps> = React.mem
             src={catalogFrame.image}
             alt={catalogFrame.name}
             draggable={false}
-            className="pointer-events-none absolute inset-0 w-full h-full object-contain z-10 drop-shadow-xs select-none"
+            decoding="async"
+            className="pointer-events-none absolute inset-0 w-full h-full object-contain z-10 select-none"
             loading="lazy"
           />
         </div>

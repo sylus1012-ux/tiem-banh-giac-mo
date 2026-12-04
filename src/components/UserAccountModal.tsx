@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -22,13 +22,10 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { AVATAR_FRAMES, AVATAR_FRAMES_BY_ID } from '../data/avatarFramesData';
 import { DEFAULT_WEB_FONT_ID, getWebFontById, WEB_FONTS, type WebFontId } from '../data/fonts';
-import {
-  DEFAULT_TITLE_BANNER_FRAME_ID,
-  getTitleBannerFrameById,
-  TITLE_BANNER_FRAMES,
-} from '../data/titleBannerFrames';
+import { getTitleBannerFrameById } from '../data/titleBannerFrames';
 import { hexToHsl, hslToHex, normalizeHex, randomHexColor } from '../utils/colorTheme';
 import { bakeryAudio } from '../utils/helpers';
+import { rollSealAutoColors, useSealAutoColors } from '../utils/sealAutoColor';
 import { EquippedAvatarWithFrame } from './EquippedAvatarWithFrame';
 import {
   KUROMI_DEFAULT_AVATAR_PATH,
@@ -63,6 +60,47 @@ const DEFAULT_TITLE_TEXT_SWATCHES = [
 ];
 
 const DEFAULT_SEAL_CAPTION = 'GHÉ TIỆM MUA BÁNH';
+const OWNED_FRAME_PAGE_SIZE = 24;
+
+const SealPaletteDot: React.FC<{ autoEnabled: boolean; fallbackHex: string }> = React.memo(
+  ({ autoEnabled, fallbackHex }) => {
+    const autoColors = useSealAutoColors(autoEnabled);
+    const activeHex = (autoEnabled && autoColors ? autoColors.ringHex : fallbackHex) || '#818cf8';
+    return (
+      <span
+        className="w-3.5 h-3.5 rounded-full border border-purple-300 shadow-xs shrink-0 transition-colors duration-700"
+        style={{ backgroundColor: activeHex }}
+        aria-hidden="true"
+      />
+    );
+  }
+);
+
+const SealGateMottoButton: React.FC<{
+  caption: string;
+  fontCssFamily: string;
+  autoEnabled: boolean;
+  fallbackTextHex: string;
+  onClick: () => void;
+}> = React.memo(({ caption, fontCssFamily, autoEnabled, fallbackTextHex, onClick }) => {
+  const autoColors = useSealAutoColors(autoEnabled);
+  const activeColor =
+    (autoEnabled && autoColors ? autoColors.captionHex : fallbackTextHex) || fallbackTextHex;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        fontFamily: fontCssFamily,
+        color: activeColor,
+      }}
+      className="relative z-20 mt-1.5 sm:mt-2 px-5 py-2 rounded-full bg-white/85 border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase transition-colors duration-700 cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+    >
+      {caption}
+    </button>
+  );
+});
 
 function normalizeSealMotto(raw?: string): string {
   const clean = (raw || '').trim();
@@ -154,12 +192,13 @@ export const UserAccountModal: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [sealAudioUnlocked, setSealAudioUnlocked] = useState(() => bakeryAudio.isUnlocked());
   const [sealStyleOpen, setSealStyleOpen] = useState(false);
-  const [sealStyleTab, setSealStyleTab] = useState<'color' | 'frame' | 'font'>('color');
+  const [sealStyleTab, setSealStyleTab] = useState<'color' | 'font'>('color');
   const sealStylePopoverRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const knockTimerRef = useRef<number | null>(null);
 
   const sealAppearance = settings.sealAppearance || {};
+  const autoRandomColorEnabled = sealAppearance.autoRandomColor !== false;
   const activeSealRingHex = normalizeHex(sealAppearance.ringColorHex || '') || '#818cf8';
   const hasCustomSealRing = Boolean(normalizeHex(sealAppearance.ringColorHex || ''));
   const sealRingHsl = hexToHsl(activeSealRingHex);
@@ -167,21 +206,16 @@ export const UserAccountModal: React.FC = () => {
     ? sealAppearance.savedRingColors
     : [];
   const activeSealFont = getWebFontById(sealAppearance.fontId || DEFAULT_WEB_FONT_ID);
-  const activeTitleFrame = getTitleBannerFrameById(
-    sealAppearance.titleFrameId || DEFAULT_TITLE_BANNER_FRAME_ID
-  );
+  const activeTitleFrame = getTitleBannerFrameById();
   const activeTitleTextHex =
     normalizeHex(sealAppearance.titleTextColorHex || '') || activeTitleFrame.defaultTextColor;
   const hasCustomTitleTextHex = Boolean(normalizeHex(sealAppearance.titleTextColorHex || ''));
   const savedTitleTextColors = Array.isArray(sealAppearance.savedTitleTextColors)
     ? sealAppearance.savedTitleTextColors
     : [];
-  const titleFrameColorOpacity =
-    typeof sealAppearance.titleFrameColorOpacity === 'number'
-      ? Math.max(15, Math.min(100, sealAppearance.titleFrameColorOpacity))
-      : 100;
   const [sealHexInput, setSealHexInput] = useState(activeSealRingHex);
   const [titleTextHexInput, setTitleTextHexInput] = useState(activeTitleTextHex);
+  const [ownedFrameLimit, setOwnedFrameLimit] = useState(OWNED_FRAME_PAGE_SIZE);
 
   useEffect(() => {
     setSealHexInput(activeSealRingHex);
@@ -214,6 +248,23 @@ export const UserAccountModal: React.FC = () => {
     };
   }, [sealStyleOpen]);
 
+  const toggleAutoRandomColor = (nextEnabled?: boolean) => {
+    const target = typeof nextEnabled === 'boolean' ? nextEnabled : !autoRandomColorEnabled;
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        autoRandomColor: target,
+      },
+    }));
+    if (target) {
+      rollSealAutoColors();
+      pushToast('Đã bật tự đổi màu ngẫu nhiên mỗi 5 giây cho Con Dấu & dòng chữ! ✨', 'sparkle');
+    } else {
+      pushToast('Đã chuyển sang giữ màu cố định theo lựa chọn của anh.', 'info');
+    }
+  };
+
   const applySealRingColor = (hex: string) => {
     const normalized = normalizeHex(hex);
     if (!normalized) return;
@@ -221,6 +272,7 @@ export const UserAccountModal: React.FC = () => {
       ...prev,
       sealAppearance: {
         ...(prev.sealAppearance || {}),
+        autoRandomColor: false,
         ringColorHex: normalized,
       },
     }));
@@ -263,17 +315,6 @@ export const UserAccountModal: React.FC = () => {
     }));
   };
 
-  const applyTitleFrame = (nextTitleFrameId: string) => {
-    const frame = getTitleBannerFrameById(nextTitleFrameId);
-    updateSettings((prev) => ({
-      ...prev,
-      sealAppearance: {
-        ...(prev.sealAppearance || {}),
-        titleFrameId: frame.id,
-        titleTextColorHex: frame.defaultTextColor,
-      },
-    }));
-  };
 
   const applyTitleTextColor = (hex: string) => {
     const normalized = normalizeHex(hex);
@@ -282,6 +323,7 @@ export const UserAccountModal: React.FC = () => {
       ...prev,
       sealAppearance: {
         ...(prev.sealAppearance || {}),
+        autoRandomColor: false,
         titleTextColorHex: normalized,
       },
     }));
@@ -325,16 +367,6 @@ export const UserAccountModal: React.FC = () => {
     }));
   };
 
-  const applyTitleFrameOpacity = (val: number) => {
-    const clamped = Math.max(15, Math.min(100, Math.round(val)));
-    updateSettings((prev) => ({
-      ...prev,
-      sealAppearance: {
-        ...(prev.sealAppearance || {}),
-        titleFrameColorOpacity: clamped,
-      },
-    }));
-  };
 
   const applySealFont = (fontId: WebFontId) => {
     updateSettings((prev) => ({
@@ -410,9 +442,15 @@ export const UserAccountModal: React.FC = () => {
     }
   }, [activeUserAccount, creatingNew]);
 
-  const ownedCatalogFrames = AVATAR_FRAMES.filter((f) =>
-    (entertainment.ownedAvatarFrames || []).includes(f.id)
-  ).sort((a, b) => a.number - b.number);
+  const ownedCatalogFrames = useMemo(() => {
+    const ownedSet = new Set(entertainment.ownedAvatarFrames || []);
+    return AVATAR_FRAMES.filter((f) => ownedSet.has(f.id)).sort((a, b) => a.number - b.number);
+  }, [entertainment.ownedAvatarFrames]);
+
+  const visibleOwnedCatalogFrames = useMemo(
+    () => ownedCatalogFrames.slice(0, ownedFrameLimit),
+    [ownedCatalogFrames, ownedFrameLimit]
+  );
 
   const handleKnockSeal = () => {
     if (knocking) return;
@@ -674,11 +712,7 @@ export const UserAccountModal: React.FC = () => {
               : 'bg-white/88 hover:bg-white border-purple-200'
           }`}
         >
-          <span
-            className="w-3.5 h-3.5 rounded-full border border-purple-300 shadow-xs shrink-0"
-            style={{ backgroundColor: activeSealRingHex }}
-            aria-hidden="true"
-          />
+          <SealPaletteDot autoEnabled={autoRandomColorEnabled} fallbackHex={activeSealRingHex} />
           <Palette className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
           <span>Bảng màu &amp; Font</span>
         </button>
@@ -689,7 +723,7 @@ export const UserAccountModal: React.FC = () => {
               <div className="flex items-center gap-1.5 min-w-0">
                 <Palette className="w-4 h-4 text-[#6d28d9] shrink-0" />
                 <span className="text-xs font-extrabold text-[#3b1d68] truncate">
-                  Con Dấu: Màu, Khung &amp; Font
+                  Con Dấu: Bảng Màu &amp; Font
                 </span>
               </div>
               <button
@@ -702,12 +736,12 @@ export const UserAccountModal: React.FC = () => {
               </button>
             </div>
 
-            {/* 3 Mode Tabs: Color, Title Frame Style, Font */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
+            {/* 2 Mode Tabs: Color, Font */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-purple-50/90 border border-purple-100">
               <button
                 type="button"
                 onClick={() => setSealStyleTab('color')}
-                className={`h-8 px-1.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`h-8 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   sealStyleTab === 'color'
                     ? 'bg-[#6d28d9] text-white shadow-xs'
                     : 'text-[#4c1d95] hover:bg-white/70'
@@ -718,20 +752,8 @@ export const UserAccountModal: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setSealStyleTab('frame')}
-                className={`h-8 px-1.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-                  sealStyleTab === 'frame'
-                    ? 'bg-[#6d28d9] text-white shadow-xs'
-                    : 'text-[#4c1d95] hover:bg-white/70'
-                }`}
-              >
-                <Frame className="w-3 h-3 shrink-0" />
-                <span className="truncate">Kiểu khung</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setSealStyleTab('font')}
-                className={`h-8 px-1.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`h-8 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   sealStyleTab === 'font'
                     ? 'bg-[#6d28d9] text-white shadow-xs'
                     : 'text-[#4c1d95] hover:bg-white/70'
@@ -744,6 +766,45 @@ export const UserAccountModal: React.FC = () => {
 
             {sealStyleTab === 'color' ? (
               <div className="space-y-3">
+                {/* 5-second Auto Random Color Control for Con Dấu & "GHÉ TIỆM MUA BÁNH" */}
+                <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold text-[#3b1d68]">
+                        Tự đổi màu ngẫu nhiên mỗi 5s
+                      </div>
+                      <div className="text-[10px] text-[#6b4d8a]">
+                        Đồng bộ Con Dấu &amp; “{gateCaption}”
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleAutoRandomColor()}
+                      className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 ${
+                        autoRandomColorEnabled
+                          ? 'bg-[#6d28d9] text-white shadow-xs'
+                          : 'bg-white border border-purple-200 text-[#4c1d95]'
+                      }`}
+                    >
+                      {autoRandomColorEnabled ? 'Đang bật' : 'Đã tắt'}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!autoRandomColorEnabled) {
+                        toggleAutoRandomColor(true);
+                      } else {
+                        rollSealAutoColors();
+                      }
+                    }}
+                    className="w-full h-7 px-2.5 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[10px] font-bold text-[#4c1d95] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Dices className="w-3 h-3" />
+                    <span>Đổi màu ngẫu nhiên ngay</span>
+                  </button>
+                </div>
+
                 {/* Title Text Color Picker ("GHÉ TIỆM MUA BÁNH") */}
                 <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-extrabold text-[#3b1d68]">
@@ -755,7 +816,7 @@ export const UserAccountModal: React.FC = () => {
                         className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
-                        <span>Theo khung</span>
+                        <span>Mặc định</span>
                       </button>
                     )}
                   </div>
@@ -1054,137 +1115,6 @@ export const UserAccountModal: React.FC = () => {
                   </div>
                 )}
               </div>
-            ) : sealStyleTab === 'frame' ? (
-              <div className="space-y-2.5">
-                {/* Color Intensity / Opacity Reduction Slider */}
-                <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-extrabold text-[#3b1d68]">
-                    <span>Giảm độ màu khung ({titleFrameColorOpacity}%)</span>
-                    {titleFrameColorOpacity < 100 && (
-                      <button
-                        type="button"
-                        onClick={() => applyTitleFrameOpacity(100)}
-                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>100%</span>
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="range"
-                    min={15}
-                    max={100}
-                    step={5}
-                    value={titleFrameColorOpacity}
-                    onChange={(e) => applyTitleFrameOpacity(Number(e.target.value))}
-                    aria-label="Giảm độ màu và độ đậm nền khung tiêu đề"
-                    className="w-full h-2 rounded-full accent-[#6d28d9] cursor-pointer"
-                  />
-                  <div className="flex items-center justify-between gap-1">
-                    {[100, 75, 50, 30].map((pct) => (
-                      <button
-                        key={`opacity-preset-${pct}`}
-                        type="button"
-                        onClick={() => applyTitleFrameOpacity(pct)}
-                        className={`flex-1 py-1 rounded-lg text-[10px] font-bold cursor-pointer border transition-colors ${
-                          titleFrameColorOpacity === pct
-                            ? 'bg-[#6d28d9] text-white border-transparent'
-                            : 'bg-white text-[#4c1d95] border-purple-200 hover:bg-purple-50'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Quick inline text color row while browsing frames */}
-                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-purple-50/60 border border-purple-100">
-                  <span className="text-[10px] font-bold text-[#4c1d95] truncate">
-                    Đổi màu chữ theo khung:
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {['#ffffff', '#1f1235', '#fff5fb', '#db2777'].map((hex) => (
-                      <button
-                        key={`quick-frame-txt-${hex}`}
-                        type="button"
-                        onClick={() => applyTitleTextColor(hex)}
-                        title={`Màu chữ ${hex}`}
-                        className={`w-5 h-5 rounded-full border cursor-pointer ${
-                          activeTitleTextHex.toLowerCase() === hex
-                            ? 'border-[#6d28d9] scale-110 ring-1 ring-purple-400'
-                            : 'border-purple-200'
-                        }`}
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                    <label
-                      className="w-5 h-5 rounded-full border border-purple-300 overflow-hidden cursor-pointer relative"
-                      style={{ backgroundColor: activeTitleTextHex }}
-                      title="Chọn màu chữ bất kỳ"
-                    >
-                      <input
-                        type="color"
-                        value={activeTitleTextHex}
-                        onChange={(e) => applyTitleTextColor(e.target.value)}
-                        aria-label="Tuỳ chỉnh màu chữ khung"
-                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                {/* Banner Frame Gallery */}
-                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5">
-                  {TITLE_BANNER_FRAMES.map((frame) => {
-                    const selected = activeTitleFrame.id === frame.id;
-                    return (
-                      <button
-                        key={frame.id}
-                        type="button"
-                        onClick={() => applyTitleFrame(frame.id)}
-                        className={`w-full text-left p-2 rounded-2xl border transition-colors cursor-pointer space-y-1.5 ${
-                          selected
-                            ? 'bg-purple-100/90 border-purple-400 ring-1 ring-purple-300'
-                            : 'bg-purple-50/55 border-purple-100 hover:bg-purple-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-[#3b1d68] truncate">
-                            {frame.name}
-                          </span>
-                          {selected && <Check className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />}
-                        </div>
-                        {frame.imageUrl ? (
-                          <div className="w-full h-14 rounded-xl bg-white/85 border border-purple-100 flex items-center justify-center p-1 overflow-hidden">
-                            <img
-                              src={frame.imageUrl}
-                              alt={frame.name}
-                              loading="lazy"
-                              className="max-w-full max-h-full object-contain"
-                              style={{
-                                opacity: titleFrameColorOpacity / 100,
-                                filter: `saturate(${(0.25 + 0.75 * (titleFrameColorOpacity / 100)).toFixed(2)})`,
-                              }}
-                            />
-                          </div>
-                        ) : (
-                          <div
-                            className="w-full h-9 rounded-full border border-purple-200 flex items-center justify-center text-[10px] font-bold tracking-[0.14em] uppercase"
-                            style={{
-                              backgroundColor: `rgba(255, 255, 255, ${(0.88 * (titleFrameColorOpacity / 100)).toFixed(2)})`,
-                              color: frame.defaultTextColor,
-                            }}
-                          >
-                            {gateCaption}
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-bold text-[#4c1d95]">
@@ -1262,56 +1192,14 @@ export const UserAccountModal: React.FC = () => {
             onSealClick={handleKnockSeal}
           />
 
-          {/* Title Frame Beneath Con Dấu (Default Frosted Pill OR Custom Stylized Banner Frame) */}
-          {activeTitleFrame.imageUrl ? (
-            <button
-              type="button"
-              onClick={handleKnockSeal}
-              className="relative z-20 mt-1.5 sm:mt-2 mx-auto inline-flex items-center justify-center cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-2xl"
-              aria-label={gateCaption}
-            >
-              <div className="relative inline-block w-[300px] sm:w-[376px] max-w-[90vw]">
-                <img
-                  src={activeTitleFrame.imageUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="block w-full h-auto pointer-events-none select-none"
-                  style={{
-                    opacity: titleFrameColorOpacity / 100,
-                    filter: `saturate(${(0.25 + 0.75 * (titleFrameColorOpacity / 100)).toFixed(2)}) drop-shadow(0 8px 20px rgba(88, 28, 135, 0.24))`,
-                  }}
-                />
-                <div
-                  style={{
-                    top: `${activeTitleFrame.textBox?.topPct ?? 24}%`,
-                    right: `${activeTitleFrame.textBox?.rightPct ?? 12}%`,
-                    bottom: `${activeTitleFrame.textBox?.bottomPct ?? 24}%`,
-                    left: `${activeTitleFrame.textBox?.leftPct ?? 18}%`,
-                    fontFamily: activeSealFont.cssFamily,
-                    color: activeTitleTextHex,
-                  }}
-                  className="absolute flex items-center justify-center text-center pointer-events-none select-none px-1"
-                >
-                  <span className="w-full text-center leading-tight text-[10.5px] sm:text-[13px] font-extrabold tracking-[0.09em] uppercase line-clamp-2 drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]">
-                    {gateCaption}
-                  </span>
-                </div>
-              </div>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleKnockSeal}
-              style={{
-                fontFamily: activeSealFont.cssFamily,
-                color: activeTitleTextHex,
-                backgroundColor: `rgba(255, 255, 255, ${(0.85 * (titleFrameColorOpacity / 100)).toFixed(2)})`,
-              }}
-              className="relative z-20 mt-1.5 sm:mt-2 px-5 py-2 rounded-full border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase transition-all cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-            >
-              {gateCaption}
-            </button>
-          )}
+          {/* Fixed Default Frosted Pill Title Frame Beneath Con Dấu */}
+          <SealGateMottoButton
+            caption={gateCaption}
+            fontCssFamily={activeSealFont.cssFamily}
+            autoEnabled={autoRandomColorEnabled}
+            fallbackTextHex={activeTitleTextHex}
+            onClick={handleKnockSeal}
+          />
 
           {/* Subtle Whisper Badge Showing Active Device Account If Already Logged In */}
           {activeUserAccount && (
@@ -1736,44 +1624,69 @@ export const UserAccountModal: React.FC = () => {
                   </div>
 
                   {ownedCatalogFrames.length > 0 ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      {ownedCatalogFrames.map((item) => {
-                        const selected =
-                          frameId === item.id ||
-                          entertainment.equippedAvatarFrameId === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => handleSelectFrame(item.id)}
-                            className={`p-2.5 rounded-2xl border flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
-                              selected
-                                ? 'border-purple-500 bg-purple-50/95 ring-2 ring-purple-300/50 shadow-sm'
-                                : 'border-purple-200/85 bg-white/82 hover:bg-white hover:border-purple-300'
-                            }`}
-                          >
-                            <EquippedAvatarWithFrame
-                              frameId={item.id}
-                              avatarSrc={resolveKuromiSafeAvatar(avatarUrl)}
-                              sizeClass="w-16 h-16"
-                              alt={displayName || item.name}
-                            />
-                            <div className="flex items-center justify-center gap-1 flex-wrap">
-                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-extrabold bg-amber-100 border border-amber-300 text-[#2e1e4b]">
-                                #{String(item.number).padStart(2, '0')}
-                              </span>
-                              {selected && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-600 text-white">
-                                  Đang đeo
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {visibleOwnedCatalogFrames.map((item) => {
+                          const selected =
+                            frameId === item.id ||
+                            entertainment.equippedAvatarFrameId === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleSelectFrame(item.id)}
+                              className={`tbgm-perf-grid-card p-2.5 rounded-2xl border flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
+                                selected
+                                  ? 'border-purple-500 bg-purple-50/95 ring-2 ring-purple-300/50 shadow-sm'
+                                  : 'border-purple-200/85 bg-white/82 hover:bg-white hover:border-purple-300'
+                              }`}
+                            >
+                              <EquippedAvatarWithFrame
+                                frameId={item.id}
+                                avatarSrc={resolveKuromiSafeAvatar(avatarUrl)}
+                                sizeClass="w-16 h-16"
+                                alt={displayName || item.name}
+                              />
+                              <div className="flex items-center justify-center gap-1 flex-wrap">
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-extrabold bg-amber-100 border border-amber-300 text-[#2e1e4b]">
+                                  #{String(item.number).padStart(2, '0')}
                                 </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-bold text-center line-clamp-2 w-full text-[#2e1e4b] leading-snug">
-                              {item.name}
-                            </div>
+                                {selected && (
+                                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-600 text-white">
+                                    Đang đeo
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-bold text-center line-clamp-2 w-full text-[#2e1e4b] leading-snug">
+                                {item.name}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {ownedFrameLimit < ownedCatalogFrames.length && (
+                        <div className="flex items-center justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setOwnedFrameLimit((n) => n + OWNED_FRAME_PAGE_SIZE)}
+                            className="px-3.5 py-1.5 rounded-xl border border-purple-200 bg-white/90 hover:bg-white text-[11px] font-bold text-[#4c1d95] cursor-pointer"
+                          >
+                            Xem thêm (+
+                            {Math.min(
+                              OWNED_FRAME_PAGE_SIZE,
+                              ownedCatalogFrames.length - ownedFrameLimit
+                            )}
+                            )
                           </button>
-                        );
-                      })}
+                          <button
+                            type="button"
+                            onClick={() => setOwnedFrameLimit(ownedCatalogFrames.length)}
+                            className="px-3 py-1.5 rounded-xl border border-purple-200 bg-purple-50/85 hover:bg-white text-[11px] font-bold text-[#6d28d9] cursor-pointer"
+                          >
+                            Hiện tất cả ({ownedCatalogFrames.length})
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="p-3.5 rounded-2xl border border-purple-200/80 bg-white/75 text-center space-y-2">

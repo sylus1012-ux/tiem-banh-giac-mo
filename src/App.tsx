@@ -14,20 +14,27 @@ import {
 import { HomePage } from './pages/HomePage';
 import { FloatingBubbles } from './components/FloatingBubbles';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
+import { MidnightCursedOverlay } from './components/MidnightCursedOverlay';
+import { AdminAuthModal } from './components/AdminAuthModal';
+import { QuickSearchModal } from './components/QuickSearchModal';
+import { UserAccountModal } from './components/UserAccountModal';
+import { LuckyGiftShopModal } from './components/LuckyGiftShopModal';
+import { MagicWeatherOverlay } from './components/MagicWeatherOverlay';
+import { SparkleMagicOverlay } from './components/SparkleMagicOverlay';
+import { SweetMissionCelebration } from './components/SweetMissionCelebration';
+import { FriendshipCakeNotifier } from './components/FriendshipCakeNotifier';
 import type { AppRoute } from './types';
 
 function lazyWithRetry<T extends React.ComponentType<{}>>(
   importer: () => Promise<{ default: T }>
 ) {
   return lazy(async () => {
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
         return await importer();
-      } catch (err) {
-        lastErr = err;
-        if (attempt < 2) {
-          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+      } catch {
+        if (attempt < 3) {
+          await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
         }
       }
     }
@@ -41,11 +48,26 @@ function lazyWithRetry<T extends React.ComponentType<{}>>(
     } catch {
       // Ignore storage restrictions in constrained WebViews
     }
-    throw lastErr;
+    const FallbackComponent: React.FC = () => (
+      <div className="bakery-card rounded-3xl p-8 text-center max-w-md mx-auto my-8 space-y-3">
+        <div className="text-4xl">🧁</div>
+        <p className="text-sm font-bold text-[var(--tbgm-text)]">
+          Kết nối mạng vừa chập chờn khi tải trang. Anh bấm tải lại bên dưới nhé!
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="h-10 px-6 rounded-full text-sm font-bold bakery-btn-primary cursor-pointer"
+        >
+          Tải lại ngay
+        </button>
+      </div>
+    );
+    return { default: FallbackComponent as unknown as T };
   });
 }
 
-// Lazy-load secondary routes, modals & deferred overlays to keep initial entry bundle lean
+// Lazy-load secondary routes to keep initial entry bundle lean
 const CharacterVaultPage = lazyWithRetry(() =>
   import('./pages/CharacterVaultPage').then((m) => ({ default: m.CharacterVaultPage }))
 );
@@ -94,39 +116,6 @@ const SweetGardenPage = lazyWithRetry(() =>
 const CrystalChickenShopPage = lazyWithRetry(() =>
   import('./pages/CrystalChickenShopPage').then((m) => ({
     default: m.CrystalChickenShopPage,
-  }))
-);
-const MidnightCursedOverlay = lazyWithRetry(() =>
-  import('./components/MidnightCursedOverlay').then((m) => ({
-    default: m.MidnightCursedOverlay,
-  }))
-);
-const AdminAuthModal = lazyWithRetry(() =>
-  import('./components/AdminAuthModal').then((m) => ({ default: m.AdminAuthModal }))
-);
-const QuickSearchModal = lazyWithRetry(() =>
-  import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
-);
-const UserAccountModal = lazyWithRetry(() =>
-  import('./components/UserAccountModal').then((m) => ({ default: m.UserAccountModal }))
-);
-const LuckyGiftShopModal = lazyWithRetry(() =>
-  import('./components/LuckyGiftShopModal').then((m) => ({ default: m.LuckyGiftShopModal }))
-);
-const MagicWeatherOverlay = lazyWithRetry(() =>
-  import('./components/MagicWeatherOverlay').then((m) => ({ default: m.MagicWeatherOverlay }))
-);
-const SparkleMagicOverlay = lazyWithRetry(() =>
-  import('./components/SparkleMagicOverlay').then((m) => ({ default: m.SparkleMagicOverlay }))
-);
-const SweetMissionCelebration = lazyWithRetry(() =>
-  import('./components/SweetMissionCelebration').then((m) => ({
-    default: m.SweetMissionCelebration,
-  }))
-);
-const FriendshipCakeNotifier = lazyWithRetry(() =>
-  import('./components/FriendshipCakeNotifier').then((m) => ({
-    default: m.FriendshipCakeNotifier,
   }))
 );
 

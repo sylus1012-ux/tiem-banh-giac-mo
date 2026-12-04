@@ -10,7 +10,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'goi-hop-cupcake-thiep-tay',
     name: 'Hộp Quà Cupcake & Thiệp Viết Tay',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🧁',
     tagline: 'Chọn hộp ruy-băng pastel, xếp cupcake pha lê, rắc kim tuyến & viết thiệp tay',
     description:
@@ -58,7 +58,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'quay-pha-latte-art-3d',
     name: 'Quầy Pha Cà Phê Latte Art 3D',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '☕',
     tagline: 'Đánh bọt sữa tạo hình mèo, thỏ, trái tim, hoa anh đào & rắc matcha',
     description:
@@ -74,7 +74,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'lo-nuong-croissant-bo-thom',
     name: 'Lò Nướng Croissant & Bánh Mì Bơ Thơm',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🥐',
     tagline: 'Nhào bột, cán bơ lạnh, quết mật ong & canh tiếng ting lò giòn rụm',
     description:
@@ -90,7 +90,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'quay-kem-cuon-bingsu',
     name: 'Quầy Kem Cuộn & Bingsu Tuyết Bào',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🍧',
     tagline: 'Dằm trái cây trên chảo lạnh cuộn kem Thái & bào tháp Bingsu xoài dâu',
     description:
@@ -106,7 +106,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tu-kinh-macaron-ruy-bang',
     name: 'Tủ Kính Gói Hộp Quà Macaron & Ruy-Băng',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🎀',
     tagline: 'Xếp hộp 6 viên macaron đủ vị pastel, thắt nơ lụa & niêm phong gửi tặng',
     description:
@@ -170,7 +170,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tiem-hoa-ep-bookmark',
     name: 'Tiệm Hoa Ép & Làm Bookmark Cổ Tích',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Góc Cửa Tiệm',
     emoji: '🔖',
     tagline: 'Ép hoa khô vào khung thẻ sách, dát nhũ vàng & viết câu trích dẫn riêng',
     description:
@@ -186,7 +186,7 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tiem-xau-vong-tay-hat-cuom',
     name: 'Tiệm Xâu Vòng Tay Hạt Cườm & Charm Dâu',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Góc Cửa Tiệm',
     emoji: '📿',
     tagline: 'Xâu hạt pha lê, ngọc trai & charm dâu tây thành vòng tay may mắn',
     description:

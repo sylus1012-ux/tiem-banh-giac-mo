@@ -1629,87 +1629,9 @@ export const CharacterEditorPage: React.FC = () => {
                   placeholder="VD: Aria Rosette"
                 />
                 <FieldInput
-                  label="Tên thật"
-                  value={form.realName}
-                  onChange={(v) => setForm({ ...form, realName: v })}
-                />
-                <FieldInput
-                  label="Tên gọi khác"
-                  value={form.aliases}
-                  onChange={(v) => setForm({ ...form, aliases: v })}
-                />
-                <FieldInput
-                  label="Biệt danh"
-                  value={form.nickname}
-                  onChange={(v) => setForm({ ...form, nickname: v })}
-                />
-                <FieldInput
-                  label="Emoji đại diện"
-                  value={form.emoji}
-                  onChange={(v) => setForm({ ...form, emoji: v })}
-                  placeholder="🧁"
-                />
-                <FieldInput
                   label="Slogan nhân vật"
                   value={form.slogan}
                   onChange={(v) => setForm({ ...form, slogan: v })}
-                />
-                <FieldInput
-                  label="Giới tính"
-                  value={form.gender}
-                  onChange={(v) => setForm({ ...form, gender: v })}
-                  placeholder="Nữ / Nam / Phi nhị giới..."
-                />
-                <FieldInput
-                  label="Tuổi"
-                  value={form.age}
-                  onChange={(v) => setForm({ ...form, age: v })}
-                />
-                <FieldInput
-                  label="Ngày sinh"
-                  value={form.birthday}
-                  onChange={(v) => setForm({ ...form, birthday: v })}
-                />
-                <FieldInput
-                  label="Cung hoàng đạo"
-                  value={form.zodiac}
-                  onChange={(v) => setForm({ ...form, zodiac: v })}
-                />
-                <FieldInput
-                  label="Quốc tịch"
-                  value={form.nationality}
-                  onChange={(v) => setForm({ ...form, nationality: v })}
-                />
-                <FieldInput
-                  label="Chủng tộc"
-                  value={form.species}
-                  onChange={(v) => setForm({ ...form, species: v })}
-                />
-                <FieldInput
-                  label="Nghề nghiệp"
-                  value={form.occupation}
-                  onChange={(v) => setForm({ ...form, occupation: v })}
-                />
-                <FieldInput
-                  label="Chức vụ"
-                  value={form.roleTitle}
-                  onChange={(v) => setForm({ ...form, roleTitle: v })}
-                />
-                <FieldInput
-                  label="Địa vị"
-                  value={form.statusRank}
-                  onChange={(v) => setForm({ ...form, statusRank: v })}
-                />
-                <FieldInput
-                  label="Nơi sống"
-                  value={form.residence}
-                  onChange={(v) => setForm({ ...form, residence: v })}
-                />
-                <FieldInput
-                  label="Thế giới sinh sống (ngắn gọn)"
-                  value={form.world}
-                  onChange={(v) => setForm({ ...form, world: v })}
-                  placeholder="VD: Vương quốc Bánh Ngọt"
                 />
                 <div>
                   <label className="block text-xs font-bold mb-1">Thể loại chính</label>
@@ -1756,6 +1678,14 @@ export const CharacterEditorPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              <AutoTextarea
+                label="Góc tổng hợp thông tin cơ bản"
+                value={form.notes}
+                onChange={(v) => setForm({ ...form, notes: v })}
+                placeholder="Nhập toàn bộ thông tin cơ bản chi tiết của nhân vật vào khung này..."
+                rows={6}
+              />
 
               {/* Sweetness rating */}
               <div>
@@ -2355,12 +2285,7 @@ export const CharacterEditorPage: React.FC = () => {
                   }
                   placeholder="VD: Học Viện Phép Thuật Aurelia"
                 />
-                <FieldInput
-                  label="Emoji đại diện"
-                  value={form.emoji}
-                  onChange={(v) => setForm({ ...form, emoji: v })}
-                  placeholder="🌍"
-                />
+
                 <FieldInput
                   label="Slogan / Khẩu hiệu thế giới"
                   value={form.slogan}
@@ -2602,7 +2527,7 @@ export const CharacterEditorPage: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-4">
                 <FieldInput
                   label="Tên thế giới / Lục địa"
                   value={form.world}
@@ -2610,67 +2535,23 @@ export const CharacterEditorPage: React.FC = () => {
                     setForm({ ...form, world: v, worldBuilding: { ...form.worldBuilding, worldName: v } })
                   }
                 />
-                <FieldInput
-                  label="Thời đại"
-                  value={form.worldBuilding.era}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, era: v } })}
-                  placeholder="VD: Trung cổ ma thuật / Cyberpunk 2099..."
-                />
-                <FieldInput
-                  label="Bản đồ & Khu vực chính"
-                  value={form.worldBuilding.location}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, location: v } })}
-                  placeholder="VD: 5 vương quốc, Rừng Bạc, Thành Phố Mây..."
-                />
-                <FieldInput
-                  label="Địa danh nổi tiếng"
-                  value={form.worldBuilding.landmarks}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, landmarks: v } })}
-                />
-                <FieldInput
-                  label="Hệ thống xã hội"
-                  value={form.worldBuilding.socialSystem}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, socialSystem: v } })}
-                />
-                <FieldInput
-                  label="Chính trị & Phe phái"
-                  value={form.worldBuilding.factions}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, factions: v } })}
-                />
-                <FieldInput
-                  label="Văn hóa & Tôn giáo"
-                  value={form.worldBuilding.culture}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, culture: v } })}
-                />
-                <FieldInput
-                  label="Chủng tộc & Sinh vật"
-                  value={form.worldBuilding.races}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, races: v } })}
-                />
-                <FieldInput
-                  label="Hệ thống Ma thuật / Năng lượng"
-                  value={form.worldBuilding.magic}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, magic: v } })}
-                />
-                <FieldInput
-                  label="Trình độ Công nghệ"
-                  value={form.worldBuilding.technology}
-                  onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, technology: v } })}
+                <AutoTextarea
+                  label="Góc tổng hợp World Lore"
+                  value={form.worldBuilding.history}
+                  onChange={(v) =>
+                    setForm({
+                      ...form,
+                      worldBuilding: {
+                        ...form.worldBuilding,
+                        history: v,
+                        worldRules: v,
+                      },
+                    })
+                  }
+                  placeholder="Nhập toàn bộ thông tin chi tiết, bản đồ, quy luật, lịch sử và truyền thuyết thế giới mở vào khung này..."
+                  rows={8}
                 />
               </div>
-
-              <AutoTextarea
-                label="Quy luật cốt lõi của thế giới"
-                value={form.worldBuilding.worldRules}
-                onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, worldRules: v } })}
-                rows={3}
-              />
-              <AutoTextarea
-                label="Lịch sử & Truyền thuyết thế giới"
-                value={form.worldBuilding.history}
-                onChange={(v) => setForm({ ...form, worldBuilding: { ...form.worldBuilding, history: v } })}
-                rows={4}
-              />
             </div>
           )}
 

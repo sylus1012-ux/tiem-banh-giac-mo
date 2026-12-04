@@ -124,60 +124,38 @@ export const HomePage: React.FC = () => {
             “Nơi những giấc mơ được nướng thành câu chuyện.”
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setRoute('vault')}
-              className="h-10 sm:h-11 px-5 sm:px-6 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-lg"
-            >
-              <span>Khám phá nhân vật</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+          <div className="mt-7 flex flex-col items-center justify-center gap-2.5 sm:gap-3">
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => openCharacterEditor(null)}
-                className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-neutral-900/20 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
+                className="h-10 sm:h-11 px-5 sm:px-6 rounded-full text-sm font-bold border border-neutral-900/20 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
               >
                 <PlusCircle className="w-4 h-4 text-[var(--tbgm-primary)]" />
                 <span>Nướng nhân vật mới</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveEntertainmentLocation(null);
-                setRoute('entertainment');
-              }}
-              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-neutral-900/20 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
-            >
-              <Gamepad2 className="w-4 h-4 text-neutral-950" />
-              <span>Góc Giải Trí</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoute('tea-lounge')}
-              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-pink-400/60 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
-            >
-              <span>🫖</span>
-              <span>Tiệc Trà &amp; Tiên Tri</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoute('sweet-garden')}
-              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-rose-400/70 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
-            >
-              <span>🌸</span>
-              <span>Vườn Ngọt Ngào</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRoute('crystal-chicken')}
-              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-sky-400/80 bg-gradient-to-r from-sky-50/95 via-cyan-50/95 to-white/95 text-slate-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
-            >
-              <span>🍗💎</span>
-              <span>Tiệm Gà Rán Pha Lê Xanh</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setRoute('vault')}
+                className="h-10 sm:h-11 px-5 sm:px-6 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-lg"
+              >
+                <span>Khám phá nhân vật</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveEntertainmentLocation(null);
+                  setRoute('entertainment');
+                }}
+                className="h-10 sm:h-11 px-4 sm:px-5 rounded-full text-sm font-bold border border-neutral-900/20 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
+              >
+                <Gamepad2 className="w-4 h-4 text-neutral-950" />
+                <span>Góc Giải Trí</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>

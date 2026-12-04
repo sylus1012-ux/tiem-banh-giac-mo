@@ -31,6 +31,7 @@ import { DEFAULT_POKEBALL_BAG } from './pokemonWildData';
 export const HAUNTED_STREET_DISTRICT = 'Khu Phố Ma Ám' as const;
 export const RAINBOW_MUSHROOM_DISTRICT = 'Rừng Nấm Pha Lê Cầu Vồng' as const;
 export const RAINBOW_CANDY_EMPIRE_DISTRICT = 'Đế Quốc Kẹo Cầu Vồng' as const;
+export const LOVE_DREAM_SYSTEM_DISTRICT = 'Love Dream Outfit Card System' as const;
 
 export interface EntertainmentLocation {
   id: string;
@@ -42,7 +43,7 @@ export interface EntertainmentLocation {
     | typeof HAUNTED_STREET_DISTRICT
     | typeof RAINBOW_MUSHROOM_DISTRICT
     | typeof RAINBOW_CANDY_EMPIRE_DISTRICT
-    | 'Khu Nhà & Sáng Tạo'
+    | typeof LOVE_DREAM_SYSTEM_DISTRICT
     | 'Pokemon World'
     | 'Khu Rừng Kỳ Ảo'
     | 'Góc Thú Cưng / Linh Thú'
@@ -59,8 +60,6 @@ export interface EntertainmentLocation {
   accentColor: string;
   mode:
     | 'sweet-corner'
-    | 'clean-house'
-    | 'decorate-house'
     | 'pokedex'
     | 'pokemon-wild'
     | 'pokemon-balls'
@@ -82,6 +81,7 @@ export interface EntertainmentLocation {
     | 'board-game-cafe'
     | 'rainbow-mushroom-forest'
     | 'rainbow-candy-empire'
+    | 'aikatsu-world'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -116,9 +116,9 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'Rừng Nấm Pha Lê Cầu Vồng',
     district: RAINBOW_MUSHROOM_DISTRICT,
     emoji: '🍄',
-    tagline: 'Góc 44 tính năng & idea ngọt ngào độc quyền riêng tư của Chủ Tiệm (Yuumi)',
-    description: 'Không gian thần tiên với 44 tính năng phép thuật và idea ngọt ngào đáng yêu, bảo mật riêng tư chỉ dành riêng cho Yuumi.',
-    activities: ['Khám phá 44 tính năng & idea', 'Thu thập bào tử nấm', 'Nhận thưởng EXP & Xu'],
+    tagline: 'Góc 98 tính năng độc quyền riêng tư của Chủ Tiệm (Yuumi)',
+    description: 'Không gian thần tiên với 98 tính năng phép thuật bảo mật riêng tư chỉ dành riêng cho Yuumi.',
+    activities: ['Khám phá 98 tính năng', 'Tương tác nhận thưởng đặc biệt', 'Nhận thưởng EXP & Xu'],
     rewards: ['EXP', 'Xu Dream', 'Bào tử quý'],
     accentColor: '#ffe4ec',
     mode: 'rainbow-mushroom-forest',
@@ -130,40 +130,6 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   ...SWEET_CORNER_LOCATIONS,
   // Lễ Hội & Mùa Yêu Thương (Bốc quẻ socola 14/2, Lễ hội, Socola, Noel, 14/2, Halloween)
   ...FESTIVAL_CORNER_LOCATIONS,
-  // Khu Nhà & Sáng Tạo
-  {
-    id: 'don-nha',
-    name: 'Dọn Nhà',
-    district: 'Khu Nhà & Sáng Tạo',
-    emoji: '🧹',
-    tagline: 'Dọn phòng, xếp đồ & nhận thưởng mỗi ngày',
-    description: 'Khu vực nhiệm vụ dọn dẹp và chăm sóc ngôi nhà ngọt ngào để tích Dream, Candy và tìm vật phẩm thất lạc.',
-    activities: ['Dọn phòng ngủ', 'Lau tủ kính bánh', 'Sắp xếp kệ sách', 'Tưới hoa ban công'],
-    rewards: ['Dream', 'Candy', 'Star', 'Điểm nhiệm vụ', 'Item'],
-    accentColor: '#ffe3ec',
-    mode: 'clean-house',
-    baseCoins: 380,
-    baseExp: 20,
-    dropPool: [
-      { id: 'item-broom-star', name: 'Chổi Sao Lấp Lánh', emoji: '✨', category: 'item', rarity: 'Thường', description: 'Dụng cụ dọn nhà tăng độ sạch bong.' },
-      { id: 'item-soap-rose', name: 'Xà Phòng Hoa Hồng', emoji: '🫧', category: 'item', rarity: 'Hiếm', description: 'Tỏa hương hoa hồng dịu nhẹ khắp phòng.' },
-    ],
-  },
-  {
-    id: 'trang-tri-nha',
-    name: 'Trang Trí Nhà',
-    district: 'Khu Nhà & Sáng Tạo',
-    emoji: '🎨',
-    tagline: 'Đặt, di chuyển, xoay nội thất & lưu nhiều bố cục',
-    description: 'Tự do sắp đặt nội thất mua từ Shop Nội Thất, đổi màu tường, sàn và lưu nhiều thiết kế phòng.',
-    activities: ['Đặt nội thất', 'Xoay vật dụng', 'Đổi tường & sàn', 'Lưu bố cục'],
-    rewards: ['Dream', 'Candy', 'Star', 'Nội thất', 'Huy hiệu Thiết Kế'],
-    accentColor: '#fde6d8',
-    mode: 'decorate-house',
-    baseCoins: 400,
-    baseExp: 25,
-    dropPool: [],
-  },
   // Pokemon World (All-in-one unified portal)
   {
     id: 'pokemon-world',
@@ -382,7 +348,7 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
   {
     id: 'nau-sot-ga-ran',
-    name: 'Nấu Sốt Gà Rán Pha Lê Xanh',
+    name: 'Xưởng Nấu Sốt Phủ Gà Rán',
     district: 'Phố Ẩm Thực',
     emoji: '🍯',
     tagline: 'Chế biến 8 loại sốt chấm gà rán pha lê · Pha gia vị, canh lửa & khuấy nồi nhận Dream · Candy · Star',
@@ -549,8 +515,8 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'Shop Khung Avatar',
     district: 'Góc Cửa Tiệm',
     emoji: '🖼️',
-    tagline: '143 Khung Avatar Genshin Impact, Honkai: Star Rail & Đặc Biệt · Từ 1.500 Dream/Candy/Star',
-    description: 'Cửa tiệm sưu tầm 143 khung avatar trong suốt chia 3 tab riêng: Genshin Impact (62 khung), Honkai: Star Rail (39 khung) và Khung Đặc Biệt (42 khung). Mua vĩnh viễn bằng cả 3 loại tiền Dream, Candy & Star!',
+    tagline: '229 Khung Avatar Genshin Impact, Honkai: Star Rail & Đặc Biệt · Từ 1.500 Dream/Candy/Star',
+    description: 'Cửa tiệm sưu tầm 229 khung avatar trong suốt chia 3 tab riêng: Genshin Impact (62 khung), Honkai: Star Rail (39 khung) và Khung Đặc Biệt (128 khung). Mua vĩnh viễn bằng cả 3 loại tiền Dream, Candy & Star!',
     activities: ['Sưu tầm khung Genshin Impact', 'Sưu tầm khung Honkai: Star Rail', 'Trang bị khung avatar'],
     rewards: ['Khung Genshin Impact', 'Khung Honkai: Star Rail', 'Sở hữu vĩnh viễn'],
     accentColor: '#ede9fe',
@@ -574,6 +540,29 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     baseExp: 30,
     dropPool: [],
   },
+  {
+    id: 'aikatsu-world',
+    name: 'Love Dream Outfit Card System',
+    district: LOVE_DREAM_SYSTEM_DISTRICT,
+    emoji: '🦋',
+    tagline:
+      '16 Mục Thời Trang Idol Toàn Diện: Tủ Thẻ PR (TOPS · BOTTOMS · SHOES), Gacha Booster, My Lookbook, Đấu Trường, Hologram 3D, Chế Tác DR, Giải Đấu 4 Mùa, Bìa Tạp Chí, Nhóm Idol, Bói Phong Cách, Brand Rank & Đơn Thiết Kế',
+    description:
+      'Siêu tổ hợp Love Dream Outfit Card System gồm 16 khu vực lướt ngang đồng bộ App ↔ Web: Tủ Thẻ PR (TOPS · BOTTOMS · SHOES · Full Coord Bonus +450 AP), Băng Chuyền HD, Phòng Thay Đồ 3 Ô, Sân Khấu Live, Máy Quay Gacha & Album %, Sổ Tay My Lookbook gắn Nhân Vật, Đấu Trường Style Audition (S/SS/SSS), Hiệu Ứng Hologram 3D & Nâng Sao ★1→★5, Xưởng Chế Tác Dream Rare (DR), Giải Đấu 4 Mùa (Huy Chương & Khung Sân Khấu), Studio Bìa Tạp Chí (xuất PNG), Phối Đồ Nhóm Duo/Trio, Phòng Bói Phong Cách Hôm Nay (+30% Bonus), Bảng Xếp Hạng Brand & Hào Quang, Quầy Đơn Thiết Kế và Tách Khung Card!',
+    activities: [
+      'Sưu tầm thẻ PR (TOPS · BOTTOMS · SHOES · Full Coord +450 AP) & lọc nhanh Đã có / Yêu thích',
+      'Quay Gacha x1/x10 Booster Pack, xem % Album & Chế tác thẻ Dream Rare (DR) tại Xưởng Atelier',
+      'Lưu bộ Coord vào My Lookbook, gắn Nhân Vật, chụp Bìa Tạp Chí PNG & Nâng Sao Hologram 3D (★1→★5)',
+      'Chinh phục Đấu Trường Style (S/SS/SSS), Giải Đấu 4 Mùa, Biểu diễn Nhóm Duo/Trio, Bói Phong Cách & Giao Đơn Thiết Kế',
+    ],
+    rewards: ['Outfit Card PR / DR', 'Huy Chương 4 Mùa', 'Mảnh Ánh Sao', 'Dream · Candy · Star', '+380 EXP'],
+    accentColor: '#fbcfe8',
+    mode: 'aikatsu-world',
+    baseCoins: 450,
+    baseExp: 380,
+    dropPool: [],
+  },
+
   // Khu Minigame May Mắn & Trí Tuệ
   {
     id: 'keo-ngot-phep-thuat',
@@ -4745,7 +4734,7 @@ export const DEFAULT_MOVIES: CinemaMovie[] = [
 ];
 
 export const DEFAULT_DAILY_QUESTS: DailyQuest[] = [
-  { id: 'dq-1', title: 'Dọn dẹp nhà cửa 1 lần', locationId: 'don-nha', target: 1, progress: 0, rewardCoins: 420, rewardCandyCount: 165, rewardExp: 30, claimed: false },
+  { id: 'dq-1', title: 'Sưu tầm thẻ tại Love Dream Outfit Card System', locationId: 'aikatsu-world', target: 1, progress: 0, rewardCoins: 420, rewardCandyCount: 165, rewardExp: 30, claimed: false },
   { id: 'dq-2', title: 'Khám phá Khu Rừng Kỳ Ảo 2 lần', locationId: 'rung-nam-than-tien', target: 2, progress: 0, rewardCoins: 480, rewardCandyCount: 185, rewardExp: 40, claimed: false },
   { id: 'dq-3', title: 'Trả lời đúng 1 câu tại Góc Đố Vui', locationId: 'goc-do-vui', target: 1, progress: 0, rewardCoins: 390, rewardCandyCount: 160, rewardExp: 35, claimed: false },
   { id: 'dq-4', title: 'Chăm sóc hoặc huấn luyện Linh Thú', locationId: 'hoc-vien-linh-thu', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 180, rewardExp: 45, claimed: false },
@@ -4753,16 +4742,6 @@ export const DEFAULT_DAILY_QUESTS: DailyQuest[] = [
 ];
 
 export const DAILY_QUEST_DATABASE: DailyQuest[] = [
-  // Dọn Nhà
-  { id: 'db-don-nha-1', title: 'Quét dọn bụi bánh ngọt 1 lần tại Dọn Nhà', locationId: 'don-nha', target: 1, progress: 0, rewardCoins: 380, rewardCandyCount: 160, rewardExp: 30, claimed: false },
-  { id: 'db-don-nha-2', title: 'Lau sáng góc bếp & kệ bánh 2 lần tại Dọn Nhà', locationId: 'don-nha', target: 2, progress: 0, rewardCoins: 445, rewardCandyCount: 180, rewardExp: 38, claimed: false },
-  { id: 'db-don-nha-3', title: 'Tổng vệ sinh tiệm bánh gọn gàng 1 lượt tại Dọn Nhà', locationId: 'don-nha', target: 1, progress: 0, rewardCoins: 405, rewardCandyCount: 168, rewardExp: 34, claimed: false },
-
-  // Trang Trí Nhà
-  { id: 'db-trang-tri-nha-1', title: 'Sắp xếp nội thất pastel tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 170, rewardExp: 35, claimed: false },
-  { id: 'db-trang-tri-nha-2', title: 'Đổi phong cách căn phòng mơ ước tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 435, rewardCandyCount: 178, rewardExp: 36, claimed: false },
-  { id: 'db-trang-tri-nha-3', title: 'Lưu 1 bản thiết kế góc chill mới tại Trang Trí Nhà', locationId: 'trang-tri-nha', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 184, rewardExp: 40, claimed: false },
-
   // Bách Khoa Pokemon
   { id: 'db-pokedex-1', title: 'Tra cứu dữ liệu Pokemon tại Bách Khoa Pokemon', locationId: 'bach-khoa-pokemon', target: 1, progress: 0, rewardCoins: 460, rewardCandyCount: 185, rewardExp: 40, claimed: false },
   { id: 'db-pokedex-2', title: 'Săn tìm & sưu tầm 1 loài mới ở Bách Khoa Pokemon', locationId: 'bach-khoa-pokemon', target: 1, progress: 0, rewardCoins: 485, rewardCandyCount: 192, rewardExp: 44, claimed: false },
@@ -4806,7 +4785,7 @@ export const DAILY_QUEST_DATABASE: DailyQuest[] = [
   // Vương Quốc Linh Thú
   { id: 'db-vuong-quoc-linh-thu-1', title: 'Tuần tra Vương Quốc Linh Thú 1 lần', locationId: 'vuong-quoc-linh-thu', target: 1, progress: 0, rewardCoins: 455, rewardCandyCount: 185, rewardExp: 40, claimed: false },
   { id: 'db-vuong-quoc-linh-thu-2', title: 'Ghé quảng trường hoàng gia ở Vương Quốc Linh Thú', locationId: 'vuong-quoc-linh-thu', target: 1, progress: 0, rewardCoins: 470, rewardCandyCount: 188, rewardExp: 42, claimed: false },
-  { id: 'db-vuong-quoc-linh-thu-3', title: 'Hộ tống lễ hội ánh sáng tại Vương Quốc Linh Thú', locationId: 'vuong-quoc-linh-thu', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 195, rewardExp: 46, claimed: false },
+  { id: 'db-vuong-quoc-linh-thu-3', title: 'Tham quan vườn pha lê hoàng gia tại Vương Quốc Linh Thú', locationId: 'vuong-quoc-linh-thu', target: 2, progress: 0, rewardCoins: 495, rewardCandyCount: 195, rewardExp: 46, claimed: false },
 
   // Công Viên Linh Thú
   { id: 'db-cong-vien-linh-thu-1', title: 'Dạo chơi ở Công Viên Linh Thú 1 lần', locationId: 'cong-vien-linh-thu', target: 1, progress: 0, rewardCoins: 410, rewardCandyCount: 170, rewardExp: 35, claimed: false },
@@ -5345,8 +5324,8 @@ export function pickRandomDailyQuestFromDb(
   );
 }
 
-export const SPECIAL_QUEST_INTERVAL_MS = 60 * 60 * 1000; // Check every 1 hour
-export const SPECIAL_QUEST_PROBABILITY = 0.22; // 22% low-probability spawn per hour
+export const SPECIAL_QUEST_INTERVAL_MS = 5 * 60 * 1000; // Check every 5 minutes
+export const SPECIAL_QUEST_PROBABILITY = 0.22; // 22% spawn probability every 5 minutes
 
 interface SpecialQuestTemplate {
   category: 'holiday' | 'surprise';
@@ -5358,12 +5337,100 @@ interface SpecialQuestTemplate {
   bonusItem: Omit<InventoryItem, 'quantity'>;
 }
 
+export function isSpecialEventQuest(quest: Pick<DailyQuest, 'questCategory' | 'title'>): boolean {
+  if (quest.questCategory === 'holiday' || quest.questCategory === 'surprise') {
+    return true;
+  }
+  const lower = (quest.title || '').toLowerCase();
+  return lower.includes('lễ hội') || lower.includes('sự kiện') || lower.includes('ngày lễ');
+}
+
 const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
   {
     category: 'holiday',
+    eventName: 'Lễ Hội Valentine 14/2',
+    title: '🍫 Lễ Hội Valentine: Bốc Quẻ Socola Tình Yêu 14/2',
+    locationId: 'boc-que-socola-14-2',
+    target: 1,
+    rewardExp: 300,
+    bonusItem: {
+      id: 'special-holiday-valentine-truffle',
+      name: 'Hộp Truffle Socola Đỏ 14/2',
+      emoji: '🍫',
+      category: 'item',
+      description: 'Hộp socola lễ hội Valentine 14/2 ngọt lịm kèm lời nhắn yêu thương.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Hội Hoa Đăng Bốn Mùa',
+    title: '🏮 Hội Hoa Đăng: Phóng đèn & ngắm pháo hoa tại Quảng Trường Lễ Hội',
+    locationId: 'le-hoi-den-long',
+    target: 1,
+    rewardExp: 310,
+    bonusItem: {
+      id: 'special-holiday-sky-lantern',
+      name: 'Đèn Hoa Đăng Ước Nguyện Bốn Mùa',
+      emoji: '🏮',
+      category: 'magic',
+      description: 'Chiếc đèn hoa đăng rực rỡ ánh vàng từ Quảng Trường Lễ Hội.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Đêm Hội Giáng Sinh Noel',
+    title: '🎄 Đêm Hội Noel: Trang trí cây thông tại Đêm Noel Tuyết Rơi',
+    locationId: 'dem-noel-tuyet-roi',
+    target: 1,
+    rewardExp: 315,
+    bonusItem: {
+      id: 'special-holiday-noel-bell',
+      name: 'Chuông Vàng Giáng Sinh Tuyết Rơi',
+      emoji: '🔔',
+      category: 'accessory',
+      description: 'Chiếc chuông Noel ngân vang giai điệu ấm áp đêm đông.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Lễ Hội Hẹn Hò 14/2',
+    title: '💝 Lễ Hội Hẹn Hò: Khắc ổ khóa tại Thiên Đường Hẹn Hò 14/2',
+    locationId: 'valentine-14-2-lang-man',
+    target: 1,
+    rewardExp: 305,
+    bonusItem: {
+      id: 'special-holiday-love-padlock',
+      name: 'Ổ Khóa Tình Yêu Cầu Ánh Sao',
+      emoji: '💝',
+      category: 'accessory',
+      description: 'Ổ khóa trái tim kỷ niệm mùa lễ hội Valentine ngọt ngào.',
+      rarity: 'Sử Thi',
+    },
+  },
+  {
+    category: 'holiday',
+    eventName: 'Lễ Hội Ánh Sáng Linh Thú',
+    title: '✨ Lễ Hội Ánh Sáng: Hộ tống diễu hành tại Vương Quốc Linh Thú',
+    locationId: 'vuong-quoc-linh-thu',
+    target: 2,
+    rewardExp: 310,
+    bonusItem: {
+      id: 'special-holiday-light-crest',
+      name: 'Huy Hiệu Lễ Hội Ánh Sáng',
+      emoji: '✨',
+      category: 'magic',
+      description: 'Huy hiệu hoàng gia phát sáng từ đoàn diễu hành Vương Quốc Linh Thú.',
+      rarity: 'Huyền Thoại',
+    },
+  },
+  {
+    category: 'holiday',
     eventName: 'Lễ Hội Bánh Dâu Tây',
-    title: '🎊 Lễ Hội Bánh Dâu: Làm bánh & dạo chơi Tiệm Bánh Dâu',
-    locationId: 'tiem-banh-dau',
+    title: '🎊 Lễ Hội Bánh Dâu: Làm bánh ngọt tại Tiệm Bánh Hạnh Phúc',
+    locationId: 'tiem-banh-hanh-phuc',
     target: 2,
     rewardExp: 280,
     bonusItem: {
@@ -5409,25 +5476,25 @@ const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
   },
   {
     category: 'holiday',
-    eventName: 'Lễ Hội Ánh Sao Aikatsu',
-    title: '💎 Lễ Hội Ánh Sao: Ghé Cửa Hàng Kẹo Sao & Kết nối ước mơ',
-    locationId: 'cua-hang-keo-sao',
-    target: 2,
+    eventName: 'Lễ Hội Thời Trang Ánh Sao',
+    title: '💎 Lễ Hội Ánh Sao: Sưu tầm thẻ tại Love Dream Outfit Card System',
+    locationId: 'aikatsu-world',
+    target: 1,
     rewardExp: 320,
     bonusItem: {
-      id: 'special-holiday-aikatsu-prism',
-      name: 'Pha Lê Ánh Sao Kiriya Aoi',
+      id: 'special-holiday-star-prism',
+      name: 'Pha Lê Ánh Sao Lễ Hội',
       emoji: '💎',
       category: 'magic',
-      description: 'Viên pha lê lam tím phiên bản Lễ Hội Ánh Sao.',
+      description: 'Viên pha lê lam tím lấp lánh phiên bản Lễ Hội Ánh Sao.',
       rarity: 'Huyền Thoại',
     },
   },
   {
     category: 'holiday',
     eventName: 'Đại Tiệc Trà Cổ Tích',
-    title: '🫖 Đại Tiệc Trà: Dự tiệc tại Tiệc Trà Hoàng Gia',
-    locationId: 'tiec-tra-hoang-gia',
+    title: '🫖 Đại Tiệc Trà: Dự tiệc tại Tiệm Cafe Thú Cưng Hồ Điệp',
+    locationId: 'tiem-cafe-thu-cung-ho-diep',
     target: 2,
     rewardExp: 300,
     bonusItem: {
@@ -5435,7 +5502,7 @@ const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
       name: 'Hộp Macaron Tiệc Trà Hoàng Gia',
       emoji: '🧁',
       category: 'item',
-      description: 'Set bánh macaron 7 màu thượng hạng từ Tiệc Trà.',
+      description: 'Set bánh macaron 7 màu thượng hạng từ Đại Tiệc Trà.',
       rarity: 'Sử Thi',
     },
   },
@@ -5506,8 +5573,8 @@ const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
   {
     category: 'surprise',
     eventName: 'Gấu Bông Đi Lạc Tiệm Bánh',
-    title: '🧸 Bất Ngờ: Ghé Ngôi Nhà Ngọt Ngào đón gấu bông',
-    locationId: 'ngoi-nha-ngot-ngao',
+    title: '🧸 Bất Ngờ: Ghé Thị Trấn Thú Nhồi Bông đón gấu bông',
+    locationId: 'thi-tran-thu-nhoi-bong',
     target: 1,
     rewardExp: 250,
     bonusItem: {
@@ -5557,7 +5624,8 @@ let lastSpecialTemplateTitle: string | null = null;
 
 export function createRandomSpecialQuest(
   currentQuests: DailyQuest[],
-  forcedCategory?: 'holiday' | 'surprise'
+  forcedCategory?: 'holiday' | 'surprise',
+  options?: { persistentToday?: boolean; markAsNew?: boolean }
 ): DailyQuest {
   const existingTitles = new Set(currentQuests.map((q) => q.title));
   let pool = forcedCategory
@@ -5569,12 +5637,18 @@ export function createRandomSpecialQuest(
   );
   if (filtered.length > 0) {
     pool = filtered;
+  } else {
+    const withoutExactDup = pool.filter((t) => !existingTitles.has(t.title));
+    if (withoutExactDup.length > 0) {
+      pool = withoutExactDup;
+    }
   }
 
   const picked = pool[Math.floor(Math.random() * pool.length)] || SPECIAL_QUEST_TEMPLATES[0];
   lastSpecialTemplateTitle = picked.title;
   const now = Date.now();
   const uniqueSuffix = `${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const markAsNew = options?.markAsNew ?? true;
 
   return withRandomizedQuestRewards(
     {
@@ -5586,23 +5660,77 @@ export function createRandomSpecialQuest(
       rewardCoins: 1000,
       rewardExp: picked.rewardExp,
       claimed: false,
-      isNew: true,
+      isNew: markAsNew,
       questCategory: picked.category,
       specialEventName: picked.eventName,
       specialBonusItem: picked.bonusItem,
-      expiresAt: now + 2 * 60 * 60 * 1000, // Available for 2 hours once discovered
+      ...(options?.persistentToday
+        ? {}
+        : { expiresAt: now + 2 * 60 * 60 * 1000 }),
     },
-    { isNew: true }
+    { isNew: markAsNew }
   );
 }
 
-export function createFreshDailyQuests(markAsNew = true, count = 5): DailyQuest[] {
+export function createInitialSpecialQuests(
+  existingQuests: DailyQuest[] = [],
+  count = 3,
+  markAsNew = true
+): DailyQuest[] {
+  const picked: DailyQuest[] = [];
+  const combined = [...existingQuests];
+  const categories: Array<'holiday' | 'surprise'> = ['holiday', 'holiday', 'surprise'];
+
+  for (let i = 0; i < count; i += 1) {
+    const forced = categories[i] || (i % 2 === 0 ? 'holiday' : 'surprise');
+    const q = createRandomSpecialQuest(combined, forced, {
+      persistentToday: true,
+      markAsNew,
+    });
+    picked.push(q);
+    combined.push(q);
+  }
+  return picked;
+}
+
+export function ensureSpecialEventQuests(
+  quests: DailyQuest[],
+  minSpecialCount = 3
+): DailyQuest[] {
+  // Normalize any legacy festival quest into the special holiday category
+  const normalized = quests.map((q) => {
+    if (!q.questCategory && isSpecialEventQuest(q)) {
+      return {
+        ...q,
+        questCategory: 'holiday' as const,
+        specialEventName: q.specialEventName || 'Lễ Hội Đặc Biệt',
+      };
+    }
+    return q;
+  });
+
+  const existingSpecialCount = normalized.filter((q) => isSpecialEventQuest(q)).length;
+  if (existingSpecialCount >= minSpecialCount) {
+    return normalized;
+  }
+
+  const missing = minSpecialCount - existingSpecialCount;
+  const extraSpecials = createInitialSpecialQuests(normalized, missing, false);
+  return [...normalized, ...extraSpecials];
+}
+
+export function createFreshDailyQuests(
+  markAsNew = true,
+  count = 5,
+  specialCount = 3
+): DailyQuest[] {
   const picked: DailyQuest[] = [];
   for (let i = 0; i < count; i += 1) {
     const q = pickRandomDailyQuestFromDb(picked);
     picked.push({ ...q, isNew: markAsNew });
   }
-  return picked;
+  const specials = createInitialSpecialQuests(picked, specialCount, markAsNew);
+  return [...picked, ...specials];
 }
 
 export function createDefaultEntertainmentState(): EntertainmentState {

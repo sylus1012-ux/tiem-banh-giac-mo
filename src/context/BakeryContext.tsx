@@ -59,11 +59,13 @@ import {
   createDefaultEntertainmentState,
   createFreshDailyQuests,
   createRandomSpecialQuest,
+  ensureSpecialEventQuests,
   getCheckInMonthKey,
   getDaysInMonth,
   getLocalDateKey,
   getMonthlyRewardsForMonth,
   isCheckInDateUnlocked,
+  isSpecialEventQuest,
   pickRandomDailyQuestFromDb,
   rollDreamDropsBatch,
   rollQuestCandyCount,
@@ -94,14 +96,17 @@ import {
   normalizeEntertainmentState,
   type PermanentProgressVault,
   type PermanentThemeVault,
+  PERMANENT_TAGS_VAULT_KEY,
   readPermanentProgressVault,
   readPromptsVault,
+  readTagsVault,
   readThemeVault,
   sanitizeDeletedCollectionIds,
   sanitizeIdList,
   writeDeletedCharacterIdsSync,
   writePermanentProgressVault,
   writePromptsVault,
+  writeTagsVault,
   writeThemeVault,
 } from '../services/db';
 import {
@@ -160,6 +165,7 @@ import {
   mergeOwnerEntertainment,
   mergeOwnerSettings,
   mergeProfileSettings,
+  notifyLocalModuleMutated,
   readLocalModulesSnapshot,
   setOwnerSyncTimestampExact,
   stripCatalogFieldsForOwnerSync,
@@ -323,8 +329,9 @@ interface BakeryContextValue {
   claimDailyLuckyGift: (boxIndex?: number) => LuckyGiftDropResult | null;
   toggleSparkleMagic: (next?: boolean) => void;
   castSparkleMagicBurst: (origin?: { x: number; y: number }, label?: string) => void;
-  suggestNewDailyQuest: (questId?: string) => boolean;
+  suggestNewDailyQuest: (questId?: string, scope?: 'normal' | 'special') => boolean;
   spawnRandomDailyQuest: () => boolean;
+  spawnRandomSpecialQuest: () => boolean;
   checkHourlySpecialQuestSpawn: (opts?: {
     forceSpawn?: boolean;
     forcedCategory?: 'holiday' | 'surprise';
@@ -1140,6 +1147,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [getAdminRequestHeaders]
   );
 
+  const getPeerAppletOrigin = useCallback((): string | null => {
+    if (typeof window === 'undefined') return null;
+    const { protocol, host } = window.location;
+    if (protocol !== 'https:') return null;
+    if (host.startsWith('ais-dev-')) {
+      return `${protocol}//ais-pre-${host.slice('ais-dev-'.length)}`;
+    }
+    if (host.startsWith('ais-pre-')) {
+      return `${protocol}//ais-dev-${host.slice('ais-pre-'.length)}`;
+    }
+    return null;
+  }, []);
+
   const refreshPublicCatalog = useCallback(async (retryOnFail = false) => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 10000);
@@ -1150,18 +1170,50 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !isAdminSession && serverCatalogInitializedRef.current && serverCatalogUpdatedAtRef.current > 0
           ? `?since=${serverCatalogUpdatedAtRef.current}`
           : '';
+      const peerOrigin = getPeerAppletOrigin();
+      const peerFetchPromise = peerOrigin
+        ? (() => {
+            const peerCtrl = new AbortController();
+            const peerTimer = window.setTimeout(() => peerCtrl.abort(), 3500);
+            return fetch(`${peerOrigin}/api/public/catalog`, {
+              credentials: 'include',
+              signal: peerCtrl.signal,
+            })
+              .then(async (peerRes) => {
+                if (!peerRes.ok) return null;
+                const ct = String(peerRes.headers.get('content-type') || '');
+                if (!ct.includes('application/json')) return null;
+                return (await peerRes.json()) as {
+                  initialized?: boolean;
+                  updatedAt?: number;
+                  characters?: Character[];
+                  deletedCharacterIds?: string[];
+                  collections?: CollectionItem[];
+                  deletedCollectionIds?: string[];
+                  worlds?: WorldItem[];
+                  tags?: TagItem[];
+                  deletedTagNames?: string[];
+                  prompts?: PromptItem[];
+                  deletedPromptIds?: string[];
+                  customCharacterImages?: CustomCharImage[];
+                  deletedCustomImageIds?: string[];
+                };
+              })
+              .catch(() => null)
+              .finally(() => {
+                window.clearTimeout(peerTimer);
+              });
+          })()
+        : Promise.resolve(null);
+
       const res = await fetch(`/api/public/catalog${sinceQuery}`, {
         headers,
         credentials: 'same-origin',
         signal: controller.signal,
       });
-      if (res.status === 304) {
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as {
+      const peerData = await peerFetchPromise;
+
+      type CatalogPayloadShape = {
         initialized?: boolean;
         updatedAt?: number;
         characters?: Character[];
@@ -1176,11 +1228,115 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         customCharacterImages?: CustomCharImage[];
         deletedCustomImageIds?: string[];
       };
-      if (!data.initialized) return;
+
+      let localData: CatalogPayloadShape | null = null;
+      if (res.status === 304) {
+        localData = serverCatalogSnapshotRef.current;
+      } else if (res.ok) {
+        localData = (await res.json()) as CatalogPayloadShape;
+      } else if (!peerData?.initialized) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      const hasLocal = Boolean(localData?.initialized);
+      const hasPeer = Boolean(peerData?.initialized);
+      if (!hasLocal && !hasPeer) return;
+
+      const localChars = Array.isArray(localData?.characters) ? localData!.characters : [];
+      const peerChars = Array.isArray(peerData?.characters) ? peerData!.characters : [];
+      const combinedDeletedCharIds = sanitizeIdList(
+        [
+          ...(Array.isArray(localData?.deletedCharacterIds) ? localData!.deletedCharacterIds : []),
+          ...(Array.isArray(peerData?.deletedCharacterIds) ? peerData!.deletedCharacterIds : []),
+        ],
+        1000
+      );
+      const combinedChars =
+        hasPeer && peerChars.length > 0
+          ? mergeCharacterLists([localChars, peerChars], combinedDeletedCharIds)
+          : localChars;
+
+      const combinedTags = (() => {
+        const seen = new Set<string>();
+        const out: TagItem[] = [];
+        for (const t of [
+          ...(Array.isArray(peerData?.tags) ? peerData!.tags : []),
+          ...(Array.isArray(localData?.tags) ? localData!.tags : []),
+        ]) {
+          if (!t || typeof t.name !== 'string') continue;
+          const k = t.name.trim().toLowerCase();
+          if (!k || seen.has(k)) continue;
+          seen.add(k);
+          out.push(t);
+        }
+        return out;
+      })();
+
+      const data: CatalogPayloadShape = {
+        initialized: true,
+        updatedAt: Math.max(
+          typeof localData?.updatedAt === 'number' ? localData.updatedAt : 0,
+          typeof peerData?.updatedAt === 'number' ? peerData.updatedAt : 0
+        ),
+        characters: combinedChars,
+        deletedCharacterIds: combinedDeletedCharIds,
+        collections:
+          Array.isArray(localData?.collections) && localData!.collections.length > 0
+            ? localData!.collections
+            : peerData?.collections,
+        deletedCollectionIds: sanitizeDeletedCollectionIds([
+          ...(Array.isArray(localData?.deletedCollectionIds) ? localData!.deletedCollectionIds : []),
+          ...(Array.isArray(peerData?.deletedCollectionIds) ? peerData!.deletedCollectionIds : []),
+        ]),
+        worlds:
+          Array.isArray(localData?.worlds) && localData!.worlds.length > 0
+            ? localData!.worlds
+            : peerData?.worlds,
+        tags: combinedTags.length > 0 ? combinedTags : localData?.tags,
+        deletedTagNames: Array.from(
+          new Set([
+            ...(Array.isArray(localData?.deletedTagNames) ? localData!.deletedTagNames : []),
+            ...(Array.isArray(peerData?.deletedTagNames) ? peerData!.deletedTagNames : []),
+          ])
+        ),
+        prompts: mergePromptLists(
+          [localData?.prompts, peerData?.prompts],
+          sanitizeIdList([
+            ...(Array.isArray(localData?.deletedPromptIds) ? localData!.deletedPromptIds : []),
+            ...(Array.isArray(peerData?.deletedPromptIds) ? peerData!.deletedPromptIds : []),
+          ])
+        ),
+        deletedPromptIds: sanitizeIdList([
+          ...(Array.isArray(localData?.deletedPromptIds) ? localData!.deletedPromptIds : []),
+          ...(Array.isArray(peerData?.deletedPromptIds) ? peerData!.deletedPromptIds : []),
+        ]),
+        customCharacterImages: mergeCustomCharImages(
+          [localData?.customCharacterImages, peerData?.customCharacterImages],
+          sanitizeIdList([
+            ...(Array.isArray(localData?.deletedCustomImageIds)
+              ? localData!.deletedCustomImageIds
+              : []),
+            ...(Array.isArray(peerData?.deletedCustomImageIds)
+              ? peerData!.deletedCustomImageIds
+              : []),
+          ])
+        ),
+        deletedCustomImageIds: sanitizeIdList([
+          ...(Array.isArray(localData?.deletedCustomImageIds)
+            ? localData!.deletedCustomImageIds
+            : []),
+          ...(Array.isArray(peerData?.deletedCustomImageIds) ? peerData!.deletedCustomImageIds : []),
+        ]),
+      };
+
+      const peerBroughtNewChars =
+        hasPeer &&
+        peerChars.some((pc) => !localChars.some((lc) => lc.id === pc.id && (lc.updatedAt || 0) >= (pc.updatedAt || 0)));
 
       const remoteUpdatedAt = typeof data.updatedAt === 'number' ? data.updatedAt : 0;
       if (
         !isAdminSession &&
+        !peerBroughtNewChars &&
         dbHydratedRef.current &&
         serverCatalogInitializedRef.current &&
         remoteUpdatedAt > 0 &&
@@ -1248,12 +1404,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           void dbService.saveCharacters(mergedChars);
         }
 
-        // Self-heal server character store if Admin has local characters (e.g. uploaded on Phone App) not yet saved on server
+        // Self-heal server character store if Admin has local or peer-synced characters not yet saved on THIS server
         if (isAdminSession && dbHydratedRef.current) {
           const srvCharMap = new Map(
-            data.characters.map((c) => [c.id, typeof c.updatedAt === 'number' ? c.updatedAt : 0])
+            localChars.map((c) => [c.id, typeof c.updatedAt === 'number' ? c.updatedAt : 0])
           );
           const localCharsAhead =
+            peerBroughtNewChars ||
             mergedChars.some((c) => {
               if (c.isDemo) return false;
               const srvTs = srvCharMap.get(c.id);
@@ -1261,7 +1418,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               return (typeof c.updatedAt === 'number' ? c.updatedAt : 0) > srvTs;
             }) ||
             mergedDeletedCharIds.length >
-              (Array.isArray(data.deletedCharacterIds) ? data.deletedCharacterIds.length : 0);
+              (Array.isArray(localData?.deletedCharacterIds) ? localData!.deletedCharacterIds.length : 0);
           if (localCharsAhead) {
             void publishCatalogNowRef.current({
               characters: mergedChars,
@@ -1292,19 +1449,34 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           void dbService.saveWorlds(data.worlds);
         }
       }
-      const nextDeletedTags = Array.isArray(data.deletedTagNames) ? data.deletedTagNames : [];
-      if (Array.isArray(data.deletedTagNames)) {
+      const incomingActiveTagNames = new Set(
+        Array.isArray(data.tags)
+          ? data.tags
+              .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+              .filter(Boolean)
+          : []
+      );
+      const nextDeletedTags = Array.from(
+        new Set([
+          ...deletedTagNamesRef.current.filter((n) => !incomingActiveTagNames.has(n)),
+          ...(Array.isArray(data.deletedTagNames)
+            ? data.deletedTagNames.map((n) => String(n).trim().toLowerCase()).filter(Boolean)
+            : []),
+        ])
+      );
+      if (Array.isArray(data.deletedTagNames) || incomingActiveTagNames.size > 0) {
+        deletedTagNamesRef.current = nextDeletedTags;
         setDeletedTagNames(nextDeletedTags);
-        if (!isAdminSession) {
-          void dbService.saveDeletedTagNames(nextDeletedTags);
-        }
+        void dbService.saveDeletedTagNames(nextDeletedTags);
       }
       if (Array.isArray(data.tags) && data.tags.length > 0) {
-        const merged = mergeAndDedupeTags(data.tags, nextDeletedTags);
+        const merged = mergeAndDedupeTags(
+          [...tagsRef.current, ...data.tags],
+          nextDeletedTags
+        );
+        tagsRef.current = merged;
         setTags(merged);
-        if (!isAdminSession) {
-          void dbService.saveTags(merged);
-        }
+        void dbService.saveTags(merged);
       }
 
       // Losslessly merge Prompts & Custom Character Images from server catalog into hydrated EntertainmentState
@@ -1408,7 +1580,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       initialCatalogSyncDoneRef.current = true;
       window.clearTimeout(timer);
     }
-  }, [getAdminRequestHeaders, syncPromptsToServer]);
+  }, [getAdminRequestHeaders, getPeerAppletOrigin, syncPromptsToServer]);
 
   const syncMissingMusicToServer = useCallback(
     async (
@@ -1984,6 +2156,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         refreshPermanentProgress(),
       ]);
       if (!isAdminRef.current) {
+        const updated = await checkAppUpdateOnSync();
+        if (updated) {
+          pushToast('Đã phát hiện bản cập nhật mới — đang đồng bộ & tải lại app ngay! ✨', 'sparkle');
+          return true;
+        }
         return false;
       }
       const catalogPushed = isAdminRef.current
@@ -2789,7 +2966,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         dailyQuests: shouldResetQuests
           ? createFreshDailyQuests()
           : normalizedEnt.dailyQuests.length > 0
-            ? normalizedEnt.dailyQuests
+            ? ensureSpecialEventQuests(normalizedEnt.dailyQuests)
             : createFreshDailyQuests(),
       };
       const permanentRecoveredFromVaultOrServer =
@@ -2959,17 +3136,43 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           : data.worlds;
       setWorlds(sourceWorlds);
 
+      const remoteActiveTagNames = new Set(
+        remoteCatalog?.initialized && Array.isArray(remoteCatalog.tags)
+          ? remoteCatalog.tags
+              .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+              .filter(Boolean)
+          : []
+      );
+      const localActiveTagNames = new Set(
+        (data.tags || [])
+          .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+          .filter(Boolean)
+      );
       const sourceDeletedTags =
         remoteCatalog?.initialized && Array.isArray(remoteCatalog.deletedTagNames)
-          ? Array.from(new Set([...data.deletedTagNames, ...remoteCatalog.deletedTagNames]))
+          ? Array.from(
+              new Set([
+                ...data.deletedTagNames.filter((n) => !remoteActiveTagNames.has(n)),
+                ...remoteCatalog.deletedTagNames.filter((n) => !localActiveTagNames.has(n)),
+              ])
+            )
           : data.deletedTagNames;
+      deletedTagNamesRef.current = sourceDeletedTags;
       setDeletedTagNames(sourceDeletedTags);
+      void dbService.saveDeletedTagNames(sourceDeletedTags);
 
-      const sourceTags =
-        remoteCatalog?.initialized && Array.isArray(remoteCatalog.tags) && remoteCatalog.tags.length > 0
-          ? mergeAndDedupeTags(remoteCatalog.tags, sourceDeletedTags)
-          : data.tags;
+      const sourceTags = mergeAndDedupeTags(
+        [
+          ...(data.tags || []),
+          ...(remoteCatalog?.initialized && Array.isArray(remoteCatalog.tags)
+            ? remoteCatalog.tags
+            : []),
+        ],
+        sourceDeletedTags
+      );
+      tagsRef.current = sourceTags;
       setTags(sourceTags);
+      void dbService.saveTags(sourceTags);
 
       setTemplates(data.templates);
       setChats(data.chats);
@@ -3084,7 +3287,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         dailyQuests: shouldWipeQuests
           ? createFreshDailyQuests()
           : Array.isArray(prev.dailyQuests) && prev.dailyQuests.length > 0
-            ? prev.dailyQuests
+            ? ensureSpecialEventQuests(prev.dailyQuests)
             : createFreshDailyQuests(),
         tarotDate: needsTarotReset ? todayKey : prev.tarotDate,
         tarotDrawsToday: needsTarotReset ? [] : prev.tarotDrawsToday,
@@ -3308,6 +3511,20 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
           body: bodyStr,
         });
+        // Direct Peer-to-Peer mirror (ais-pre <-> ais-dev) so App & Web stay synced even if Firestore hits daily quota
+        const peerOrigin = getPeerAppletOrigin();
+        if (peerOrigin) {
+          void fetch(`${peerOrigin}/api/public/catalog`, {
+            method: 'PUT',
+            credentials: 'include',
+            keepalive: allowKeepalive,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'TBGM-Admin',
+            },
+            body: bodyStr,
+          }).catch(() => undefined);
+        }
         if (r.ok) {
           serverCatalogInitializedRef.current = true;
           try {
@@ -3329,7 +3546,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
     },
-    [getAdminRequestHeaders]
+    [getAdminRequestHeaders, getPeerAppletOrigin]
   );
   publishCatalogNowRef.current = publishCatalogNow;
 
@@ -3402,11 +3619,34 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     pushOwnerFullSync,
   ]);
 
-  // Listen for local minigame module mutations to schedule server & Cloud Owner sync too
+  // Listen for local minigame & tag vault mutations to schedule server & Cloud Owner sync too
   useEffect(() => {
     const onLocalModuleEvent = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ internalMutation?: boolean }>).detail;
-      if (!detail?.internalMutation) return;
+      const detail = (ev as CustomEvent<{ key?: string; internalMutation?: boolean }>).detail;
+      if (!detail?.internalMutation) {
+        if (detail?.key === PERMANENT_TAGS_VAULT_KEY) {
+          const vault = readTagsVault();
+          if (vault) {
+            const activeVaultNames = new Set(
+              vault.tags.map((t) => t.name.trim().toLowerCase()).filter(Boolean)
+            );
+            const nextDel = Array.from(
+              new Set([
+                ...deletedTagNamesRef.current.filter((n) => !activeVaultNames.has(n)),
+                ...vault.deletedTagNames,
+              ])
+            );
+            const nextTags = mergeAndDedupeTags([...vault.tags, ...tagsRef.current], nextDel);
+            deletedTagNamesRef.current = nextDel;
+            setDeletedTagNames(nextDel);
+            void dbService.saveDeletedTagNames(nextDel);
+            tagsRef.current = nextTags;
+            setTags(nextTags);
+            void dbService.saveTags(nextTags);
+          }
+        }
+        return;
+      }
       if ((!isAdminRef.current && !isCloudOwnerRef.current) || !dbHydratedRef.current) {
         return;
       }
@@ -4169,37 +4409,60 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setCharacters(nextChars);
       void dbService.saveCharacters(nextChars);
 
+      // Auto-register any newly typed custom tags & genre before publishing catalog
+      let nextTagsForPublish = tagsRef.current;
+      let nextDeletedTagsForPublish = deletedTagNamesRef.current;
+      const candidateTagNames = [
+        ...(typeof char.genre === 'string' && char.genre.trim() ? [char.genre.trim()] : []),
+        ...(Array.isArray(char.tags) ? char.tags : []),
+      ];
+      if (candidateTagNames.length > 0) {
+        const existingNames = new Set(tagsRef.current.map((t) => t.name.toLowerCase()));
+        const additions: TagItem[] = [];
+        const addedKeys = new Set<string>();
+        candidateTagNames.forEach((rawTagName, idx) => {
+          const tagName = rawTagName.trim();
+          if (!tagName) return;
+          const key = tagName.toLowerCase();
+          if (key === 'anime world') return;
+          if (!existingNames.has(key)) {
+            existingNames.add(key);
+            addedKeys.add(key);
+            additions.push({
+              id: `tag-custom-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+              name: tagName,
+              color: '#ffe0ec',
+              icon: '',
+              isGenre: typeof char.genre === 'string' && char.genre.trim().toLowerCase() === key,
+            });
+          }
+        });
+        if (additions.length > 0) {
+          nextDeletedTagsForPublish = deletedTagNamesRef.current.filter((n) => !addedKeys.has(n));
+          if (nextDeletedTagsForPublish.length !== deletedTagNamesRef.current.length) {
+            deletedTagNamesRef.current = nextDeletedTagsForPublish;
+            setDeletedTagNames(nextDeletedTagsForPublish);
+            void dbService.saveDeletedTagNames(nextDeletedTagsForPublish);
+          }
+          nextTagsForPublish = mergeAndDedupeTags(
+            [...tagsRef.current, ...additions],
+            nextDeletedTagsForPublish
+          );
+          tagsRef.current = nextTagsForPublish;
+          setTags(nextTagsForPublish);
+          void dbService.saveTags(nextTagsForPublish);
+          writeTagsVault(nextTagsForPublish, nextDeletedTagsForPublish);
+          notifyLocalModuleMutated(PERMANENT_TAGS_VAULT_KEY);
+        }
+      }
+
       publishCatalogNow({
         characters: nextChars,
         deletedCharacterIds: nextDeletedChars,
+        tags: nextTagsForPublish,
+        deletedTagNames: nextDeletedTagsForPublish,
         useKeepalive: true,
       });
-
-      // Auto-register any newly typed custom tags
-      if (char.tags.length > 0) {
-        setTags((prev) => {
-          const existingNames = new Set(prev.map((t) => t.name.toLowerCase()));
-          const additions: TagItem[] = [];
-          char.tags.forEach((rawTagName, idx) => {
-            const tagName = rawTagName.trim();
-            if (!tagName) return;
-            const key = tagName.toLowerCase();
-            if (!existingNames.has(key)) {
-              existingNames.add(key);
-              additions.push({
-                id: `tag-custom-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-                name: tagName,
-                color: '#ffe0ec',
-                icon: '🧁',
-              });
-            }
-          });
-          if (additions.length === 0) return prev;
-          const next = [...prev, ...additions];
-          void dbService.saveTags(next);
-          return next;
-        });
-      }
 
       const starReward = rollRandomStarRewards(rollQuestStarCount());
       setEntertainment((prev) => {
@@ -4404,23 +4667,49 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cleanName = tag.name.trim();
       if (!cleanName) return false;
       const normalized = cleanName.toLowerCase();
-      setTags((prev) => {
-        const existsById = prev.some((t) => t.id === tag.id);
-        const existsByName = prev.some((t) => t.name.toLowerCase() === normalized && t.id !== tag.id);
-        if (existsByName) return prev;
-        const cleanTag = { ...tag, name: cleanName };
-        const next = existsById
-          ? prev.map((t) => (t.id === tag.id ? cleanTag : t))
-          : [cleanTag, ...prev];
-        void dbService.saveTags(next);
-        return next;
+      if (normalized === 'anime world') {
+        pushToast('Tag "Anime World" đã được xoá vĩnh viễn theo yêu cầu!', 'info');
+        return false;
+      }
+
+      const prevTags = tagsRef.current;
+      const existsById = prevTags.some((t) => t.id === tag.id);
+      const existsByName = prevTags.some(
+        (t) => t.name.toLowerCase() === normalized && t.id !== tag.id
+      );
+      const cleanTag: TagItem = {
+        ...tag,
+        id: tag.id || `tag-${Date.now()}`,
+        name: cleanName,
+      };
+      const rawNextTags = existsById
+        ? prevTags.map((t) => (t.id === tag.id ? cleanTag : t))
+        : existsByName
+          ? prevTags.map((t) => (t.name.toLowerCase() === normalized ? { ...t, ...cleanTag, id: t.id } : t))
+          : [cleanTag, ...prevTags];
+
+      const nextDeletedTags = deletedTagNamesRef.current.filter((n) => n !== normalized);
+      deletedTagNamesRef.current = nextDeletedTags;
+      setDeletedTagNames(nextDeletedTags);
+      void dbService.saveDeletedTagNames(nextDeletedTags);
+
+      const nextTags = mergeAndDedupeTags(rawNextTags, nextDeletedTags);
+      tagsRef.current = nextTags;
+      setTags(nextTags);
+      void dbService.saveTags(nextTags);
+      writeTagsVault(nextTags, nextDeletedTags);
+      notifyLocalModuleMutated(PERMANENT_TAGS_VAULT_KEY);
+
+      if (publishTimerRef.current !== null) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+      }
+      void publishCatalogNow({
+        tags: nextTags,
+        deletedTagNames: nextDeletedTags,
+        useKeepalive: true,
       });
-      setDeletedTagNames((prev) => {
-        if (!prev.includes(normalized)) return prev;
-        const next = prev.filter((n) => n !== normalized);
-        void dbService.saveDeletedTagNames(next);
-        return next;
-      });
+
       const starReward = rollRandomStarRewards(rollQuestStarCount());
       setEntertainment((prev) => {
         const nextEnt = {
@@ -4430,36 +4719,50 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void dbService.saveEntertainment(nextEnt);
         return nextEnt;
       });
-      pushToast(`Đã lưu tag "${cleanName}" (+${starReward.totalCount} Star ⭐) ♡`, 'success');
+      pushToast(`Đã lưu vĩnh viễn tag "${cleanName}" (+${starReward.totalCount} Star ⭐) ♡`, 'success');
       return true;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const deleteTag = useCallback(
     (id: string) => {
       if (!requireAdmin('xóa tag')) return false;
       const target = tagsRef.current.find((t) => t.id === id);
-      setTags((prev) => {
-        const next = prev.filter((t) => t.id !== id);
-        void dbService.saveTags(next);
-        return next;
-      });
+      const nextTags = tagsRef.current.filter((t) => t.id !== id);
+      tagsRef.current = nextTags;
+      setTags(nextTags);
+      void dbService.saveTags(nextTags);
+
+      let nextDeletedTags = deletedTagNamesRef.current;
       if (target) {
         const key = target.name.trim().toLowerCase();
-        setDeletedTagNames((prev) => {
-          if (prev.includes(key)) return prev;
-          const next = [...prev, key];
-          void dbService.saveDeletedTagNames(next);
-          return next;
-        });
+        if (!nextDeletedTags.includes(key)) {
+          nextDeletedTags = [...nextDeletedTags, key];
+        }
+        deletedTagNamesRef.current = nextDeletedTags;
+        setDeletedTagNames(nextDeletedTags);
+        void dbService.saveDeletedTagNames(nextDeletedTags);
         pushToast(`Đã xóa vĩnh viễn tag "${target.name}"!`, 'info');
       } else {
         pushToast('Đã xóa tag.', 'info');
       }
+
+      writeTagsVault(nextTags, nextDeletedTags);
+      notifyLocalModuleMutated(PERMANENT_TAGS_VAULT_KEY);
+
+      if (publishTimerRef.current !== null) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+      }
+      void publishCatalogNow({
+        tags: nextTags,
+        deletedTagNames: nextDeletedTags,
+        useKeepalive: true,
+      });
       return true;
     },
-    [requireAdmin, pushToast]
+    [requireAdmin, publishCatalogNow, pushToast]
   );
 
   const saveCollection = useCallback(
@@ -6463,7 +6766,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [updateEntertainment, pushToast]);
 
   const suggestNewDailyQuest = useCallback(
-    (questId?: string): boolean => {
+    (questId?: string, scope: 'normal' | 'special' = 'normal'): boolean => {
       const curEnt = entertainmentRef.current;
       const todayKey = getLocalDateKey();
       if (curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey) {
@@ -6476,48 +6779,82 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
 
-      const candidates = curEnt.dailyQuests.filter((q) => !q.claimed && q.progress < q.target);
-      const targetQuest = questId
+      const exactTarget = questId
         ? curEnt.dailyQuests.find((q) => q.id === questId && !q.claimed)
-        : candidates[Math.floor(Math.random() * candidates.length)] ||
-          curEnt.dailyQuests.find((q) => !q.claimed);
+        : undefined;
+      const effectiveScope: 'normal' | 'special' = exactTarget
+        ? isSpecialEventQuest(exactTarget)
+          ? 'special'
+          : 'normal'
+        : scope;
+
+      const scopedPool = curEnt.dailyQuests.filter((q) =>
+        effectiveScope === 'special' ? isSpecialEventQuest(q) : !isSpecialEventQuest(q)
+      );
+      const candidates = scopedPool.filter((q) => !q.claimed && q.progress < q.target);
+      const targetQuest =
+        exactTarget ||
+        candidates[Math.floor(Math.random() * candidates.length)] ||
+        scopedPool.find((q) => !q.claimed);
 
       if (!targetQuest) {
-        pushToast('Tất cả nhiệm vụ hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎉', 'info');
+        pushToast(
+          effectiveScope === 'special'
+            ? 'Tất cả nhiệm vụ lễ hội & sự kiện hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎊'
+            : 'Tất cả nhiệm vụ thường hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎉',
+          'info'
+        );
         return false;
       }
 
-      const nextQuest = pickRandomDailyQuestFromDb(curEnt.dailyQuests, targetQuest.id);
+      const nextQuest =
+        effectiveScope === 'special'
+          ? createRandomSpecialQuest(curEnt.dailyQuests, undefined, {
+              persistentToday: !targetQuest.expiresAt,
+              markAsNew: true,
+            })
+          : pickRandomDailyQuestFromDb(curEnt.dailyQuests, targetQuest.id);
+
       updateEntertainment((prev) => ({
         ...prev,
         dailyQuestsDate: todayKey,
         dailyQuests: prev.dailyQuests.map((q) => (q.id === targetQuest.id ? nextQuest : q)),
       }));
 
-      bakeryAudio.playChime(880);
-      pushToast(`Đã gợi ý nhiệm vụ mới: "${nextQuest.title}" ✨`, 'sparkle');
+      bakeryAudio.playChime(effectiveScope === 'special' ? 1046.5 : 880);
+      pushToast(
+        effectiveScope === 'special'
+          ? `Đã gợi ý nhiệm vụ đặc biệt mới: "${nextQuest.title}" 🎊`
+          : `Đã gợi ý nhiệm vụ mới: "${nextQuest.title}" ✨`,
+        'sparkle'
+      );
       return true;
     },
     [updateEntertainment, pushToast]
   );
 
-  // Live 5-second random mission spawner: grows list up to 9 quests, then rotates
-  // claimed or untouched (progress === 0) missions without ever touching in-progress or unclaimed rewards.
+  // Live 5-second random mission spawner: strictly operates on normal quests (up to 9),
+  // rotating claimed or untouched (progress === 0) normal missions without ever touching
+  // completed-unclaimed rewards or special festival/event quests.
   const spawnRandomDailyQuest = useCallback((): boolean => {
-    const MAX_LIVE_QUESTS = 9;
+    const MAX_LIVE_NORMAL_QUESTS = 9;
     const curEnt = entertainmentRef.current;
     const todayKey = getLocalDateKey();
     const isNewDay = Boolean(curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey);
-    const baseList = isNewDay ? createFreshDailyQuests() : curEnt.dailyQuests;
+    const baseList = isNewDay
+      ? createFreshDailyQuests()
+      : ensureSpecialEventQuests(curEnt.dailyQuests);
+    const normalList = baseList.filter((q) => !isSpecialEventQuest(q));
 
-    if (baseList.length < MAX_LIVE_QUESTS) {
-      const freshQuest = pickRandomDailyQuestFromDb(baseList);
+    if (normalList.length < MAX_LIVE_NORMAL_QUESTS) {
+      const freshQuest = pickRandomDailyQuestFromDb(normalList);
       updateEntertainment((prev) => {
         const list =
           prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
             ? createFreshDailyQuests()
-            : prev.dailyQuests;
-        if (list.length >= MAX_LIVE_QUESTS) return prev;
+            : ensureSpecialEventQuests(prev.dailyQuests);
+        const currentNormals = list.filter((q) => !isSpecialEventQuest(q));
+        if (currentNormals.length >= MAX_LIVE_NORMAL_QUESTS) return prev;
         return {
           ...prev,
           dailyQuestsDate: todayKey,
@@ -6527,12 +6864,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return true;
     }
 
-    // Prefer replacing the oldest already-claimed normal quest first (protect special quests)
+    // Prefer replacing the oldest already-claimed normal quest first
     let replaceIndex = -1;
     for (let i = baseList.length - 1; i >= 0; i -= 1) {
       const q = baseList[i];
-      const isSpecial = q.questCategory === 'holiday' || q.questCategory === 'surprise';
-      if (q.claimed && (!isSpecial || (q.expiresAt && q.expiresAt <= Date.now()))) {
+      if (!isSpecialEventQuest(q) && q.claimed) {
         replaceIndex = i;
         break;
       }
@@ -6541,27 +6877,36 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (replaceIndex < 0) {
       for (let i = baseList.length - 1; i >= 0; i -= 1) {
         const q = baseList[i];
-        const isSpecial = q.questCategory === 'holiday' || q.questCategory === 'surprise';
-        if (!isSpecial && !q.claimed && q.progress === 0) {
+        if (!isSpecialEventQuest(q) && !q.claimed && q.progress === 0) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    // Fallback: replace the oldest uncompleted normal quest (protect completed-unclaimed & special)
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (!isSpecialEventQuest(q) && !q.claimed && q.progress < q.target) {
           replaceIndex = i;
           break;
         }
       }
     }
 
-    // All slots are actively in-progress or waiting to be claimed — protect them!
+    // All normal slots are completed and waiting to be claimed — protect them!
     if (replaceIndex < 0) {
       return false;
     }
 
     const replacingQuest = baseList[replaceIndex];
-    const freshQuest = pickRandomDailyQuestFromDb(baseList, replacingQuest.id);
+    const freshQuest = pickRandomDailyQuestFromDb(normalList, replacingQuest.id);
     updateEntertainment((prev) => {
       const list = prev.dailyQuests;
       const idx = list.findIndex((q) => q.id === replacingQuest.id);
       if (idx < 0) return prev;
-      // Re-check safety in case user made progress right before state update
-      if (!list[idx].claimed && list[idx].progress > 0) return prev;
+      // Protect if user just completed it right before state update
+      if (!list[idx].claimed && list[idx].progress >= list[idx].target) return prev;
       const remaining = list.filter((q) => q.id !== replacingQuest.id);
       return {
         ...prev,
@@ -6572,23 +6917,113 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   }, [updateEntertainment]);
 
+  // Live 5-second random special mission spawner: strictly operates on festival/event quests (up to 6),
+  // rotating claimed or untouched (progress === 0) special missions without ever touching
+  // completed-unclaimed special rewards or normal quests.
+  const spawnRandomSpecialQuest = useCallback((): boolean => {
+    const MAX_LIVE_SPECIAL_QUESTS = 6;
+    const curEnt = entertainmentRef.current;
+    const todayKey = getLocalDateKey();
+    const isNewDay = Boolean(curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey);
+    const baseList = isNewDay
+      ? createFreshDailyQuests()
+      : ensureSpecialEventQuests(curEnt.dailyQuests);
+    const specialList = baseList.filter((q) => isSpecialEventQuest(q));
+
+    if (specialList.length < MAX_LIVE_SPECIAL_QUESTS) {
+      const freshSpecial = createRandomSpecialQuest(baseList, undefined, {
+        persistentToday: true,
+        markAsNew: true,
+      });
+      updateEntertainment((prev) => {
+        const list =
+          prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
+            ? createFreshDailyQuests()
+            : ensureSpecialEventQuests(prev.dailyQuests);
+        const currentSpecials = list.filter((q) => isSpecialEventQuest(q));
+        if (currentSpecials.length >= MAX_LIVE_SPECIAL_QUESTS) return prev;
+        return {
+          ...prev,
+          dailyQuestsDate: todayKey,
+          dailyQuests: [freshSpecial, ...list],
+        };
+      });
+      return true;
+    }
+
+    // Prefer replacing the oldest already-claimed special quest first
+    let replaceIndex = -1;
+    for (let i = baseList.length - 1; i >= 0; i -= 1) {
+      const q = baseList[i];
+      if (isSpecialEventQuest(q) && q.claimed) {
+        replaceIndex = i;
+        break;
+      }
+    }
+    // Otherwise replace the oldest untouched special quest (progress === 0)
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isSpecialEventQuest(q) && !q.claimed && q.progress === 0) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    // Fallback: replace the oldest uncompleted special quest (protect completed-unclaimed)
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isSpecialEventQuest(q) && !q.claimed && q.progress < q.target) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+
+    if (replaceIndex < 0) {
+      return false;
+    }
+
+    const replacingQuest = baseList[replaceIndex];
+    const freshSpecial = createRandomSpecialQuest(baseList, undefined, {
+      persistentToday: true,
+      markAsNew: true,
+    });
+    updateEntertainment((prev) => {
+      const list = prev.dailyQuests;
+      const idx = list.findIndex((q) => q.id === replacingQuest.id);
+      if (idx < 0) return prev;
+      if (!list[idx].claimed && list[idx].progress >= list[idx].target) return prev;
+      const remaining = list.filter((q) => q.id !== replacingQuest.id);
+      return {
+        ...prev,
+        dailyQuestsDate: todayKey,
+        dailyQuests: [freshSpecial, ...remaining],
+      };
+    });
+    return true;
+  }, [updateEntertainment]);
+
   const checkHourlySpecialQuestSpawn = useCallback(
     (opts?: {
       forceSpawn?: boolean;
       forcedCategory?: 'holiday' | 'surprise';
     }): DailyQuest | null => {
+      const MAX_SPECIAL_QUESTS = 6;
       const forceSpawn = Boolean(opts?.forceSpawn);
       const curEnt = entertainmentRef.current;
       const now = Date.now();
       const todayKey = getLocalDateKey();
       const lastCheck = curEnt.lastSpecialQuestCheckAt || 0;
 
-      // Prune expired unclaimed special quests silently
-      const activeSpecialExists = curEnt.dailyQuests.some(
+      // Only count timed 2-hour bonus events when deciding whether to roll a new hourly bonus event
+      const activeTimedSpecialExists = curEnt.dailyQuests.some(
         (q) =>
-          (q.questCategory === 'holiday' || q.questCategory === 'surprise') &&
+          isSpecialEventQuest(q) &&
           !q.claimed &&
-          (!q.expiresAt || q.expiresAt > now)
+          Boolean(q.expiresAt) &&
+          (q.expiresAt as number) > now
       );
 
       if (!forceSpawn) {
@@ -6604,20 +7039,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
 
-      const rollSucceeded = forceSpawn || (!activeSpecialExists && Math.random() < SPECIAL_QUEST_PROBABILITY);
+      const rollSucceeded =
+        forceSpawn || (!activeTimedSpecialExists && Math.random() < SPECIAL_QUEST_PROBABILITY);
       if (!rollSucceeded) {
         updateEntertainment((prev) => ({
           ...prev,
           lastSpecialQuestCheckAt: now,
-          dailyQuests: prev.dailyQuests.filter(
-            (q) =>
-              !(
-                (q.questCategory === 'holiday' || q.questCategory === 'surprise') &&
-                !q.claimed &&
-                q.progress === 0 &&
-                q.expiresAt &&
-                q.expiresAt <= now
-              )
+          dailyQuests: ensureSpecialEventQuests(
+            prev.dailyQuests.filter(
+              (q) =>
+                !(
+                  isSpecialEventQuest(q) &&
+                  !q.claimed &&
+                  q.progress === 0 &&
+                  q.expiresAt &&
+                  q.expiresAt <= now
+                )
+            )
           ),
         }));
         return null;
@@ -6626,31 +7064,28 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const specialQuest = createRandomSpecialQuest(curEnt.dailyQuests, opts?.forcedCategory);
       updateEntertainment((prev) => {
         const isNewDay = Boolean(prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey);
-        const baseList = isNewDay ? createFreshDailyQuests() : prev.dailyQuests;
+        const baseList = isNewDay
+          ? createFreshDailyQuests()
+          : ensureSpecialEventQuests(prev.dailyQuests);
         const cleaned = baseList.filter(
           (q) =>
             !(
-              (q.questCategory === 'holiday' || q.questCategory === 'surprise') &&
+              isSpecialEventQuest(q) &&
               !q.claimed &&
               q.progress === 0 &&
               q.expiresAt &&
               q.expiresAt <= now
             )
         );
-        // Keep max 10 quests: drop oldest claimed or untouched normal quest if full
+        // Keep normal quests intact; cap special quests at MAX_SPECIAL_QUESTS by dropping oldest claimed or untouched special quest
         let trimmed = [...cleaned];
-        if (trimmed.length >= 10) {
-          const dropIdx = [...trimmed]
-            .reverse()
-            .findIndex(
-              (q) =>
-                q.questCategory !== 'holiday' &&
-                q.questCategory !== 'surprise' &&
-                (q.claimed || q.progress === 0)
-            );
-          if (dropIdx >= 0) {
-            const actualIdx = trimmed.length - 1 - dropIdx;
-            trimmed = trimmed.filter((_, idx) => idx !== actualIdx);
+        const currentSpecials = trimmed.filter((q) => isSpecialEventQuest(q));
+        if (currentSpecials.length >= MAX_SPECIAL_QUESTS) {
+          const dropTarget =
+            [...currentSpecials].reverse().find((q) => q.claimed) ||
+            [...currentSpecials].reverse().find((q) => !q.claimed && q.progress === 0);
+          if (dropTarget) {
+            trimmed = trimmed.filter((q) => q.id !== dropTarget.id);
           }
         }
         return {
@@ -6666,8 +7101,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       bakeryAudio.playBakeryBell('special');
       pushToast(
         specialQuest.questCategory === 'holiday'
-          ? `🎊 Nhiệm vụ Ngày Lễ hiếm vừa xuất hiện: "${specialQuest.specialEventName || specialQuest.title}"!`
-          : `🪄 Nhiệm vụ Bất Ngờ vừa ghé thăm: "${specialQuest.specialEventName || specialQuest.title}"!`,
+          ? `🎊 Nhiệm vụ Lễ Hội vừa xuất hiện trong tab Nhiệm Vụ Đặc Biệt: "${specialQuest.specialEventName || specialQuest.title}"!`
+          : `🪄 Sự kiện Bất Ngờ vừa ghé thăm tab Nhiệm Vụ Đặc Biệt: "${specialQuest.specialEventName || specialQuest.title}"!`,
         'sparkle'
       );
       return specialQuest;
@@ -6684,7 +7119,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (document.visibilityState === 'visible') {
         checkHourlySpecialQuestSpawn();
       }
-    }, 60_000);
+    }, 10_000);
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(intervalId);
@@ -7822,6 +8257,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       castSparkleMagicBurst,
       suggestNewDailyQuest,
       spawnRandomDailyQuest,
+      spawnRandomSpecialQuest,
       checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,
@@ -7954,6 +8390,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       castSparkleMagicBurst,
       suggestNewDailyQuest,
       spawnRandomDailyQuest,
+      spawnRandomSpecialQuest,
       checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,
@@ -8038,6 +8475,46 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
 export function useBakery(): BakeryContextValue {
   const ctx = useContext(BakeryContext);
-  if (!ctx) throw new Error('useBakery must be used within BakeryProvider');
+  if (!ctx) {
+    return {
+      characters: [],
+      templates: [],
+      genres: [],
+      tags: [],
+      worlds: [],
+      prompts: [],
+      movies: [],
+      settings: DEFAULT_SETTINGS,
+      entertainment: createDefaultEntertainmentState(),
+      route: 'home',
+      activeCharacterId: null,
+      activeEntertainmentLocation: null,
+      adminModalOpen: false,
+      quickSearchOpen: false,
+      userAccountModalOpen: false,
+      luckyGiftModalOpen: false,
+      isAdmin: false,
+      loading: true,
+      dbError: null,
+      setRoute: () => {},
+      setActiveCharacterId: () => {},
+      setActiveEntertainmentLocation: () => {},
+      setAdminModalOpen: () => {},
+      setQuickSearchOpen: () => {},
+      setUserAccountModalOpen: () => {},
+      setLuckyGiftModalOpen: () => {},
+      setIsAdmin: () => {},
+      reloadData: async () => {},
+      saveCharacter: async () => {},
+      deleteCharacter: async () => {},
+      duplicateCharacter: async () => {},
+      importCharacters: async () => {},
+      exportCharacters: () => {},
+      updateSettings: async () => {},
+      updateEntertainment: async () => {},
+      rewardActivity: async () => {},
+      pushToast: () => {},
+    } as unknown as BakeryContextValue;
+  }
   return ctx;
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -55,6 +55,143 @@ interface ShopsViewProps {
 
 type ShopPayCurrency = 'dream' | 'candy' | 'star';
 
+const FRAME_PAGE_SIZE = 30;
+
+const ShopCurrencyMiniIcon: React.FC<{
+  payCurrency: ShopPayCurrency;
+  dreamRank: KonpeitoTier;
+  candyRank: CandyTier;
+  starRank: StarTier;
+}> = React.memo(({ payCurrency, dreamRank, candyRank, starRank }) => {
+  if (payCurrency === 'dream') return <KonpeitoIcon size="xs" tier={dreamRank} />;
+  if (payCurrency === 'candy') return <CandyIcon size="xs" tier={candyRank} />;
+  return <StarIcon size="xs" tier={starRank} />;
+});
+
+interface AvatarFrameCardProps {
+  frame: AvatarFrameProduct;
+  isOwned: boolean;
+  isEquipped: boolean;
+  cost: number;
+  unitLabel: string;
+  hex: string;
+  canAfford: boolean;
+  payCurrency: ShopPayCurrency;
+  dreamRank: KonpeitoTier;
+  candyRank: CandyTier;
+  starRank: StarTier;
+  onAction: (frame: AvatarFrameProduct) => void;
+}
+
+const AvatarFrameCard: React.FC<AvatarFrameCardProps> = React.memo(
+  ({
+    frame,
+    isOwned,
+    isEquipped,
+    cost,
+    unitLabel,
+    hex,
+    canAfford,
+    payCurrency,
+    dreamRank,
+    candyRank,
+    starRank,
+    onAction,
+  }) => {
+    return (
+      <article
+        className={`tbgm-perf-grid-card group rounded-2xl border-2 bg-white/95 dark:bg-zinc-900/90 p-2.5 flex flex-col items-center justify-between text-center hover:-translate-y-1 transition-transform duration-150 shadow-2xs ${
+          isEquipped
+            ? 'border-rose-500 ring-2 ring-rose-300/80'
+            : isOwned
+              ? 'border-emerald-300 hover:border-emerald-400'
+              : 'border-rose-200/90 dark:border-rose-800/70 hover:border-rose-400'
+        }`}
+      >
+        <div className="w-full flex flex-col items-center">
+          <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-transparent flex items-center justify-center">
+            <img
+              src={frame.image}
+              alt={frame.name}
+              draggable={false}
+              decoding="async"
+              className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-150 select-none"
+              loading="lazy"
+            />
+          </div>
+
+          <div className="mt-2 min-w-0 w-full">
+            <div className="flex items-center justify-center gap-1 flex-wrap">
+              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-extrabold bg-amber-100 border border-amber-300 tbgm-permanent-black">
+                #{String(frame.number).padStart(2, '0')}
+              </span>
+              {isEquipped ? (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white inline-flex items-center gap-0.5">
+                  <CheckCircle2 className="w-2.5 h-2.5" /> Đang đeo
+                </span>
+              ) : isOwned ? (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 border border-emerald-300 tbgm-permanent-black inline-flex items-center gap-0.5">
+                  <CheckCircle2 className="w-2.5 h-2.5 text-emerald-700" /> Đã có
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 border border-rose-200 tbgm-permanent-black">
+                  {frame.rarity}
+                </span>
+              )}
+            </div>
+
+            <h3 className="font-display font-bold text-xs sm:text-sm leading-snug line-clamp-2 mt-1">
+              {frame.name}
+            </h3>
+            <p className="text-[11px] text-[var(--tbgm-muted)] truncate mt-0.5">
+              {frame.subtitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-2 w-full pt-2 border-t border-rose-100 dark:border-rose-900/50 space-y-1.5">
+          {isOwned ? (
+            <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+              Sở hữu vĩnh viễn
+            </div>
+          ) : (
+            <div
+              className="font-mono-num font-bold text-xs inline-flex items-center justify-center gap-1 flex-wrap"
+              style={{ color: hex }}
+            >
+              <ShopCurrencyMiniIcon
+                payCurrency={payCurrency}
+                dreamRank={dreamRank}
+                candyRank={candyRank}
+                starRank={starRank}
+              />
+              <span>
+                {cost.toLocaleString('vi-VN')} {unitLabel}
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onAction(frame)}
+            className={`w-full h-8 px-2 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+              isEquipped
+                ? 'bg-emerald-100 border border-emerald-300 tbgm-permanent-black hover:bg-emerald-200'
+                : isOwned
+                  ? 'bg-rose-100 border border-rose-300 tbgm-permanent-black hover:bg-rose-200'
+                  : canAfford
+                    ? 'bakery-btn-primary'
+                    : 'bakery-btn-primary opacity-70'
+            }`}
+          >
+            {isEquipped ? 'Gỡ khung' : isOwned ? 'Trang bị' : 'Mua vĩnh viễn'}
+          </button>
+        </div>
+      </article>
+    );
+  }
+);
+
 export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'shop-item' }) => {
   const {
     entertainment,
@@ -77,6 +214,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
   const [frameGameTab, setFrameGameTab] = useState<AvatarFrameGame | 'owned'>('genshin');
   const [frameSearch, setFrameSearch] = useState('');
   const [frameOwnedFilter, setFrameOwnedFilter] = useState<'all' | 'owned' | 'unowned'>('all');
+  const [visibleFrameLimit, setVisibleFrameLimit] = useState(FRAME_PAGE_SIZE);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarUploadRef = useRef<HTMLInputElement | null>(null);
 
@@ -109,8 +247,18 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
     setActiveShop(initialShop);
   }, [initialShop]);
 
-  const products = SHOP_PRODUCTS.filter((p) => p.shopId === activeShop);
-  const currentTab = SHOP_TABS.find((t) => t.id === activeShop);
+  useEffect(() => {
+    setVisibleFrameLimit(FRAME_PAGE_SIZE);
+  }, [frameGameTab, frameSearch, frameOwnedFilter]);
+
+  const products = useMemo(
+    () => SHOP_PRODUCTS.filter((p) => p.shopId === activeShop),
+    [activeShop]
+  );
+  const currentTab = useMemo(
+    () => SHOP_TABS.find((t) => t.id === activeShop),
+    [activeShop]
+  );
 
   const ownedFramesSet = useMemo(
     () => new Set(entertainment.ownedAvatarFrames || []),
@@ -154,6 +302,11 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
       return true;
     }).sort((a, b) => a.number - b.number);
   }, [frameGameTab, frameSearch, frameOwnedFilter, ownedFramesSet]);
+
+  const visibleAvatarFrames = useMemo(
+    () => filteredAvatarFrames.slice(0, visibleFrameLimit),
+    [filteredAvatarFrames, visibleFrameLimit]
+  );
 
   const equippedFrame = entertainment.equippedAvatarFrameId
     ? AVATAR_FRAMES_BY_ID.get(entertainment.equippedAvatarFrameId) || null
@@ -287,53 +440,71 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
     return <StarIcon size={size} tier={starRank} />;
   };
 
-  const handleBuyAvatarFrame = (frame: AvatarFrameProduct) => {
-    if (ownedFramesSet.has(frame.id)) {
-      const isUnequipping = entertainment.equippedAvatarFrameId === frame.id;
-      updateEntertainment((prev) => ({
-        ...prev,
-        equippedAvatarFrameId:
-          prev.equippedAvatarFrameId === frame.id ? null : frame.id,
-      }));
+  const handleBuyAvatarFrame = useCallback(
+    (frame: AvatarFrameProduct) => {
+      if (ownedFramesSet.has(frame.id)) {
+        const isUnequipping = entertainment.equippedAvatarFrameId === frame.id;
+        updateEntertainment((prev) => ({
+          ...prev,
+          equippedAvatarFrameId:
+            prev.equippedAvatarFrameId === frame.id ? null : frame.id,
+        }));
+        rewardActivity({
+          locationId: 'shop-khung-avatar',
+          coins: 380,
+          exp: 380,
+          toastText: isUnequipping
+            ? `Đã gỡ khung ${frame.character}`
+            : `Đã trang bị vĩnh viễn ${frame.name}! ✨`,
+        });
+        return;
+      }
+
+      const { cost, balance, unitLabel } = getAvatarFramePaymentInfo(frame.price);
+      if (balance < cost) {
+        pushToast(
+          `Chưa đủ ${unitLabel}! Cần ${cost.toLocaleString('vi-VN')} (hiện có ${balance.toLocaleString('vi-VN')}). Bạn có thể đổi sang loại tiền/Rank khác nhé!`,
+          'error'
+        );
+        return;
+      }
+
+      updateEntertainment((prev) => {
+        const deducted = deductSelectedCurrency(prev, cost);
+        const nextOwned = Array.from(
+          new Set([...(prev.ownedAvatarFrames || []), frame.id])
+        );
+        return {
+          ...deducted,
+          ownedAvatarFrames: nextOwned,
+          equippedAvatarFrameId: frame.id,
+        };
+      });
+
       rewardActivity({
         locationId: 'shop-khung-avatar',
-        coins: 380,
-        exp: 380,
-        toastText: isUnequipping
-          ? `Đã gỡ khung ${frame.character}`
-          : `Đã trang bị vĩnh viễn ${frame.name}! ✨`,
+        coins: 420,
+        exp: 390,
+        toastText: `Đã mua & trang bị vĩnh viễn ${frame.name}! (-${cost.toLocaleString('vi-VN')} ${unitLabel}) 🖼️✨`,
       });
-      return;
-    }
-
-    const { cost, balance, unitLabel } = getAvatarFramePaymentInfo(frame.price);
-    if (balance < cost) {
-      pushToast(
-        `Chưa đủ ${unitLabel}! Cần ${cost.toLocaleString('vi-VN')} (hiện có ${balance.toLocaleString('vi-VN')}). Bạn có thể đổi sang loại tiền/Rank khác nhé!`,
-        'error'
-      );
-      return;
-    }
-
-    updateEntertainment((prev) => {
-      const deducted = deductSelectedCurrency(prev, cost);
-      const nextOwned = Array.from(
-        new Set([...(prev.ownedAvatarFrames || []), frame.id])
-      );
-      return {
-        ...deducted,
-        ownedAvatarFrames: nextOwned,
-        equippedAvatarFrameId: frame.id,
-      };
-    });
-
-    rewardActivity({
-      locationId: 'shop-khung-avatar',
-      coins: 420,
-      exp: 390,
-      toastText: `Đã mua & trang bị vĩnh viễn ${frame.name}! (-${cost.toLocaleString('vi-VN')} ${unitLabel}) 🖼️✨`,
-    });
-  };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      ownedFramesSet,
+      entertainment.equippedAvatarFrameId,
+      payCurrency,
+      dreamRank,
+      candyRank,
+      starRank,
+      entertainment.coins,
+      entertainment.konpeitoS,
+      entertainment.konpeitoSPlus,
+      entertainment.dreamBalances,
+      entertainment.candyBalances,
+      entertainment.starBalances,
+      entertainment.secondaryHeartCoins,
+    ]
+  );
 
   const handleBuy = (product: ShopProduct) => {
     // Prevent duplicate spirit adoption before checking or deducting currency
@@ -886,100 +1057,53 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
                 : 'Không tìm thấy khung avatar phù hợp với từ khóa hiện tại.'}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-              {filteredAvatarFrames.map((frame) => {
-                const isOwned = ownedFramesSet.has(frame.id);
-                const isEquipped = entertainment.equippedAvatarFrameId === frame.id;
-                const payment = getAvatarFramePaymentInfo(frame.price);
-                const canAfford = payment.balance >= payment.cost;
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 tbgm-perf-section">
+                {visibleAvatarFrames.map((frame) => {
+                  const isOwned = ownedFramesSet.has(frame.id);
+                  const isEquipped = entertainment.equippedAvatarFrameId === frame.id;
+                  const payment = getAvatarFramePaymentInfo(frame.price);
+                  const canAfford = payment.balance >= payment.cost;
 
-                return (
-                  <article
-                    key={frame.id}
-                    className={`group rounded-2xl border-2 bg-white/95 dark:bg-zinc-900/90 p-2.5 flex flex-col items-center justify-between text-center hover:-translate-y-1 transition-all shadow-2xs ${
-                      isEquipped
-                        ? 'border-rose-500 ring-2 ring-rose-300/80'
-                        : isOwned
-                          ? 'border-emerald-300 hover:border-emerald-400'
-                          : 'border-rose-200/90 dark:border-rose-800/70 hover:border-rose-400'
-                    }`}
+                  return (
+                    <AvatarFrameCard
+                      key={frame.id}
+                      frame={frame}
+                      isOwned={isOwned}
+                      isEquipped={isEquipped}
+                      cost={payment.cost}
+                      unitLabel={payment.unitLabel}
+                      hex={payment.hex}
+                      canAfford={canAfford}
+                      payCurrency={payCurrency}
+                      dreamRank={dreamRank}
+                      candyRank={candyRank}
+                      starRank={starRank}
+                      onAction={handleBuyAvatarFrame}
+                    />
+                  );
+                })}
+              </div>
+
+              {visibleFrameLimit < filteredAvatarFrames.length && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleFrameLimit((n) => n + FRAME_PAGE_SIZE)}
+                    className="h-9 px-4 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer shadow-xs"
                   >
-                    <div className="w-full flex flex-col items-center">
-                      {/* Transparent Frame Artwork Preview matching Thị Trấn Gấu Bông square stage */}
-                      <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-transparent flex items-center justify-center">
-                        <img
-                          src={frame.image}
-                          alt={frame.name}
-                          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 drop-shadow-xs"
-                          loading="lazy"
-                        />
-                      </div>
-
-                      <div className="mt-2 min-w-0 w-full">
-                        <div className="flex items-center justify-center gap-1 flex-wrap">
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-extrabold bg-amber-100 border border-amber-300 tbgm-permanent-black">
-                            #{String(frame.number).padStart(2, '0')}
-                          </span>
-                          {isEquipped ? (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white inline-flex items-center gap-0.5">
-                              <CheckCircle2 className="w-2.5 h-2.5" /> Đang đeo
-                            </span>
-                          ) : isOwned ? (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 border border-emerald-300 tbgm-permanent-black inline-flex items-center gap-0.5">
-                              <CheckCircle2 className="w-2.5 h-2.5 text-emerald-700" /> Đã có
-                            </span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 border border-rose-200 tbgm-permanent-black">
-                              {frame.rarity}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="font-display font-bold text-xs sm:text-sm leading-snug line-clamp-2 mt-1">
-                          {frame.name}
-                        </h3>
-                        <p className="text-[11px] text-[var(--tbgm-muted)] truncate mt-0.5">
-                          {frame.subtitle}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-2 w-full pt-2 border-t border-rose-100 dark:border-rose-900/50 space-y-1.5">
-                      {isOwned ? (
-                        <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
-                          Sở hữu vĩnh viễn
-                        </div>
-                      ) : (
-                        <div
-                          className="font-mono-num font-bold text-xs inline-flex items-center justify-center gap-1 flex-wrap"
-                          style={{ color: payment.hex }}
-                        >
-                          {renderSelectedIcon('xs')}
-                          <span>
-                            {payment.cost.toLocaleString('vi-VN')} {payment.unitLabel}
-                          </span>
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleBuyAvatarFrame(frame)}
-                        className={`w-full h-8 px-2 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-all ${
-                          isEquipped
-                            ? 'bg-emerald-100 border border-emerald-300 tbgm-permanent-black hover:bg-emerald-200'
-                            : isOwned
-                              ? 'bg-rose-100 border border-rose-300 tbgm-permanent-black hover:bg-rose-200'
-                              : canAfford
-                                ? 'bakery-btn-primary'
-                                : 'bakery-btn-primary opacity-70'
-                        }`}
-                      >
-                        {isEquipped ? 'Gỡ khung' : isOwned ? 'Trang bị' : 'Mua vĩnh viễn'}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+                    Xem thêm khung (+
+                    {Math.min(FRAME_PAGE_SIZE, filteredAvatarFrames.length - visibleFrameLimit)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleFrameLimit(filteredAvatarFrames.length)}
+                    className="h-9 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/90 hover:border-rose-400 tbgm-permanent-black cursor-pointer"
+                  >
+                    Hiện tất cả ({filteredAvatarFrames.length} khung)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

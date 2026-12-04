@@ -228,7 +228,6 @@ const RAW_GENRES_AND_TAGS: Array<{ name: string; icon: string; isGenre?: boolean
   { name: 'ABO', icon: '🌙', isGenre: true },
   { name: 'Open World', icon: '🌍', isGenre: true },
   { name: 'Game World', icon: '🎮', isGenre: true },
-  { name: 'Anime World', icon: '⭐', isGenre: true },
   { name: 'Fantasy', icon: '🧚', isGenre: true },
   { name: 'Dark Fantasy', icon: '🥀', isGenre: true },
   { name: 'Kinh Dị', icon: '🕯️', isGenre: true },
@@ -279,6 +278,7 @@ const RAW_GENRES_AND_TAGS: Array<{ name: string; icon: string; isGenre?: boolean
   { name: 'Ác Quỷ', icon: '😈', isGenre: true },
   { name: 'Thiên Thần', icon: '🪽', isGenre: true },
   { name: 'Long Tộc', icon: '🐉', isGenre: true },
+  { name: 'Thanh Mai Trúc Mã', icon: '🎋', isGenre: true },
   { name: 'R18', icon: '🍒', isGenre: false },
   { name: 'R21+', icon: '🍷', isGenre: false },
   { name: 'NSFW', icon: '🌹', isGenre: false },
@@ -307,6 +307,7 @@ export const PERMANENTLY_REMOVED_TAG_NAMES: readonly string[] = [
   'villain',
   'ceo',
   'oc',
+  'anime world',
 ];
 
 function slugifyTagName(name: string): string {
@@ -529,7 +530,7 @@ export const DEFAULT_TEMPLATES: CharacterTemplate[] = [
     name: 'Anime Character',
     description: 'Phong cách thế giới Anime đầy cá tính và câu cửa miệng riêng.',
     emoji: '⭐',
-    preset: { genre: 'Anime World', tags: ['Anime World', 'School-Life'], sweetness: 4 },
+    preset: { genre: 'School-Life', tags: ['School-Life'], sweetness: 4 },
   },
   {
     id: 'tpl-fantasy',

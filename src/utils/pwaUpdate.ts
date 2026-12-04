@@ -98,8 +98,16 @@ function stripSyncQueryParam() {
   if (typeof window === 'undefined') return;
   try {
     const url = new URL(window.location.href);
+    let dirty = false;
     if (url.searchParams.has('_sync')) {
       url.searchParams.delete('_sync');
+      dirty = true;
+    }
+    if (url.searchParams.has('_v')) {
+      url.searchParams.delete('_v');
+      dirty = true;
+    }
+    if (dirty) {
       window.history.replaceState(window.history.state, '', url.toString());
     }
   } catch {
@@ -124,20 +132,16 @@ async function clearStalePwaCachesAndSw(): Promise<boolean> {
   try {
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
-      if (regs.length > 0) {
-        clearedSomething = true;
-        await Promise.all(
-          regs.map(async (reg) => {
-            try {
-              if (reg.waiting) {
-                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-              }
-            } catch {
-              // ignore
-            }
-            await reg.unregister().catch(() => false);
-          })
-        );
+      for (const reg of regs) {
+        try {
+          if (reg.waiting) {
+            clearedSomething = true;
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          await reg.update().catch(() => {});
+        } catch {
+          // ignore
+        }
       }
     }
   } catch {
@@ -151,32 +155,48 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
   if (!bypassThrottle && isUserActivelyTyping()) {
     return;
   }
+  const effectiveTarget = (targetVersion || status.latestReleaseVersion || CURRENT_RELEASE_VERSION).trim();
+  const isReleaseTarget = /^v\d+\.\d+/i.test(effectiveTarget);
+  const stillOnOlderRelease = isReleaseTarget && effectiveTarget !== CURRENT_RELEASE_VERSION;
+
   try {
     if (!bypassThrottle) {
-      if (
-        targetVersion &&
-        window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === targetVersion
-      ) {
+      const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_THROTTLE_KEY) || 0);
+      const cooldownMs = stillOnOlderRelease ? 8_000 : 15_000;
+      if (Number.isFinite(lastReload) && Date.now() - lastReload < cooldownMs) {
         return;
       }
-      const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_THROTTLE_KEY) || 0);
-      if (Number.isFinite(lastReload) && Date.now() - lastReload < 30_000) {
+      if (
+        !stillOnOlderRelease &&
+        effectiveTarget &&
+        window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === effectiveTarget
+      ) {
         return;
       }
     }
     window.sessionStorage.setItem(SW_RELOAD_THROTTLE_KEY, String(Date.now()));
-    if (targetVersion) {
-      window.sessionStorage.setItem(RELOADED_FOR_VERSION_KEY, targetVersion);
+    if (effectiveTarget) {
+      window.sessionStorage.setItem(RELOADED_FOR_VERSION_KEY, effectiveTarget);
     }
   } catch {
     // Proceed even if sessionStorage is unavailable
   }
   isReloading = true;
-  void clearStalePwaCachesAndSw().finally(() => {
+  // Reset isReloading after 4s in case mobile WebAPK suppressed navigation while backgrounded
+  window.setTimeout(() => {
+    isReloading = false;
+  }, 4_000);
+
+  const cacheCleanupWithTimeout = Promise.race([
+    clearStalePwaCachesAndSw(),
+    new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 800)),
+  ]);
+
+  void cacheCleanupWithTimeout.finally(() => {
     try {
-      // Cache-busting replace forces Android WebAPK / Samsung Internet to fetch fresh HTML
       const url = new URL(window.location.href);
       url.searchParams.set('_sync', String(Date.now()));
+      url.searchParams.set('_v', effectiveTarget);
       window.location.replace(url.toString());
     } catch {
       window.location.reload();
@@ -202,6 +222,21 @@ async function checkServerVersionChange(
         headers: { 'Cache-Control': 'no-cache' },
       });
       if (!res.ok) return { changed: false, targetVersion: '' };
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      // Only trigger auth-cookie top-level reload in standalone PWA (never inside an iframe preview, where it can blank out)
+      const isInIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+      if (!isInIframe && res.redirected && res.url.includes('__cookie_check')) {
+        return { changed: true, targetVersion: `${CURRENT_RELEASE_VERSION}-auth-sync` };
+      }
+      if (!contentType.includes('application/json')) {
+        return { changed: false, targetVersion: '' };
+      }
       const data = (await res.json()) as {
         version?: string;
         buildVersion?: string | null;
@@ -212,7 +247,6 @@ async function checkServerVersionChange(
       const nextVersion = typeof data.version === 'string' ? data.version.trim() : '';
       const serverBuildVersion =
         typeof data.buildVersion === 'string' ? data.buildVersion.trim() : '';
-      const serverBootTs = Number(data.builtAt || 0);
       const serverReleaseVersion =
         typeof data.releaseVersion === 'string' && data.releaseVersion.trim()
           ? data.releaseVersion.trim()
@@ -261,31 +295,15 @@ async function checkServerVersionChange(
         return { changed: true, targetVersion: serverBuildVersion };
       }
 
-      // 3. In DEV builds, if this installed PWA tab loaded a cached JS bundle compiled BEFORE
-      // the current server restart (e.g. Samsung Browser WebAPK disk cache), surface update notice.
-      const runningTs = Number(RUNNING_BUILD_VERSION || 0);
-      if (
-        !import.meta.env.PROD &&
-        Number.isFinite(runningTs) &&
-        runningTs > 0 &&
-        Number.isFinite(serverBootTs) &&
-        serverBootTs > 0 &&
-        runningTs < serverBootTs - 20_000
-      ) {
-        setStatus({ updateAvailable: true, pendingTargetVersion: nextVersion });
-        return { changed: true, targetVersion: nextVersion };
-      }
-
-      // 4. Per-runtime memory check (detects server restart/update while tab is open)
-      if (initialRuntimeVersion && initialRuntimeVersion !== nextVersion) {
-        setStatus({ updateAvailable: true, pendingTargetVersion: nextVersion });
-        return { changed: true, targetVersion: nextVersion };
-      }
+      // 3. Per-runtime memory check (only tracks actual release+build version, never random restarts)
       if (!initialRuntimeVersion) {
         initialRuntimeVersion = nextVersion;
+      } else if (initialRuntimeVersion !== nextVersion) {
+        setStatus({ updateAvailable: true, pendingTargetVersion: nextVersion });
+        return { changed: true, targetVersion: nextVersion };
       }
 
-      if (prevSessionVersion && prevSessionVersion !== nextVersion) {
+      if (prevSessionVersion && prevSessionVersion !== nextVersion && !import.meta.env.DEV) {
         setStatus({ updateAvailable: true, pendingTargetVersion: nextVersion });
         return { changed: true, targetVersion: nextVersion };
       }
@@ -324,59 +342,47 @@ export function initPwaLiveSync(): void {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (event) => {
         if (event.data && event.data.type === 'TBGM_FORCE_RELOAD') {
-          safeReloadOnce();
+          const ver = typeof event.data.version === 'string' ? event.data.version : '';
+          if (ver && ver !== CURRENT_RELEASE_VERSION) {
+            safeReloadOnce(true, ver);
+          } else {
+            safeReloadOnce(false, ver);
+          }
         }
       });
 
-      const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadControllerAtBoot) {
-          safeReloadOnce();
-        }
-      });
+      // Register live network-first Service Worker so installed PWAs always check /sw.js on launch
+      navigator.serviceWorker
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then((reg) => {
+          void reg.update().catch(() => {});
+        })
+        .catch(() => {});
     }
 
-    // Purge any stale caches / Service Workers on startup
-    void clearStalePwaCachesAndSw();
-
-    const runLiveVersionCheck = () => {
+    const runLiveVersionCheck = (force = false) => {
       if (document.visibilityState === 'hidden' || isUserActivelyTyping()) return;
-      void checkServerVersionChange(false).then(({ changed, targetVersion }) => {
+      void checkServerVersionChange(force).then(({ changed, targetVersion }) => {
         if (changed) {
-          if (
-            status.latestReleaseVersion &&
-            status.latestReleaseVersion !== CURRENT_RELEASE_VERSION &&
-            !isUserActivelyTyping()
-          ) {
-            safeReloadOnce(false, targetVersion || status.latestReleaseVersion);
-          }
-          if (targetVersion && notifiedTargetVersionInSession === targetVersion) {
-            return;
-          }
-          notifiedTargetVersionInSession = targetVersion || status.latestReleaseVersion;
-          triggerOpenUpdateNotice({
-            mode: 'update-available',
-            targetVersion,
-            releaseVersion: status.latestReleaseVersion,
-            releases: status.latestReleases,
-            buildVersion: status.appVersion,
-          });
+          const isMajorReleaseJump =
+            /^v\d+\.\d+/i.test(targetVersion) && targetVersion !== CURRENT_RELEASE_VERSION;
+          safeReloadOnce(isMajorReleaseJump, targetVersion || status.latestReleaseVersion);
         }
       });
     };
 
-    runLiveVersionCheck();
-    // Calm 60s background check (online/visibility/pageshow trigger checks when idle)
-    window.setInterval(runLiveVersionCheck, 60_000);
-    window.addEventListener('online', runLiveVersionCheck);
+    runLiveVersionCheck(true);
+    // Check every 10 seconds when visible; only reloads ONCE when release/build version actually changes
+    window.setInterval(() => runLiveVersionCheck(true), 10_000);
+    window.addEventListener('online', () => runLiveVersionCheck(true));
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
-        runLiveVersionCheck();
+        runLiveVersionCheck(true);
       }
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        runLiveVersionCheck();
+        runLiveVersionCheck(true);
       }
     });
   } catch {
@@ -410,6 +416,7 @@ export function applyUpdateReloadNow(targetVersion = ''): void {
   } catch {
     // Ignore storage restrictions
   }
+  isReloading = false;
   safeReloadOnce(true, targetVersion);
 }
 
@@ -422,42 +429,23 @@ export async function checkForAppUpdateNow(): Promise<{
   }
   setStatus({ checking: true });
   try {
-    const cleared = await clearStalePwaCachesAndSw();
+    await clearStalePwaCachesAndSw();
     const { changed: versionChanged, targetVersion } = await checkServerVersionChange(true);
 
     setStatus({ checking: false, lastCheckedAt: Date.now() });
-    if (versionChanged) {
-      notifiedTargetVersionInSession = targetVersion || status.latestReleaseVersion;
-      triggerOpenUpdateNotice({
-        mode: 'update-available',
-        targetVersion,
-        releaseVersion: status.latestReleaseVersion,
-        releases: status.latestReleases,
-        buildVersion: status.appVersion,
-      });
-      return {
-        updated: true,
-        message: 'Đã tìm thấy bản cập nhật mới — mở bảng chi tiết phiên bản ngay! ✨',
-      };
-    }
-
-    if (cleared) {
-      applyUpdateReloadNow(targetVersion);
-      return {
-        updated: true,
-        message: 'Đã dọn bộ nhớ đệm & đang tải lại bản mới nhất! ✨',
-      };
-    }
-
+    applyUpdateReloadNow(targetVersion || status.latestReleaseVersion || CURRENT_RELEASE_VERSION);
     return {
-      updated: false,
-      message: 'App đang chạy đúng phiên bản mới nhất đồng bộ với web rồi nè! 🌸',
+      updated: true,
+      message: versionChanged
+        ? 'Đã tìm thấy bản cập nhật mới — đang tải lại phiên bản mới nhất ngay! ✨'
+        : 'Đã dọn sạch bộ nhớ đệm & đang đồng bộ tải lại bản mới nhất ngay! ✨',
     };
   } catch {
     setStatus({ checking: false, lastCheckedAt: Date.now() });
+    applyUpdateReloadNow(status.latestReleaseVersion || CURRENT_RELEASE_VERSION);
     return {
-      updated: false,
-      message: 'Chưa kiểm tra được bản cập nhật mới lúc này. Hãy thử lại sau vài giây nhé!',
+      updated: true,
+      message: 'Đang làm mới & tải lại phiên bản mới nhất từ máy chủ! ✨',
     };
   }
 }

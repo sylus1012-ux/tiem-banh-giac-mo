@@ -24,7 +24,12 @@ import {
 } from '../services/sweetGardenStore';
 import type { AppRoute } from '../types';
 import { CURRENT_RELEASE_VERSION } from '../data/releaseHistory';
-import { triggerOpenUpdateNotice } from '../utils/pwaUpdate';
+import {
+  applyUpdateReloadNow,
+  getPwaUpdateStatus,
+  subscribePwaUpdateStatus,
+  triggerOpenUpdateNotice,
+} from '../utils/pwaUpdate';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
@@ -54,6 +59,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
   } = useBakery();
 
   const [unreadFriendshipCakes, setUnreadFriendshipCakes] = useState(0);
+  const [pwaStatus, setPwaStatus] = useState(() => getPwaUpdateStatus());
+  const liveReleaseVersion = pwaStatus.latestReleaseVersion || CURRENT_RELEASE_VERSION;
+
+  useEffect(() => {
+    return subscribePwaUpdateStatus((next) => {
+      setPwaStatus(next);
+    });
+  }, []);
 
   useEffect(() => {
     const computeUnread = () => {
@@ -344,7 +357,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
                 onCloseMobile();
                 triggerOpenUpdateNotice({
                   mode: 'history',
-                  releaseVersion: CURRENT_RELEASE_VERSION,
+                  releaseVersion: liveReleaseVersion,
                   initialTab: 'char-updates',
                 });
               }}
@@ -358,7 +371,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
                 onCloseMobile();
                 triggerOpenUpdateNotice({
                   mode: 'history',
-                  releaseVersion: CURRENT_RELEASE_VERSION,
+                  releaseVersion: liveReleaseVersion,
                   initialTab: 'owner-updates',
                 });
               }}
@@ -367,23 +380,40 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
               <span>{isAdmin ? '✍️ Viết TB Web/App' : '📢 TB Web/App'}</span>
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              onCloseMobile();
-              triggerOpenUpdateNotice({
-                mode: 'history',
-                releaseVersion: CURRENT_RELEASE_VERSION,
-                initialTab: 'system-history',
-              });
-            }}
-            className="mt-1.5 w-full h-8 px-3 rounded-xl text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 hover:bg-white text-[var(--tbgm-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <span>📜 Nhật ký cập nhật</span>
-            <span className="font-mono font-extrabold text-[var(--tbgm-primary)]">
-              {CURRENT_RELEASE_VERSION}
-            </span>
-          </button>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                triggerOpenUpdateNotice({
+                  mode: 'history',
+                  releaseVersion: liveReleaseVersion,
+                  initialTab: 'system-history',
+                });
+              }}
+              className="flex-1 h-8 px-2.5 rounded-xl text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 hover:bg-white text-[var(--tbgm-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <span>📜 Nhật ký cập nhật</span>
+              <span className="font-mono font-extrabold text-[var(--tbgm-primary)]">
+                {liveReleaseVersion}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                applyUpdateReloadNow(liveReleaseVersion);
+              }}
+              title="Làm mới & đồng bộ phiên bản App/Web mới nhất"
+              className={`h-8 px-2.5 rounded-xl text-[11px] font-extrabold border inline-flex items-center justify-center gap-1 cursor-pointer transition-all shrink-0 ${
+                pwaStatus.updateAvailable
+                  ? 'bg-emerald-500 text-white border-emerald-600 animate-pulse'
+                  : 'bg-white/75 hover:bg-white text-[var(--tbgm-primary)] border-[var(--tbgm-border)]'
+              }`}
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

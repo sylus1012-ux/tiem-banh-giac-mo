@@ -34,6 +34,7 @@ import { useBakery } from '../context/BakeryContext';
 import { pushMoviesToCloud } from '../services/cloudCatalogSync';
 import type { MusicGenre, MusicTrack } from '../types';
 import { bakeryAudio, extractSafeYoutubeId, formatDateVi } from '../utils/helpers';
+import { useSealAutoColors } from '../utils/sealAutoColor';
 import { resolveKuromiSafeAvatar } from './KuromiFaceLogo';
 import { SweetMiniMusicBar } from './SweetMiniMusicBar';
 import {
@@ -103,6 +104,96 @@ const MUSIC_GENRE_TABS: Array<{ id: MusicGenreTab; label: string; emoji: string 
   { id: 'Nhạc Âu Mỹ', label: 'Nhạc Âu Mỹ', emoji: '🎸' },
   { id: 'Other Music', label: 'Other Music', emoji: '✨' },
 ];
+
+interface FloatingSealOrbProps {
+  animationsEnabled: boolean;
+  ringColorHex?: string;
+  autoRandomColor?: boolean;
+  activeUserAccount?: { displayName: string; avatarUrl?: string } | null;
+  onOpen: () => void;
+}
+
+const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
+  ({ animationsEnabled, ringColorHex, autoRandomColor, activeUserAccount, onOpen }) => {
+    const autoEnabled = autoRandomColor !== false;
+    const autoColors = useSealAutoColors(autoEnabled);
+    const activeHex = (autoEnabled ? autoColors?.ringHex : ringColorHex) || '';
+
+    return (
+      <div className="fixed bottom-3 right-3 z-40 flex items-center tbgm-seal-touch-lock">
+        <button
+          type="button"
+          draggable={false}
+          onDragStart={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={onOpen}
+          style={
+            activeHex
+              ? {
+                  borderColor: activeHex,
+                  boxShadow: `0 8px 24px ${activeHex}66`,
+                }
+              : undefined
+          }
+          className={`group relative tbgm-seal-touch-lock inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white transition-colors duration-700 cursor-pointer overflow-visible ${
+            animationsEnabled ? 'animate-tbgm-seal-orb-bob' : ''
+          }`}
+          aria-label={
+            activeUserAccount
+              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở Con Dấu`
+              : 'Con dấu Ghé tiệm mua bánh — chạm để mở'
+          }
+          title={
+            activeUserAccount
+              ? `${activeUserAccount.displayName} · Ghé tiệm mua bánh`
+              : 'Ghé tiệm mua bánh'
+          }
+        >
+          {/* Slowly Rotating Dashed Magic Orbit Ring */}
+          <span
+            className={`pointer-events-none absolute -inset-1.5 rounded-full border border-dashed border-purple-300/80 transition-colors duration-700 ${
+              animationsEnabled ? 'animate-tbgm-seal-idle-orbit' : ''
+            }`}
+            style={activeHex ? { borderColor: activeHex } : undefined}
+            aria-hidden="true"
+          >
+            <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-amber-300 drop-shadow-xs">
+              ✦
+            </span>
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-sky-300 drop-shadow-xs">
+              ✦
+            </span>
+          </span>
+
+          {/* Translucent Clipped Background Layer Inside Outer Circle */}
+          <span
+            className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
+            aria-hidden="true"
+          >
+            <span
+              className="absolute inset-0 bg-cover bg-no-repeat opacity-80"
+              style={{
+                backgroundImage: `url('/assets/aistudio/33afe79fa8eddff43ec9d94aaf9b9f75_7ba860a2.jpg')`,
+                backgroundPosition: 'center 34%',
+              }}
+            />
+            <span className="absolute inset-0 bg-white/15 ring-1 ring-inset ring-white/55" />
+          </span>
+
+          <span className="pointer-events-none relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100">
+            <img
+              src={resolveKuromiSafeAvatar(activeUserAccount?.avatarUrl)}
+              alt={activeUserAccount?.displayName || 'Kuromi Con Dấu'}
+              draggable={false}
+              decoding="async"
+              className="w-full h-full object-cover object-[50%_58%] scale-[1.45] brightness-105 select-none"
+            />
+          </span>
+        </button>
+      </div>
+    );
+  }
+);
 
 const VALID_GENRE_SET = new Set<string>(MUSIC_GENRE_OPTIONS.map((g) => g.value));
 
@@ -1140,80 +1231,13 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       )}
 
       {/* Bottom-Right Corner: Permanently Locked Kuromi Con Dấu Orb */}
-      <div className="fixed bottom-3 right-3 z-40 flex items-center tbgm-seal-touch-lock">
-        <button
-          type="button"
-          draggable={false}
-          onDragStart={(e) => e.preventDefault()}
-          onContextMenu={(e) => e.preventDefault()}
-          onClick={handleOpenSealModal}
-          style={
-            settings.sealAppearance?.ringColorHex
-              ? {
-                  borderColor: settings.sealAppearance.ringColorHex,
-                  boxShadow: `0 8px 24px ${settings.sealAppearance.ringColorHex}66`,
-                }
-              : undefined
-          }
-          className={`group relative tbgm-seal-touch-lock inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-pink-200/85 bg-transparent shadow-[0_8px_24px_rgba(244,114,182,0.34)] hover:border-white transition-colors cursor-pointer overflow-visible ${
-            settings.animationsEnabled ? 'animate-tbgm-seal-orb-bob' : ''
-          }`}
-          aria-label={
-            activeUserAccount
-              ? `Tài khoản ${activeUserAccount.displayName} — chạm để mở Con Dấu`
-              : 'Con dấu Ghé tiệm mua bánh — chạm để mở'
-          }
-          title={
-            activeUserAccount
-              ? `${activeUserAccount.displayName} · Ghé tiệm mua bánh`
-              : 'Ghé tiệm mua bánh'
-          }
-        >
-          {/* Slowly Rotating Dashed Magic Orbit Ring */}
-          <span
-            className={`pointer-events-none absolute -inset-1.5 rounded-full border border-dashed border-purple-300/80 ${
-              settings.animationsEnabled ? 'animate-tbgm-seal-idle-orbit' : ''
-            }`}
-            style={
-              settings.sealAppearance?.ringColorHex
-                ? { borderColor: settings.sealAppearance.ringColorHex }
-                : undefined
-            }
-            aria-hidden="true"
-          >
-            <span className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-amber-300 drop-shadow-xs">
-              ✦
-            </span>
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-sky-300 drop-shadow-xs">
-              ✦
-            </span>
-          </span>
-
-          {/* Translucent Clipped Background Layer Inside Outer Circle */}
-          <span
-            className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
-            aria-hidden="true"
-          >
-            <span
-              className="absolute inset-0 bg-cover bg-no-repeat opacity-80"
-              style={{
-                backgroundImage: `url('/assets/aistudio/33afe79fa8eddff43ec9d94aaf9b9f75_7ba860a2.jpg')`,
-                backgroundPosition: 'center 34%',
-              }}
-            />
-            <span className="absolute inset-0 bg-white/15 ring-1 ring-inset ring-white/55" />
-          </span>
-
-          <span className="pointer-events-none relative z-10 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white/95 shadow-[0_3px_12px_rgba(124,90,178,0.4)] overflow-hidden bg-purple-100">
-            <img
-              src={resolveKuromiSafeAvatar(activeUserAccount?.avatarUrl)}
-              alt={activeUserAccount?.displayName || 'Kuromi Con Dấu'}
-              draggable={false}
-              className="w-full h-full object-cover object-[50%_58%] scale-[1.45] brightness-105 select-none"
-            />
-          </span>
-        </button>
-      </div>
+      <FloatingSealOrb
+        animationsEnabled={Boolean(settings.animationsEnabled)}
+        ringColorHex={settings.sealAppearance?.ringColorHex}
+        autoRandomColor={settings.sealAppearance?.autoRandomColor}
+        activeUserAccount={activeUserAccount}
+        onOpen={handleOpenSealModal}
+      />
 
       {/* Fixed Bottom-Left Stack: 🐉 Linh Thú directly above 🎵 Máy Nghe Nhạc */}
       <div className="fixed bottom-3 left-3 z-40 flex flex-col items-start gap-1.5 sm:gap-2">

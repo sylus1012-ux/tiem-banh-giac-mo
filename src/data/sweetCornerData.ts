@@ -43,7 +43,7 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'banh-quy-may-man',
     name: 'Lò Bánh Quy May Mắn',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🥠',
     tagline: 'Bẻ bánh quy pastel nóng hổi, mở quẻ ngọt ngào & lưu Sổ Quẻ',
     description: 'Chọn vị bánh quy yêu thích rồi bẻ đôi để nhận lời nhắn chữa lành, con số may mắn và món bánh hợp vía hôm nay.',
@@ -118,7 +118,7 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'tiem-banh-macaron-xep-tang',
     name: 'Xưởng Thiết Kế Bánh Kem',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🧁',
     tagline: 'Tự phối 3 tầng bánh kem, topping trái cây, thắp & thổi nến ước',
     description: 'Tự do chọn cốt bánh, lớp kem chảy, macaron, topping dâu – ngọc trai, viết chữ lên bánh rồi thổi nến cầu nguyện.',
@@ -238,7 +238,7 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'pha-tra-hoa-chua-lanh',
     name: 'Quán Trà Hoa Chữa Lành',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🫖',
     tagline: 'Tự tay ủ ấm trà hoa thơm dịu, thêm mật ong & nhận lời chúc ấm lòng',
     description: 'Chọn nền trà hoa thảo mộc, phối thêm mật ong, cánh hoa khô hay sữa yến mạch, ngắm hơi trà bay và thưởng thức lời chúc an yên.',
@@ -253,7 +253,7 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
   {
     id: 'xuong-keo-deo',
     name: 'Xưởng Kẹo Dẻo',
-    district: SWEET_CORNER_DISTRICT,
+    district: 'Phố Ẩm Thực',
     emoji: '🍬',
     tagline: 'Nấu siro trái cây 2 tầng vị, đổ khuôn kẹo gấu núng nính & phủ đường lấp lánh',
     description: 'Tự tay pha chế siro trái cây tươi, chọn khuôn gấu bông, trái tim hay ngôi sao, canh độ dẻo dai và đóng hũ kẹo dẻo thủ công mang về.',

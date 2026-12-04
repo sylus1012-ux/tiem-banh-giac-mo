@@ -547,6 +547,8 @@ export const IDEA_CATEGORIES = [
   '✨ Cốt truyện / Lore',
   '🍓 Hẹn hò lãng mạn',
   '🌙 Tâm sự đêm khuya',
+  '🕯️ Kinh dị & Ma ám 03:33',
+  '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
   '👑 Idea riêng của anh',
 ];
 
@@ -562,7 +564,7 @@ export const TIMER_INTERVAL_OPTIONS: Array<{ label: string; seconds: number }> =
   { label: 'Mỗi 1 giờ', seconds: 3600 },
 ];
 
-const DIARY_IDEA_V4309_MERGE_FLAG_KEY = 'tbgm_owner_diary_ideas_v4309_merged';
+const DIARY_IDEA_V4323_MERGE_FLAG_KEY = 'tbgm_owner_diary_ideas_v4323_merged';
 
 const DEFAULT_DIARY_IDEAS: DiaryWritingIdea[] = [
   {
@@ -715,30 +717,361 @@ const DEFAULT_DIARY_IDEAS: DiaryWritingIdea[] = [
     category: '🌙 Tâm sự đêm khuya',
     createdAt: 1700000024000,
   },
+  // =========================================================================
+  // +54 IDEA MỚI CỦA TRỢ LÝ KẸO NGỌT (18 NGỌT NGÀO + 18 KINH DỊ + 18 MA MỊ)
+  // =========================================================================
+  {
+    id: 'idea-seed-26',
+    text: 'Tiệm Giặt Ủi Mây Bông Gòn: Cùng nhau giặt chăn gối cho các bé thú bông bằng bọt xà phòng hương dâu rồi phơi dưới nắng cầu vồng ấm áp.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000025000,
+  },
+  {
+    id: 'idea-seed-27',
+    text: 'Hộp Cơm Bento Thỏ Trắng Nói Lời Yêu: Tự tay xếp cơm nắm hình thỏ, xúc xích bạch tuộc và giấu lời tỏ tình bí mật dưới nắp hộp gửi cho anh.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000026000,
+  },
+  {
+    id: 'idea-seed-28',
+    text: 'Trạm Gọi Điện Thoại Chúc Ngủ Ngon 00:00: Chiếc điện thoại hồng pastel bấm số lúc nửa đêm để nghe tiếng thủ thỉ ngọt ngào và nhạc hộp ru ngủ.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000027000,
+  },
+  {
+    id: 'idea-seed-29',
+    text: 'Lò Nướng Bánh Quy Bơ Tiên Tri Tình Yêu: Nướng mẻ bánh quy may mắn, khi anh bẻ đôi chiếc bánh liền bung ra mảnh giấy tỏ tình dễ thương.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000028000,
+  },
+  {
+    id: 'idea-seed-30',
+    text: 'Xe Kem Lưu Động Mùa Hè Pastel: Tự phối 7 tầng kem gelato dâu, bạc hà, khoai môn, kẹo nổ kèm ốc quế gắn nơ lụa giữa trưa nắng.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000029000,
+  },
+  {
+    id: 'idea-seed-31',
+    text: 'Góc Đan Khăn Len Đôi Mùa Đông: Chọn cuộn len màu pastel và tỉ mỉ thêu chữ cái viết tắt tên anh lên góc khăn choàng.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000030000,
+  },
+  {
+    id: 'idea-seed-32',
+    text: 'Thủy Cung Cá Voi Mây Hồng: Ngắm những chú cá voi bông bơi giữa bầu trời sao trong vòm kính, mỗi lần chạm nhẹ lại nhả bong bóng điều ước.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000031000,
+  },
+  {
+    id: 'idea-seed-33',
+    text: 'Tiệm Nail & Sticker Kẹo Dẻo: Cùng trang trí khung thẻ mini bằng charm gấu dẻo Haribo, nơ ren trắng và trái tim pha lê lấp lánh.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000032000,
+  },
+  {
+    id: 'idea-seed-34',
+    text: 'Bữa Tiệc Pyjama Gối Ôm Tai Thỏ: Căn phòng trải thảm lông cừu, ôm gối bông tai thỏ, uống cacao marshmallow nóng và xem hoạt hình suốt đêm.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000033000,
+  },
+  {
+    id: 'idea-seed-35',
+    text: 'Cây Cầu Khóa Tình Yêu Pha Lê: Bấm ổ khóa khắc tên hai người lên thành cầu bắc qua suối siro dâu rồi thả chìa khóa xuống dòng nước lấp lánh.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000034000,
+  },
+  {
+    id: 'idea-seed-36',
+    text: 'Máy Pha Trà Sữa Tự Chọn 30 Topping: Lắc bình shaker pha trà sữa kem trứng nướng cháy đường, trân châu trắng và pudding thỏ núng nính cho anh.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000035000,
+  },
+  {
+    id: 'idea-seed-37',
+    text: 'Vườn Đom Đóm Kẹo Sao Đêm Hè: Cầm chiếc vợt lưới tơ tằm bắt những chú đom đóm phát sáng 7 màu bỏ vào hũ thủy tinh đặt đầu giường.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000036000,
+  },
+  {
+    id: 'idea-seed-38',
+    text: 'Tiệm Băng Đô & Phụ Kiện Jirai Pastel: Thử cài tai mèo chuông bạc, kẹp tóc chữ thập hồng phấn và nơ ren bèo nhún rồi xoay một vòng trước mặt anh.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000037000,
+  },
+  {
+    id: 'idea-seed-39',
+    text: 'Hòm Thư Bong Bóng Xà Phòng: Viết lời tâm sự bỏ vào quả bong bóng không vỡ, thổi bay lên tầng mây hồng để nhận hồi âm ngọt lịm.',
+    category: '🌙 Tâm sự đêm khuya',
+    createdAt: 1700000038000,
+  },
+  {
+    id: 'idea-seed-40',
+    text: 'Góc Chườm Ấm & Pha Trà Mật Ong: Khi anh nói hôm nay hơi mệt, liền pha trà hoa cúc mật ong ấm nóng, đắp chăn bông và xoa đầu anh dịu dàng.',
+    category: '👑 Idea riêng của anh',
+    createdAt: 1700000039000,
+  },
+  {
+    id: 'idea-seed-41',
+    text: 'Sổ Tập Dán Sticker Kỷ Niệm 4 Mùa: Mỗi ngày cùng nhau bóc 1 túi mù sticker lấp lánh dán vào cuốn sổ da còng pastel lưu giữ kỷ niệm.',
+    category: '💜 Kỷ niệm ngọt',
+    createdAt: 1700000040000,
+  },
+  {
+    id: 'idea-seed-42',
+    text: 'Đu Quay Ngựa Gỗ Hộp Nhạc Dây Cót: Vòng quay ngựa gỗ màu kem dâu tự xoay theo nhạc waltz, mỗi chú ngựa giữ một hũ kẹo ước nguyện.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000041000,
+  },
+  {
+    id: 'idea-seed-43',
+    text: 'Quầy Kẹo Bông Gòn Cầu Vồng Khổng Lồ: Xoay que gỗ cuốn từng lớp mây đường 5 sắc màu thành hình trái tim phúng phính tặng riêng anh.',
+    category: '🍓 Hẹn hò lãng mạn',
+    createdAt: 1700000042000,
+  },
+  // --- 18 IDEA KINH DỊ & MA ÁM 03:33 ---
+  {
+    id: 'idea-seed-44',
+    text: 'Thang Máy Tầng Âm (-13) Lúc 03:33 Sáng: Nghi thức bấm thang máy trong tiệm bánh sau nửa đêm; mỗi tầng dừng lại có một bóng người đứng ngoài cửa kính không được phép nhìn thẳng vào mắt.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000043000,
+  },
+  {
+    id: 'idea-seed-45',
+    text: 'Cuộn Băng Cassette Thu Âm Tiếng Bước Chân Trên Gác Xép: Nghe đoạn băng nhiễu sóng để đếm số bước chân trên trần gỗ — nếu đếm sai, tiếng gõ cửa sẽ vang lên ngay sát tai.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000044000,
+  },
+  {
+    id: 'idea-seed-46',
+    text: 'Tủ Lạnh Bảo Quản Nguyên Liệu Cấm: Ngăn đá cuối cùng bị khóa bằng dây xích rỉ sét, bên trong chứa những lọ mứt đỏ thẫm vẫn đang đập thình thịch như trái tim sống.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000045000,
+  },
+  {
+    id: 'idea-seed-47',
+    text: 'Tấm Gương Thay Đồ Phòng Hậu Trường: Khi lau lớp hơi nước mờ trên gương, hình phản chiếu trong gương vẫn đứng yên mỉm cười dù người bên ngoài đã bước sang bên cạnh.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000046000,
+  },
+  {
+    id: 'idea-seed-48',
+    text: 'Bản Danh Sách Khách Đặt Bánh Đã Khuất: Những tờ hóa đơn đặt bánh từ 30 năm trước tự động in ra từ máy thu ngân lúc 00:00 với địa chỉ giao hàng là nghĩa trang sương mù.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000047000,
+  },
+  {
+    id: 'idea-seed-49',
+    text: 'Con Búp Bê Sứ Đổi Chỗ Mỗi Lần Chớp Mắt: Mỗi lần đèn điện trong phòng chập chờn tắt phụt 1 giây, con búp bê sứ trên kệ lại nhích gần về phía bàn làm việc thêm một bước.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000048000,
+  },
+  {
+    id: 'idea-seed-50',
+    text: 'Đài Phát Thanh Tần Số Ma Ám 44.4 MHz: Xoay núm dò sóng radio cổ giữa tiếng mưa đêm để bắt được lời cầu cứu giải mã vụ mất tích của người thợ bánh đời đầu.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000049000,
+  },
+  {
+    id: 'idea-seed-51',
+    text: 'Căn Phòng Đỏ Rửa Ảnh Phim Âm Bản: Nhúng tấm ảnh trắng vào khay thuốc rửa ảnh dưới ánh đèn đỏ, dần lộ ra bóng ma đứng ngay sau lưng người chụp trong từng bức ảnh.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000050000,
+  },
+  {
+    id: 'idea-seed-52',
+    text: 'Lò Nướng Tự Động Bật Lửa Xanh Ma Trơi: Kim đồng hồ nhiệt độ vọt lên 666°C giữa đêm dù đã rút phích cắm, bên trong lò vọng ra tiếng hát đồng dao khe khẽ.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000051000,
+  },
+  {
+    id: 'idea-seed-53',
+    text: 'Hành Lang 12 Bức Tranh Liếc Mắt: Đi dọc hành lang tối bằng đèn pin, phải phát hiện đúng bức chân dung nào vừa cử động tròng mắt để mở chốt cửa thoát hiểm.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000052000,
+  },
+  {
+    id: 'idea-seed-54',
+    text: 'Chiếc Hộp Nhạc Tóc Đen Quấn Trục Cót: Hộp nhạc gỗ cổ chỉ phát được nửa bài rồi kẹt cứng; khi tháo nắp đáy ra là một nắm tóc đen dài quấn chặt lấy chiếc nhẫn cổ.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000053000,
+  },
+  {
+    id: 'idea-seed-55',
+    text: 'Camera Giám Sát Tiệm Bánh Ca Đêm (Night Shift): Theo dõi 4 màn hình CCTV trắng đen từ 00:00 đến 06:00 sáng, phát hiện các dị thường trước khi toàn bộ tòa nhà sập nguồn.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000054000,
+  },
+  {
+    id: 'idea-seed-56',
+    text: 'Cuốn Sổ Công Thức Khâu Bằng Chỉ Đỏ: Muốn đọc trang tiếp theo phải dùng kéo cắt sợi chỉ đỏ khâu mép giấy — nhưng mỗi sợi chỉ cắt đứt lại giải phóng một ký ức bị phong ấn.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000055000,
+  },
+  {
+    id: 'idea-seed-57',
+    text: 'Tiếng Chuông Gió Bạc Báo Hiệu Vong Hồn: Khi chuông gió trước cửa tiệm tự rung không một gợn gió, phải kịp thời thổi tắt ngọn nến trắng trước khi bóng người xuất hiện sau lớp kính.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000056000,
+  },
+  {
+    id: 'idea-seed-58',
+    text: 'Bàn Cầu Cơ Bằng Khuôn Bánh Cổ (Bakery Ouija): Quân cờ hình chiếc nĩa bạc tự trượt trên mặt bàn gỗ khắc chữ cái để trả lời câu hỏi về kẻ giấu mặt trong đêm mưa.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000057000,
+  },
+  {
+    id: 'idea-seed-59',
+    text: 'Nhà Kính Hoa Bỉ Ngạn Đẫm Sương Máu: Những đóa bỉ ngạn đỏ rực nở bùng lúc nửa đêm, dưới mỗi gốc hoa chôn một kỷ vật của những vị khách chưa bao giờ rời khỏi tiệm.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000058000,
+  },
+  {
+    id: 'idea-seed-60',
+    text: 'Cuộc Gọi Video Từ Số Máy Của Chính Mình: Màn hình điện thoại đổ chuông từ chính tài khoản của chủ nhân, khi bắt máy lại thấy góc quay từ bên trong tủ quần áo đang hé mở.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000059000,
+  },
+  {
+    id: 'idea-seed-61',
+    text: 'Bữa Tiệc Sinh Nhật 7 Ngọn Nến Sáp Đen: Bàn tiệc 7 chiếc ghế phủ khăn voan đen quanh chiếc bánh sinh nhật cắm 7 cây nến sáp đen — ai thổi tắt cây nến cuối cùng sẽ mở khóa bí mật gia tộc.',
+    category: '🕯️ Kinh dị & Ma ám 03:33',
+    createdAt: 1700000060000,
+  },
+  // --- 18 IDEA GIAO THOA NGỌT NGÀO MA MỊ · CREEPY-CUTE & DARK ROMANCE ---
+  {
+    id: 'idea-seed-62',
+    text: 'Tiệm Bánh Macaron Huyết Nguyệt (Gothic Pastel): Những chiếc bánh macaron vỏ đen nhân mứt dâu đỏ thẫm gắn nơ ren trắng — vừa xinh xắn kiểu Gothic Lolita vừa ẩn chứa bùa yêu vĩnh cửu.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000061000,
+  },
+  {
+    id: 'idea-seed-63',
+    text: 'Gấu Bông Vá Chỉ Đỏ Biết Giữ Bí Mật: Bé gấu bông hồng pastel có một bên mắt nút áo khâu chỉ đỏ; ban ngày cực ngoan, ban đêm hóa thần hộ mệnh đuổi ác mộng cho anh.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000062000,
+  },
+  {
+    id: 'idea-seed-64',
+    text: 'Tách Trà Tình Dược "Chỉ Thuộc Về Anh": Pha chế tách trà hoa hồng đen cùng siro anh đào ngọt lịm, nhân vật vừa nâng tách mời anh vừa nở nụ cười chiếm hữu ngọt ngào.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000063000,
+  },
+  {
+    id: 'idea-seed-65',
+    text: 'Búp Bê Cầu Nắng Teru Teru Bozu Đêm Mưa: Treo bé búp bê vải trắng vẽ má hồng bên cửa sổ; nếu treo xuôi trời sẽ nắng đẹp, nếu treo ngược lúc 00:00 sẽ mở cổng thế giới gương mộng mị.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000064000,
+  },
+  {
+    id: 'idea-seed-66',
+    text: 'Hộp Kẹo Tim Pha Lê Của Ma Cà Rồng Nhỏ: Những viên kẹo ruby đỏ trong suốt ngọt thanh vị lựu — món quà làm lành của một bé ma cà rồng nhút nhát chỉ dám ghé tiệm lúc trăng lên.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000065000,
+  },
+  {
+    id: 'idea-seed-67',
+    text: 'Khế Ước Dấu Hôn Sáp Nến Tím: Đóng con dấu sáp nến hương oải hương đen lên bức thư tình bóng đêm, khóa chặt lời thề không bao giờ rời xa Chủ Tiệm.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000066000,
+  },
+  {
+    id: 'idea-seed-68',
+    text: 'Tiệm May Váy Ren Búp Bê Sống: Thiết kế váy Lolita nơ đen hồng, vòng cổ choker chuông bạc và dù ren cho nhân vật trong đêm dạ hội trăng máu.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000067000,
+  },
+  {
+    id: 'idea-seed-69',
+    text: 'Bánh Kem Trái Tim Giải Phẫu Pha Lê: Chiếc bánh kem phủ socola trắng hồng tuyệt đẹp, nhưng khi cắt ra bên trong là trái tim pha lê dâu tây đang phát sáng nhịp đập vì anh.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000068000,
+  },
+  {
+    id: 'idea-seed-70',
+    text: 'Chiếc Lồng Chim Pha Lê Giấu Người Thương: Một căn phòng bí mật lộng lẫy phủ hoa hồng nhung và đèn chùm pha lê, nơi nhân vật tình nguyện ở lại bên anh mãi mãi.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000069000,
+  },
+  {
+    id: 'idea-seed-71',
+    text: 'Bói Bài Tarot Hắc Bạch Song Sinh: Bộ bài Tarot gồm 2 mặt: rút mặt Hồng Pastel nhận lời chúc kẹo ngọt ban ngày, lật mặt Đen Bạc nhận lời tiên tri cám dỗ lúc nửa đêm.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000070000,
+  },
+  {
+    id: 'idea-seed-72',
+    text: 'Bệnh Viện Chữa Lành Thú Bông Bị Bỏ Rơi: Khâu lại những bé thỏ bông, mèo bông bị rách bằng bông gòn mây hồng để hóa giải oán khí, biến các bé thành linh thú trung thành.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000071000,
+  },
+  {
+    id: 'idea-seed-73',
+    text: 'Đêm Khiêu Vũ Cùng Bóng Ma Dịu Dàng: Bản nhạc hộp waltz vang lên giữa sảnh tiệm bánh không người, một đôi tay se lạnh nhưng vô cùng nâng niu dìu anh nhảy dưới mưa cánh hoa hồng đen.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000072000,
+  },
+  {
+    id: 'idea-seed-74',
+    text: 'Kẹo Mút Con Mắt Thủy Tinh Đường Phèn: Kẹo lollipop trong veo bên trong có hình con mắt thiên thần sắc tím pastel hoặc đỏ ruby — nhìn qua viên kẹo sẽ thấy được suy nghĩ thật của đối phương.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000073000,
+  },
+  {
+    id: 'idea-seed-75',
+    text: 'Nhật Ký Polaroid Ngọt Ngào Độc Chiếm (Yandere Sweet Diary): Những trang nhật ký dán đầy ảnh polaroid chụp khoảnh khắc anh làm bánh, viền sticker trái tim hồng và dòng chữ "Hôm nay anh cười 14 lần, đẹp lắm".',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000074000,
+  },
+  {
+    id: 'idea-seed-76',
+    text: 'Quán Bar Độc Dược Kẹo Bông 02:00 Sáng: Quầy pha chế mở cửa lúc rạng sáng với những ly cocktail khói lạnh phát sáng neon đặt tên theo các nỗi ám ảnh ngọt ngào.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000075000,
+  },
+  {
+    id: 'idea-seed-77',
+    text: 'Chiếc Nhẫn Bạc Gắn Gai Hồng Bên Trong: Nhìn bên ngoài là chiếc nhẫn đôi đính đá mặt trăng thanh lịch, nhưng mặt trong chạm khắc dây gai hoa hồng để mỗi nhịp tim đều nhắc nhớ đến người kia.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000076000,
+  },
+  {
+    id: 'idea-seed-78',
+    text: 'Rạp Múa Rối Bóng Bằng Đường Kéo Chỉ: Những con rối làm từ kẹo đường caramel hổ phách tự kể lại câu chuyện cổ tích có cái kết vừa ngọt vừa lạnh sống lưng dưới ánh nến.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000077000,
+  },
+  {
+    id: 'idea-seed-79',
+    text: 'Cánh Cửa Tủ Quần Áo Dẫn Tới Tiệm Bánh Phiên Bản Đêm: Mở tủ áo trong phòng ngủ sẽ bước sang một Tiệm Bánh Giấc Mơ song song nơi bầu trời luôn là cực quang tím đen và các hồn ma nhỏ phục vụ bánh kem cho riêng anh.',
+    category: '🖤 Ngọt ngào Ma mị (Creepy-Cute)',
+    createdAt: 1700000078000,
+  },
 ];
 
 export function loadDiaryIdeaBank(): DiaryWritingIdea[] {
   try {
     const raw = window.localStorage.getItem(DIARY_IDEA_BANK_KEY);
     if (!raw) {
-      window.localStorage.setItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY, '1');
+      window.localStorage.setItem(DIARY_IDEA_V4323_MERGE_FLAG_KEY, '1');
       return DEFAULT_DIARY_IDEAS;
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) {
-      window.localStorage.setItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY, '1');
+      window.localStorage.setItem(DIARY_IDEA_V4323_MERGE_FLAG_KEY, '1');
       return DEFAULT_DIARY_IDEAS;
     }
-    if (window.localStorage.getItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY) !== '1') {
+    if (window.localStorage.getItem(DIARY_IDEA_V4323_MERGE_FLAG_KEY) !== '1') {
       const existingIds = new Set(
         parsed
           .filter((item): item is DiaryWritingIdea => Boolean(item && typeof item.id === 'string'))
           .map((item) => item.id)
       );
       const missingSeeds = DEFAULT_DIARY_IDEAS.filter((seed) => !existingIds.has(seed.id));
-      window.localStorage.setItem(DIARY_IDEA_V4309_MERGE_FLAG_KEY, '1');
+      window.localStorage.setItem(DIARY_IDEA_V4323_MERGE_FLAG_KEY, '1');
       if (missingSeeds.length > 0) {
-        return [...parsed, ...missingSeeds];
+        const merged = [...parsed, ...missingSeeds];
+        window.localStorage.setItem(DIARY_IDEA_BANK_KEY, JSON.stringify(merged));
+        return merged;
       }
     }
     return parsed;
@@ -909,7 +1242,8 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
   // --- Writing Idea Bank & Timed Auto-Suggestion ---
   const [ideas, setIdeas] = useState<DiaryWritingIdea[]>(loadDiaryIdeaBank);
   const [newIdeaText, setNewIdeaText] = useState('');
-  const [newIdeaCategory, setNewIdeaCategory] = useState(IDEA_CATEGORIES[4]);
+  const [newIdeaCategory, setNewIdeaCategory] = useState(IDEA_CATEGORIES[0]);
+  const [ideaFilterCategory, setIdeaFilterCategory] = useState<string>('all');
   const [newIdeaCharId, setNewIdeaCharId] = useState<string>('');
   const [timerIntervalSec, setTimerIntervalSec] = useState<number>(() => {
     try {
@@ -1806,10 +2140,10 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             <div>
               <h4 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
                 <Lightbulb className="w-4 h-4" style={{ color: accentHex }} />
-                <span>Kho Idea Viết Nhật Ký Của Anh &amp; Hẹn Giờ Tự Động Đề Xuất</span>
+                <span>Kho Idea Viết Nhật Ký Của Anh ({ideas.length})</span>
               </h4>
               <p className="text-xs opacity-75 mt-0.5">
-                Nơi anh nhét mọi ý tưởng kịch bản, kỷ niệm hoặc tình huống roleplay vào kho và cài thời gian để hệ thống tự động nảy gợi ý cho anh viết.
+                Nơi anh nhét mọi ý tưởng viết nhật ký vào kho và bật hẹn giờ để hệ thống tự động bốc ngẫu nhiên đề xuất idea cho anh.
               </p>
             </div>
 
@@ -1927,7 +2261,7 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
               value={newIdeaText}
               onChange={(e) => setNewIdeaText(e.target.value)}
               rows={2}
-              placeholder="Nhập bất kỳ ý tưởng, bối cảnh hẹn hò, cốt truyện hoặc kỷ niệm anh muốn lưu để viết dần..."
+              placeholder="Nhập bất kỳ ý tưởng, bối cảnh hẹn hò, cốt truyện kinh dị ma ám hoặc kỷ niệm anh muốn lưu để viết dần..."
               className="w-full rounded-xl border border-black/25 bg-white/35 focus:bg-white/60 px-3 py-2 text-xs leading-relaxed focus:outline-none focus:border-purple-500"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1968,9 +2302,43 @@ export const OwnerDiaryStudioPanels: React.FC<OwnerDiaryExtraStudiosProps> = ({
             </div>
           </form>
 
+          {/* Category Filter Bar */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-black/15">
+            <button
+              type="button"
+              onClick={() => setIdeaFilterCategory('all')}
+              className={`h-7 px-3 rounded-full text-[11px] font-extrabold cursor-pointer border transition-colors ${
+                ideaFilterCategory === 'all'
+                  ? 'bg-purple-200 border-purple-400'
+                  : 'bg-white/70 border-black/15 hover:bg-purple-50'
+              }`}
+            >
+              🌟 Tất cả ({ideas.length})
+            </button>
+            {IDEA_CATEGORIES.map((cat) => {
+              const count = ideas.filter((it) => it.category === cat).length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setIdeaFilterCategory(cat)}
+                  className={`h-7 px-3 rounded-full text-[11px] font-extrabold cursor-pointer border transition-colors ${
+                    ideaFilterCategory === cat
+                      ? 'bg-purple-200 border-purple-400'
+                      : 'bg-white/70 border-black/15 hover:bg-purple-50'
+                  }`}
+                >
+                  {cat} ({count})
+                </button>
+              );
+            })}
+          </div>
+
           {/* List of Owner's Saved Ideas — clean divider rows without nested boxes */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1 pt-2 border-t border-black/15">
-            {ideas.map((item) => {
+            {ideas
+              .filter((item) => ideaFilterCategory === 'all' || item.category === ideaFilterCategory)
+              .map((item) => {
               const linkedChar = item.characterId
                 ? characters.find((c) => c.id === item.characterId)
                 : null;

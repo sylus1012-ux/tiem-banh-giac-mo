@@ -19,6 +19,8 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
+(window as unknown as { __TBGM_MOUNTED__?: boolean }).__TBGM_MOUNTED__ = true;
+
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
