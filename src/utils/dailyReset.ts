@@ -99,12 +99,14 @@ function readLedger(now: Date = new Date()): DailyActivityLedger {
   }
 }
 
-function writeLedger(ledger: DailyActivityLedger): void {
+function writeLedger(ledger: DailyActivityLedger, notifySync = true): void {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ledger));
     window.dispatchEvent(new CustomEvent(SYNC_EVENT));
-    notifyLocalModuleMutated(STORAGE_KEY);
+    if (notifySync) {
+      notifyLocalModuleMutated(STORAGE_KEY);
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -116,12 +118,12 @@ export function resetDailyActivityLedgerIfNewDay(now: Date = new Date()): boolea
     if (typeof window === 'undefined') return false;
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      writeLedger({ dateKey: todayKey, counts: {} });
+      writeLedger({ dateKey: todayKey, counts: {} }, false);
       return false;
     }
     const parsed = JSON.parse(raw) as Partial<DailyActivityLedger>;
     if (parsed.dateKey !== todayKey) {
-      writeLedger({ dateKey: todayKey, counts: {} });
+      writeLedger({ dateKey: todayKey, counts: {} }, true);
       return true;
     }
     return false;

@@ -50,6 +50,8 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_lovedream_studio_v1',
   'tbgm_lovedream_custom_outfit_cards_v2',
   'tbgm_lovedream_equipped_coord_v2',
+  'tbgm_horror_badge_vault_v1',
+  'tbgm_ggai_sweet_world_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -136,6 +138,16 @@ export function isExternalLocalModuleSyncing(): boolean {
   return isApplyingExternalLocalModule;
 }
 
+let ownerSyncModeActive = false;
+
+export function setOwnerSyncModeActive(active: boolean): void {
+  ownerSyncModeActive = active;
+}
+
+export function isOwnerSyncModeActive(): boolean {
+  return ownerSyncModeActive;
+}
+
 export function getOwnerSyncTimestamp(): number {
   if (typeof window === 'undefined') return 0;
   try {
@@ -143,6 +155,15 @@ export function getOwnerSyncTimestamp(): number {
     return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
   } catch {
     return 0;
+  }
+}
+
+export function clearOwnerSyncTimestamp(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(OWNER_SYNC_TS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -170,7 +191,10 @@ export function setOwnerSyncTimestampExact(ts: number): void {
 export function notifyLocalModuleMutated(key: string): void {
   if (typeof window === 'undefined' || isApplyingExternalLocalModule) return;
   if (!ALLOWLISTED_LOCAL_MODULE_SET.has(key)) return;
-  touchOwnerSyncTimestamp();
+  // Never let Guest-mode actions stamp a fresh owner sync timestamp that could outrank server/cloud backups
+  if (ownerSyncModeActive) {
+    touchOwnerSyncTimestamp();
+  }
   broadcastSyncSignal('local-module', key);
   window.dispatchEvent(
     new CustomEvent(LOCAL_MODULES_SYNCED_EVENT, { detail: { key, internalMutation: true } })
@@ -530,6 +554,115 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
       });
     }
 
+    if (key === 'tbgm_horror_badge_vault_v1') {
+      const unlockA =
+        objA.unlockedAtById && typeof objA.unlockedAtById === 'object'
+          ? (objA.unlockedAtById as Record<string, number>)
+          : {};
+      const unlockB =
+        objB.unlockedAtById && typeof objB.unlockedAtById === 'object'
+          ? (objB.unlockedAtById as Record<string, number>)
+          : {};
+      const mergedUnlocks: Record<string, number> = {};
+      for (const id of new Set([...Object.keys(unlockA), ...Object.keys(unlockB)])) {
+        const tsA = Number(unlockA[id]);
+        const tsB = Number(unlockB[id]);
+        if (Number.isFinite(tsA) && tsA > 0 && Number.isFinite(tsB) && tsB > 0) {
+          mergedUnlocks[id] = Math.min(tsA, tsB);
+        } else if (Number.isFinite(tsA) && tsA > 0) {
+          mergedUnlocks[id] = tsA;
+        } else if (Number.isFinite(tsB) && tsB > 0) {
+          mergedUnlocks[id] = tsB;
+        }
+      }
+
+      const statsA =
+        objA.stats && typeof objA.stats === 'object'
+          ? (objA.stats as Record<string, number>)
+          : {};
+      const statsB =
+        objB.stats && typeof objB.stats === 'object'
+          ? (objB.stats as Record<string, number>)
+          : {};
+      const mergedStats: Record<string, number> = {};
+      for (const sk of new Set([...Object.keys(statsA), ...Object.keys(statsB)])) {
+        mergedStats[sk] = Math.max(Number(statsA[sk]) || 0, Number(statsB[sk]) || 0);
+      }
+
+      const primaryPins = Array.isArray(primary.pinnedBadgeIds)
+        ? (primary.pinnedBadgeIds as string[]).filter((id) => Boolean(mergedUnlocks[id]))
+        : [];
+      const secondaryPins = Array.isArray(secondary.pinnedBadgeIds)
+        ? (secondary.pinnedBadgeIds as string[]).filter((id) => Boolean(mergedUnlocks[id]))
+        : [];
+      const mergedPins = Array.from(new Set([...primaryPins, ...secondaryPins])).slice(0, 3);
+
+      return JSON.stringify({
+        unlockedAtById: mergedUnlocks,
+        pinnedBadgeIds: mergedPins,
+        stats: mergedStats,
+        updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
+      });
+    }
+
+    if (key === 'tbgm_haunted_street_notebook_v1') {
+      const mergedDiscovered = Array.from(
+        new Set([
+          ...(Array.isArray(objA.discoveredIds) ? (objA.discoveredIds as string[]) : []),
+          ...(Array.isArray(objB.discoveredIds) ? (objB.discoveredIds as string[]) : []),
+        ])
+      ).slice(0, 120);
+      return JSON.stringify({
+        discoveredIds: mergedDiscovered,
+        notes: mergeArrayById(secondary.notes, primary.notes, 30),
+      });
+    }
+
+    if (key === 'tbgm_ggai_sweet_world_v1') {
+      const tsA = Number(objA.updatedAt) || 0;
+      const tsB = Number(objB.updatedAt) || 0;
+      const useRemoteAsPrimary = tsB !== tsA ? tsB > tsA : preferRemote;
+      const p = useRemoteAsPrimary ? objB : objA;
+      const s = useRemoteAsPrimary ? objA : objB;
+      const wP = (p.wallet && typeof p.wallet === 'object' ? p.wallet : {}) as Record<string, number>;
+      const wS = (s.wallet && typeof s.wallet === 'object' ? s.wallet : {}) as Record<string, number>;
+      const unionStr = (k: string, maxLen = 120) =>
+        Array.from(
+          new Set([
+            ...(Array.isArray(p[k]) ? (p[k] as string[]) : []),
+            ...(Array.isArray(s[k]) ? (s[k] as string[]) : []),
+          ])
+        ).slice(0, maxLen);
+
+      return JSON.stringify({
+        ...s,
+        ...p,
+        wallet: {
+          sweetCoins: Math.max(Number(wP.sweetCoins) || 0, Number(wS.sweetCoins) || 0),
+          loveHearts: Math.max(Number(wP.loveHearts) || 0, Number(wS.loveHearts) || 0),
+          luckyTickets: Math.max(Number(wP.luckyTickets) || 0, Number(wS.luckyTickets) || 0),
+          starPoints: Math.max(Number(wP.starPoints) || 0, Number(wS.starPoints) || 0),
+          eventPoints: Math.max(Number(wP.eventPoints) || 0, Number(wS.eventPoints) || 0),
+        },
+        luckyBearIds: unionStr('luckyBearIds'),
+        savedLoveLetters: unionStr('savedLoveLetters'),
+        drawnTarotIds: unionStr('drawnTarotIds'),
+        candyIds: unionStr('candyIds'),
+        bunnyIds: unionStr('bunnyIds'),
+        flowerIds: unionStr('flowerIds'),
+        chatbotCardIds: unionStr('chatbotCardIds'),
+        unlockedStickerIds: unionStr('unlockedStickerIds'),
+        unlockedPostcardIds: unionStr('unlockedPostcardIds'),
+        claimedAchievementIds: unionStr('claimedAchievementIds'),
+        ownedShopItemIds: unionStr('ownedShopItemIds'),
+        savedTeddies: mergeArrayById(s.savedTeddies, p.savedTeddies, 20),
+        savedCakes: mergeArrayById(s.savedCakes, p.savedCakes, 20),
+        savedMoodboards: mergeArrayById(s.savedMoodboards, p.savedMoodboards, 20),
+        pets: mergeArrayById(s.pets, p.pets, 30),
+        updatedAt: Math.max(tsA, tsB),
+      });
+    }
+
     return preferRemote ? remoteRaw : localRaw;
   } catch {
     return preferRemote ? remoteRaw : localRaw;
@@ -592,6 +725,98 @@ function mergeNumRecordMax(
   return out;
 }
 
+function sumCurrencyMap(map: unknown): number {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return 0;
+  let total = 0;
+  for (const val of Object.values(map as Record<string, unknown>)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      total += Math.floor(val);
+    }
+  }
+  return total;
+}
+
+function getEntertainmentDreamSum(
+  ent: Partial<EntertainmentState> | Record<string, unknown> | null | undefined
+): number {
+  if (!ent || typeof ent !== 'object') return 0;
+  const rec = ent as Record<string, unknown>;
+  const mapSum = sumCurrencyMap(rec.dreamBalances);
+  if (mapSum > 0) return mapSum;
+  return (
+    Math.max(0, Number(rec.coins) || 0) +
+    Math.max(0, Number(rec.konpeitoS) || 0) +
+    Math.max(0, Number(rec.konpeitoSPlus) || 0)
+  );
+}
+
+function getEntertainmentCandySum(
+  ent: Partial<EntertainmentState> | Record<string, unknown> | null | undefined
+): number {
+  if (!ent || typeof ent !== 'object') return 0;
+  const rec = ent as Record<string, unknown>;
+  const mapSum = sumCurrencyMap(rec.candyBalances);
+  if (mapSum > 0) return mapSum;
+  return Math.max(0, Number(rec.secondaryHeartCoins) || 0);
+}
+
+function getEntertainmentStarSum(
+  ent: Partial<EntertainmentState> | Record<string, unknown> | null | undefined
+): number {
+  if (!ent || typeof ent !== 'object') return 0;
+  const rec = ent as Record<string, unknown>;
+  return sumCurrencyMap(rec.starBalances);
+}
+
+function hasPositiveBalanceMap(map: unknown): boolean {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
+  for (const val of Object.values(map as Record<string, unknown>)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return true;
+  }
+  return false;
+}
+
+export function hasAnyNonZeroCurrencyBalance(
+  ent: Partial<EntertainmentState> | Record<string, unknown> | null | undefined
+): boolean {
+  if (!ent || typeof ent !== 'object') return false;
+  const rec = ent as Record<string, unknown>;
+  if ((Number(rec.coins) || 0) > 0) return true;
+  if ((Number(rec.konpeitoS) || 0) > 0 || (Number(rec.konpeitoSPlus) || 0) > 0) return true;
+  if ((Number(rec.secondaryHeartCoins) || 0) > 0) return true;
+  return (
+    hasPositiveBalanceMap(rec.dreamBalances) ||
+    hasPositiveBalanceMap(rec.candyBalances) ||
+    hasPositiveBalanceMap(rec.starBalances)
+  );
+}
+
+export function hasMeaningfulOwnerEntertainment(
+  ent: Partial<EntertainmentState> | Record<string, unknown> | null | undefined
+): boolean {
+  if (!ent || typeof ent !== 'object') return false;
+  const rec = ent as Record<string, unknown>;
+  if (hasAnyNonZeroCurrencyBalance(rec)) return true;
+  if ((Number(rec.exp) || 0) > 250 || (Number(rec.level) || 1) > 10) return true;
+  if (Array.isArray(rec.ownedPokemonIds) && rec.ownedPokemonIds.length > 0) return true;
+  if (Array.isArray(rec.ownedAvatarFrames) && rec.ownedAvatarFrames.length > 1) return true;
+  return false;
+}
+
+export function isWipedOrFreshGuestEntertainment(
+  ent: Partial<EntertainmentState> | Record<string, unknown> | null | undefined
+): boolean {
+  if (!ent || typeof ent !== 'object') return true;
+  const rec = ent as Record<string, unknown>;
+  if (rec.guestCurrenciesZeroedV2 === true && !hasAnyNonZeroCurrencyBalance(rec)) {
+    return true;
+  }
+  const noMoney = !hasAnyNonZeroCurrencyBalance(rec);
+  const lowProgress = (Number(rec.exp) || 0) <= 200 && (Number(rec.level) || 1) <= 5;
+  const noPokemon = !Array.isArray(rec.ownedPokemonIds) || rec.ownedPokemonIds.length === 0;
+  return noMoney && lowProgress && noPokemon;
+}
+
 export function mergeOwnerEntertainment(
   localEnt: EntertainmentState,
   remoteEntRaw: Partial<EntertainmentState> | undefined | null,
@@ -600,8 +825,20 @@ export function mergeOwnerEntertainment(
   if (!remoteEntRaw || typeof remoteEntRaw !== 'object') return localEnt;
 
   const remoteNormalized = normalizeEntertainmentState(remoteEntRaw);
-  const primary = preferRemote ? remoteNormalized : localEnt;
-  const secondary = preferRemote ? localEnt : remoteNormalized;
+  const localIsFreshGuest = isWipedOrFreshGuestEntertainment(localEnt);
+  const remoteIsFreshGuest = isWipedOrFreshGuestEntertainment(remoteNormalized);
+  const localHasRealData = hasMeaningfulOwnerEntertainment(localEnt);
+  const remoteHasRealData = hasMeaningfulOwnerEntertainment(remoteNormalized);
+
+  let effectivePreferRemote = preferRemote;
+  if (localIsFreshGuest && remoteHasRealData) {
+    effectivePreferRemote = true;
+  } else if (remoteIsFreshGuest && localHasRealData) {
+    effectivePreferRemote = false;
+  }
+
+  const primary = effectivePreferRemote ? remoteNormalized : localEnt;
+  const secondary = effectivePreferRemote ? localEnt : remoteNormalized;
 
   // Monotonic progression + union collections
   const exp = Math.max(localEnt.exp || 0, remoteNormalized.exp || 0);
@@ -652,7 +889,7 @@ export function mergeOwnerEntertainment(
       ? Math.floor(remoteNormalized.inventoryUpdatedAt)
       : 0;
   const useRemoteInventory =
-    remoteInvTs !== localInvTs ? remoteInvTs > localInvTs : preferRemote;
+    remoteInvTs !== localInvTs ? remoteInvTs > localInvTs : effectivePreferRemote;
   const winningInventorySource = useRemoteInventory
     ? remoteNormalized.inventory || []
     : localEnt.inventory || [];
@@ -728,6 +965,34 @@ export function mergeOwnerEntertainment(
     ).sort((a, b) => a - b);
   }
 
+  const primaryDreamSum = getEntertainmentDreamSum(primary);
+  const secondaryDreamSum = getEntertainmentDreamSum(secondary);
+  const rescueSecondaryDream =
+    secondaryDreamSum >= 500_000 && primaryDreamSum < secondaryDreamSum * 0.15;
+
+  const primaryCandySum = getEntertainmentCandySum(primary);
+  const secondaryCandySum = getEntertainmentCandySum(secondary);
+  const rescueSecondaryCandy =
+    secondaryCandySum >= 50_000 && primaryCandySum < secondaryCandySum * 0.15;
+
+  const primaryStarSum = getEntertainmentStarSum(primary);
+  const secondaryStarSum = getEntertainmentStarSum(secondary);
+  const rescueSecondaryStar =
+    secondaryStarSum >= 10_000 && primaryStarSum < secondaryStarSum * 0.15;
+
+  const resolvedDreamBalances =
+    (rescueSecondaryDream ? secondary.dreamBalances : primary.dreamBalances) || {
+      ...DEFAULT_DREAM_BALANCES,
+    };
+  const resolvedCandyBalances =
+    (rescueSecondaryCandy ? secondary.candyBalances : primary.candyBalances) || {
+      ...DEFAULT_CANDY_BALANCES,
+    };
+  const resolvedStarBalances =
+    (rescueSecondaryStar ? secondary.starBalances : primary.starBalances) || {
+      ...DEFAULT_STAR_BALANCES,
+    };
+
   const combined: EntertainmentState = {
     ...secondary,
     ...primary,
@@ -743,11 +1008,24 @@ export function mergeOwnerEntertainment(
       new Set([...(localEnt.favoriteTrackIds || []), ...(remoteNormalized.favoriteTrackIds || [])])
     ),
 
-    // Balances & customization: take primary (latest timestamped state) so spending works cleanly,
-    // while keeping zeroed defaults intact
-    dreamBalances: primary.dreamBalances || { ...DEFAULT_DREAM_BALANCES },
-    candyBalances: primary.candyBalances || { ...DEFAULT_CANDY_BALANCES },
-    starBalances: primary.starBalances || { ...DEFAULT_STAR_BALANCES },
+    // Balances & customization: take primary (latest real owner state) so spending works cleanly,
+    // while guarding multi-million/billion owner vaults from stale small snapshots regardless of timestamp skew
+    coins: rescueSecondaryDream
+      ? (resolvedDreamBalances.A ?? secondary.coins)
+      : (resolvedDreamBalances.A ?? primary.coins),
+    konpeitoS: rescueSecondaryDream
+      ? (resolvedDreamBalances.S ?? secondary.konpeitoS)
+      : (resolvedDreamBalances.S ?? primary.konpeitoS),
+    konpeitoSPlus: rescueSecondaryDream
+      ? (resolvedDreamBalances['S+'] ?? secondary.konpeitoSPlus)
+      : (resolvedDreamBalances['S+'] ?? primary.konpeitoSPlus),
+    dreamBalances: resolvedDreamBalances,
+    secondaryHeartCoins: rescueSecondaryCandy
+      ? (resolvedCandyBalances.F ?? secondary.secondaryHeartCoins)
+      : (resolvedCandyBalances.F ?? primary.secondaryHeartCoins),
+    candyBalances: resolvedCandyBalances,
+    starBalances: resolvedStarBalances,
+    guestCurrenciesZeroedV2: false,
     exp,
     level,
     claimedLevelRewards: Array.from(
@@ -928,7 +1206,13 @@ export function mergeProfileSettings(
   const rAvatar = typeof remoteProfile.avatar === 'string' ? remoteProfile.avatar : '';
   const rBio = typeof remoteProfile.bio === 'string' ? remoteProfile.bio : undefined;
 
-  if (!preferRemote) {
+  const localName = (localSettings.profile.displayName || '').trim();
+  const localLooksDefault =
+    !localName || localName === 'Chủ Tiệm Bánh' || localName === 'Khách Mơ Mộng';
+  const remoteIsCustomized =
+    Boolean(rName) && rName !== 'Chủ Tiệm Bánh' && rName !== 'Khách Mơ Mộng';
+
+  if (!preferRemote && !(localLooksDefault && remoteIsCustomized)) {
     // Still backfill missing custom avatar if local still has default emoji
     const localHasEmojiOnly = !localSettings.profile.avatar || localSettings.profile.avatar.length <= 4;
     const remoteHasImage = rAvatar.startsWith('data:image/') || rAvatar.startsWith('/');

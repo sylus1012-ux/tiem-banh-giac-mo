@@ -25,6 +25,7 @@ import {
   getDaysInMonth,
   getLocalDateKey,
   getMidnightCountdownLabel,
+  GGAI_SWEET_WORLD_DISTRICT,
   HAUNTED_STREET_DISTRICT,
   isSpecialEventQuest,
   LOVE_DREAM_SYSTEM_DISTRICT,
@@ -123,6 +124,9 @@ const RainbowCandyEmpireView = lazy(() =>
 );
 const AikatsuWorldView = lazy(() =>
   import('./AikatsuWorldView').then((m) => ({ default: m.AikatsuWorldView }))
+);
+const GgaiSweetWorldView = lazy(() =>
+  import('./GgaiSweetWorldView').then((m) => ({ default: m.GgaiSweetWorldView }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -388,6 +392,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
         const isRainbowMushroomFolder = district === RAINBOW_MUSHROOM_DISTRICT;
         const isRainbowCandyEmpireFolder = district === RAINBOW_CANDY_EMPIRE_DISTRICT;
         const isLoveDreamFolder = district === LOVE_DREAM_SYSTEM_DISTRICT;
+        const isGgaiSweetWorldFolder = district === GGAI_SWEET_WORLD_DISTRICT;
         return (
           <section
             key={district}
@@ -397,6 +402,8 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
               <h2 className="font-display font-bold text-xl flex items-center gap-2">
                 {isHauntedStreet ? (
                   <span>🕯️</span>
+                ) : isGgaiSweetWorldFolder ? (
+                  <span>🌸</span>
                 ) : isRainbowCandyEmpireFolder ? (
                   <span>🌈</span>
                 ) : isLoveDreamFolder ? (
@@ -432,7 +439,8 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                 isSweetDiaryFolder ||
                 isRainbowMushroomFolder ||
                 isRainbowCandyEmpireFolder ||
-                isLoveDreamFolder
+                isLoveDreamFolder ||
+                isGgaiSweetWorldFolder
                   ? 'grid grid-cols-1 gap-4'
                   : isHauntedStreet
                     ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
@@ -446,6 +454,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                 const isRainbowMushroomCard = isRainbowMushroomFolder;
                 const isRainbowCandyEmpireCard = isRainbowCandyEmpireFolder;
                 const isLoveDreamCard = isLoveDreamFolder;
+                const isGgaiSweetWorldCard = isGgaiSweetWorldFolder;
                 const isDarkGothicCard = isHorrorCard || isCircusCard;
                 const isWhiteTextDarkCard = isDarkGothicCard || isRainbowMushroomCard;
                 const isCandyLand =
@@ -453,6 +462,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                   !isWhiteTextDarkCard &&
                   !isRainbowCandyEmpireCard &&
                   !isLoveDreamCard &&
+                  !isGgaiSweetWorldCard &&
                   (district === SWEET_CORNER_DISTRICT ||
                     district === SWEET_DIARY_DISTRICT ||
                     district === FESTIVAL_CORNER_DISTRICT);
@@ -541,7 +551,12 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
-                        : undefined
+                        : isGgaiSweetWorldCard
+                          ? {
+                              background:
+                                'linear-gradient(135deg, #FFE6F2 0%, #FFF7EC 38%, #E6F4FE 72%, #F3E8FF 100%)',
+                            }
+                          : undefined
                     }
                     className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
                       isHalloweenCard
@@ -550,13 +565,15 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                           ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
                           : isCircusCard
                             ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
-                            : isRainbowCandyEmpireCard
-                              ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
-                              : isLoveDreamCard
-                                ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
-                                : isRainbowMushroomCard
-                                  ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
-                                  : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                            : isGgaiSweetWorldCard
+                              ? 'border-2 border-pink-300/90 tbgm-permanent-black text-black shadow-md'
+                              : isRainbowCandyEmpireCard
+                                ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
+                                : isLoveDreamCard
+                                  ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
+                                  : isRainbowMushroomCard
+                                    ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
+                                    : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                     }`}
                   >
                     {isCandyLand && <SweetFairyDust compact />}
@@ -566,14 +583,17 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                           className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${
                             isRainbowMushroomCard
                               ? 'bg-red-950/75 border border-red-400/55 shadow-sm'
-                              : isRainbowCandyEmpireCard
+                              : isRainbowCandyEmpireCard || isGgaiSweetWorldCard
                                 ? 'bg-white/75 border border-pink-300/75 shadow-xs'
                                 : isLoveDreamCard
                                   ? 'bg-white/55 border border-purple-300/75 shadow-xs'
                                   : ''
                           }`}
                           style={
-                            isRainbowMushroomCard || isRainbowCandyEmpireCard || isLoveDreamCard
+                            isRainbowMushroomCard ||
+                            isRainbowCandyEmpireCard ||
+                            isLoveDreamCard ||
+                            isGgaiSweetWorldCard
                               ? undefined
                               : { backgroundColor: loc.accentColor }
                           }
@@ -969,8 +989,8 @@ export const EntertainmentHubPage: React.FC = () => {
 
   const groupedByDistrict = useMemo(() => {
     const DISTRICT_ORDER = [
-      SWEET_DIARY_DISTRICT,
       SWEET_CORNER_DISTRICT,
+      GGAI_SWEET_WORLD_DISTRICT,
       FESTIVAL_CORNER_DISTRICT,
       'Pokemon World',
       'Khu Rừng Kỳ Ảo',
@@ -984,6 +1004,7 @@ export const EntertainmentHubPage: React.FC = () => {
       LOVE_DREAM_SYSTEM_DISTRICT,
       HAUNTED_STREET_DISTRICT,
       RAINBOW_MUSHROOM_DISTRICT,
+      SWEET_DIARY_DISTRICT,
     ];
     const groups = new Map<string, typeof ENTERTAINMENT_LOCATIONS>();
     DISTRICT_ORDER.forEach((d) => groups.set(d, []));
@@ -1066,6 +1087,12 @@ export const EntertainmentHubPage: React.FC = () => {
         content = (
           <MagicItemShopView
             location={loc}
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'ggai-sweet-world' || loc.id === 'ggai-sweet-world') {
+        content = (
+          <GgaiSweetWorldView
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );

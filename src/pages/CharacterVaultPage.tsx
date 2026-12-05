@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Download,
   Filter,
   Grid2x2,
   Grid3x3,
@@ -8,6 +9,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
@@ -36,6 +38,9 @@ export const CharacterVaultPage: React.FC = () => {
     setVaultGenreFilter,
     deleteCharacter,
     clearDemoData,
+    exportBackupJson,
+    importBackupJson,
+    pushToast,
   } = useBakery();
 
   const [rawSearch, setRawSearch] = useState('');
@@ -201,28 +206,62 @@ export const CharacterVaultPage: React.FC = () => {
           </p>
         </div>
 
-        {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2">
-            {hasDemoChars && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => exportBackupJson('chars-music')}
+            className="h-10 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
+            title="Xuất danh sách nhân vật và nhạc nền ra file .json"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Xuất file JSON</span>
+          </button>
+          <label
+            className="h-10 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
+            title="Chọn file .json để khôi phục danh sách nhân vật và nhạc nền"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Nhập file JSON</span>
+            <input
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  const parsed = JSON.parse(await file.text());
+                  importBackupJson(parsed, { conflictMode: 'overwrite' });
+                } catch {
+                  pushToast('Không thể đọc tệp JSON. Vui lòng kiểm tra lại nhé!', 'error');
+                }
+              }}
+            />
+          </label>
+          {isAdmin && (
+            <>
+              {hasDemoChars && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearDemo(true)}
+                  className="h-10 px-4 rounded-full text-xs font-bold border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/30 tbgm-permanent-black inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Xóa dữ liệu Demo</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setConfirmClearDemo(true)}
-                className="h-10 px-4 rounded-full text-xs font-bold border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/30 tbgm-permanent-black inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={() => openCharacterEditor(null)}
+                className="h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Xóa dữ liệu Demo</span>
+                <PlusCircle className="w-4 h-4" />
+                <span>Nướng nhân vật mới</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => openCharacterEditor(null)}
-              className="h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>Nướng nhân vật mới</span>
-            </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Search, Sort & Layout Toolbar */}

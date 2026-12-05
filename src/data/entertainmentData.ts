@@ -32,6 +32,7 @@ export const HAUNTED_STREET_DISTRICT = 'Khu Phố Ma Ám' as const;
 export const RAINBOW_MUSHROOM_DISTRICT = 'Rừng Nấm Pha Lê Cầu Vồng' as const;
 export const RAINBOW_CANDY_EMPIRE_DISTRICT = 'Đế Quốc Kẹo Cầu Vồng' as const;
 export const LOVE_DREAM_SYSTEM_DISTRICT = 'Love Dream Outfit Card System' as const;
+export const GGAI_SWEET_WORLD_DISTRICT = 'Candy Wonderland' as const;
 
 export interface EntertainmentLocation {
   id: string;
@@ -40,6 +41,7 @@ export interface EntertainmentLocation {
     | typeof SWEET_DIARY_DISTRICT
     | typeof SWEET_CORNER_DISTRICT
     | typeof FESTIVAL_CORNER_DISTRICT
+    | typeof GGAI_SWEET_WORLD_DISTRICT
     | typeof HAUNTED_STREET_DISTRICT
     | typeof RAINBOW_MUSHROOM_DISTRICT
     | typeof RAINBOW_CANDY_EMPIRE_DISTRICT
@@ -82,6 +84,7 @@ export interface EntertainmentLocation {
     | 'rainbow-mushroom-forest'
     | 'rainbow-candy-empire'
     | 'aikatsu-world'
+    | 'ggai-sweet-world'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -96,6 +99,21 @@ export interface EntertainmentLocation {
 }
 
 const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
+  {
+    id: 'ggai-sweet-world',
+    name: 'Candy Wonderland',
+    district: GGAI_SWEET_WORLD_DISTRICT,
+    emoji: '🌸',
+    tagline: 'Candy Wonderland – A Little World of Happiness: 9 khu công viên, trọn vẹn 45 minigame, 5 loại tiền thưởng & Sweet Shop 9 gian hàng',
+    description: 'Khám phá Candy Wonderland — công viên giải trí kỹ thuật số chuẩn phong cách Cute · Sweet · Pastel · Dreamy · Cozy với 45 minigame tương tác từ Daily Gift, Lucky Wheel, Creative Studio, Pet World, Puzzle, Community, Chatbot World, Seasonal Events đến Sweet Shop.',
+    activities: ['Công Viên 45 Minigame (9 Khu)', 'Hệ thống 5 Tiền Thưởng', 'Sweet Shop 9 Gian Hàng'],
+    rewards: ['Sweet Coins', 'Love Hearts', 'Lucky Tickets', 'Star Points', 'Event Points'],
+    accentColor: '#ffe4f2',
+    mode: 'ggai-sweet-world',
+    baseCoins: 500,
+    baseExp: 400,
+    dropPool: [],
+  },
   {
     id: 'de-quoc-keo-cau-vong',
     name: 'Đế Quốc Kẹo Cầu Vồng',

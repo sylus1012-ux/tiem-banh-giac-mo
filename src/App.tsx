@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { BakeryProvider, useBakery } from './context/BakeryContext';
 import { ToastProvider } from './context/ToastContext';
 import { SparkleBackground } from './components/SparkleBackground';
@@ -160,6 +160,18 @@ const AppShell: React.FC = () => {
     isAdmin,
   } = useBakery();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.classList.toggle('tbgm-tab-hidden', document.hidden);
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      document.documentElement.classList.remove('tbgm-tab-hidden');
+    };
+  }, []);
 
   const ovenMessage = getRouteOvenMessage(route);
 

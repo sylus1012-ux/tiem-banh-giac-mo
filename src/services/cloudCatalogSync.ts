@@ -36,6 +36,7 @@ import {
   registerActiveFirestoreUnsubscribe,
   waitForInitialConnectionCheck,
 } from './firebase';
+import { isWipedOrFreshGuestEntertainment } from '../utils/appSync';
 
 const SHARED_CHARACTERS_COLLECTION = 'shared_characters';
 const SHARED_MOVIES_COLLECTION = 'shared_movies';
@@ -65,7 +66,7 @@ function markQuotaExceededIfNeeded(raw: unknown): boolean {
 
 async function checkQuotaBlocked(force?: boolean): Promise<string | null> {
   const quotaMsg =
-    'Cloud Firestore đã chạm hạn mức đọc miễn phí hôm nay (sẽ tự mở lại vào ngày mai). Dữ liệu vẫn đang lưu & đồng bộ qua máy chủ Tiệm Bánh anh nhé!';
+    'Cloud Firestore đã chạm hạn mức đọc miễn phí hôm nay (tự mở lại lúc 15:00 chiều theo giờ VN / 00:00 PST). Dữ liệu vẫn đang lưu & đồng bộ an toàn qua máy chủ Tiệm Bánh anh nhé!';
   if (force) {
     const now = Date.now();
     if (now - lastForceProbeTs < 10_000) {
@@ -129,9 +130,25 @@ type CachedMusicMeta = { clientUpdatedAt: number; deleted: boolean; title: strin
 type CachedOwnerMeta = { clientUpdatedAt: number };
 
 let cachedCharactersMeta: Map<string, CachedCharMeta> | null = null;
+let cachedCharactersMetaFetchedAt = 0;
 let cachedMoviesMeta: Map<string, CachedMovieMeta> | null = null;
+let cachedMoviesMetaFetchedAt = 0;
 let cachedMusicMeta: Map<string, CachedMusicMeta> | null = null;
+let cachedMusicMetaFetchedAt = 0;
 let cachedOwnerSyncMeta: Map<string, CachedOwnerMeta> | null = null;
+let cachedOwnerSyncMetaFetchedAt = 0;
+
+export function hasCachedCloudCatalogMeta(): {
+  characters: boolean;
+  movies: boolean;
+  music: boolean;
+} {
+  return {
+    characters: Boolean(cachedCharactersMeta),
+    movies: Boolean(cachedMoviesMeta),
+    music: Boolean(cachedMusicMeta),
+  };
+}
 
 let lastPushedCharactersSig = '';
 let lastPushedMoviesSig = '';
@@ -183,7 +200,7 @@ export function formatCloudSyncError(raw: unknown): string {
         return `Thiếu quyền ghi Cloud${pathLabel}. Anh kiểm tra đăng nhập đúng Gmail Chủ Tiệm (sylus1012@gmail.com) nhé!`;
       }
       if (msg.includes('Quota exceeded')) {
-        return 'Cloud Firestore đã chạm hạn mức miễn phí hôm nay, mai sẽ tự mở lại anh nhé!';
+        return 'Cloud Firestore đã chạm hạn mức đọc miễn phí hôm nay (tự mở lại sau 15:00 chiều VN / 00:00 PST).';
       }
       if (msg.includes('exceeds the maximum allowed size') || msg.includes('longer than')) {
         return `Dữ liệu${pathLabel} vượt giới hạn dung lượng 1MB của Cloud.`;
@@ -610,6 +627,7 @@ export function subscribeCloudCharacters(
         });
         if (nextMeta) {
           cachedCharactersMeta = nextMeta;
+          cachedCharactersMetaFetchedAt = Date.now();
         }
         onUpdate({ characters, deletedIds });
       },
@@ -676,6 +694,7 @@ export async function pullCloudCharactersOnce(
     });
     if (nextMeta) {
       cachedCharactersMeta = nextMeta;
+      cachedCharactersMetaFetchedAt = Date.now();
     }
     return { ok: true, characters, deletedIds };
   } catch (error) {
@@ -728,7 +747,8 @@ export function pushCharactersToCloud(
     const colRef = collection(db, SHARED_CHARACTERS_COLLECTION);
     let existingMap = cachedCharactersMeta;
 
-    if (!existingMap || options?.force) {
+    const metaFresh = Boolean(existingMap) && Date.now() - cachedCharactersMetaFetchedAt < 15_000;
+    if (!existingMap || (options?.force && !metaFresh)) {
       const freshMap = new Map<string, CachedCharMeta>();
       try {
         const snap = await getDocs(colRef);
@@ -747,6 +767,7 @@ export function pushCharactersToCloud(
           });
         });
         cachedCharactersMeta = freshMap;
+        cachedCharactersMetaFetchedAt = Date.now();
         existingMap = freshMap;
       } catch (error) {
         markQuotaExceededIfNeeded(error);
@@ -784,6 +805,12 @@ export function pushCharactersToCloud(
       const name = truncateCodePoints(char.name || '', 280);
       const tagsSig = buildCharacterTagsSig(char);
       const prev = existingMap.get(id);
+
+      // Never allow an older or freshly reinstalled device to resurrect a newer Cloud deletion tombstone
+      if (!options?.force && prev?.deleted && prev.clientUpdatedAt >= clientUpdatedAt) {
+        skippedCount += 1;
+        continue;
+      }
 
       if (
         !options?.force &&
@@ -981,6 +1008,7 @@ export function subscribeCloudMovies(
         });
         if (nextMeta) {
           cachedMoviesMeta = nextMeta;
+          cachedMoviesMetaFetchedAt = Date.now();
         }
         onUpdate({ movies, deletedIds, explicitDeletedIds, deletedAtById });
       },
@@ -994,6 +1022,102 @@ export function subscribeCloudMovies(
       }
     );
   });
+}
+
+export async function pullCloudMoviesOnce(
+  isCloudOwner: boolean,
+  options?: { force?: boolean }
+): Promise<{
+  ok: boolean;
+  movies: CinemaMovie[];
+  deletedIds: string[];
+  explicitDeletedIds: string[];
+  deletedAtById: Record<string, number>;
+  error?: string;
+}> {
+  const quotaErr = await checkQuotaBlocked(options?.force);
+  if (quotaErr) {
+    return {
+      ok: false,
+      movies: [],
+      deletedIds: [],
+      explicitDeletedIds: [],
+      deletedAtById: {},
+      error: quotaErr,
+    };
+  }
+  try {
+    const colRef = collection(db, SHARED_MOVIES_COLLECTION);
+    const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
+    const snapshot = await getDocs(q);
+    const movies: CinemaMovie[] = [];
+    const deletedIds: string[] = [];
+    const explicitDeletedIds: string[] = [];
+    const deletedAtById: Record<string, number> = {};
+    const nextMeta = isCloudOwner ? new Map<string, CachedMovieMeta>() : null;
+
+    snapshot.forEach((docSnap) => {
+      const raw = docSnap.data() as Partial<CloudMovieDoc>;
+      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+      const mData =
+        raw.movieData && typeof raw.movieData === 'object'
+          ? (raw.movieData as Record<string, unknown>)
+          : null;
+      if (nextMeta) {
+        nextMeta.set(docSnap.id, {
+          clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+          deleted: Boolean(raw.deleted),
+          deletedExplicitly: Boolean(mData && mData.deletedExplicitly === true),
+          title: typeof raw.title === 'string' ? raw.title : '',
+          sig: mData ? buildMovieSignature(mData as Partial<CinemaMovie>) : '',
+        });
+      }
+      if (raw.deleted) {
+        deletedIds.push(id);
+        const delAtRaw = Number((mData && mData.deletedAt) || raw.clientUpdatedAt || 0);
+        if (Number.isFinite(delAtRaw) && delAtRaw > 0) {
+          deletedAtById[id] = Math.floor(delAtRaw);
+        }
+        if (mData && mData.deletedExplicitly === true) {
+          explicitDeletedIds.push(id);
+        }
+        return;
+      }
+      if (mData) {
+        const dataObj = mData as unknown as CinemaMovie;
+        if (typeof dataObj.title === 'string' && dataObj.title.trim()) {
+          movies.push({
+            ...dataObj,
+            id,
+            updatedAt:
+              typeof raw.clientUpdatedAt === 'number' && raw.clientUpdatedAt > 0
+                ? raw.clientUpdatedAt
+                : dataObj.updatedAt,
+          });
+        }
+      }
+    });
+
+    if (nextMeta) {
+      cachedMoviesMeta = nextMeta;
+      cachedMoviesMetaFetchedAt = Date.now();
+    }
+    return { ok: true, movies, deletedIds, explicitDeletedIds, deletedAtById };
+  } catch (error) {
+    markQuotaExceededIfNeeded(error);
+    try {
+      handleFirestoreError(error, OperationType.LIST, SHARED_MOVIES_COLLECTION);
+    } catch (wrapped) {
+      return {
+        ok: false,
+        movies: [],
+        deletedIds: [],
+        explicitDeletedIds: [],
+        deletedAtById: {},
+        error: wrapped instanceof Error ? wrapped.message : String(error),
+      };
+    }
+  }
 }
 
 export function pushMoviesToCloud(
@@ -1032,7 +1156,8 @@ export function pushMoviesToCloud(
     const colRef = collection(db, SHARED_MOVIES_COLLECTION);
     let existingMap = cachedMoviesMeta;
 
-    if (!existingMap || options?.force) {
+    const moviesMetaFresh = Boolean(existingMap) && Date.now() - cachedMoviesMetaFetchedAt < 15_000;
+    if (!existingMap || (options?.force && !moviesMetaFresh)) {
       const freshMap = new Map<string, CachedMovieMeta>();
       try {
         const snap = await getDocs(colRef);
@@ -1051,6 +1176,7 @@ export function pushMoviesToCloud(
           });
         });
         cachedMoviesMeta = freshMap;
+        cachedMoviesMetaFetchedAt = Date.now();
         existingMap = freshMap;
       } catch (error) {
         markQuotaExceededIfNeeded(error);
@@ -1093,6 +1219,13 @@ export function pushMoviesToCloud(
       activeIdSet.add(id);
 
       const prev = existingMap.get(id);
+
+      // Protect Cloud deletion tombstones from being resurrected by stale/fresh-install presets (e.g. mov-1, mov-2)
+      if (prev?.deleted && (prev.deletedExplicitly || prev.clientUpdatedAt >= clientUpdatedAt)) {
+        skippedCount += 1;
+        continue;
+      }
+
       const writeTs = prev?.deleted
         ? clampClientTimestamp(Math.max(clientUpdatedAt, prev.clientUpdatedAt + 1, Date.now()))
         : clientUpdatedAt;
@@ -1302,6 +1435,7 @@ export function subscribeCloudMusic(
         });
         if (nextMeta) {
           cachedMusicMeta = nextMeta;
+          cachedMusicMetaFetchedAt = Date.now();
         }
         onUpdate({ tracks, deletedPresetIds, deletedTrackIds });
       },
@@ -1315,6 +1449,86 @@ export function subscribeCloudMusic(
       }
     );
   });
+}
+
+export async function pullCloudMusicOnce(
+  isCloudOwner: boolean,
+  options?: { force?: boolean }
+): Promise<{
+  ok: boolean;
+  tracks: MusicTrack[];
+  deletedPresetIds: string[];
+  deletedTrackIds: string[];
+  error?: string;
+}> {
+  const quotaErr = await checkQuotaBlocked(options?.force);
+  if (quotaErr) {
+    return {
+      ok: false,
+      tracks: [],
+      deletedPresetIds: [],
+      deletedTrackIds: [],
+      error: quotaErr,
+    };
+  }
+  try {
+    const colRef = collection(db, SHARED_MUSIC_COLLECTION);
+    const q = isCloudOwner ? colRef : query(colRef, where('isPublic', '==', true));
+    const snapshot = await getDocs(q);
+    const tracks: MusicTrack[] = [];
+    const deletedPresetIds: string[] = [];
+    const deletedTrackIds: string[] = [];
+    const nextMeta = isCloudOwner ? new Map<string, CachedMusicMeta>() : null;
+
+    snapshot.forEach((docSnap) => {
+      const raw = docSnap.data() as Partial<CloudMusicDoc>;
+      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docSnap.id;
+      if (nextMeta) {
+        nextMeta.set(docSnap.id, {
+          clientUpdatedAt: typeof raw.clientUpdatedAt === 'number' ? raw.clientUpdatedAt : 0,
+          deleted: Boolean(raw.deleted),
+          title: typeof raw.title === 'string' ? raw.title : '',
+          sig:
+            raw.trackData && typeof raw.trackData === 'object'
+              ? buildTrackSignature(raw.trackData as Partial<MusicTrack>)
+              : '',
+        });
+      }
+      if (raw.deleted) {
+        if (PRESET_MUSIC_TRACK_ID_SET.has(id)) {
+          deletedPresetIds.push(id);
+        } else {
+          deletedTrackIds.push(id);
+        }
+        return;
+      }
+      if (raw.trackData && typeof raw.trackData === 'object') {
+        const tData = raw.trackData as unknown as MusicTrack;
+        if (typeof tData.title === 'string' && tData.title.trim()) {
+          tracks.push({ ...tData, id });
+        }
+      }
+    });
+
+    if (nextMeta) {
+      cachedMusicMeta = nextMeta;
+      cachedMusicMetaFetchedAt = Date.now();
+    }
+    return { ok: true, tracks, deletedPresetIds, deletedTrackIds };
+  } catch (error) {
+    markQuotaExceededIfNeeded(error);
+    try {
+      handleFirestoreError(error, OperationType.LIST, SHARED_MUSIC_COLLECTION);
+    } catch (wrapped) {
+      return {
+        ok: false,
+        tracks: [],
+        deletedPresetIds: [],
+        deletedTrackIds: [],
+        error: wrapped instanceof Error ? wrapped.message : String(error),
+      };
+    }
+  }
 }
 
 export function pushMusicToCloud(
@@ -1350,7 +1564,8 @@ export function pushMusicToCloud(
     const colRef = collection(db, SHARED_MUSIC_COLLECTION);
     let existingMap = cachedMusicMeta;
 
-    if (!existingMap || options?.force) {
+    const musicMetaFresh = Boolean(existingMap) && Date.now() - cachedMusicMetaFetchedAt < 15_000;
+    if (!existingMap || (options?.force && !musicMetaFresh)) {
       const freshMap = new Map<string, CachedMusicMeta>();
       try {
         const snap = await getDocs(colRef);
@@ -1367,6 +1582,7 @@ export function pushMusicToCloud(
           });
         });
         cachedMusicMeta = freshMap;
+        cachedMusicMetaFetchedAt = Date.now();
         existingMap = freshMap;
       } catch (error) {
         markQuotaExceededIfNeeded(error);
@@ -1410,6 +1626,12 @@ export function pushMusicToCloud(
       }) as Record<string, unknown>;
       const sig = buildTrackSignature(track);
       const prev = existingMap.get(id);
+
+      // Protect Cloud deletion tombstones from being resurrected by fresh-install presets (track-1..track-4)
+      if (prev?.deleted && prev.clientUpdatedAt >= clientUpdatedAt) {
+        skippedCount += 1;
+        continue;
+      }
 
       if (
         prev &&
@@ -1522,6 +1744,7 @@ function stripEntertainmentFieldsForCloudDoc(ent: EntertainmentState): Record<st
     movies: _movies,
     deletedMovieIds: _deletedMovies,
     deletedMovieTimestamps: _deletedMovieTimestamps,
+    guestCurrenciesZeroedV2: _guestZeroed,
     ...rest
   } = ent;
   return sanitizeFirestoreValue(rest) as Record<string, unknown>;
@@ -1677,6 +1900,7 @@ export function subscribeOwnerCloudSync(
         });
         const { update, hasAnyDoc, meta } = parseOwnerCloudSyncSnapshot(docs);
         cachedOwnerSyncMeta = meta;
+        cachedOwnerSyncMetaFetchedAt = Date.now();
         if (hasAnyDoc) {
           onUpdate(update);
         }
@@ -1716,6 +1940,7 @@ export async function pullOwnerCloudSyncOnce(
     });
     const { update, hasAnyDoc, meta } = parseOwnerCloudSyncSnapshot(docs);
     cachedOwnerSyncMeta = meta;
+    cachedOwnerSyncMetaFetchedAt = Date.now();
     return { ok: true, update: hasAnyDoc ? update : null };
   } catch (error) {
     markQuotaExceededIfNeeded(error);
@@ -1763,7 +1988,17 @@ export function pushOwnerCloudSync(params: {
       ? `${params.deletedTagNames.length}:${[...params.deletedTagNames].sort().join(',')}`
       : '';
     const tagsVaultLen = params.localModules?.tbgm_permanent_tags_vault_v1?.length || 0;
-    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${ent.exp}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}:${tagsVaultLen}|${tagsSig}|${delTagsSig}|${params.tagsUpdatedAt || 0}|${params.collections?.length || 0}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
+    const sumMap = (m: unknown) =>
+      m && typeof m === 'object'
+        ? Object.values(m as Record<string, unknown>).reduce<number>(
+            (acc, v) => acc + (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0),
+            0
+          )
+        : 0;
+    const dreamTotal = sumMap(ent.dreamBalances);
+    const candyTotal = sumMap(ent.candyBalances);
+    const starTotal = sumMap(ent.starBalances);
+    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${dreamTotal}:${candyTotal}:${starTotal}|${ent.exp}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}:${tagsVaultLen}|${tagsSig}|${delTagsSig}|${params.tagsUpdatedAt || 0}|${params.collections?.length || 0}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
     if (!params.force && ownerSig === lastPushedOwnerSyncSig) {
       return { ok: true };
     }
@@ -1773,7 +2008,8 @@ export function pushOwnerCloudSync(params: {
     const colRef = collection(db, OWNER_CLOUD_SYNC_COLLECTION);
     let existingMap = cachedOwnerSyncMeta;
 
-    if (!existingMap || params.force) {
+    const ownerMetaFresh = Boolean(existingMap) && Date.now() - cachedOwnerSyncMetaFetchedAt < 15_000;
+    if (!existingMap || (params.force && !ownerMetaFresh)) {
       const freshMap = new Map<string, CachedOwnerMeta>();
       try {
         const snap = await getDocs(query(colRef, where('ownerOnly', '==', true)));
@@ -1784,6 +2020,7 @@ export function pushOwnerCloudSync(params: {
           });
         });
         cachedOwnerSyncMeta = freshMap;
+        cachedOwnerSyncMetaFetchedAt = Date.now();
         existingMap = freshMap;
       } catch (error) {
         markQuotaExceededIfNeeded(error);
@@ -1892,9 +2129,17 @@ export function pushOwnerCloudSync(params: {
       { docId: OWNER_DOC_PROMPTS, payloadData: promptsPayloadRaw },
     ];
 
+    const incomingIsWipedGuest = isWipedOrFreshGuestEntertainment(params.entertainment);
     let firstError: string | undefined;
 
     for (const entry of docsToWrite) {
+      if (
+        entry.docId === OWNER_DOC_ENTERTAINMENT &&
+        incomingIsWipedGuest &&
+        existingMap.has(OWNER_DOC_ENTERTAINMENT)
+      ) {
+        continue;
+      }
       if (Object.keys(entry.payloadData).length > 150) {
         if (!firstError) {
           firstError = `Dữ liệu ${entry.docId} vượt quá 150 trường hợp lệ.`;

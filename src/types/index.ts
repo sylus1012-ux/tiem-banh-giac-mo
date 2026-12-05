@@ -495,6 +495,10 @@ export interface ExportPayload {
   exportVersion: string;
   createdAt: number;
   characters: Character[];
+  musicTracks?: MusicTrack[];
+  deletedPresetTrackIds?: string[];
+  deletedTrackIds?: string[];
+  favoriteTrackIds?: string[];
   collections: CollectionItem[];
   tags: TagItem[];
   worlds: WorldItem[];

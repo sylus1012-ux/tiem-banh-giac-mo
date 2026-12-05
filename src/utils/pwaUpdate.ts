@@ -157,19 +157,21 @@ async function clearStalePwaCachesAndSw(forceUnregisterSw = false): Promise<bool
 
 async function purgeRootHtmlHttpCache(): Promise<void> {
   if (typeof window === 'undefined') return;
-  try {
-    const pathTarget = window.location.pathname || '/';
-    await fetch(pathTarget, {
-      cache: 'reload',
-      credentials: 'same-origin',
-      headers: {
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        Pragma: 'no-cache',
-      },
-    });
-  } catch {
-    // Best-effort HTTP disk cache purge
-  }
+  const targets = Array.from(
+    new Set([window.location.pathname || '/', '/', '/index.html'])
+  );
+  await Promise.allSettled(
+    targets.map((target) =>
+      fetch(target, {
+        cache: 'reload',
+        credentials: 'same-origin',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
+      })
+    )
+  );
 }
 
 const AUTO_RELOAD_ATTEMPTS_KEY = 'tbgm_auto_reload_attempts';
@@ -218,9 +220,10 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
   }, 4_000);
 
   const shouldUnregisterSw = bypassThrottle || stillOnOlderRelease;
+  const cleanupTimeoutMs = shouldUnregisterSw ? 3_200 : 1_500;
   const cacheCleanupWithTimeout = Promise.race([
     Promise.all([clearStalePwaCachesAndSw(shouldUnregisterSw), purgeRootHtmlHttpCache()]),
-    new Promise<unknown>((resolve) => window.setTimeout(() => resolve(false), 1_300)),
+    new Promise<unknown>((resolve) => window.setTimeout(() => resolve(false), cleanupTimeoutMs)),
   ]);
 
   void cacheCleanupWithTimeout.finally(() => {
@@ -491,6 +494,13 @@ export async function checkForAppUpdateNow(): Promise<{
   }
   setStatus({ checking: true });
   try {
+    try {
+      window.sessionStorage.removeItem(SW_RELOAD_THROTTLE_KEY);
+      window.sessionStorage.removeItem(RELOADED_FOR_VERSION_KEY);
+      window.sessionStorage.removeItem(AUTO_RELOAD_ATTEMPTS_KEY);
+    } catch {
+      // Ignore
+    }
     await clearStalePwaCachesAndSw(true);
     const { changed: versionChanged, targetVersion } = await checkServerVersionChange(true);
 

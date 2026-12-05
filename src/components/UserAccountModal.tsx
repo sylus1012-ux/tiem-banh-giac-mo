@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Crown,
   Dices,
   Frame,
   Image as ImageIcon,
@@ -229,6 +230,7 @@ export const UserAccountModal: React.FC = () => {
     settings,
     updateSettings,
     isAdmin,
+    setAdminModalOpen,
   } = useBakery();
 
   const [stage, setStage] = useState<'gate' | 'account'>('gate');
@@ -2409,6 +2411,22 @@ export const UserAccountModal: React.FC = () => {
                         );
                       })}
                     </div>
+                  </div>
+                )}
+
+                {!isAdmin && userAccountStore.accounts.length === 0 && (
+                  <div className="pt-3 border-t border-purple-200/75 text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserAccountModalOpen(false);
+                        setAdminModalOpen(true);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200/90 bg-rose-50/85 hover:bg-rose-100 text-xs font-bold text-rose-700 cursor-pointer transition-colors"
+                    >
+                      <Crown className="w-3.5 h-3.5 shrink-0" />
+                      <span>Bạn là Chủ Tiệm mới cài lại app? Mở cổng khôi phục dữ liệu</span>
+                    </button>
                   </div>
                 )}
               </>

@@ -45,6 +45,10 @@ import {
   type HorrorWallpaperItem,
   type HorrorWallpaperState,
 } from '../../utils/horrorWallpaper';
+import {
+  recordHorrorBadgeProgress,
+  type HorrorBadgeStats,
+} from '../../utils/horrorBadgesVault';
 import { HauntedMusicArchiveBar } from '../../components/HauntedMusicArchiveBar';
 const HauntedCircusPanel = React.lazy(() =>
   import('../../components/HauntedCircusPanel').then((m) => ({ default: m.HauntedCircusPanel }))
@@ -61,6 +65,16 @@ const HorrorMinigamesPanel = React.lazy(() =>
 const HauntedStreetVaultBar = React.lazy(() =>
   import('../../components/HauntedStreetVaultBar').then((m) => ({
     default: m.HauntedStreetVaultBar,
+  }))
+);
+const HorrorEffectsStudioPanel = React.lazy(() =>
+  import('../../components/HorrorEffectsStudioPanel').then((m) => ({
+    default: m.HorrorEffectsStudioPanel,
+  }))
+);
+const HorrorBadgeCabinetPanel = React.lazy(() =>
+  import('../../components/HorrorBadgeCabinetPanel').then((m) => ({
+    default: m.HorrorBadgeCabinetPanel,
   }))
 );
 
@@ -123,6 +137,7 @@ const HorrorMidnightCountdown = React.memo(function HorrorMidnightCountdown() {
 
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setText(getTimeUntilMidnightText(Date.now()));
     }, 1000);
     return () => window.clearInterval(id);
@@ -153,6 +168,7 @@ const AutoRandomRiddleCountdown = React.memo(function AutoRandomRiddleCountdown(
   useEffect(() => {
     if (!enabled || !isChaptersMode) return;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setSeconds((prev) => {
         if (prev <= 1) {
           window.setTimeout(() => triggerRef.current(), 0);
@@ -291,6 +307,8 @@ type StandaloneFeatureId =
   | 'cursed-vault'
   | 'haunted-circus'
   | 'dual-ending'
+  | 'horror-effects'
+  | 'horror-badges'
   | 'horror-minigames'
   | 'midnight-mode'
   | 'cursed-mirror'
@@ -306,6 +324,8 @@ const STANDALONE_FEATURE_CARDS: Array<{
   icon: string;
   title: string;
 }> = [
+  { id: 'horror-effects', icon: '✨', title: 'Kho 56 Hiệu Ứng Hoạt Ảnh Rùng Rợn Kinh Dị' },
+  { id: 'horror-badges', icon: '🏅', title: 'Tủ Lưu Trữ Huy Hiệu Kinh Dị (24 Huy Hiệu)' },
   { id: 'horror-minigames', icon: '🎮', title: '12 Minigame Kinh Dị / Trinh Thám' },
   { id: 'midnight-mode', icon: '🕯️', title: 'Giờ Đóng Cửa 00:00 — Tiệm Bánh Nửa Đêm' },
   { id: 'cursed-mirror', icon: '🪞', title: 'Gương Cổ Bị Nguyền (Lau Sương Mù)' },
@@ -467,10 +487,35 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
     }
   }, [unlockedArtifacts]);
 
+  const triggerBadgeProgress = useCallback(
+    (delta: Partial<HorrorBadgeStats>, floorValues?: Partial<HorrorBadgeStats>) => {
+      const res = recordHorrorBadgeProgress(delta, floorValues);
+      if (res.newlyUnlocked.length > 0) {
+        const first = res.newlyUnlocked[0];
+        pushToast(
+          `🏅 Mở khóa Huy Hiệu Kinh Dị mới: ${first.emoji} ${first.title}!`,
+          'sparkle'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const handleMinigameReward = useCallback(
+    (opts: { coins: number; exp: number; badge?: string; toastText: string }) => {
+      const result = onRewardHorror(opts);
+      triggerBadgeProgress({ minigamesWon: 1 });
+      return result;
+    },
+    [onRewardHorror, triggerBadgeProgress]
+  );
+
   const unlockCursedArtifact = (artifactId: string) => {
     if (unlockedArtifacts.includes(artifactId)) return;
     const found = CURSED_ARTIFACTS.find((a) => a.id === artifactId);
+    const nextCount = unlockedArtifacts.length + 1;
     setUnlockedArtifacts((prev) => [...prev, artifactId]);
+    triggerBadgeProgress({ ritualsCompletedCount: 1 }, { artifactsCount: nextCount });
     if (found) {
       onRewardHorror({
         coins: 360,
@@ -603,6 +648,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
   // Lightweight 15-second 00:00 Midnight Auto-Reset check (1s UI ticks stay isolated in leaf memos)
   useEffect(() => {
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       const currentTodayKey = getLocalDateKey(new Date());
       if (currentTodayKey !== dailyDateKey) {
         setDailyDateKey(currentTodayKey);
@@ -709,6 +755,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       setDailySolvedCount((c) => c + 1);
       setRandomResetNonce((n) => n + 1);
       onMarkCaseSolved(activePlayableCase.id);
+      triggerBadgeProgress(
+        { totalSolvedCases: 1 },
+        { totalSolvedCases: solvedCases.length + 1 }
+      );
       const res = onRewardHorror({
         coins: 480,
         exp: 45,
@@ -772,6 +822,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       setSolvedCurrentCase(false);
       setEndingChoice('none');
       setCaseFeedback('');
+      triggerBadgeProgress({ aiCasesGenerated: 1 });
       bakeryAudio.playSparkleMagicChime();
       pushToast('🪦 AI đã kiến tạo một Hồ Sơ Kỳ Án Kinh Dị mới toanh cho anh!', 'sparkle');
     } catch (err: unknown) {
@@ -1160,7 +1211,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                 : 'bg-black/55 border-amber-500/35 hover:bg-rose-950/70'
             }`}
           >
-            ✨ Hiện Tất Cả 19 Ô Khung Riêng Lẻ
+            ✨ Hiện Tất Cả {STANDALONE_FEATURE_CARDS.length} Ô Khung Riêng Lẻ
           </button>
           {STANDALONE_FEATURE_CARDS.map((f) => (
             <button
@@ -1188,14 +1239,46 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       />
 
       {/* ==================================================================== */}
-      {/* LƯỚI 19 Ô KHUNG TÍNH NĂNG ĐỘC LẬP RIÊNG LẺ (MỖI TÍNH NĂNG 1 KHUNG)   */}
+      {/* LƯỚI Ô KHUNG TÍNH NĂNG ĐỘC LẬP RIÊNG LẺ (MỖI TÍNH NĂNG 1 KHUNG)       */}
       {/* ==================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <Suspense fallback={null}>
+          {/* KHO 56 HIỆU ỨNG HOẠT ẢNH RÙNG RỢN KINH DỊ */}
+          {selectedFeatureFilter === 'horror-effects' && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <HorrorEffectsStudioPanel
+                onEffectActivated={(ef, unlockedBadge) => {
+                  if (unlockedBadge) {
+                    pushToast(
+                      `🏅 Mở khóa Huy Hiệu Kinh Dị mới: ${unlockedBadge} (từ ${ef.name})!`,
+                      'sparkle'
+                    );
+                  }
+                }}
+              />
+            </div>
+          )}
+
+          {/* TỦ LƯU TRỮ HUY HIỆU KINH DỊ */}
+          {selectedFeatureFilter === 'horror-badges' && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <HorrorBadgeCabinetPanel
+                solvedCasesCount={solvedCases.length}
+                artifactsCount={unlockedArtifacts.length}
+                onBadgeCollected={(badge) =>
+                  pushToast(
+                    `🏅 Đã cất giữ Huy Hiệu "${badge.emoji} ${badge.title}" vào Tủ Huy Hiệu Kinh Dị!`,
+                    'sparkle'
+                  )
+                }
+              />
+            </div>
+          )}
+
           {/* 12 MINIGAME KINH DỊ / TRINH THÁM */}
           {selectedFeatureFilter === 'horror-minigames' && (
             <div className="lg:col-span-2 tbgm-perf-grid-card">
-              <HorrorMinigamesPanel onRewardHorror={onRewardHorror} />
+              <HorrorMinigamesPanel onRewardHorror={handleMinigameReward} />
             </div>
           )}
           {/* 8 KHUNG MỚI: NỬA ĐÊM 00:00, GƯƠNG CỔ, VỤ ÁN MA, BÚP BÊ SỨ, RADIO LẠ, NHẬT KÝ, CỬA CẤM & RẠP BÓNG MA */}
@@ -2323,6 +2406,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
               onClick={() => {
                 if (mindSuspect === 1 && mindWeapon === 0 && mindRoom === 2) {
                   setMindConnected(true);
+                  triggerBadgeProgress({ ritualsCompletedCount: 1 });
                   onRewardHorror({
                     coins: 360,
                     exp: 32,
@@ -2378,6 +2462,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                       if (next.length === 5) {
                         if (next.join('-') === '1-3-5-2-4') {
                           setSeanceComplete(true);
+                          triggerBadgeProgress({ ritualsCompletedCount: 1 });
                           onRewardHorror({
                             coins: 340,
                             exp: 30,
@@ -3018,18 +3103,66 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       </div>
 
       {/* ==================================================================== */}
-      {/* 12 MINIGAME GÓC KINH DỊ / TRINH THÁM (LUÔN HIỂN THỊ KHI CHƯA LỌC RIÊNG) */}
+      {/* KHO 56 HIỆU ỨNG HOẠT ẢNH RÙNG RỢN & TỦ LƯU TRỮ HUY HIỆU KINH DỊ      */}
       {/* ==================================================================== */}
-      {selectedFeatureFilter !== 'horror-minigames' && (
-        <Suspense fallback={null}>
-          <HorrorMinigamesPanel onRewardHorror={onRewardHorror} />
-        </Suspense>
+      {selectedFeatureFilter !== 'horror-effects' && (
+        <div className="tbgm-perf-section">
+          <Suspense fallback={null}>
+            <HorrorEffectsStudioPanel
+              onEffectActivated={(ef, unlockedBadge) => {
+                if (unlockedBadge) {
+                  pushToast(
+                    `🏅 Mở khóa Huy Hiệu Kinh Dị mới: ${unlockedBadge} (từ ${ef.name})!`,
+                    'sparkle'
+                  );
+                }
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {selectedFeatureFilter !== 'horror-badges' && (
+        <div className="tbgm-perf-section">
+          <Suspense fallback={null}>
+            <HorrorBadgeCabinetPanel
+              solvedCasesCount={solvedCases.length}
+              artifactsCount={unlockedArtifacts.length}
+              onBadgeCollected={(badge) =>
+                pushToast(
+                  `🏅 Đã cất giữ Huy Hiệu "${badge.emoji} ${badge.title}" vào Tủ Huy Hiệu Kinh Dị!`,
+                  'sparkle'
+                )
+              }
+            />
+          </Suspense>
+        </div>
       )}
 
       {/* ==================================================================== */}
-      {/* KHO 52 Ô KHUNG Ý TƯỞNG & ĐỀ XUẤT KỲ ÁN KINH DỊ · MA ÁM · CREEPY-CUTE */}
+      {/* 12 MINIGAME GÓC KINH DỊ / TRINH THÁM (LUÔN HIỂN THỊ KHI CHƯA LỌC RIÊNG) */}
+      {/* ==================================================================== */}
+      {selectedFeatureFilter !== 'horror-minigames' && (
+        <div className="tbgm-perf-section">
+          <Suspense fallback={null}>
+            <HorrorMinigamesPanel onRewardHorror={handleMinigameReward} />
+          </Suspense>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* KHO Ô KHUNG Ý TƯỞNG & ĐỀ XUẤT KỲ ÁN KINH DỊ · MA ÁM · CREEPY-CUTE */}
       {/* ==================================================================== */}
       {(() => {
+        const classicCount = HORROR_DETECTIVE_IDEAS.filter(
+          (item) => (item.group || 'classic') === 'classic'
+        ).length;
+        const hauntedCount = HORROR_DETECTIVE_IDEAS.filter(
+          (item) => item.group === 'haunted-0333'
+        ).length;
+        const creepyCuteCount = HORROR_DETECTIVE_IDEAS.filter(
+          (item) => item.group === 'creepy-cute'
+        ).length;
         const filteredHorrorIdeas =
           horrorIdeasGroupFilter === 'all'
             ? HORROR_DETECTIVE_IDEAS
@@ -3045,10 +3178,10 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
           <div className="space-y-4 pt-2 tbgm-perf-section">
             <div className="bakery-card rounded-3xl p-5 border-2 border-amber-500/45 tbgm-permanent-white text-white space-y-2.5 shadow-xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-950/85 border border-amber-500/50 text-xs font-extrabold tbgm-permanent-white text-white">
-                <span>🕯️ 52 Ô KHUNG Ý TƯỞNG &amp; ĐỀ XUẤT KỲ ÁN KINH DỊ MỚI</span>
+                <span>🕯️ {HORROR_DETECTIVE_IDEAS.length} Ô KHUNG Ý TƯỞNG &amp; ĐỀ XUẤT KỲ ÁN KINH DỊ MỚI</span>
               </div>
               <h3 className="font-display font-bold text-lg sm:text-xl tbgm-permanent-white text-white">
-                🩸 Bộ Sưu Tập 52 Ý Tưởng Cốt Truyện Kinh Dị, Trinh Thám &amp; Tâm Linh
+                🩸 Bộ Sưu Tập {HORROR_DETECTIVE_IDEAS.length} Ý Tưởng Cốt Truyện Kinh Dị, Trinh Thám &amp; Tâm Linh
               </h3>
               <p className="text-xs font-semibold tbgm-permanent-white text-white/90">
                 Chạm vào bất kỳ ô nào bên dưới để nạp thẳng vào AI Kiến Tạo Hồ Sơ Kỳ Án hoặc sao chép sang Nhật Ký Chủ Tiệm.
@@ -3057,9 +3190,9 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {[
                   { id: 'all' as const, label: `🌟 Tất Cả (${HORROR_DETECTIVE_IDEAS.length})` },
-                  { id: 'classic' as const, label: '🩸 16 Kỳ Án Cổ Điển' },
-                  { id: 'haunted-0333' as const, label: '🕯️ 18 Kinh Dị & Ma Ám 03:33' },
-                  { id: 'creepy-cute' as const, label: '🖤 18 Ngọt Ngào Ma Mị (Creepy-Cute)' },
+                  { id: 'classic' as const, label: `🩸 ${classicCount} Kỳ Án Cổ Điển` },
+                  { id: 'haunted-0333' as const, label: `🕯️ ${hauntedCount} Kinh Dị & Ma Ám 03:33` },
+                  { id: 'creepy-cute' as const, label: `🖤 ${creepyCuteCount} Ngọt Ngào Ma Mị (Creepy-Cute)` },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -3117,6 +3250,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                         setAiCaseTheme(idea.title);
                         setAiCaseCustomHint(`${idea.prompt} — Manh mối: ${idea.clueHook}`);
                         setSelectedFeatureFilter('ai-cold-case');
+                        triggerBadgeProgress({ ideasExploredCount: 1 });
                         bakeryAudio.playChime(587.33);
                         pushToast(
                           `🪦 Đã nạp ý tưởng "${idea.title}" vào khung AI Kiến Tạo Hồ Sơ Kỳ Án!`,
@@ -3133,6 +3267,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                       onClick={() => {
                         const fullText = `${idea.title}\nBối cảnh: ${idea.setting}\nCốt truyện: ${idea.prompt}\nManh mối: ${idea.clueHook}`;
                         void navigator.clipboard?.writeText(fullText);
+                        triggerBadgeProgress({ ideasExploredCount: 1 });
                         pushToast(
                           `📖 Đã sao chép cốt truyện "${idea.title}" để anh dán vào Nhật Ký hoặc AI!`,
                           'sparkle'

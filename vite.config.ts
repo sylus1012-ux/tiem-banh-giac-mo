@@ -8,7 +8,7 @@ import {defineConfig} from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  let releaseTag = 'v4.32.48';
+  let releaseTag = 'v4.32.53';
   let releaseNotes: unknown[] = [];
   try {
     const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
@@ -57,8 +57,8 @@ export default defineConfig(() => {
           return busted !== code ? { code: busted, map: null } : null;
         },
       },
-      // Writes dist/build-version.json, dist/version.json, and dist/manifest.webmanifest so both Express
-      // and static/Vercel PWAs compare their compiled bundle & release ID reliably without stale caches.
+      // Writes dist/build-version.json, dist/version.json, dist/manifest.webmanifest, and sanitized static snapshots
+      // so both Express and static/Vercel PWAs load public catalog, music & progress reliably without stale caches.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -106,6 +106,80 @@ export default defineConfig(() => {
               }),
               'utf8'
             );
+
+            // Emit strictly public, non-secret static snapshots for Vercel / static CDN builds
+            const dataDir = path.resolve(__dirname, 'data');
+            try {
+              const catPath = path.join(dataDir, 'shared-catalog.json');
+              if (fs.existsSync(catPath)) {
+                const rawCat = JSON.parse(fs.readFileSync(catPath, 'utf8')) as Record<string, unknown>;
+                const chars = Array.isArray(rawCat.characters)
+                  ? rawCat.characters.filter(
+                      (c) => Boolean(c && typeof c === 'object' && (c as Record<string, unknown>).visibility === 'public')
+                    )
+                  : [];
+                fs.writeFileSync(
+                  path.join(distDir, 'static-catalog.json'),
+                  JSON.stringify({
+                    initialized: true,
+                    updatedAt: typeof rawCat.updatedAt === 'number' ? rawCat.updatedAt : builtAt,
+                    characters: chars,
+                    deletedCharacterIds: Array.isArray(rawCat.deletedCharacterIds) ? rawCat.deletedCharacterIds : [],
+                    collections: Array.isArray(rawCat.collections) ? rawCat.collections : [],
+                    deletedCollectionIds: Array.isArray(rawCat.deletedCollectionIds) ? rawCat.deletedCollectionIds : [],
+                    worlds: Array.isArray(rawCat.worlds) ? rawCat.worlds : [],
+                    tags: Array.isArray(rawCat.tags) ? rawCat.tags : [],
+                    deletedTagNames: Array.isArray(rawCat.deletedTagNames) ? rawCat.deletedTagNames : [],
+                    prompts: Array.isArray(rawCat.prompts) ? rawCat.prompts : [],
+                    deletedPromptIds: Array.isArray(rawCat.deletedPromptIds) ? rawCat.deletedPromptIds : [],
+                    customCharacterImages: Array.isArray(rawCat.customCharacterImages) ? rawCat.customCharacterImages : [],
+                    deletedCustomImageIds: Array.isArray(rawCat.deletedCustomImageIds) ? rawCat.deletedCustomImageIds : [],
+                  }),
+                  'utf8'
+                );
+              }
+            } catch {
+              // Ignore optional static catalog snapshot errors
+            }
+            try {
+              const musicPath = path.join(dataDir, 'shared-music.json');
+              if (fs.existsSync(musicPath)) {
+                const rawMusic = JSON.parse(fs.readFileSync(musicPath, 'utf8')) as Record<string, unknown>;
+                fs.writeFileSync(
+                  path.join(distDir, 'static-music.json'),
+                  JSON.stringify({
+                    tracks: Array.isArray(rawMusic.tracks) ? rawMusic.tracks : [],
+                    deletedPresetIds: Array.isArray(rawMusic.deletedPresetIds) ? rawMusic.deletedPresetIds : [],
+                    deletedTrackIds: Array.isArray(rawMusic.deletedTrackIds) ? rawMusic.deletedTrackIds : [],
+                  }),
+                  'utf8'
+                );
+              }
+            } catch {
+              // Ignore optional static music snapshot errors
+            }
+            try {
+              const progPath = path.join(dataDir, 'permanent-progress.json');
+              if (fs.existsSync(progPath)) {
+                const rawProg = JSON.parse(fs.readFileSync(progPath, 'utf8')) as Record<string, unknown>;
+                fs.writeFileSync(
+                  path.join(distDir, 'static-progress.json'),
+                  JSON.stringify({
+                    ownedAvatarFrames: Array.isArray(rawProg.ownedAvatarFrames) ? rawProg.ownedAvatarFrames : [],
+                    equippedAvatarFrameId: typeof rawProg.equippedAvatarFrameId === 'string' ? rawProg.equippedAvatarFrameId : null,
+                    checkedDaysByMonth: rawProg.checkedDaysByMonth && typeof rawProg.checkedDaysByMonth === 'object' ? rawProg.checkedDaysByMonth : {},
+                    checkInStreak: typeof rawProg.checkInStreak === 'number' ? rawProg.checkInStreak : 0,
+                    exp: typeof rawProg.exp === 'number' ? rawProg.exp : 0,
+                    claimedLevelRewards: Array.isArray(rawProg.claimedLevelRewards) ? rawProg.claimedLevelRewards : [],
+                    themeSettings: rawProg.themeSettings && typeof rawProg.themeSettings === 'object' ? rawProg.themeSettings : null,
+                    updatedAt: typeof rawProg.updatedAt === 'number' ? rawProg.updatedAt : builtAt,
+                  }),
+                  'utf8'
+                );
+              }
+            } catch {
+              // Ignore optional static progress snapshot errors
+            }
           }
         },
       },

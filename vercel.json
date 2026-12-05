@@ -15,7 +15,7 @@
       ]
     },
     {
-      "source": "/(sw\\.js|registerSW\\.js|manifest\\.webmanifest|version\\.json|build-version\\.json)",
+      "source": "/(sw\\.js|registerSW\\.js|manifest\\.webmanifest|version\\.json|build-version\\.json|static-catalog\\.json|static-music\\.json|static-progress\\.json)",
       "headers": [
         { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" },
         { "key": "Pragma", "value": "no-cache" }
@@ -30,7 +30,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|sw\\.js|registerSW\\.js|manifest\\.webmanifest|version\\.json|build-version\\.json).*)",
+      "source": "/((?!api/|assets/|sw\\.js|registerSW\\.js|manifest\\.webmanifest|version\\.json|build-version\\.json|static-catalog\\.json|static-music\\.json|static-progress\\.json).*)",
       "destination": "/index.html"
     }
   ]

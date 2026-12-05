@@ -811,6 +811,7 @@ export function readPermanentProgressVault(): PermanentProgressVault | null {
           )
         ).sort((a, b) => a - b)
       : [];
+
     return {
       ownedAvatarFrames,
       equippedAvatarFrameId,
@@ -1020,16 +1021,29 @@ const pendingFallbackTimers: Record<string, number> = {};
 
 function scheduleLocalFallbackMirror(key: string, value: unknown): void {
   if (typeof window === 'undefined') return;
-  // Mirror tiny critical collection/deletion keys synchronously so an immediate reload can never lose a deletion
-  if (key === 'collections' || key === 'deleted_collection_ids' || key === 'deleted_character_ids') {
+  // Mirror critical collections, tags, and deletions synchronously so immediate reloads never lose state
+  if (key === 'tags' && Array.isArray(value)) {
+    writeTagsVault(value as TagItem[], undefined);
+    return;
+  }
+  if (key === 'deleted_tag_names' && Array.isArray(value)) {
+    writeTagsVault(undefined, value as string[]);
+    try {
+      window.localStorage.setItem(`tbgm_fallback_${key}`, JSON.stringify(value));
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  if (key === 'collections' || key === 'deleted_collection_ids' || key === 'deleted_character_ids' || key === 'worlds') {
     if (key === 'deleted_character_ids' && Array.isArray(value)) {
       writeDeletedCharacterIdsSync(value as string[]);
       return;
     }
     try {
-      localStorage.setItem(`tbgm_fallback_${key}`, JSON.stringify(value));
+      window.localStorage.setItem(`tbgm_fallback_${key}`, JSON.stringify(value));
     } catch {
-      // ignore quota errors
+      // ignore
     }
     return;
   }
@@ -1041,17 +1055,21 @@ function scheduleLocalFallbackMirror(key: string, value: unknown): void {
       writePromptsVault(ent.prompts, ent.deletedPromptIds || []);
     }
   }
+  if (key === 'settings' && value && typeof value === 'object') {
+    const st = value as Partial<AppSettings>;
+    writeThemeVault(st, st.themeVaultUpdatedAt);
+  }
   if (pendingFallbackTimers[key]) {
     window.clearTimeout(pendingFallbackTimers[key]);
   }
   pendingFallbackTimers[key] = window.setTimeout(() => {
     delete pendingFallbackTimers[key];
     try {
-      localStorage.setItem(`tbgm_fallback_${key}`, JSON.stringify(value));
+      window.localStorage.setItem(`tbgm_fallback_${key}`, JSON.stringify(value));
     } catch {
       // ignore quota errors
     }
-  }, 900);
+  }, 400);
 }
 
 async function idbSet<T>(key: string, value: T): Promise<void> {
@@ -1083,7 +1101,7 @@ interface PendingDebouncedWrite {
 const pendingDebouncedWrites = new Map<string, PendingDebouncedWrite>();
 let debouncedFlushListenersRegistered = false;
 
-function flushAllDebouncedIdbWrites(): void {
+export function flushAllDebouncedIdbWrites(): void {
   if (pendingDebouncedWrites.size === 0) return;
   const entries = Array.from(pendingDebouncedWrites.entries());
   pendingDebouncedWrites.clear();
@@ -1342,6 +1360,7 @@ export function normalizeEntertainmentState(
       ...defaults,
       exp: initSafeExp,
       level: initSafeLevel,
+      claimedLevelRewards: vault?.claimedLevelRewards || defaults.claimedLevelRewards,
       checkInMonth: initMonthKey,
       checkedDays: recoveredCheckedMap[initMonthKey] || [],
       checkedDaysByMonth: recoveredCheckedMap,
@@ -1632,7 +1651,9 @@ export function normalizeEntertainmentState(
     spirits: normalizedSpirits,
     activeSpiritId: resolvedActiveSpiritId,
     gardenSpiritId: resolvedGardenSpiritId,
-    musicTracks: Array.isArray(raw.musicTracks) ? raw.musicTracks : defaults.musicTracks,
+    musicTracks: Array.isArray(raw.musicTracks)
+      ? raw.musicTracks
+      : defaults.musicTracks,
     inventory: (() => {
       try {
         if (typeof window !== 'undefined') {
@@ -1704,12 +1725,8 @@ export function normalizeEntertainmentState(
     favoriteTrackIds: Array.isArray(raw.favoriteTrackIds)
       ? raw.favoriteTrackIds
       : defaults.favoriteTrackIds,
-    deletedPresetTrackIds: Array.isArray(raw.deletedPresetTrackIds)
-      ? raw.deletedPresetTrackIds
-      : defaults.deletedPresetTrackIds,
-    deletedTrackIds: Array.isArray(raw.deletedTrackIds)
-      ? raw.deletedTrackIds
-      : [],
+    deletedPresetTrackIds: sanitizeIdList(raw.deletedPresetTrackIds, 100),
+    deletedTrackIds: sanitizeIdList(raw.deletedTrackIds, 500),
     prompts: normalizeLockedPrompts(
       Array.isArray(raw.prompts) ? raw.prompts : defaults.prompts
     ),
@@ -1868,25 +1885,10 @@ export const dbService = {
       ],
       1000
     );
-    const idbCharacters = Array.isArray(raw.characters) ? (raw.characters as Character[]) : undefined;
-    const fallbackCharacters = readLocalFallback<Character[]>('characters');
-    const backupNonDemoCharacters = backups.flatMap((snap) =>
-      Array.isArray(snap?.data?.characters)
-        ? snap.data.characters.filter((c) => Boolean(c && !c.isDemo))
-        : []
+    const characters = Array.isArray(raw.characters) ? (raw.characters as Character[]) : undefined;
+    const resolvedCharacters = (characters ?? DEFAULT_DEMO_CHARACTERS).filter(
+      (c) => Boolean(c && typeof c.id === 'string' && !deletedCharacterIds.includes(c.id))
     );
-    const hasAnySavedCharacters =
-      Array.isArray(idbCharacters) ||
-      Array.isArray(fallbackCharacters) ||
-      backupNonDemoCharacters.length > 0;
-    const resolvedCharacters = hasAnySavedCharacters
-      ? mergeCharacterLists(
-          [idbCharacters, fallbackCharacters, backupNonDemoCharacters],
-          deletedCharacterIds
-        )
-      : DEFAULT_DEMO_CHARACTERS.filter((c) => !deletedCharacterIds.includes(c.id));
-    const charactersRecovered =
-      Array.isArray(idbCharacters) && resolvedCharacters.length > idbCharacters.length;
 
     const fallbackCollections = readLocalFallback<CollectionItem[]>('collections');
     const collections = Array.isArray(raw.collections)
@@ -1902,7 +1904,12 @@ export const dbService = {
       collections ?? DEFAULT_COLLECTIONS,
       deletedCollectionIds
     );
-    const worlds = Array.isArray(raw.worlds) ? (raw.worlds as WorldItem[]) : undefined;
+    const fallbackWorlds = readLocalFallback<WorldItem[]>('worlds');
+    const worlds = Array.isArray(raw.worlds)
+      ? (raw.worlds as WorldItem[])
+      : Array.isArray(fallbackWorlds)
+        ? fallbackWorlds
+        : undefined;
     const tags = Array.isArray(raw.tags) ? (raw.tags as TagItem[]) : undefined;
     const deletedTagNamesRaw = Array.isArray(raw.deleted_tag_names)
       ? (raw.deleted_tag_names as string[])
@@ -2098,7 +2105,7 @@ export const dbService = {
     // Never overwrite IndexedDB with seeded defaults if IndexedDB failed/timed out on open
     if (!fromFallback) {
       const seeds: Array<[string, unknown]> = [];
-      if (!idbCharacters || charactersRecovered) seeds.push(['characters', initial.characters]);
+      if (!characters) seeds.push(['characters', initial.characters]);
       if (deletedCharacterIds.length > 0 && !Array.isArray(raw.deleted_character_ids)) {
         seeds.push(['deleted_character_ids', deletedCharacterIds]);
       }
@@ -2145,8 +2152,6 @@ export const dbService = {
         !entertainment ||
         (typeof entertainment.exp === 'number' && entertainment.exp < TARGET_SYNC_MIN_EXP) ||
         entertainment.level !== initial.entertainment.level ||
-        entertainment.coins !== initial.entertainment.coins ||
-        entertainment.secondaryHeartCoins !== initial.entertainment.secondaryHeartCoins ||
         (initial.entertainment.ownedAvatarFrames?.length ?? 0) !== rawOwnedFrameCount ||
         initial.entertainment.prompts.length !== rawPromptCount ||
         initial.entertainment.customCharacterImages.length !== rawImageCount ||
@@ -2185,8 +2190,10 @@ export const dbService = {
     writeThemeVault(data, data.themeVaultUpdatedAt);
     return scheduleDebouncedIdbWrite('settings', data, 320);
   },
-  saveEntertainment: (data: EntertainmentState) =>
-    scheduleDebouncedIdbWrite('entertainment', data, 360),
+  saveEntertainment: (data: EntertainmentState) => {
+    writePermanentProgressVault(data);
+    return scheduleDebouncedIdbWrite('entertainment', data, 360);
+  },
   saveBackups: (data: BackupSnapshot[]) => idbSet('backups', data),
 
   saveEditorDraft: (draft: Character | null) => idbSet('editor_draft', draft),

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
+  Download,
   Edit3,
   ExternalLink,
   Film,
@@ -27,6 +28,7 @@ import {
   Sun,
   Ticket,
   Trash2,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react';
@@ -698,6 +700,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
     connectCloudSync,
     syncOwnerNow,
     isSyncingOwner,
+    exportBackupJson,
+    importBackupJson,
   } = useBakery();
 
   const sweetMini = useSweetMiniPlayer();
@@ -2986,6 +2990,42 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   </span>
                 </div>
               )}
+
+              {/* Quick Export / Import JSON for Music & Characters */}
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => exportBackupJson('chars-music')}
+                  className="h-7 px-2 rounded-xl text-[11px] font-bold border border-pink-200 dark:border-pink-700 bg-white/80 dark:bg-rose-950/65 hover:bg-white tbgm-permanent-black inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                  title="Tải về file .json gồm danh sách char & nhạc nền"
+                >
+                  <Download className="w-3 h-3 shrink-0" />
+                  <span>Xuất file JSON</span>
+                </button>
+                <label
+                  className="h-7 px-2 rounded-xl text-[11px] font-bold border border-pink-200 dark:border-pink-700 bg-white/80 dark:bg-rose-950/65 hover:bg-white tbgm-permanent-black inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                  title="Chọn file .json để khôi phục danh sách char & nhạc nền"
+                >
+                  <Upload className="w-3 h-3 shrink-0" />
+                  <span>Nhập file JSON</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const parsed = JSON.parse(await file.text());
+                        importBackupJson(parsed, { conflictMode: 'overwrite' });
+                      } catch {
+                        pushToast('Không thể đọc tệp JSON nhạc sao lưu.', 'error');
+                      }
+                    }}
+                  />
+                </label>
+              </div>
 
               {/* Built-in Mini Sweet Melody Player (6 curated sweet melodies for editing & relaxing) */}
               <SweetMiniMusicBar variant="panel" />

@@ -10,8 +10,11 @@ import {
 import {
   clearCloudQuotaCooldown,
   formatCloudSyncError,
+  hasCachedCloudCatalogMeta,
   type OwnerCloudSyncUpdate,
   pullCloudCharactersOnce,
+  pullCloudMoviesOnce,
+  pullCloudMusicOnce,
   pullOwnerCloudSyncOnce,
   pushCharactersToCloud,
   pushMoviesToCloud,
@@ -29,6 +32,7 @@ import type {
   Character,
   CharacterTemplate,
   ChatSession,
+  CinemaMovie,
   CollectionItem,
   CustomCharImage,
   DailyQuest,
@@ -115,6 +119,7 @@ import {
 } from '../services/db';
 import {
   bakeryAudio,
+  downloadJsonFile,
   extractSafeYoutubeId,
   getNextDailyOffTimestamp,
   getNextMorningOpenTimestamp,
@@ -161,9 +166,12 @@ import {
   ALLOWLISTED_LOCAL_MODULE_KEYS,
   applyMergedLocalModules,
   broadcastSyncSignal,
+  clearOwnerSyncTimestamp,
   dispatchExternalLocalModulesSynced,
   extractOwnerThemeSnapshot,
   getOwnerSyncTimestamp,
+  hasMeaningfulOwnerEntertainment,
+  isWipedOrFreshGuestEntertainment,
   LOCAL_MODULES_SYNCED_EVENT,
   mergeDeviceAccountStores,
   mergeOwnerEntertainment,
@@ -171,6 +179,7 @@ import {
   mergeProfileSettings,
   notifyLocalModuleMutated,
   readLocalModulesSnapshot,
+  setOwnerSyncModeActive,
   setOwnerSyncTimestampExact,
   stripCatalogFieldsForOwnerSync,
   subscribeSyncSignals,
@@ -210,6 +219,7 @@ interface BakeryContextValue {
 
   // Owner / Admin Auth (Strictly locked for Guests!)
   isAdmin: boolean;
+  hasExpressBackend: boolean;
   isOwnerBgLocked: boolean;
   adminStatus: AdminStatusState;
   adminModalOpen: boolean;
@@ -309,6 +319,11 @@ interface BakeryContextValue {
   ) => { importedCount: number };
   clearAllData: () => Promise<boolean>;
   getExportPayload: () => ExportPayload;
+  exportBackupJson: (mode?: 'full' | 'chars-music') => void;
+  importBackupJson: (
+    raw: unknown,
+    options?: { conflictMode?: 'overwrite' | 'duplicate' | 'skip' }
+  ) => { ok: boolean; importedChars: number; importedTracks: number; summary: string };
 
   // Entertainment, Economy, Spirits & Music
   updateEntertainment: (updater: (prev: EntertainmentState) => EntertainmentState) => void;
@@ -427,6 +442,9 @@ interface LocalMusicVault {
 }
 
 function readMusicVault(): LocalMusicVault {
+  if (typeof window === 'undefined') {
+    return { tracks: [], deletedPresetIds: [], deletedTrackIds: [] };
+  }
   try {
     const raw = window.localStorage.getItem(MUSIC_VAULT_STORAGE_KEY);
     if (!raw) return { tracks: [], deletedPresetIds: [], deletedTrackIds: [] };
@@ -451,14 +469,15 @@ function readMusicVault(): LocalMusicVault {
 
 function writeMusicVault(
   tracks: MusicTrack[],
-  deletedPresetIds: string[],
-  deletedTrackIds: string[]
+  deletedPresetIds: string[] = [],
+  deletedTrackIds: string[] = []
 ): void {
+  if (typeof window === 'undefined' || !Array.isArray(tracks)) return;
   try {
     const payload: LocalMusicVault = {
       tracks: tracks.slice(0, 300),
-      deletedPresetIds: Array.from(new Set(deletedPresetIds)),
-      deletedTrackIds: Array.from(new Set(deletedTrackIds)),
+      deletedPresetIds: Array.from(new Set(deletedPresetIds.map((id) => String(id).trim()).filter(Boolean))),
+      deletedTrackIds: Array.from(new Set(deletedTrackIds.map((id) => String(id).trim()).filter(Boolean))),
     };
     window.localStorage.setItem(MUSIC_VAULT_STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -605,7 +624,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [settings, setSettings] = useState<AppSettings>(() =>
     mergeThemeVaultIntoSettings(DEFAULT_SETTINGS, readThemeVault())
   );
-  const [entertainment, setEntertainment] = useState<EntertainmentState>(createDefaultEntertainmentState);
+  const [entertainment, setEntertainment] = useState<EntertainmentState>(() =>
+    normalizeEntertainmentState(null)
+  );
   const [backups, setBackups] = useState<BackupSnapshot[]>([]);
   const dbHydratedRef = useRef(false);
   const initialCatalogSyncDoneRef = useRef(false);
@@ -626,6 +647,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     customCharacterImages?: CustomCharImage[];
     deletedCustomImageIds?: string[];
   } | null>(null);
+  const localServerCharsRef = useRef<Map<string, number> | null>(null);
+  const localServerDeletedCharCountRef = useRef(0);
   const serverMusicTracksRef = useRef<{
     tracks: MusicTrack[];
     deletedPresetIds: string[];
@@ -686,6 +709,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const skipNextOwnerPushRef = useRef(false);
   const skipNextMoviesCloudPushRef = useRef(false);
   const skipNextCloudOwnerSyncPushRef = useRef(false);
+  const cloudOwnerSyncPulledRef = useRef(false);
   const prevMoviesSigRef = useRef('');
   const [lastOwnerSyncAt, setLastOwnerSyncAt] = useState<number | null>(null);
   const [isSyncingOwner, setIsSyncingOwner] = useState(false);
@@ -695,6 +719,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     envConfigured: false,
   });
   const [adminChecked, setAdminChecked] = useState(false);
+  const [hasExpressBackend, setHasExpressBackend] = useState(true);
+  const hasExpressBackendRef = useRef(true);
   const [dbHydrated, setDbHydrated] = useState(false);
   const isAdminRef = useRef(false);
   isAdminRef.current = adminStatus.authenticated;
@@ -1137,13 +1163,22 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         cache: 'no-store',
         signal: controller.signal,
       });
-      if (res.ok && seq === adminAuthSeqRef.current) {
+      const ct = String(res.headers.get('content-type') || '');
+      if (res.ok && ct.includes('application/json') && seq === adminAuthSeqRef.current) {
+        hasExpressBackendRef.current = true;
+        setHasExpressBackend(true);
         const data = (await res.json()) as AdminStatusState;
         if (data.authenticated) {
+          setOwnerSyncModeActive(true);
           try {
             window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+            window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
           } catch {
             // ignore
+          }
+          if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+            ownerDataUpdatedAtRef.current = 0;
+            clearOwnerSyncTimestamp();
           }
         }
         setAdminStatus((prev) => {
@@ -1152,6 +1187,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
         if (!data.authenticated && !isAdminRef.current) {
           adminTokenRef.current = null;
+          setOwnerSyncModeActive(isCloudOwnerRef.current);
+        }
+      } else if ((!res.ok || !ct.includes('application/json')) && seq === adminAuthSeqRef.current) {
+        hasExpressBackendRef.current = false;
+        setHasExpressBackend(false);
+        if (isCloudOwnerRef.current) {
+          setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+          setOwnerSyncModeActive(true);
         }
       }
     } catch {
@@ -1228,7 +1271,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const peerFetchPromise = peerOrigin
         ? (() => {
             const peerCtrl = new AbortController();
-            const peerTimer = window.setTimeout(() => peerCtrl.abort(), 3500);
+            const peerTimer = window.setTimeout(() => peerCtrl.abort(), 12000);
             return fetch(`${peerOrigin}/api/public/catalog`, {
               credentials: 'include',
               signal: peerCtrl.signal,
@@ -1284,12 +1327,28 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
 
       let localData: CatalogPayloadShape | null = null;
+      const localCt = String(res.headers.get('content-type') || '');
       if (res.status === 304) {
         localData = serverCatalogSnapshotRef.current;
-      } else if (res.ok) {
+      } else if (res.ok && localCt.includes('application/json')) {
         localData = (await res.json()) as CatalogPayloadShape;
-      } else if (!peerData?.initialized) {
-        throw new Error(`HTTP ${res.status}`);
+      } else {
+        // Static / Vercel CDN fallback: read pre-baked /static-catalog.json if Express /api is unavailable
+        try {
+          const staticRes = await fetch('/static-catalog.json', {
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          const staticCt = String(staticRes.headers.get('content-type') || '');
+          if (staticRes.ok && staticCt.includes('application/json')) {
+            localData = (await staticRes.json()) as CatalogPayloadShape;
+          }
+        } catch {
+          // Ignore static snapshot fallback failure
+        }
+        if (!localData && !peerData?.initialized && !res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
       }
 
       const hasLocal = Boolean(localData?.initialized);
@@ -1297,6 +1356,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!hasLocal && !hasPeer) return;
 
       const localChars = Array.isArray(localData?.characters) ? localData!.characters : [];
+      if (localData?.initialized && res.status !== 304) {
+        localServerCharsRef.current = new Map(
+          localChars.map((c) => [c.id, typeof c.updatedAt === 'number' ? c.updatedAt : 0])
+        );
+        localServerDeletedCharCountRef.current = Array.isArray(localData.deletedCharacterIds)
+          ? localData.deletedCharacterIds.length
+          : 0;
+      }
       const peerChars = Array.isArray(peerData?.characters) ? peerData!.characters : [];
       const combinedDeletedCharIds = sanitizeIdList(
         [
@@ -1680,7 +1747,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       deletedPresetIds: string[],
       deletedTrackIds: string[]
     ) => {
-      if (!isAdminRef.current || musicSyncInFlightRef.current) return;
+      if (!isAdminRef.current || !hasExpressBackendRef.current || musicSyncInFlightRef.current) return;
       musicSyncInFlightRef.current = true;
       try {
         const res = await fetch('/api/music/tracks/sync', {
@@ -1722,11 +1789,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
-      const res = await fetch('/api/music/tracks', {
+      let res = await fetch('/api/music/tracks', {
         cache: 'no-store',
         signal: controller.signal,
       });
-      if (!res.ok) return;
+      let ct = String(res.headers.get('content-type') || '');
+      if (!res.ok || !ct.includes('application/json')) {
+        res = await fetch('/static-music.json', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        ct = String(res.headers.get('content-type') || '');
+      }
+      if (!res.ok || !ct.includes('application/json')) return;
       const data = (await res.json()) as {
         tracks?: MusicTrack[];
         deletedPresetIds?: string[];
@@ -1904,11 +1979,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
-      const res = await fetch('/api/permanent-progress', {
+      let res = await fetch('/api/permanent-progress', {
         cache: 'no-store',
         signal: controller.signal,
       });
-      if (!res.ok) return;
+      let ct = String(res.headers.get('content-type') || '');
+      if (!res.ok || !ct.includes('application/json')) {
+        res = await fetch('/static-progress.json', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        ct = String(res.headers.get('content-type') || '');
+      }
+      if (!res.ok || !ct.includes('application/json')) return;
       const serverData = (await res.json()) as Partial<PermanentProgressVault>;
       const serverFrames = Array.isArray(serverData.ownedAvatarFrames)
         ? serverData.ownedAvatarFrames
@@ -2178,9 +2261,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
       const remoteTs =
         typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
-      const preferRemote = remoteTs > localTs;
+      const localIsFreshGuest = isWipedOrFreshGuestEntertainment(entertainmentRef.current);
+      const remoteHasRealData = hasMeaningfulOwnerEntertainment(remote.entertainment);
+      const preferRemote =
+        localIsFreshGuest && remoteHasRealData ? true : remoteTs > localTs;
 
-      let localWasAhead = localTs > remoteTs;
+      let localWasAhead = !localIsFreshGuest && localTs > remoteTs;
 
       if (remote.entertainment) {
         const prevEnt = entertainmentRef.current;
@@ -2198,7 +2284,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const remoteSig = JSON.stringify(
           stripCatalogFieldsForOwnerSync(normalizeEntertainmentState(remote.entertainment))
         );
-        if (nextSig !== remoteSig) {
+        if (!localIsFreshGuest && nextSig !== remoteSig) {
           localWasAhead = true;
         }
       }
@@ -2238,14 +2324,21 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
 
-      const reconciledTs = Math.max(localTs, remoteTs);
+      const reconciledTs = localIsFreshGuest ? remoteTs : Math.max(localTs, remoteTs);
       if (reconciledTs > 0) {
         ownerDataUpdatedAtRef.current = reconciledTs;
         setOwnerSyncTimestampExact(reconciledTs);
       }
 
-      // If local had any newer or extra merged data, push the merged truth back to server
-      if (localWasAhead || Object.keys(readLocalModulesSnapshot()).length > Object.keys(remote.localModules || {}).length) {
+      const localExtraModuleCount = Object.keys(readLocalModulesSnapshot()).filter(
+        (k) => k !== 'tbgm_daily_activity_reset_v1'
+      ).length;
+      const remoteModuleCount = Object.keys(remote.localModules || {}).filter(
+        (k) => k !== 'tbgm_daily_activity_reset_v1'
+      ).length;
+
+      // If local had any genuine newer or extra merged data (never from a wiped fresh Guest state), push back cleanly
+      if (!localIsFreshGuest && (localWasAhead || localExtraModuleCount > remoteModuleCount)) {
         await pushOwnerFullSync();
       }
       return true;
@@ -2330,11 +2423,201 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [reconcileTagsWithCharacters]
   );
 
+  const applyIncomingCloudMovies = useCallback(
+    (
+      payload: {
+        movies: CinemaMovie[];
+        deletedIds: string[];
+        explicitDeletedIds: string[];
+        deletedAtById: Record<string, number>;
+      },
+      options?: { skipServerPush?: boolean }
+    ) => {
+      const { movies: cloudMovies, deletedIds: cloudDeletedIds, explicitDeletedIds, deletedAtById } = payload;
+      if (cloudMovies.length === 0 && cloudDeletedIds.length === 0) return;
+
+      const prevEnt = entertainmentRef.current;
+      const incomingActiveIds = new Set(cloudMovies.map((m) => m.id));
+      const explicitDeletedSet = new Set(explicitDeletedIds);
+      const localMovieById = new Map(
+        (prevEnt.movies || []).map((m, idx) => [m.id, { m, ts: getMovieSortTimestamp(m, idx) }])
+      );
+      const nextDeletedTimestamps: Record<string, number> = {
+        ...(prevEnt.deletedMovieTimestamps || {}),
+      };
+
+      const effectiveCloudDeletes = cloudDeletedIds.filter((id) => {
+        if (incomingActiveIds.has(id)) return false;
+        const localEntry = localMovieById.get(id);
+        const delAt = deletedAtById[id] || 0;
+        if (!localEntry) {
+          if (delAt > (nextDeletedTimestamps[id] || 0)) {
+            nextDeletedTimestamps[id] = delAt;
+          }
+          return true;
+        }
+        if (!explicitDeletedSet.has(id)) {
+          return false;
+        }
+        if (delAt > 0 && delAt < localEntry.ts) {
+          return false;
+        }
+        nextDeletedTimestamps[id] = Math.max(nextDeletedTimestamps[id] || 0, delAt || Date.now());
+        return true;
+      });
+
+      const cloudMovieMaxTs = new Map(
+        cloudMovies.map((m, idx) => [m.id, getMovieSortTimestamp(m, idx)])
+      );
+      const keptLocalDeletes = (prevEnt.deletedMovieIds || []).filter((id) => {
+        if (!incomingActiveIds.has(id)) return true;
+        const localDelTs = nextDeletedTimestamps[id] || 0;
+        const cloudTs = cloudMovieMaxTs.get(id) || 0;
+        return localDelTs > cloudTs;
+      });
+
+      const mergedDeletedMovieIds = sanitizeIdList(
+        [...keptLocalDeletes, ...effectiveCloudDeletes],
+        500
+      );
+      const mergedMovies = mergeMovieLists(
+        [prevEnt.movies, cloudMovies],
+        mergedDeletedMovieIds
+      );
+
+      const prevSig = `${(prevEnt.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.description || ''}`).join('|')}#${(prevEnt.deletedMovieIds || []).join('|')}`;
+      const nextSig = `${mergedMovies.map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.description || ''}`).join('|')}#${mergedDeletedMovieIds.join('|')}`;
+      if (prevSig === nextSig) return;
+
+      const deletedSet = new Set(mergedDeletedMovieIds);
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        movies: mergedMovies,
+        deletedMovieIds: mergedDeletedMovieIds,
+        deletedMovieTimestamps: nextDeletedTimestamps,
+        favoriteMovieIds: (prevEnt.favoriteMovieIds || []).filter((id) => !deletedSet.has(id)),
+      };
+
+      prevMoviesSigRef.current = `${mergedMovies.map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${mergedDeletedMovieIds.join('|')}`;
+      skipNextMoviesCloudPushRef.current = true;
+      skipNextOwnerPushRef.current = true;
+      skipNextCloudOwnerSyncPushRef.current = true;
+      entertainmentRef.current = nextEnt;
+      setEntertainment(nextEnt);
+      void dbService.saveEntertainment(nextEnt);
+      broadcastSyncSignal('entertainment');
+
+      if (!options?.skipServerPush && isAdminRef.current) {
+        void pushOwnerFullSync({ useKeepalive: false });
+      }
+    },
+    [pushOwnerFullSync]
+  );
+
+  const applyIncomingCloudMusic = useCallback(
+    (
+      payload: {
+        tracks: MusicTrack[];
+        deletedPresetIds: string[];
+        deletedTrackIds: string[];
+      },
+      options?: { skipServerPush?: boolean }
+    ) => {
+      const { tracks: cloudTracks, deletedPresetIds: cloudDelPresets, deletedTrackIds: cloudDelTracks } = payload;
+      if (cloudTracks.length === 0 && cloudDelPresets.length === 0 && cloudDelTracks.length === 0) {
+        return;
+      }
+      const prevEnt = entertainmentRef.current;
+      const vault = readMusicVault();
+      const cloudPresetDeletedSet = new Set(cloudDelPresets);
+      const nonDeletedLocalPresets = (prevEnt.musicTracks || []).filter(
+        (t) =>
+          !isCustomMusicTrack(t) &&
+          !cloudPresetDeletedSet.has(t.id) &&
+          !cloudTracks.some((ct) => ct.id === t.id)
+      );
+      const merged = mergeMusicStates({
+        serverTracks: [...cloudTracks, ...nonDeletedLocalPresets],
+        localTracks: prevEnt.musicTracks,
+        vaultTracks: vault.tracks,
+        deletedPresetIdsLists: [
+          cloudDelPresets,
+          prevEnt.deletedPresetTrackIds,
+          vault.deletedPresetIds,
+        ],
+        deletedTrackIdsLists: [
+          cloudDelTracks,
+          prevEnt.deletedTrackIds,
+          vault.deletedTrackIds,
+        ],
+      });
+
+      const prevTrackSig = prevEnt.musicTracks
+        .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
+        .join('|');
+      const nextTrackSig = merged.tracks
+        .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
+        .join('|');
+      const prevDelSig = `${(prevEnt.deletedPresetTrackIds || []).join('|')}#${(prevEnt.deletedTrackIds || []).join('|')}`;
+      const nextDelSig = `${merged.deletedPresetIds.join('|')}#${merged.deletedTrackIds.join('|')}`;
+      if (prevTrackSig === nextTrackSig && prevDelSig === nextDelSig) {
+        return;
+      }
+
+      serverMusicTracksRef.current = {
+        tracks: merged.tracks,
+        deletedPresetIds: merged.deletedPresetIds,
+        deletedTrackIds: merged.deletedTrackIds,
+      };
+      writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
+      const nextEnt: EntertainmentState = {
+        ...prevEnt,
+        musicTracks: merged.tracks,
+        deletedPresetTrackIds: merged.deletedPresetIds,
+        deletedTrackIds: merged.deletedTrackIds,
+        favoriteTrackIds: prevEnt.favoriteTrackIds.filter((id) =>
+          merged.tracks.some((t) => t.id === id)
+        ),
+      };
+      skipNextOwnerPushRef.current = true;
+      skipNextCloudOwnerSyncPushRef.current = true;
+      entertainmentRef.current = nextEnt;
+      setEntertainment(nextEnt);
+      void dbService.saveEntertainment(nextEnt);
+      broadcastSyncSignal('entertainment');
+
+      setCurrentTrackId((prevId) => {
+        if (merged.tracks.length === 0) {
+          setIsPlayingMusic(false);
+          setMusicAwaitingInteraction(false);
+          return '';
+        }
+        if (prevId && merged.tracks.some((t) => t.id === prevId)) return prevId;
+        return musicShuffleRef.current
+          ? pickRandomTrackId(merged.tracks, prevId || readLastRandomTrackId())
+          : merged.tracks[0].id;
+      });
+
+      if (!options?.skipServerPush && isAdminRef.current) {
+        void syncMissingMusicToServer(
+          merged.tracks,
+          merged.deletedPresetIds,
+          merged.deletedTrackIds
+        );
+      }
+    },
+    [pickRandomTrackId, syncMissingMusicToServer]
+  );
+
   const applyIncomingOwnerCloudSync = useCallback(
     (remote: OwnerCloudSyncUpdate) => {
+      cloudOwnerSyncPulledRef.current = true;
       const localTs = ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || 0;
       const remoteTs = typeof remote.clientUpdatedAt === 'number' ? remote.clientUpdatedAt : 0;
-      const preferRemote = remoteTs > localTs;
+      const localIsFreshGuest = isWipedOrFreshGuestEntertainment(entertainmentRef.current);
+      const remoteHasRealData = hasMeaningfulOwnerEntertainment(remote.entertainment);
+      const preferRemote =
+        localIsFreshGuest && remoteHasRealData ? true : remoteTs > localTs;
 
       if (remote.entertainment) {
         const prevEnt = entertainmentRef.current;
@@ -2531,7 +2814,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
       }
 
-      const reconciledTs = Math.max(localTs, remoteTs);
+      const reconciledTs = localIsFreshGuest ? remoteTs : Math.max(localTs, remoteTs);
       if (reconciledTs > 0) {
         ownerDataUpdatedAtRef.current = reconciledTs;
         setOwnerSyncTimestampExact(reconciledTs);
@@ -2558,14 +2841,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
 
+      const pulledServerFirst = isAdminRef.current ? await pullOwnerFullSync() : false;
+
       let cloudSyncOk = false;
       const cloudErrors: string[] = [];
       if (isCloudOwnerRef.current) {
         const wasQuotaBlocked = isFirestoreQuotaExceeded();
         clearCloudQuotaCooldown();
-        // 1) PULL latest Cloud characters & owner tags/collections FIRST so Web/App merge cleanly before pushing back
-        const [pulledCharsRes, pulledOwnerRes] = await Promise.all([
+        // 1) PULL latest Cloud characters, movies, music & owner tags/collections/currency FIRST so Web & App merge 100% losslessly before pushing back
+        const [pulledCharsRes, pulledMoviesRes, pulledMusicRes, pulledOwnerRes] = await Promise.all([
           pullCloudCharactersOnce(true, { force: true }),
+          pullCloudMoviesOnce(true, { force: true }),
+          pullCloudMusicOnce(true, { force: true }),
           pullOwnerCloudSyncOnce(true, { force: true }),
         ]);
         if (pulledCharsRes.ok) {
@@ -2574,10 +2861,34 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             deletedIds: pulledCharsRes.deletedIds,
           });
         }
+        if (pulledMoviesRes.ok) {
+          applyIncomingCloudMovies(
+            {
+              movies: pulledMoviesRes.movies,
+              deletedIds: pulledMoviesRes.deletedIds,
+              explicitDeletedIds: pulledMoviesRes.explicitDeletedIds,
+              deletedAtById: pulledMoviesRes.deletedAtById,
+            },
+            { skipServerPush: true }
+          );
+        }
+        if (pulledMusicRes.ok) {
+          applyIncomingCloudMusic(
+            {
+              tracks: pulledMusicRes.tracks,
+              deletedPresetIds: pulledMusicRes.deletedPresetIds,
+              deletedTrackIds: pulledMusicRes.deletedTrackIds,
+            },
+            { skipServerPush: true }
+          );
+        }
         if (pulledOwnerRes.ok && pulledOwnerRes.update) {
           applyIncomingOwnerCloudSync(pulledOwnerRes.update);
         }
-        if (wasQuotaBlocked && (pulledCharsRes.ok || pulledOwnerRes.ok)) {
+        if (
+          wasQuotaBlocked &&
+          (pulledCharsRes.ok || pulledMoviesRes.ok || pulledMusicRes.ok || pulledOwnerRes.ok)
+        ) {
           setCloudListenerGen((g) => g + 1);
         }
 
@@ -2618,7 +2929,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }),
         ]);
         cloudSyncOk = Boolean(charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok);
-        for (const r of [pulledCharsRes, pulledOwnerRes, moviesRes, charsRes, musicRes, ownerRes]) {
+        for (const r of [
+          pulledCharsRes,
+          pulledMoviesRes,
+          pulledMusicRes,
+          pulledOwnerRes,
+          moviesRes,
+          charsRes,
+          musicRes,
+          ownerRes,
+        ]) {
           if (!r.ok && r.error) {
             cloudErrors.push(formatCloudSyncError(r.error));
           }
@@ -2628,9 +2948,43 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } else if (cloudErrors.length > 0) {
           setLastCloudSyncError(cloudErrors[0]);
         }
+      } else if (!isFirestoreQuotaExceeded()) {
+        // Even before re-linking Google Cloud after reinstall, allow manual Chủ Tiệm Sync to pull public Cloud characters, movies & music
+        const [pulledPublicChars, pulledPublicMovies, pulledPublicMusic] = await Promise.all([
+          pullCloudCharactersOnce(false),
+          pullCloudMoviesOnce(false),
+          pullCloudMusicOnce(false),
+        ]);
+        if (pulledPublicChars.ok) {
+          applyIncomingCloudCharacters({
+            characters: pulledPublicChars.characters,
+            deletedIds: pulledPublicChars.deletedIds,
+          });
+        }
+        if (pulledPublicMovies.ok) {
+          applyIncomingCloudMovies(
+            {
+              movies: pulledPublicMovies.movies,
+              deletedIds: pulledPublicMovies.deletedIds,
+              explicitDeletedIds: pulledPublicMovies.explicitDeletedIds,
+              deletedAtById: pulledPublicMovies.deletedAtById,
+            },
+            { skipServerPush: true }
+          );
+        }
+        if (pulledPublicMusic.ok) {
+          applyIncomingCloudMusic(
+            {
+              tracks: pulledPublicMusic.tracks,
+              deletedPresetIds: pulledPublicMusic.deletedPresetIds,
+              deletedTrackIds: pulledPublicMusic.deletedTrackIds,
+            },
+            { skipServerPush: true }
+          );
+        }
       }
 
-      // 3) Persist the newly merged catalog (all chars + all tags + collections) to THIS origin's Express server too
+      // 3) Persist the newly merged catalog (all chars + all tags + collections) & music to THIS origin's Express server too
       const catalogPushed = isAdminRef.current
         ? await publishCatalogNowRef.current({
             characters: charactersRef.current,
@@ -2642,7 +2996,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             retryOnFail: true,
           })
         : false;
-      const pulled = isAdminRef.current ? await pullOwnerFullSync() : false;
+      if (isAdminRef.current && hasExpressBackendRef.current) {
+        await syncMissingMusicToServer(
+          entertainmentRef.current.musicTracks || [],
+          entertainmentRef.current.deletedPresetTrackIds || [],
+          entertainmentRef.current.deletedTrackIds || []
+        );
+      }
+      const pulled = pulledServerFirst || (isAdminRef.current ? await pullOwnerFullSync() : false);
       if (isCloudOwnerRef.current) {
         skipNextCloudOwnerSyncPushRef.current = true;
       }
@@ -2660,10 +3021,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (ok) {
         setLastOwnerSyncAt(Date.now());
-        const syncedSummary = `${charactersRef.current.length} nhân vật · ${tagsRef.current.length} thể loại/tag`;
+        const musicCount = (entertainmentRef.current.musicTracks || []).length;
+        const movieCount = (entertainmentRef.current.movies || []).length;
+        const syncedSummary = `${charactersRef.current.length} nhân vật · ${tagsRef.current.length} thẻ tag · ${musicCount} bài hát · ${movieCount} phim`;
         if (isCloudOwnerRef.current && cloudErrors.length > 0) {
           pushToast(
-            `Đã lưu & đồng bộ qua máy chủ Tiệm Bánh (${syncedSummary})! (Cloud Firestore hôm nay đã chạm hạn mức đọc miễn phí, mai sẽ tự mở lại) ✨`,
+            `Đã lưu & đồng bộ qua máy chủ Tiệm Bánh (${syncedSummary})! (Cloud Firestore hôm nay đã chạm hạn mức đọc miễn phí, tự mở lại sau 15:00 chiều VN) ✨`,
             'sparkle'
           );
         } else if (isCloudOwnerRef.current) {
@@ -2689,14 +3052,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     refreshSharedMusicTracks,
     refreshPermanentProgress,
     applyIncomingCloudCharacters,
+    applyIncomingCloudMovies,
+    applyIncomingCloudMusic,
     applyIncomingOwnerCloudSync,
+    syncMissingMusicToServer,
     pullOwnerFullSync,
     pushOwnerFullSync,
     pushToast,
   ]);
 
   const connectCloudSync = useCallback(async (): Promise<boolean> => {
-    if (!isAdminRef.current) return false;
+    if (!isAdminRef.current && hasExpressBackendRef.current) return false;
     setCloudSyncBusy(true);
     setLastCloudSyncError(null);
     try {
@@ -2712,12 +3078,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsCloudOwner(true);
       isCloudOwnerRef.current = true;
       setCloudSyncEmail(user.email || null);
+      if (!hasExpressBackendRef.current) {
+        isAdminRef.current = true;
+        setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+        setOwnerSyncModeActive(true);
+      }
       clearCloudQuotaCooldown();
       setCloudListenerGen((g) => g + 1);
 
-      // Pull existing Cloud characters & owner tags/collections first so both sides merge losslessly
-      const [pulledCharsRes, pulledOwnerRes] = await Promise.all([
+      // Pull existing Cloud characters, movies, music & owner tags/collections/coins FIRST so both sides merge losslessly
+      const [pulledCharsRes, pulledMoviesRes, pulledMusicRes, pulledOwnerRes] = await Promise.all([
         pullCloudCharactersOnce(true, { force: true }),
+        pullCloudMoviesOnce(true, { force: true }),
+        pullCloudMusicOnce(true, { force: true }),
         pullOwnerCloudSyncOnce(true, { force: true }),
       ]);
       if (pulledCharsRes.ok) {
@@ -2726,8 +3099,32 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           deletedIds: pulledCharsRes.deletedIds,
         });
       }
-      if (pulledOwnerRes.ok && pulledOwnerRes.update) {
-        applyIncomingOwnerCloudSync(pulledOwnerRes.update);
+      if (pulledMoviesRes.ok) {
+        applyIncomingCloudMovies(
+          {
+            movies: pulledMoviesRes.movies,
+            deletedIds: pulledMoviesRes.deletedIds,
+            explicitDeletedIds: pulledMoviesRes.explicitDeletedIds,
+            deletedAtById: pulledMoviesRes.deletedAtById,
+          },
+          { skipServerPush: true }
+        );
+      }
+      if (pulledMusicRes.ok) {
+        applyIncomingCloudMusic(
+          {
+            tracks: pulledMusicRes.tracks,
+            deletedPresetIds: pulledMusicRes.deletedPresetIds,
+            deletedTrackIds: pulledMusicRes.deletedTrackIds,
+          },
+          { skipServerPush: true }
+        );
+      }
+      if (pulledOwnerRes.ok) {
+        cloudOwnerSyncPulledRef.current = true;
+        if (pulledOwnerRes.update) {
+          applyIncomingOwnerCloudSync(pulledOwnerRes.update);
+        }
       }
 
       const existingVaultTs = readTagsVault()?.updatedAt || Date.now();
@@ -2764,7 +3161,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           force: true,
         }),
       ]);
-      if (isAdminRef.current) {
+      if (isAdminRef.current && hasExpressBackendRef.current) {
         void publishCatalogNowRef.current({
           characters: charactersRef.current,
           deletedCharacterIds: deletedCharacterIdsRef.current,
@@ -2774,17 +3171,29 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           deletedCollectionIds: deletedCollectionIdsRef.current,
           retryOnFail: false,
         });
+        void syncMissingMusicToServer(
+          entertainmentRef.current.musicTracks || [],
+          entertainmentRef.current.deletedPresetTrackIds || [],
+          entertainmentRef.current.deletedTrackIds || []
+        );
+        void pushOwnerFullSync({ useKeepalive: false });
       }
       if (charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok) {
         setLastCloudSyncError(null);
         setLastOwnerSyncAt(Date.now());
+        const musicCount = (entertainmentRef.current.musicTracks || []).length;
+        const movieCount = (entertainmentRef.current.movies || []).length;
         pushToast(
-          `☁️ Đã kết nối Cloud Sync thành công (${charactersRef.current.length} nhân vật · ${tagsRef.current.length} thể loại/tag đã đồng bộ App ↔ Web)!`,
+          `☁️ Đã kết nối Cloud Sync thành công (${charactersRef.current.length} nhân vật · ${tagsRef.current.length} thẻ tag · ${musicCount} bài hát · ${movieCount} phim đã đồng bộ App ↔ Web)!`,
           'sparkle'
         );
         return true;
       }
       const rawErr =
+        pulledOwnerRes.error ||
+        pulledCharsRes.error ||
+        pulledMoviesRes.error ||
+        pulledMusicRes.error ||
         moviesRes.error ||
         charsRes.error ||
         musicRes.error ||
@@ -2827,7 +3236,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setCloudSyncBusy(false);
     }
-  }, [applyIncomingCloudCharacters, applyIncomingOwnerCloudSync, pushToast]);
+  }, [
+    applyIncomingCloudCharacters,
+    applyIncomingCloudMovies,
+    applyIncomingCloudMusic,
+    applyIncomingOwnerCloudSync,
+    syncMissingMusicToServer,
+    pushOwnerFullSync,
+    pushToast,
+  ]);
 
   const disconnectCloudSync = useCallback(async (): Promise<void> => {
     try {
@@ -2845,7 +3262,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     const fallbackTimer = window.setTimeout(() => {
       setCloudAuthReady(true);
-    }, 1500);
+    }, 3000);
     const unsub = onAuthStateChanged(auth, (user) => {
       window.clearTimeout(fallbackTimer);
       const verifiedOwner = isVerifiedOwnerUser(user);
@@ -2855,7 +3272,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setCloudAuthReady(true);
       if (verifiedOwner) {
         setLastCloudSyncError(null);
+        if (!hasExpressBackendRef.current) {
+          isAdminRef.current = true;
+          setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+        }
+      } else {
+        cloudOwnerSyncPulledRef.current = false;
       }
+      setOwnerSyncModeActive(isAdminRef.current || verifiedOwner);
     });
     return () => {
       window.clearTimeout(fallbackTimer);
@@ -2863,160 +3287,175 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, []);
 
-  // Real-time Cloud Firestore listener: pulls any character uploaded from App or Web immediately
+  // Real-time Cloud Firestore listener: pulls any character uploaded from App or Web immediately for Owner,
+  // and avoids wasteful full-collection guest reads whenever the Express server catalog is already serving public characters.
   useEffect(() => {
     if (!dbHydrated || !cloudAuthReady) return;
-    const unsub = subscribeCloudCharacters(isCloudOwner, applyIncomingCloudCharacters);
+    if (!isCloudOwner) {
+      if (!serverCatalogInitializedRef.current) {
+        void pullCloudCharactersOnce(false).then((res) => {
+          if (res.ok) {
+            applyIncomingCloudCharacters({
+              characters: res.characters,
+              deletedIds: res.deletedIds,
+            });
+          }
+        });
+      }
+      return;
+    }
+    const unsub = subscribeCloudCharacters(true, applyIncomingCloudCharacters);
     return () => unsub();
   }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, applyIncomingCloudCharacters]);
 
-  // Self-healing Cloud push: deferred slightly so onSnapshot populates metadata caches first (0 getDocs scans)
+  // Self-healing Cloud push: always ensure Cloud Owner snapshot & catalogs have been pulled first before pushing
   useEffect(() => {
     if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      const existingVaultTs = readTagsVault()?.updatedAt || Date.now();
-      writeTagsVault(tagsRef.current, deletedTagNamesRef.current, existingVaultTs);
+      void (async () => {
+        if (isAdminRef.current && hasExpressBackendRef.current && !ownerFullSyncInitializedRef.current) {
+          await pullOwnerFullSync();
+          if (cancelled) return;
+        }
+        const metaCache = hasCachedCloudCatalogMeta();
+        const pullTasks: Array<Promise<void>> = [];
+        if (!cloudOwnerSyncPulledRef.current) {
+          pullTasks.push(
+            pullOwnerCloudSyncOnce(true).then((pulled) => {
+              if (!pulled.ok || cancelled) return;
+              cloudOwnerSyncPulledRef.current = true;
+              if (pulled.update) {
+                applyIncomingOwnerCloudSync(pulled.update);
+              }
+            })
+          );
+        }
+        if (!metaCache.characters) {
+          pullTasks.push(
+            pullCloudCharactersOnce(true).then((res) => {
+              if (res.ok && !cancelled) {
+                applyIncomingCloudCharacters({
+                  characters: res.characters,
+                  deletedIds: res.deletedIds,
+                });
+              }
+            })
+          );
+        }
+        if (!metaCache.movies) {
+          pullTasks.push(
+            pullCloudMoviesOnce(true).then((res) => {
+              if (res.ok && !cancelled) {
+                applyIncomingCloudMovies({
+                  movies: res.movies,
+                  deletedIds: res.deletedIds,
+                  explicitDeletedIds: res.explicitDeletedIds,
+                  deletedAtById: res.deletedAtById,
+                });
+              }
+            })
+          );
+        }
+        if (!metaCache.music) {
+          pullTasks.push(
+            pullCloudMusicOnce(true).then((res) => {
+              if (res.ok && !cancelled) {
+                applyIncomingCloudMusic({
+                  tracks: res.tracks,
+                  deletedPresetIds: res.deletedPresetIds,
+                  deletedTrackIds: res.deletedTrackIds,
+                });
+              }
+            })
+          );
+        }
+        if (pullTasks.length > 0) {
+          await Promise.all(pullTasks);
+        }
+        if (cancelled || !cloudOwnerSyncPulledRef.current) return;
 
-      const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
-      if (charactersRef.current.length > 0 || deletedCharacterIdsRef.current.length > 0) {
-        tasks.push(pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current));
-      }
-      const ent = entertainmentRef.current;
-      prevMoviesSigRef.current = `${(ent.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${(ent.deletedMovieIds || []).join('|')}`;
-      if ((ent.movies || []).length > 0 || (ent.deletedMovieIds || []).length > 0) {
-        tasks.push(
-          pushMoviesToCloud(ent.movies || [], ent.deletedMovieIds || [], {
-            deletedMovieTimestamps: ent.deletedMovieTimestamps,
-          })
-        );
-      }
-      if (
-        (ent.musicTracks || []).length > 0 ||
-        (ent.deletedPresetTrackIds || []).length > 0 ||
-        (ent.deletedTrackIds || []).length > 0
-      ) {
-        tasks.push(
-          pushMusicToCloud(
-            ent.musicTracks || [],
-            ent.deletedPresetTrackIds || [],
-            ent.deletedTrackIds || []
-          )
-        );
-      }
-      tasks.push(
-        pushOwnerCloudSync({
-          clientUpdatedAt: Math.max(
-            ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
-            1
-          ),
-          entertainment: ent,
-          profile: settingsRef.current.profile,
-          themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
-          deviceUserAccounts: userAccountStoreRef.current,
-          localModules: readLocalModulesSnapshot(),
-          tags: tagsRef.current,
-          deletedTagNames: deletedTagNamesRef.current,
-          tagsUpdatedAt: existingVaultTs,
-          collections: collectionsRef.current,
-          deletedCollectionIds: deletedCollectionIdsRef.current,
-        })
-      );
-      void Promise.all(tasks).then((results) => {
+        const existingVaultTs = readTagsVault()?.updatedAt || Date.now();
+        writeTagsVault(tagsRef.current, deletedTagNamesRef.current, existingVaultTs);
+
+        const tasks: Array<Promise<{ ok: boolean; error?: string }>> = [];
+        if (charactersRef.current.length > 0 || deletedCharacterIdsRef.current.length > 0) {
+          tasks.push(pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current));
+        }
+        const ent = entertainmentRef.current;
+        prevMoviesSigRef.current = `${(ent.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${(ent.deletedMovieIds || []).join('|')}`;
+        if ((ent.movies || []).length > 0 || (ent.deletedMovieIds || []).length > 0) {
+          tasks.push(
+            pushMoviesToCloud(ent.movies || [], ent.deletedMovieIds || [], {
+              deletedMovieTimestamps: ent.deletedMovieTimestamps,
+            })
+          );
+        }
+        if (
+          (ent.musicTracks || []).length > 0 ||
+          (ent.deletedPresetTrackIds || []).length > 0 ||
+          (ent.deletedTrackIds || []).length > 0
+        ) {
+          tasks.push(
+            pushMusicToCloud(
+              ent.musicTracks || [],
+              ent.deletedPresetTrackIds || [],
+              ent.deletedTrackIds || []
+            )
+          );
+        }
+        if (!isWipedOrFreshGuestEntertainment(ent)) {
+          tasks.push(
+            pushOwnerCloudSync({
+              clientUpdatedAt: Math.max(
+                ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+                1
+              ),
+              entertainment: ent,
+              profile: settingsRef.current.profile,
+              themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+              deviceUserAccounts: userAccountStoreRef.current,
+              localModules: readLocalModulesSnapshot(),
+              tags: tagsRef.current,
+              deletedTagNames: deletedTagNamesRef.current,
+              tagsUpdatedAt: existingVaultTs,
+              collections: collectionsRef.current,
+              deletedCollectionIds: deletedCollectionIdsRef.current,
+            })
+          );
+        }
+        const results = await Promise.all(tasks);
+        if (cancelled) return;
         const failed = results.find((r) => !r.ok && r.error);
         if (failed?.error && !isFirestoreQuotaExceeded()) {
           setLastCloudSyncError(formatCloudSyncError(failed.error));
         } else {
           setLastCloudSyncError((prev) => (prev === null ? prev : null));
         }
-      });
+      })();
     }, 1800);
-    return () => window.clearTimeout(timer);
-  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    dbHydrated,
+    cloudAuthReady,
+    isCloudOwner,
+    cloudListenerGen,
+    pullOwnerFullSync,
+    applyIncomingCloudCharacters,
+    applyIncomingCloudMovies,
+    applyIncomingCloudMusic,
+    applyIncomingOwnerCloudSync,
+  ]);
 
   // Real-time Cloud Firestore listener for Cinema Movies (App <-> Web)
   useEffect(() => {
-    if (!dbHydrated || !cloudAuthReady) return;
-    const unsub = subscribeCloudMovies(
-      isCloudOwner,
-      ({ movies: cloudMovies, deletedIds: cloudDeletedIds, explicitDeletedIds, deletedAtById }) => {
-        if (cloudMovies.length === 0 && cloudDeletedIds.length === 0) return;
-
-        const prevEnt = entertainmentRef.current;
-        const incomingActiveIds = new Set(cloudMovies.map((m) => m.id));
-        const explicitDeletedSet = new Set(explicitDeletedIds);
-        const localMovieById = new Map((prevEnt.movies || []).map((m, idx) => [m.id, { m, ts: getMovieSortTimestamp(m, idx) }]));
-        const nextDeletedTimestamps: Record<string, number> = {
-          ...(prevEnt.deletedMovieTimestamps || {}),
-        };
-
-        // Only allow confirmed explicit cloud deletions (or deletions newer than local movie) to remove a locally active movie
-        const effectiveCloudDeletes = cloudDeletedIds.filter((id) => {
-          if (incomingActiveIds.has(id)) return false;
-          const localEntry = localMovieById.get(id);
-          const delAt = deletedAtById[id] || 0;
-          if (!localEntry) {
-            if (delAt > (nextDeletedTimestamps[id] || 0)) {
-              nextDeletedTimestamps[id] = delAt;
-            }
-            return true;
-          }
-          if (!explicitDeletedSet.has(id)) {
-            return false;
-          }
-          if (delAt > 0 && delAt < localEntry.ts) {
-            return false;
-          }
-          nextDeletedTimestamps[id] = Math.max(nextDeletedTimestamps[id] || 0, delAt || Date.now());
-          return true;
-        });
-
-        // Also drop stale local legacy tombstones for movies that arrived active from Cloud
-        const cloudMovieMaxTs = new Map(cloudMovies.map((m, idx) => [m.id, getMovieSortTimestamp(m, idx)]));
-        const keptLocalDeletes = (prevEnt.deletedMovieIds || []).filter((id) => {
-          if (!incomingActiveIds.has(id)) return true;
-          const localDelTs = nextDeletedTimestamps[id] || 0;
-          const cloudTs = cloudMovieMaxTs.get(id) || 0;
-          return localDelTs > cloudTs;
-        });
-
-        const mergedDeletedMovieIds = sanitizeIdList(
-          [...keptLocalDeletes, ...effectiveCloudDeletes],
-          500
-        );
-        const mergedMovies = mergeMovieLists(
-          [prevEnt.movies, cloudMovies],
-          mergedDeletedMovieIds
-        );
-
-        const prevSig = `${(prevEnt.movies || []).map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.description || ''}`).join('|')}#${(prevEnt.deletedMovieIds || []).join('|')}`;
-        const nextSig = `${mergedMovies.map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.description || ''}`).join('|')}#${mergedDeletedMovieIds.join('|')}`;
-        if (prevSig === nextSig) return;
-
-        const deletedSet = new Set(mergedDeletedMovieIds);
-        const nextEnt: EntertainmentState = {
-          ...prevEnt,
-          movies: mergedMovies,
-          deletedMovieIds: mergedDeletedMovieIds,
-          deletedMovieTimestamps: nextDeletedTimestamps,
-          favoriteMovieIds: (prevEnt.favoriteMovieIds || []).filter((id) => !deletedSet.has(id)),
-        };
-
-        prevMoviesSigRef.current = `${mergedMovies.map((m) => `${m.id}:${m.title}:${m.youtubeId || ''}:${m.updatedAt || 0}`).join('|')}#${mergedDeletedMovieIds.join('|')}`;
-        skipNextMoviesCloudPushRef.current = true;
-        skipNextOwnerPushRef.current = true;
-        skipNextCloudOwnerSyncPushRef.current = true;
-        entertainmentRef.current = nextEnt;
-        setEntertainment(nextEnt);
-        void dbService.saveEntertainment(nextEnt);
-        broadcastSyncSignal('entertainment');
-
-        if (isAdminRef.current) {
-          void pushOwnerFullSync({ useKeepalive: false });
-        }
-      }
-    );
+    if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
+    const unsub = subscribeCloudMovies(true, applyIncomingCloudMovies);
     return () => unsub();
-  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, pushOwnerFullSync]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, applyIncomingCloudMovies]);
 
   // Immediate reactive Cloud push whenever Owner adds or deletes a movie locally
   useEffect(() => {
@@ -3047,98 +3486,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Real-time Cloud Firestore listener for Music Tracks (App <-> Web)
   useEffect(() => {
-    if (!dbHydrated || !cloudAuthReady) return;
-    const unsub = subscribeCloudMusic(
-      isCloudOwner,
-      ({ tracks: cloudTracks, deletedPresetIds: cloudDelPresets, deletedTrackIds: cloudDelTracks }) => {
-        if (
-          cloudTracks.length === 0 &&
-          cloudDelPresets.length === 0 &&
-          cloudDelTracks.length === 0
-        ) {
-          return;
-        }
-        const prevEnt = entertainmentRef.current;
-        const vault = readMusicVault();
-        const cloudPresetDeletedSet = new Set(cloudDelPresets);
-        const nonDeletedLocalPresets = (prevEnt.musicTracks || []).filter(
-          (t) =>
-            !isCustomMusicTrack(t) &&
-            !cloudPresetDeletedSet.has(t.id) &&
-            !cloudTracks.some((ct) => ct.id === t.id)
-        );
-        const merged = mergeMusicStates({
-          serverTracks: [...cloudTracks, ...nonDeletedLocalPresets],
-          localTracks: prevEnt.musicTracks,
-          vaultTracks: vault.tracks,
-          deletedPresetIdsLists: [
-            cloudDelPresets,
-            prevEnt.deletedPresetTrackIds,
-            vault.deletedPresetIds,
-          ],
-          deletedTrackIdsLists: [
-            cloudDelTracks,
-            prevEnt.deletedTrackIds,
-            vault.deletedTrackIds,
-          ],
-        });
-
-        const prevTrackSig = prevEnt.musicTracks
-          .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
-          .join('|');
-        const nextTrackSig = merged.tracks
-          .map((t) => `${t.id}:${t.title}:${t.youtubeId || ''}:${t.genre || ''}`)
-          .join('|');
-        const prevDelSig = `${(prevEnt.deletedPresetTrackIds || []).join('|')}#${(prevEnt.deletedTrackIds || []).join('|')}`;
-        const nextDelSig = `${merged.deletedPresetIds.join('|')}#${merged.deletedTrackIds.join('|')}`;
-        if (prevTrackSig === nextTrackSig && prevDelSig === nextDelSig) {
-          return;
-        }
-
-        serverMusicTracksRef.current = {
-          tracks: merged.tracks,
-          deletedPresetIds: merged.deletedPresetIds,
-          deletedTrackIds: merged.deletedTrackIds,
-        };
-        writeMusicVault(merged.tracks, merged.deletedPresetIds, merged.deletedTrackIds);
-        const nextEnt: EntertainmentState = {
-          ...prevEnt,
-          musicTracks: merged.tracks,
-          deletedPresetTrackIds: merged.deletedPresetIds,
-          deletedTrackIds: merged.deletedTrackIds,
-          favoriteTrackIds: prevEnt.favoriteTrackIds.filter((id) =>
-            merged.tracks.some((t) => t.id === id)
-          ),
-        };
-        skipNextOwnerPushRef.current = true;
-        entertainmentRef.current = nextEnt;
-        setEntertainment(nextEnt);
-        void dbService.saveEntertainment(nextEnt);
-        broadcastSyncSignal('entertainment');
-
-        setCurrentTrackId((prevId) => {
-          if (merged.tracks.length === 0) {
-            setIsPlayingMusic(false);
-            setMusicAwaitingInteraction(false);
-            return '';
-          }
-          if (prevId && merged.tracks.some((t) => t.id === prevId)) return prevId;
-          return musicShuffleRef.current
-            ? pickRandomTrackId(merged.tracks, prevId || readLastRandomTrackId())
-            : merged.tracks[0].id;
-        });
-
-        if (isAdminRef.current) {
-          void syncMissingMusicToServer(
-            merged.tracks,
-            merged.deletedPresetIds,
-            merged.deletedTrackIds
-          );
-        }
-      }
-    );
+    if (!dbHydrated || !cloudAuthReady || !isCloudOwner) return;
+    const unsub = subscribeCloudMusic(true, applyIncomingCloudMusic);
     return () => unsub();
-  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, pickRandomTrackId, syncMissingMusicToServer]);
+  }, [dbHydrated, cloudAuthReady, isCloudOwner, cloudListenerGen, applyIncomingCloudMusic]);
 
   // Real-time Cloud Firestore listener for Owner progression, profile, theme/seal, tags & local modules
   useEffect(() => {
@@ -3413,23 +3764,26 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void dbService.saveCharacters(mergedHydratedChars);
       }
       if (isAdminRef.current && remoteCatalog?.initialized) {
-        const srvMap = new Map(
-          (remoteCatalog.characters || []).map((c) => [
-            c.id,
-            typeof c.updatedAt === 'number' ? c.updatedAt : 0,
-          ])
-        );
+        const srvMap =
+          localServerCharsRef.current ||
+          new Map(
+            (remoteCatalog.characters || []).map((c) => [
+              c.id,
+              typeof c.updatedAt === 'number' ? c.updatedAt : 0,
+            ])
+          );
+        const srvDelLen = localServerCharsRef.current
+          ? localServerDeletedCharCountRef.current
+          : Array.isArray(remoteCatalog.deletedCharacterIds)
+            ? remoteCatalog.deletedCharacterIds.length
+            : 0;
         const hydratedAhead =
           mergedHydratedChars.some((c) => {
             if (c.isDemo) return false;
             const srvTs = srvMap.get(c.id);
             if (srvTs === undefined) return true;
             return (typeof c.updatedAt === 'number' ? c.updatedAt : 0) > srvTs;
-          }) ||
-          mergedDeletedChars.length >
-            (Array.isArray(remoteCatalog.deletedCharacterIds)
-              ? remoteCatalog.deletedCharacterIds.length
-              : 0);
+          }) || mergedDeletedChars.length > srvDelLen;
         if (hydratedAhead) {
           void publishCatalogNowRef.current({
             characters: mergedHydratedChars,
@@ -3797,6 +4151,27 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [adminChecked, dbHydrated, adminStatus.authenticated]);
 
+  // Ensure any peer-recovered or IndexedDB characters ahead of THIS server are published once Admin auth resolves
+  useEffect(() => {
+    if (!adminChecked || !dbHydrated || !adminStatus.authenticated) return;
+    const srvMap = localServerCharsRef.current;
+    if (!srvMap) return;
+    const ahead =
+      charactersRef.current.some((c) => {
+        if (c.isDemo) return false;
+        const srvTs = srvMap.get(c.id);
+        if (srvTs === undefined) return true;
+        return (typeof c.updatedAt === 'number' ? c.updatedAt : 0) > srvTs;
+      }) || deletedCharacterIdsRef.current.length > localServerDeletedCharCountRef.current;
+    if (ahead) {
+      void publishCatalogNowRef.current({
+        characters: charactersRef.current,
+        deletedCharacterIds: deletedCharacterIdsRef.current,
+        retryOnFail: true,
+      });
+    }
+  }, [adminChecked, dbHydrated, adminStatus.authenticated]);
+
   const publishCatalogNow = useCallback(
     async (overrides?: {
       characters?: Character[];
@@ -3959,10 +4334,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Automatically push Chủ Tiệm's entertainment, profile, theme/seal, accounts & local modules whenever updated
   useEffect(() => {
+    setOwnerSyncModeActive(adminStatus.authenticated || isCloudOwner);
     if (
       (!adminStatus.authenticated && !isCloudOwner) ||
       !dbHydratedRef.current ||
-      (adminStatus.authenticated && !ownerFullSyncInitializedRef.current && !isCloudOwner)
+      (adminStatus.authenticated && !ownerFullSyncInitializedRef.current) ||
+      (isCloudOwner && !cloudOwnerSyncPulledRef.current)
     ) {
       return;
     }
@@ -4638,10 +5015,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
         adminTokenRef.current = data.token;
         isAdminRef.current = true;
+        setOwnerSyncModeActive(true);
         try {
           window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+          window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
         } catch {
           // ignore
+        }
+        if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+          ownerDataUpdatedAtRef.current = 0;
+          clearOwnerSyncTimestamp();
         }
         setAdminStatus({ authenticated: true, needsFirstRunClaim: false, envConfigured: false });
         setAdminModalOpen(false);
@@ -4682,10 +5065,16 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
         adminTokenRef.current = data.token;
         isAdminRef.current = true;
+        setOwnerSyncModeActive(true);
         try {
           window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+          window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
         } catch {
           // ignore
+        }
+        if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+          ownerDataUpdatedAtRef.current = 0;
+          clearOwnerSyncTimestamp();
         }
         setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
         setAdminModalOpen(false);
@@ -5467,7 +5856,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? { ...draft, themeVaultUpdatedAt: now }
           : draft;
         settingsRef.current = next;
-        ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp(now);
+        if (isAdminRef.current || isCloudOwnerRef.current) {
+          ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp(now);
+        }
 
         if (themeChanged) {
           // Immediately lock theme in localStorage micro-vault, IndexedDB, and server permanent store
@@ -5504,9 +5895,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const getExportPayload = useCallback(
     (): ExportPayload => ({
-      exportVersion: '1.1.0',
+      exportVersion: '1.2.0',
       createdAt: Date.now(),
       characters: charactersRef.current,
+      musicTracks: entertainmentRef.current.musicTracks,
+      deletedPresetTrackIds: entertainmentRef.current.deletedPresetTrackIds || [],
+      deletedTrackIds: entertainmentRef.current.deletedTrackIds || [],
+      favoriteTrackIds: entertainmentRef.current.favoriteTrackIds || [],
       collections: collectionsRef.current,
       tags: tagsRef.current,
       worlds: worldsRef.current,
@@ -5517,6 +5912,305 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       localModules: readLocalModulesSnapshot(),
     }),
     []
+  );
+
+  const exportBackupJson = useCallback(
+    (mode: 'full' | 'chars-music' = 'full') => {
+      const fullPayload = getExportPayload();
+      if (mode === 'chars-music') {
+        const lightPayload: Partial<ExportPayload> = {
+          exportVersion: '1.2.0',
+          createdAt: Date.now(),
+          characters: fullPayload.characters,
+          musicTracks: fullPayload.entertainment?.musicTracks || fullPayload.musicTracks || [],
+          deletedPresetTrackIds: fullPayload.entertainment?.deletedPresetTrackIds || [],
+          deletedTrackIds: fullPayload.entertainment?.deletedTrackIds || [],
+          favoriteTrackIds: fullPayload.entertainment?.favoriteTrackIds || [],
+        };
+        downloadJsonFile('tiem-banh-giac-mo-char-nhac-backup.json', lightPayload);
+        pushToast(
+          `Đã xuất file JSON (${lightPayload.characters?.length || 0} nhân vật & ${lightPayload.musicTracks?.length || 0} bài hát)! ♡`,
+          'sparkle'
+        );
+        return;
+      }
+      downloadJsonFile('tiem-banh-giac-mo-backup.json', fullPayload);
+      pushToast(
+        `Đã xuất toàn bộ dữ liệu (${fullPayload.characters.length} nhân vật & ${fullPayload.entertainment?.musicTracks?.length || 0} bài hát) ra file .json! ♡`,
+        'sparkle'
+      );
+    },
+    [getExportPayload, pushToast]
+  );
+
+  const applyBackupObjectImmediate = useCallback(
+    (
+      rawPayload: Partial<ExportPayload> & {
+        character?: Character;
+        tracks?: MusicTrack[];
+      },
+      conflictMode: 'overwrite' | 'duplicate' | 'skip' = 'overwrite'
+    ): { importedCount: number; importedTracks: number } => {
+      let importedCount = 0;
+      let importedTracks = 0;
+
+      const incomingCharList: Character[] = Array.isArray(rawPayload.characters)
+        ? rawPayload.characters
+        : rawPayload.character && rawPayload.character.name
+          ? [rawPayload.character]
+          : [];
+
+      if (incomingCharList.length > 0) {
+        const nextDeletedIds = deletedCharacterIdsRef.current.filter(
+          (id) => !incomingCharList.some((c) => c && c.id === id)
+        );
+        if (nextDeletedIds.length !== deletedCharacterIdsRef.current.length) {
+          deletedCharacterIdsRef.current = nextDeletedIds;
+          setDeletedCharacterIds(nextDeletedIds);
+          void dbService.saveDeletedCharacterIds(nextDeletedIds);
+        }
+
+        const map = new Map(charactersRef.current.map((c) => [c.id, c]));
+        incomingCharList.forEach((incoming) => {
+          if (!incoming || typeof incoming !== 'object' || !incoming.name) return;
+          const cleanId =
+            typeof incoming.id === 'string' && incoming.id.trim()
+              ? incoming.id.trim()
+              : `char-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const normalizedChar: Character = { ...incoming, id: cleanId };
+          const exists = map.has(cleanId);
+          if (!exists) {
+            map.set(cleanId, normalizedChar);
+            importedCount++;
+          } else if (conflictMode === 'overwrite') {
+            map.set(cleanId, normalizedChar);
+            importedCount++;
+          } else if (conflictMode === 'duplicate') {
+            const dupId = `char-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            map.set(dupId, {
+              ...normalizedChar,
+              id: dupId,
+              name: `${normalizedChar.name} — Bản sao`,
+            });
+            importedCount++;
+          }
+        });
+        const nextChars = Array.from(map.values());
+        charactersRef.current = nextChars;
+        setCharacters(nextChars);
+        void dbService.saveCharacters(nextChars);
+      }
+
+      if (Array.isArray(rawPayload.collections)) {
+        const restoredIds = new Set(rawPayload.collections.map((c) => c.id));
+        const nextDeletedCols = deletedCollectionIdsRef.current.filter(
+          (id) => !restoredIds.has(id)
+        );
+        deletedCollectionIdsRef.current = nextDeletedCols;
+        setDeletedCollectionIds(nextDeletedCols);
+        void dbService.saveDeletedCollectionIds(nextDeletedCols);
+
+        collectionsRef.current = rawPayload.collections;
+        setCollections(rawPayload.collections);
+        void dbService.saveCollections(rawPayload.collections);
+      }
+      if (Array.isArray(rawPayload.worlds)) {
+        worldsRef.current = rawPayload.worlds;
+        setWorlds(rawPayload.worlds);
+        void dbService.saveWorlds(rawPayload.worlds);
+      }
+      if (Array.isArray(rawPayload.tags)) {
+        const restoredTagKeys = new Set(
+          rawPayload.tags
+            .map((t) => (t && typeof t.name === 'string' ? t.name.trim().toLowerCase() : ''))
+            .filter(Boolean)
+        );
+        const nextDeletedTagNames = deletedTagNamesRef.current.filter(
+          (n) => !restoredTagKeys.has(n)
+        );
+        deletedTagNamesRef.current = nextDeletedTagNames;
+        setDeletedTagNames(nextDeletedTagNames);
+        const cleanTags = mergeAndDedupeTags(rawPayload.tags, nextDeletedTagNames);
+        tagsRef.current = cleanTags;
+        setTags(cleanTags);
+        writeTagsVault(cleanTags, nextDeletedTagNames);
+        void dbService.saveDeletedTagNames(nextDeletedTagNames);
+        void dbService.saveTags(cleanTags);
+      }
+      if (Array.isArray(rawPayload.templates)) {
+        setTemplates(rawPayload.templates);
+        void dbService.saveTemplates(rawPayload.templates);
+      }
+      if (rawPayload.settings && typeof rawPayload.settings === 'object') {
+        settingsRef.current = rawPayload.settings;
+        setSettings(rawPayload.settings);
+        writeThemeVault(rawPayload.settings, rawPayload.settings.themeVaultUpdatedAt || Date.now());
+        void dbService.saveSettings(rawPayload.settings);
+      }
+      if (
+        rawPayload.deviceUserAccounts &&
+        Array.isArray(rawPayload.deviceUserAccounts.accounts)
+      ) {
+        const mergedAccounts = mergeDeviceAccountStores(
+          userAccountStoreRef.current,
+          rawPayload.deviceUserAccounts,
+          true
+        );
+        userAccountStoreRef.current = mergedAccounts;
+        setUserAccountStore(mergedAccounts);
+        void dbService.saveDeviceUserAccounts(mergedAccounts);
+      }
+      if (rawPayload.localModules && typeof rawPayload.localModules === 'object') {
+        applyMergedLocalModules(rawPayload.localModules, true);
+      }
+
+      const incomingMusicRaw = Array.isArray(rawPayload.entertainment?.musicTracks)
+        ? rawPayload.entertainment!.musicTracks
+        : Array.isArray(rawPayload.musicTracks)
+          ? rawPayload.musicTracks
+          : Array.isArray(rawPayload.tracks)
+            ? rawPayload.tracks
+            : null;
+
+      if (
+        (rawPayload.entertainment && typeof rawPayload.entertainment === 'object') ||
+        incomingMusicRaw
+      ) {
+        const currentEnt = entertainmentRef.current;
+        const rawEntPatch: Partial<EntertainmentState> = {
+          ...(rawPayload.entertainment && typeof rawPayload.entertainment === 'object'
+            ? rawPayload.entertainment
+            : currentEnt),
+        };
+        if (incomingMusicRaw) {
+          const validIncomingTracks = incomingMusicRaw.filter(
+            (t): t is MusicTrack =>
+              Boolean(t && typeof t === 'object' && typeof t.id === 'string' && typeof t.title === 'string')
+          );
+          const mergedTrackMap = new Map<string, MusicTrack>();
+          if (conflictMode === 'overwrite') {
+            validIncomingTracks.forEach((t) => mergedTrackMap.set(t.id.trim(), { ...t, id: t.id.trim() }));
+            currentEnt.musicTracks.forEach((t) => {
+              if (!mergedTrackMap.has(t.id) && conflictMode !== 'overwrite') {
+                mergedTrackMap.set(t.id, t);
+              }
+            });
+            // Keep any existing tracks not explicitly listed in deletedTrackIds unless backup explicitly deleted them
+            const incomingIds = new Set(validIncomingTracks.map((t) => t.id.trim()));
+            const explicitDeleted = new Set([
+              ...(rawPayload.deletedPresetTrackIds || rawPayload.entertainment?.deletedPresetTrackIds || []),
+              ...(rawPayload.deletedTrackIds || rawPayload.entertainment?.deletedTrackIds || []),
+            ]);
+            for (const existing of currentEnt.musicTracks) {
+              if (!incomingIds.has(existing.id) && !explicitDeleted.has(existing.id)) {
+                mergedTrackMap.set(existing.id, existing);
+              }
+            }
+            rawEntPatch.musicTracks = Array.from(mergedTrackMap.values());
+          } else {
+            currentEnt.musicTracks.forEach((t) => mergedTrackMap.set(t.id, t));
+            validIncomingTracks.forEach((t) => {
+              const id = t.id.trim();
+              if (!mergedTrackMap.has(id)) {
+                mergedTrackMap.set(id, { ...t, id });
+              }
+            });
+            rawEntPatch.musicTracks = Array.from(mergedTrackMap.values());
+          }
+          importedTracks = validIncomingTracks.length;
+          const importedTrackIds = new Set(validIncomingTracks.map((t) => t.id.trim()));
+          rawEntPatch.deletedPresetTrackIds = (
+            rawPayload.deletedPresetTrackIds ??
+            rawPayload.entertainment?.deletedPresetTrackIds ??
+            currentEnt.deletedPresetTrackIds ??
+            []
+          ).filter((id) => !importedTrackIds.has(id));
+          rawEntPatch.deletedTrackIds = (
+            rawPayload.deletedTrackIds ??
+            rawPayload.entertainment?.deletedTrackIds ??
+            currentEnt.deletedTrackIds ??
+            []
+          ).filter((id) => !importedTrackIds.has(id));
+          if (Array.isArray(rawPayload.favoriteTrackIds)) {
+            rawEntPatch.favoriteTrackIds = Array.from(
+              new Set([...(currentEnt.favoriteTrackIds || []), ...rawPayload.favoriteTrackIds])
+            );
+          }
+        }
+
+        // Preserve restored currencies against one-time guest currency wipe
+        rawEntPatch.guestCurrenciesZeroedV2 = true;
+        try {
+          window.localStorage.setItem('tbgm_guest_currencies_reset_v2', 'done');
+        } catch {
+          // ignore
+        }
+
+        const normalizedEnt = normalizeEntertainmentState(rawEntPatch, {
+          fallbackOwnedFrames: currentEnt.ownedAvatarFrames,
+          fallbackEquippedFrameId: currentEnt.equippedAvatarFrameId,
+          extraCheckedDaysByMonth: currentEnt.checkedDaysByMonth,
+          extraCheckInStreak: currentEnt.checkInStreak,
+        });
+        entertainmentRef.current = normalizedEnt;
+        setEntertainment(normalizedEnt);
+        writePermanentProgressVault(normalizedEnt);
+        writeMusicVault(
+          normalizedEnt.musicTracks,
+          normalizedEnt.deletedPresetTrackIds || [],
+          normalizedEnt.deletedTrackIds || []
+        );
+        writePromptsVault(normalizedEnt.prompts || [], normalizedEnt.deletedPromptIds || []);
+        void dbService.saveEntertainment(normalizedEnt);
+
+        if (normalizedEnt.musicTracks.length > 0) {
+          setCurrentTrackId((prevId) =>
+            prevId && normalizedEnt.musicTracks.some((t) => t.id === prevId)
+              ? prevId
+              : normalizedEnt.musicTracks[0].id
+          );
+        }
+
+        if (isCloudOwnerRef.current && incomingMusicRaw) {
+          void pushMusicToCloud(
+            normalizedEnt.musicTracks,
+            normalizedEnt.deletedPresetTrackIds || [],
+            normalizedEnt.deletedTrackIds || []
+          );
+        }
+        if (isAdminRef.current && hasExpressBackendRef.current) {
+          void syncPermanentProgressToServer(normalizedEnt, { useKeepalive: true });
+          void syncPromptsToServer(
+            normalizedEnt.prompts || [],
+            normalizedEnt.deletedPromptIds || [],
+            true
+          );
+          if (incomingMusicRaw) {
+            void syncMissingMusicToServer(
+              normalizedEnt.musicTracks,
+              normalizedEnt.deletedPresetTrackIds || [],
+              normalizedEnt.deletedTrackIds || []
+            );
+          }
+        }
+      }
+
+      if (isAdminRef.current) {
+        if (incomingCharList.length > 0) {
+          void publishCatalogNowRef.current({
+            characters: charactersRef.current,
+            deletedCharacterIds: deletedCharacterIdsRef.current,
+          });
+        }
+        ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+        if (hasExpressBackendRef.current) {
+          void pushOwnerFullSync({ useKeepalive: true });
+        }
+      }
+
+      return { importedCount, importedTracks };
+    },
+    [pushOwnerFullSync, syncMissingMusicToServer, syncPermanentProgressToServer, syncPromptsToServer]
   );
 
   const createBackupSnapshot = useCallback(() => {
@@ -5540,113 +6234,51 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const restoreFromPayload = useCallback(
     (payload: Partial<ExportPayload>, conflictMode: 'overwrite' | 'duplicate' | 'skip') => {
-      if (!requireAdmin('nhập / khôi phục dữ liệu')) return { importedCount: 0 };
-      let importedCount = 0;
-
-      if (Array.isArray(payload.characters)) {
-        setCharacters((prev) => {
-          const map = new Map(prev.map((c) => [c.id, c]));
-          payload.characters!.forEach((incoming) => {
-            if (!incoming || !incoming.name) return;
-            const exists = map.has(incoming.id);
-            if (!exists) {
-              map.set(incoming.id, incoming);
-              importedCount++;
-            } else if (conflictMode === 'overwrite') {
-              map.set(incoming.id, incoming);
-              importedCount++;
-            } else if (conflictMode === 'duplicate') {
-              const dupId = `char-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-              map.set(dupId, { ...incoming, id: dupId, name: `${incoming.name} — Bản sao` });
-              importedCount++;
-            }
-          });
-          const next = Array.from(map.values());
-          void dbService.saveCharacters(next);
-          return next;
-        });
-      }
-
-      if (Array.isArray(payload.collections)) {
-        const restoredIds = new Set(payload.collections.map((c) => c.id));
-        const nextDeletedCols = deletedCollectionIdsRef.current.filter(
-          (id) => !restoredIds.has(id)
-        );
-        deletedCollectionIdsRef.current = nextDeletedCols;
-        setDeletedCollectionIds(nextDeletedCols);
-        void dbService.saveDeletedCollectionIds(nextDeletedCols);
-
-        collectionsRef.current = payload.collections;
-        setCollections(payload.collections);
-        void dbService.saveCollections(payload.collections);
-      }
-      if (Array.isArray(payload.worlds)) {
-        setWorlds(payload.worlds);
-        void dbService.saveWorlds(payload.worlds);
-      }
-      if (Array.isArray(payload.tags)) {
-        const cleanTags = mergeAndDedupeTags(payload.tags, deletedTagNames);
-        setTags(cleanTags);
-        void dbService.saveTags(cleanTags);
-      }
-      if (Array.isArray(payload.templates)) {
-        setTemplates(payload.templates);
-        void dbService.saveTemplates(payload.templates);
-      }
-      if (payload.settings) {
-        settingsRef.current = payload.settings;
-        setSettings(payload.settings);
-        void dbService.saveSettings(payload.settings);
-      }
-      if (payload.deviceUserAccounts && Array.isArray(payload.deviceUserAccounts.accounts)) {
-        const mergedAccounts = mergeDeviceAccountStores(
-          userAccountStoreRef.current,
-          payload.deviceUserAccounts,
-          true
-        );
-        userAccountStoreRef.current = mergedAccounts;
-        setUserAccountStore(mergedAccounts);
-        void dbService.saveDeviceUserAccounts(mergedAccounts);
-      }
-      if (payload.localModules && typeof payload.localModules === 'object') {
-        applyMergedLocalModules(payload.localModules, true);
-      }
-      if (payload.entertainment && typeof payload.entertainment === 'object') {
-        const currentEnt = entertainmentRef.current;
-        const normalizedEnt = normalizeEntertainmentState(payload.entertainment, {
-          fallbackOwnedFrames: currentEnt.ownedAvatarFrames,
-          fallbackEquippedFrameId: currentEnt.equippedAvatarFrameId,
-          extraCheckedDaysByMonth: currentEnt.checkedDaysByMonth,
-          extraCheckInStreak: currentEnt.checkInStreak,
-        });
-        entertainmentRef.current = normalizedEnt;
-        setEntertainment(normalizedEnt);
-        writePermanentProgressVault(normalizedEnt);
-        writePromptsVault(normalizedEnt.prompts || [], normalizedEnt.deletedPromptIds || []);
-        void dbService.saveEntertainment(normalizedEnt);
-        void syncPermanentProgressToServer(normalizedEnt, { useKeepalive: true });
-        void syncPromptsToServer(
-          normalizedEnt.prompts || [],
-          normalizedEnt.deletedPromptIds || [],
-          true
-        );
-      }
-
-      ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
-      broadcastSyncSignal('full-sync');
-      void pushOwnerFullSync({ useKeepalive: true });
-
-      pushToast(`Đã khôi phục dữ liệu thành công (${importedCount} nhân vật)! ♡`, 'sparkle');
+      if (!requireAdmin('khôi phục dữ liệu')) return { importedCount: 0 };
+      const { importedCount, importedTracks } = applyBackupObjectImmediate(payload, conflictMode);
+      const trackNote = importedTracks > 0 ? ` và ${importedTracks} bài hát` : '';
+      pushToast(`Đã khôi phục dữ liệu thành công (${importedCount} nhân vật${trackNote})! ♡`, 'sparkle');
       return { importedCount };
     },
-    [
-      requireAdmin,
-      pushToast,
-      deletedTagNames,
-      syncPermanentProgressToServer,
-      syncPromptsToServer,
-      pushOwnerFullSync,
-    ]
+    [requireAdmin, applyBackupObjectImmediate, pushToast]
+  );
+
+  const importBackupJson = useCallback(
+    (
+      raw: unknown,
+      options?: { conflictMode?: 'overwrite' | 'duplicate' | 'skip' }
+    ): { ok: boolean; importedChars: number; importedTracks: number; summary: string } => {
+      if (!raw || typeof raw !== 'object') {
+        pushToast('Tệp JSON không đúng định dạng Tiệm Bánh Giấc Mơ.', 'error');
+        return { ok: false, importedChars: 0, importedTracks: 0, summary: 'Định dạng không hợp lệ' };
+      }
+      const parsed = raw as Partial<ExportPayload> & {
+        character?: Character;
+        tracks?: MusicTrack[];
+      };
+      const hasChars = Array.isArray(parsed.characters) || Boolean(parsed.character?.name);
+      const hasMusic =
+        Array.isArray(parsed.musicTracks) ||
+        Array.isArray(parsed.tracks) ||
+        Array.isArray(parsed.entertainment?.musicTracks);
+      const hasEnt = Boolean(parsed.entertainment && typeof parsed.entertainment === 'object');
+
+      if (!hasChars && !hasMusic && !hasEnt) {
+        pushToast('Không tìm thấy nhân vật hay danh sách nhạc trong tệp JSON này.', 'error');
+        return { ok: false, importedChars: 0, importedTracks: 0, summary: 'Không có dữ liệu phù hợp' };
+      }
+
+      const conflictMode = options?.conflictMode || 'overwrite';
+      const { importedCount, importedTracks } = applyBackupObjectImmediate(parsed, conflictMode);
+      const parts: string[] = [];
+      if (importedCount > 0) parts.push(`${importedCount} nhân vật`);
+      if (importedTracks > 0) parts.push(`${importedTracks} bài hát`);
+      if (parts.length === 0 && hasEnt) parts.push('tiến độ & số dư');
+      const summary = parts.join(' & ') || 'dữ liệu';
+      pushToast(`Đã khôi phục ngay ${summary} từ file Backup JSON! ✨`, 'sparkle');
+      return { ok: true, importedChars: importedCount, importedTracks, summary };
+    },
+    [applyBackupObjectImmediate, pushToast]
   );
 
   const clearAllData = useCallback(async () => {
@@ -5665,7 +6297,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateEntertainment = useCallback(
     (updater: (prev: EntertainmentState) => EntertainmentState) => {
       let unlockedBadgesToastQueue: MemoryBadgeDef[] = [];
-      let permanentDelta: { next: EntertainmentState; explicitEquip: boolean } | null = null;
+      let permanentDelta: { next: EntertainmentState; explicitEquip: boolean; syncServer: boolean } | null = null;
       setEntertainment((prev) => {
         const updatedRaw = updater(prev);
         const evaluated = evaluateMemoryBadges(updatedRaw);
@@ -5792,9 +6424,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           (prev.claimedLevelRewards || []).length !== (next.claimedLevelRewards || []).length;
 
         entertainmentRef.current = next;
-        ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+        if (isAdminRef.current || isCloudOwnerRef.current) {
+          ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+        }
         if (framesChanged || equipChanged || checkInChanged || expChanged) {
-          permanentDelta = { next, explicitEquip: equipChanged };
+          permanentDelta = {
+            next,
+            explicitEquip: equipChanged,
+            syncServer: true,
+          };
           if (entSaveTimerRef.current) {
             window.clearTimeout(entSaveTimerRef.current);
             entSaveTimerRef.current = null;
@@ -5831,17 +6469,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return next;
       });
       if (permanentDelta) {
-        const delta = permanentDelta as { next: EntertainmentState; explicitEquip: boolean };
+        const delta = permanentDelta as {
+          next: EntertainmentState;
+          explicitEquip: boolean;
+          syncServer: boolean;
+        };
         writePermanentProgressVault(delta.next, {
           explicitEquip: delta.explicitEquip,
         });
         void dbService
           .saveEntertainment(delta.next)
           .then(() => broadcastSyncSignal('entertainment'));
-        void syncPermanentProgressToServer(delta.next, {
-          explicitEquip: delta.explicitEquip,
-          useKeepalive: true,
-        });
+        if (delta.syncServer) {
+          void syncPermanentProgressToServer(delta.next, {
+            explicitEquip: delta.explicitEquip,
+            useKeepalive: true,
+          });
+        }
       }
       if (unlockedBadgesToastQueue.length > 0) {
         const badgeList = unlockedBadgesToastQueue;
@@ -7928,7 +8572,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         pushToast(`Đã thêm bài "${data.track.title}" chia sẻ cho toàn tiệm! 🎵`, 'sparkle');
         return { ok: true, message: 'Đã thêm nhạc thành công!' };
       } catch {
-        return { ok: false, message: 'Lỗi kết nối máy chủ khi thêm nhạc.' };
+        return { ok: false, message: 'Lỗi kết nối máy chủ khi thêm bài hát.' };
       }
     },
     [requireAdmin, getAdminRequestHeaders, updateEntertainment, pushToast, syncMissingMusicToServer]
@@ -8005,7 +8649,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         pushToast(`Đã chuyển thể loại sang "${genre}"! 🎵`, 'success');
         return true;
       } catch {
-        pushToast('Lỗi kết nối máy chủ khi cập nhật thể loại nhạc.', 'error');
+        pushToast('Lỗi kết nối máy chủ khi phân loại bài hát.', 'error');
         return false;
       }
     },
@@ -8374,7 +9018,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const persistUserAccountStore = useCallback((nextStore: DeviceUserAccountStore) => {
     userAccountStoreRef.current = nextStore;
     setUserAccountStore(nextStore);
-    ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+    if (isAdminRef.current || isCloudOwnerRef.current) {
+      ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
+    }
     void dbService.saveDeviceUserAccounts(nextStore).then(() => broadcastSyncSignal('accounts'));
   }, []);
 
@@ -8563,6 +9209,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       activeEntertainmentLocation,
       setActiveEntertainmentLocation,
       isAdmin,
+      hasExpressBackend,
       isOwnerBgLocked,
       adminStatus,
       adminModalOpen,
@@ -8622,6 +9269,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       restoreFromPayload,
       clearAllData,
       getExportPayload,
+      exportBackupJson,
+      importBackupJson,
       updateEntertainment,
       rewardActivity,
       claimMonthlyCheckIn,
@@ -8699,6 +9348,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       vaultGenreFilter,
       activeEntertainmentLocation,
       isAdmin,
+      hasExpressBackend,
       isOwnerBgLocked,
       adminStatus,
       adminModalOpen,
@@ -8756,6 +9406,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       restoreFromPayload,
       clearAllData,
       getExportPayload,
+      exportBackupJson,
+      importBackupJson,
       updateEntertainment,
       rewardActivity,
       claimMonthlyCheckIn,
@@ -8891,6 +9543,8 @@ export function useBakery(): BakeryContextValue {
       duplicateCharacter: async () => {},
       importCharacters: async () => {},
       exportCharacters: () => {},
+      exportBackupJson: () => {},
+      importBackupJson: () => ({ ok: false, importedChars: 0, importedTracks: 0, summary: '' }),
       updateSettings: async () => {},
       updateEntertainment: async () => {},
       rewardActivity: async () => {},

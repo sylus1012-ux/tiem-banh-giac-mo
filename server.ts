@@ -30,6 +30,7 @@ const PORT = resolveServerPort();
 
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.set('etag', false);
 
 const SERVER_BOOT_VERSION = String(Date.now());
 
@@ -85,14 +86,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.48',
+            : 'v4.32.57',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.48', releases: [] };
+  return { currentVersion: 'v4.32.57', releases: [] };
 }
 
 function applyNoStoreHeaders(req: express.Request, res: express.Response) {
@@ -3716,6 +3717,11 @@ const ALLOWED_LOCAL_MODULE_KEYS = new Set([
   'tbgm_rainbow_candy_empire_v1',
   'tbgm_bakery_announcements_v1',
   'tbgm_permanent_tags_vault_v1',
+  'tbgm_lovedream_studio_v1',
+  'tbgm_lovedream_custom_outfit_cards_v2',
+  'tbgm_lovedream_equipped_coord_v2',
+  'tbgm_horror_badge_vault_v1',
+  'tbgm_ggai_sweet_world_v1',
 ]);
 
 interface OwnerFullSyncStore {
@@ -3883,6 +3889,82 @@ function mergeByStringField(
   return Array.from(map.values());
 }
 
+function hasPositiveBalanceMapServer(map: unknown): boolean {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
+  for (const val of Object.values(map as Record<string, unknown>)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return true;
+  }
+  return false;
+}
+
+function hasAnyNonZeroBalanceServer(ent: Record<string, unknown> | null | undefined): boolean {
+  if (!ent || typeof ent !== 'object') return false;
+  if ((Number(ent.coins) || 0) > 0) return true;
+  if ((Number(ent.konpeitoS) || 0) > 0 || (Number(ent.konpeitoSPlus) || 0) > 0) return true;
+  if ((Number(ent.secondaryHeartCoins) || 0) > 0) return true;
+  return (
+    hasPositiveBalanceMapServer(ent.dreamBalances) ||
+    hasPositiveBalanceMapServer(ent.candyBalances) ||
+    hasPositiveBalanceMapServer(ent.starBalances)
+  );
+}
+
+function hasMeaningfulOwnerEntertainmentServer(ent: Record<string, unknown> | null | undefined): boolean {
+  if (!ent || typeof ent !== 'object') return false;
+  if (hasAnyNonZeroBalanceServer(ent)) return true;
+  if ((Number(ent.exp) || 0) > MIN_SYNCED_EXP + 250 || (Number(ent.level) || 1) > MIN_SYNCED_LEVEL + 5) {
+    return true;
+  }
+  if (Array.isArray(ent.ownedPokemonIds) && ent.ownedPokemonIds.length > 0) return true;
+  if (Array.isArray(ent.ownedAvatarFrames) && ent.ownedAvatarFrames.length > 1) return true;
+  return false;
+}
+
+function isWipedOrFreshGuestEntertainmentServer(ent: Record<string, unknown> | null | undefined): boolean {
+  if (!ent || typeof ent !== 'object') return true;
+  if (ent.guestCurrenciesZeroedV2 === true && !hasAnyNonZeroBalanceServer(ent)) {
+    return true;
+  }
+  const noMoney = !hasAnyNonZeroBalanceServer(ent);
+  const lowProgress = (Number(ent.exp) || 0) <= 200 && (Number(ent.level) || 1) <= 5;
+  const noPokemon = !Array.isArray(ent.ownedPokemonIds) || ent.ownedPokemonIds.length === 0;
+  return noMoney && lowProgress && noPokemon;
+}
+
+function sumCurrencyMapServer(map: unknown): number {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return 0;
+  let total = 0;
+  for (const val of Object.values(map as Record<string, unknown>)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      total += Math.floor(val);
+    }
+  }
+  return total;
+}
+
+function getDreamSumServer(ent: Record<string, unknown> | null | undefined): number {
+  if (!ent || typeof ent !== 'object') return 0;
+  const mapSum = sumCurrencyMapServer(ent.dreamBalances);
+  if (mapSum > 0) return mapSum;
+  return (
+    Math.max(0, Number(ent.coins) || 0) +
+    Math.max(0, Number(ent.konpeitoS) || 0) +
+    Math.max(0, Number(ent.konpeitoSPlus) || 0)
+  );
+}
+
+function getCandySumServer(ent: Record<string, unknown> | null | undefined): number {
+  if (!ent || typeof ent !== 'object') return 0;
+  const mapSum = sumCurrencyMapServer(ent.candyBalances);
+  if (mapSum > 0) return mapSum;
+  return Math.max(0, Number(ent.secondaryHeartCoins) || 0);
+}
+
+function getStarSumServer(ent: Record<string, unknown> | null | undefined): number {
+  if (!ent || typeof ent !== 'object') return 0;
+  return sumCurrencyMapServer(ent.starBalances);
+}
+
 function mergeOwnerEntertainmentServer(
   existingEnt: Record<string, unknown> | null,
   incomingEnt: Record<string, unknown>,
@@ -3891,12 +3973,33 @@ function mergeOwnerEntertainmentServer(
   if (!existingEnt) {
     return {
       ...incomingEnt,
+      guestCurrenciesZeroedV2: false,
       exp: Math.max(MIN_SYNCED_EXP, Number(incomingEnt.exp) || 0),
       level: Math.max(MIN_SYNCED_LEVEL, Number(incomingEnt.level) || 1),
     };
   }
-  const primary = incomingIsNewer ? incomingEnt : existingEnt;
-  const secondary = incomingIsNewer ? existingEnt : incomingEnt;
+  const existingHasRealData = hasMeaningfulOwnerEntertainmentServer(existingEnt);
+  const incomingIsWipedGuest = isWipedOrFreshGuestEntertainmentServer(incomingEnt);
+  const effectiveIncomingIsNewer =
+    existingHasRealData && incomingIsWipedGuest ? false : incomingIsNewer;
+
+  const primary = effectiveIncomingIsNewer ? incomingEnt : existingEnt;
+  const secondary = effectiveIncomingIsNewer ? existingEnt : incomingEnt;
+
+  const primaryDreamSum = getDreamSumServer(primary);
+  const secondaryDreamSum = getDreamSumServer(secondary);
+  const rescueSecondaryDream =
+    secondaryDreamSum >= 500_000 && primaryDreamSum < secondaryDreamSum * 0.15;
+
+  const primaryCandySum = getCandySumServer(primary);
+  const secondaryCandySum = getCandySumServer(secondary);
+  const rescueSecondaryCandy =
+    secondaryCandySum >= 50_000 && primaryCandySum < secondaryCandySum * 0.15;
+
+  const primaryStarSum = getStarSumServer(primary);
+  const secondaryStarSum = getStarSumServer(secondary);
+  const rescueSecondaryStar =
+    secondaryStarSum >= 10_000 && primaryStarSum < secondaryStarSum * 0.15;
 
   const exp = Math.max(MIN_SYNCED_EXP, Number(existingEnt.exp) || 0, Number(incomingEnt.exp) || 0);
   const level = Math.max(MIN_SYNCED_LEVEL, Number(existingEnt.level) || 1, Number(incomingEnt.level) || 1);
@@ -3909,7 +4012,7 @@ function mergeOwnerEntertainmentServer(
     sanitizeCheckedDaysByMonth(incomingEnt.checkedDaysByMonth)
   );
 
-  // Inventory: strictly authoritative by latest inventoryUpdatedAt (falling back to incomingIsNewer)
+  // Inventory: strictly authoritative by latest inventoryUpdatedAt (falling back to effectiveIncomingIsNewer)
   // so deleted or cleared items are permanently removed instead of resurrected by union merge
   const existingInvTs =
     typeof existingEnt.inventoryUpdatedAt === 'number' &&
@@ -3922,7 +4025,7 @@ function mergeOwnerEntertainmentServer(
       ? Math.floor(incomingEnt.inventoryUpdatedAt)
       : 0;
   const useIncomingInventory =
-    incomingInvTs !== existingInvTs ? incomingInvTs > existingInvTs : incomingIsNewer;
+    incomingInvTs !== existingInvTs ? incomingInvTs > existingInvTs : effectiveIncomingIsNewer;
   const rawWinningInventory = useIncomingInventory ? incomingEnt.inventory : existingEnt.inventory;
   const mergedInventory = Array.isArray(rawWinningInventory)
     ? rawWinningInventory
@@ -3938,6 +4041,26 @@ function mergeOwnerEntertainmentServer(
   return {
     ...secondary,
     ...primary,
+    ...(rescueSecondaryDream
+      ? {
+          dreamBalances: secondary.dreamBalances,
+          coins: secondary.coins,
+          konpeitoS: secondary.konpeitoS,
+          konpeitoSPlus: secondary.konpeitoSPlus,
+        }
+      : {}),
+    ...(rescueSecondaryCandy
+      ? {
+          candyBalances: secondary.candyBalances,
+          secondaryHeartCoins: secondary.secondaryHeartCoins,
+        }
+      : {}),
+    ...(rescueSecondaryStar
+      ? {
+          starBalances: secondary.starBalances,
+        }
+      : {}),
+    guestCurrenciesZeroedV2: false,
     exp: Math.floor(exp),
     level: Math.floor(level),
     checkInStreak: Math.floor(checkInStreak),
@@ -4126,17 +4249,27 @@ app.put('/api/owner/full-sync', (req, res) => {
     typeof body.clientUpdatedAt === 'number' && Number.isFinite(body.clientUpdatedAt)
       ? Math.floor(body.clientUpdatedAt)
       : Date.now();
-  const incomingIsNewer = !existing.initialized || incomingClientTs >= existing.clientUpdatedAt;
-
-  let nextEntertainment = existing.entertainment;
-  if (
+  const incomingEntObj =
     body.entertainment &&
     typeof body.entertainment === 'object' &&
     !Array.isArray(body.entertainment)
-  ) {
+      ? (body.entertainment as Record<string, unknown>)
+      : null;
+  const blockedWipedOverwrite =
+    Boolean(existing.initialized) &&
+    Boolean(existing.entertainment) &&
+    hasMeaningfulOwnerEntertainmentServer(existing.entertainment) &&
+    Boolean(incomingEntObj) &&
+    isWipedOrFreshGuestEntertainmentServer(incomingEntObj);
+  const incomingIsNewer =
+    !blockedWipedOverwrite &&
+    (!existing.initialized || incomingClientTs >= existing.clientUpdatedAt);
+
+  let nextEntertainment = existing.entertainment;
+  if (incomingEntObj) {
     nextEntertainment = mergeOwnerEntertainmentServer(
       existing.entertainment,
-      body.entertainment as Record<string, unknown>,
+      incomingEntObj,
       incomingIsNewer
     );
   }
@@ -4189,7 +4322,9 @@ app.put('/api/owner/full-sync', (req, res) => {
   const now = Date.now();
   const nextStore: OwnerFullSyncStore = {
     initialized: true,
-    clientUpdatedAt: Math.max(existing.clientUpdatedAt, incomingClientTs),
+    clientUpdatedAt: blockedWipedOverwrite
+      ? existing.clientUpdatedAt
+      : Math.max(existing.clientUpdatedAt, incomingClientTs),
     updatedAt: now,
     entertainment: nextEntertainment,
     profile: nextProfile,
@@ -4419,11 +4554,28 @@ async function startServer() {
         },
       })
     );
+    app.use((req, res, next) => {
+      const p = req.path || '';
+      if (
+        p === '/' ||
+        p.endsWith('.html') ||
+        p === '/sw.js' ||
+        p === '/dev-sw.js' ||
+        p === '/registerSW.js' ||
+        p === '/manifest.webmanifest' ||
+        p === '/version.json' ||
+        p === '/build-version.json' ||
+        /^\/workbox-.*\.js$/.test(p)
+      ) {
+        applyNoStoreHeaders(req, res);
+      }
+      next();
+    });
     app.use(
       express.static(distPath, {
         index: false,
         maxAge: '1d',
-        etag: true,
+        etag: false,
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath);
           if (

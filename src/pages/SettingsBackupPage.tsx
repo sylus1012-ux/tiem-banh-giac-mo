@@ -23,7 +23,6 @@ import { ACCENT_PRESETS } from '../data/presets';
 import { ENTERTAINMENT_LOCATIONS } from '../data/entertainmentData';
 import { dbService } from '../services/db';
 import {
-  downloadJsonFile,
   formatBytes,
   formatDateTimeVi,
 } from '../utils/helpers';
@@ -71,6 +70,8 @@ export const SettingsBackupPage: React.FC = () => {
     cloudSyncBusy,
     lastCloudSyncError,
     connectCloudSync,
+    exportBackupJson,
+    importBackupJson,
     pushToast,
   } = useBakery();
 
@@ -260,9 +261,11 @@ export const SettingsBackupPage: React.FC = () => {
   const storageBytes = dbService.estimateBytes(getExportPayload());
 
   const handleExportFull = () => {
-    const payload = getExportPayload();
-    downloadJsonFile('tiem-banh-giac-mo-backup.json', payload);
-    pushToast('Đã xuất toàn bộ thư viện tiem-banh-giac-mo-backup.json! ♡', 'sparkle');
+    exportBackupJson('full');
+  };
+
+  const handleExportCharsMusic = () => {
+    exportBackupJson('chars-music');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -270,11 +273,12 @@ export const SettingsBackupPage: React.FC = () => {
     if (!file) return;
     try {
       const parsed = await runWithMagicOven(
-        'Đang đọc & kiểm tra gói dữ liệu nhân vật...',
+        'Đang đọc & kiểm tra gói dữ liệu...',
         async () => {
           const text = await file.text();
           return JSON.parse(text) as Partial<ExportPayload> & {
             character?: ExportPayload['characters'][number];
+            tracks?: ExportPayload['musicTracks'];
           };
         },
         { minDurationMs: 650 }
@@ -284,6 +288,13 @@ export const SettingsBackupPage: React.FC = () => {
         setImportSummary(`Đã tìm thấy 1 nhân vật ("${parsed.character.name}").`);
       } else if (Array.isArray(parsed.characters)) {
         setImportFilePayload(parsed);
+        const trackCount = Array.isArray(parsed.entertainment?.musicTracks)
+          ? parsed.entertainment.musicTracks.length
+          : Array.isArray(parsed.musicTracks)
+            ? parsed.musicTracks.length
+            : Array.isArray(parsed.tracks)
+              ? parsed.tracks.length
+              : 0;
         const frameCount = Array.isArray(parsed.entertainment?.ownedAvatarFrames)
           ? parsed.entertainment.ownedAvatarFrames.length
           : 0;
@@ -293,10 +304,18 @@ export const SettingsBackupPage: React.FC = () => {
             : 0;
         setImportSummary(
           `Đã tìm thấy ${parsed.characters.length} nhân vật` +
+            (trackCount > 0 ? `, ${trackCount} bài nhạc` : '') +
             (frameCount > 0 ? `, ${frameCount} khung ảnh` : '') +
             (moduleCount > 0 ? ` và ${moduleCount} dữ liệu góc giải trí ngọt ngào` : '') +
             ' trong tệp sao lưu.'
         );
+      } else if (
+        Array.isArray(parsed.musicTracks) ||
+        Array.isArray(parsed.tracks) ||
+        Array.isArray(parsed.entertainment?.musicTracks)
+      ) {
+        importBackupJson(parsed, { conflictMode: 'overwrite' });
+        setImportFilePayload(null);
       } else {
         pushToast('Tệp JSON không đúng định dạng Tiệm Bánh Giấc Mơ.', 'error');
       }
@@ -1029,7 +1048,7 @@ export const SettingsBackupPage: React.FC = () => {
               <div>
                 <h2 className="font-display font-bold text-xl">Kho Bảo Quản Dữ Liệu (IndexedDB)</h2>
                 <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] mt-0.5">
-                  Toàn bộ dữ liệu được lưu an toàn cục bộ bằng IndexedDB (không dùng Firebase). File Export JSON đã bao gồm cả tiến độ giải trí & tài khoản thiết bị để mang sang link khác dễ dàng.
+                  Toàn bộ dữ liệu được lưu an toàn cục bộ bằng IndexedDB (không dùng Firebase). File Export JSON đã bao gồm cả danh sách nhân vật, nhạc nền, tiến độ giải trí &amp; tài khoản thiết bị để mang sang link khác dễ dàng.
                 </p>
               </div>
             </div>
@@ -1070,6 +1089,14 @@ export const SettingsBackupPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={handleExportCharsMusic}
+                className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Xuất file JSON (Char &amp; Nhạc)</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleExportFull}
                 className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -1078,11 +1105,11 @@ export const SettingsBackupPage: React.FC = () => {
               </button>
               <label className="h-10 px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer">
                 <Upload className="w-4 h-4" />
-                <span>Import JSON / Character Card</span>
+                <span>Nhập file JSON / Character Card</span>
                 <input
                   ref={fileRef}
                   type="file"
-                  accept="application/json"
+                  accept=".json,application/json"
                   onChange={handleImportFile}
                   className="hidden"
                 />

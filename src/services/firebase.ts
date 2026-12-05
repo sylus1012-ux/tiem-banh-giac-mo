@@ -216,13 +216,18 @@ export async function signOutCloudSync(): Promise<void> {
   await signOut(auth);
 }
 
+let cachedConnectionOk: boolean | null = null;
+let activeConnectionCheckPromise: Promise<boolean> | null = null;
+
 // Mandatory startup Firestore connectivity & quota check
 async function testConnection(): Promise<boolean> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    cachedConnectionOk = true;
     return true;
   } catch (error) {
     if (recordFirestoreQuotaExceeded(error)) {
+      cachedConnectionOk = false;
       return false;
     }
     if (isOfflineFirestoreError(error)) {
@@ -232,16 +237,19 @@ async function testConnection(): Promise<boolean> {
   }
 }
 
-const initialConnectionCheckPromise: Promise<boolean> = isFirestoreQuotaExceeded()
-  ? Promise.resolve(false)
-  : testConnection();
-
 export function waitForInitialConnectionCheck(): Promise<boolean> {
   if (isFirestoreQuotaExceeded()) return Promise.resolve(false);
-  return initialConnectionCheckPromise;
+  if (cachedConnectionOk === true) return Promise.resolve(true);
+  if (!activeConnectionCheckPromise) {
+    activeConnectionCheckPromise = testConnection().finally(() => {
+      activeConnectionCheckPromise = null;
+    });
+  }
+  return activeConnectionCheckPromise;
 }
 
 export async function probeFirestoreQuota(): Promise<boolean> {
+  cachedConnectionOk = null;
   const ok = await testConnection();
   if (ok) {
     clearFirestoreQuotaCooldown();

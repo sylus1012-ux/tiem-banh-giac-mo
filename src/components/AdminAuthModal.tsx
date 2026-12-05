@@ -7,6 +7,7 @@ export const AdminAuthModal: React.FC = () => {
     adminModalOpen,
     setAdminModalOpen,
     isAdmin,
+    hasExpressBackend,
     adminStatus,
     refreshAdminStatus,
     claimAdminPasscode,
@@ -194,9 +195,44 @@ export const AdminAuthModal: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-            <div className="p-3.5 rounded-2xl bg-white/72 dark:bg-white/72 border border-pink-300/90 text-xs font-bold leading-relaxed tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.98)]">
-              <strong>Khóa vĩnh viễn:</strong> Quyền Chủ Tiệm chỉ mở cho đúng tài khoản chủ sở hữu đã đăng ký. Người dùng truy cập web không thể tạo/chỉnh sửa nhân vật hay truy cập khu quản trị.
+            <div className="p-3.5 rounded-2xl bg-white/72 dark:bg-white/72 border border-pink-300/90 text-xs font-bold leading-relaxed tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.98)] space-y-1.5">
+              <div>
+                <strong>Khóa vĩnh viễn:</strong> Quyền Chủ Tiệm chỉ mở cho đúng tài khoản chủ sở hữu đã đăng ký. Người dùng truy cập web không thể tạo/chỉnh sửa nhân vật hay truy cập khu quản trị.
+              </div>
+              <div className="text-[11px] font-semibold text-purple-900">
+                💾 <strong>Khôi phục dữ liệu sau khi xoá/cài lại app:</strong> Toàn bộ xu, cấp độ, linh thú, nhật ký &amp; cài đặt Chủ Tiệm vẫn được lưu an toàn trên máy chủ — chỉ cần đăng nhập lại đúng Email &amp; mật khẩu Chủ Tiệm là hệ thống tự khôi phục ngay!
+              </div>
             </div>
+
+            {!hasExpressBackend && (
+              <div className="p-3.5 rounded-2xl bg-purple-50/90 border border-purple-300 space-y-2.5 text-xs tbgm-permanent-black [text-shadow:0_1px_0_#fff]">
+                <div className="font-extrabold text-sm flex items-center gap-1.5 text-purple-900">
+                  <Cloud className="w-4 h-4 text-purple-600 shrink-0" />
+                  <span>Đăng Nhập Google Chủ Tiệm (Bản Web Vercel)</span>
+                </div>
+                <p className="font-semibold leading-relaxed text-purple-950">
+                  Trang đang chạy trên bản tĩnh Vercel (không có máy chủ mật khẩu Express). Anh bấm nút bên dưới đăng nhập đúng Google <strong>sylus1012@gmail.com</strong> để mở khóa toàn quyền Chủ Tiệm &amp; tự đồng bộ toàn bộ nhân vật, xu, linh thú từ Cloud nhé!
+                </p>
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void connectCloudSync()}
+                  className="w-full h-9 px-4 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
+                >
+                  <Cloud className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {cloudSyncBusy
+                      ? 'Đang đăng nhập Google Chủ Tiệm...'
+                      : '☁️ Mở Khóa Chủ Tiệm Bằng Google (sylus1012@gmail.com)'}
+                  </span>
+                </button>
+                {lastCloudSyncError && (
+                  <div className="p-2 rounded-xl bg-red-50 border border-red-300 text-[11px] font-bold text-red-700 leading-snug">
+                    {lastCloudSyncError}
+                  </div>
+                )}
+              </div>
+            )}
 
             {adminStatus.needsFirstRunClaim && (
               <div className="p-3 rounded-2xl bg-amber-50/78 border border-amber-300 text-xs font-bold tbgm-permanent-black [text-shadow:0_1px_0_#fff]">

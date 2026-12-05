@@ -1,11 +1,99 @@
 {
-  "currentVersion": "v4.32.48",
+  "currentVersion": "v4.32.57",
   "releases": [
+    {
+      "version": "v4.32.57",
+      "date": "05/12/2026",
+      "title": "Candy Wonderland — Công Viên Giải Trí Pastel 45 Minigame, 5 Tiền Thưởng & Sweet Shop 9 Gian Hàng",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Ra mắt khu vui chơi hoàn toàn mới Candy Wonderland – A Little World of Happiness theo phong cách Cute · Sweet · Pastel · Dreamy · Cozy.",
+        "Tích hợp trọn vẹn 45 minigame tương tác chia thành 9 khu công viên: Daily Activities (01–05), Lucky Games (06–10), Creative Studio (11–15), Pet World (16–20), Puzzle Wonderland (21–25), Community (26–30), Chatbot World (31–35), Seasonal Events (36–40) và Collection & Achievements (41–45).",
+        "Xây dựng hệ thống 5 loại tiền thưởng (Sweet Coins, Love Hearts, Lucky Tickets, Star Points, Event Points) cộng thưởng song song với Xu Dream/Candy/Star/EXP và đồng bộ hai chiều Web ↔ App ↔ Cloud.",
+        "Mở cửa Sweet Shop 9 danh mục vật phẩm (Khung Avatar, Nền Hồ Sơ, Sticker, Bảng Tên, Thú Cưng, Gấu Bông, Decor, Bưu Thiếp, Vật Phẩm Mùa) với độ hiếm Common → Legendary và nút Mua / Trang Bị trực tiếp."
+      ]
+    },
+    {
+      "version": "v4.32.56",
+      "date": "05/12/2026",
+      "title": "102 Ý Tưởng Kinh Dị, Kho 56 Hiệu Ứng Hoạt Ảnh GPU 60fps, Tủ Huy Hiệu Kinh Dị & Tối Ưu Siêu Mượt",
+      "highlights": [
+        "Cập nhật trọn bộ 25 đề xuất ý tưởng kinh dị mới nhất vào Góc Kinh Dị / Trinh Thám (nâng tổng lên 102 ô khung cốt truyện rùng rợn, ma ám 03:33 & creepy-cute).",
+        "Mở rộng Kho Hiệu Ứng Hoạt Ảnh Rùng Rợn từ 16 lên 56 hiệu ứng kinh dị đa phong cách với 16 chuyển động GPU 60fps mượt mà, tìm kiếm/lọc danh mục và đồng bộ trực tiếp vào Sổ Tay Ma Ám.",
+        "Ra mắt Tủ Lưu Trữ Huy Hiệu Kinh Dị gồm 24 huy hiệu danh dự & 3 khay trưng bày ghim nổi, tự động tích lũy tiến trình từ phá án, minigame, nghi thức và đồng bộ toàn diện Web ↔ App ↔ Cloud.",
+        "Tối ưu hiệu năng 60fps vĩnh viễn: tự động đóng băng hoạt ảnh khi ẩn tab/ứng dụng, rút gọn bóng chữ đa tầng gây nặng cuộn và cô lập render từng ô khung."
+      ]
+    },
+    {
+      "version": "v4.32.55",
+      "date": "05/12/2026",
+      "title": "Thêm 25 Ý Tưởng Góc Kinh Dị Mới (77 Idea) & Sắp Xếp Nhật Ký Kẹo Ngọt Dưới Rừng Nấm Pha Lê",
+      "highlights": [
+        "Bổ sung 25 idea cốt truyện kinh dị, ma ám 03:33 & creepy-cute mới vào Góc Kinh Dị / Trinh Thám (nâng tổng lên 77 ô khung ý tưởng hoàn chỉnh với 24 Kỳ Án Cổ Điển, 27 Kinh Dị 03:33 và 26 Ngọt Ngào Ma Mị).",
+        "Di chuyển mục Nhật Ký Kẹo Ngọt xuống xếp ngay phía dưới Rừng Nấm Pha Lê Cầu Vồng trong Góc Giải Trí theo đúng vị trí mong muốn của Chủ Tiệm."
+      ]
+    },
+    {
+      "version": "v4.32.54",
+      "date": "05/12/2026",
+      "title": "Đồng Bộ Cloud Toàn Diện Hai Chiều: 20 Bài Hát, 4 Phim, 69 Tags, Nhân Vật & Kho Xu",
+      "highlights": [
+        "Nâng cấp Đồng Bộ Cloud (Kết Nối Google & Đồng Bộ Ngay) kéo và hợp nhất đầy đủ đồng thời 4 luồng dữ liệu: Nhân vật (/shared_characters), Rạp Chiếu Phim Mini (/shared_movies), Máy Nghe Nhạc (/shared_music) và Hồ sơ/Tags/Kho xu (/owner_cloud_sync) trước khi ghi ngược lại.",
+        "Bảo vệ hai chiều chống thiết bị cài mới làm sống lại bài hát/phim mẫu đã xoá, đồng thời tự động đồng bộ lại danh sách nhạc & phim về máy chủ Tiệm Bánh và tái sử dụng bộ nhớ đệm Cloud để tiết kiệm tối đa lượt đọc Firestore.",
+        "Hiển thị rõ thời điểm mở lại hạn mức đọc miễn phí Cloud Firestore (15:00 chiều VN / 00:00 PST) nếu chạm giới hạn ngày."
+      ]
+    },
+    {
+      "version": "v4.32.53",
+      "date": "05/12/2026",
+      "title": "Lá Chắn Bảo Vệ & Khôi Phục Trọn Vẹn 1 Tỷ 258 Triệu Xu Dream, Candy & Star",
+      "highlights": [
+        "Thêm lá chắn bảo vệ kho xu lớn hai chiều trên cả máy chủ (/api/owner/full-sync) và Cloud Firestore: ngăn chặn tuyệt đối bản sao lưu cũ/lệch múi giờ (512.889) ghi đè kho xu Chủ Tiệm (1.258.912.209 Dream, 16.050.746 Candy & 212.791 Star).",
+        "Ưu tiên hợp nhất & khôi phục dữ liệu Chủ Tiệm từ máy chủ trước khi đẩy đồng bộ lên Cloud Firestore ở cả lúc mở web lẫn khi bấm Đồng Bộ Ngay."
+      ]
+    },
+    {
+      "version": "v4.32.52",
+      "date": "05/12/2026",
+      "title": "Đóng Gói Nguyên Trạng Dữ Liệu Công Khai Cho Web Vercel & Mở Khóa Chủ Tiệm Bằng Google",
+      "highlights": [
+        "Tự động đóng gói sẵn bản sao lưu tĩnh (static-catalog.json, static-music.json, static-progress.json) khi build để triển khai lên Vercel vẫn hiển thị đủ nhân vật, thế giới, tag, prompt, nhạc & giao diện nguyên trạng như bản Web chính.",
+        "Hỗ trợ mở khóa Chủ Tiệm trực tiếp bằng Google (sylus1012@gmail.com) ngay trên bản web tĩnh Vercel (không cần máy chủ Express) để tự đồng bộ hai chiều với Cloud Firestore."
+      ]
+    },
+    {
+      "version": "v4.32.51",
+      "date": "05/12/2026",
+      "title": "Tiết Kiệm 70%+ Hạn Mức Đọc Cloud Firestore & Chống Chạm Giới Hạn Ngày",
+      "highlights": [
+        "Ngưng mở listener Firestore dư thừa ở chế độ Khách khi máy chủ Tiệm Bánh đang hoạt động, đồng thời tăng thời gian chờ khôi phục phiên Google để tránh đọc trùng 2 lần khi tải lại trang.",
+        "Tái sử dụng metadata Cloud vừa kéo trong vòng 15 giây khi bấm Đồng bộ hoặc kết nối Cloud Sync, cắt giảm một nửa số lượt quét bộ sưu tập nhân vật, phim, nhạc và hồ sơ Chủ Tiệm.",
+        "Nâng thời gian chờ cầu nối App ↔ Web lên 12 giây, tự động lưu lại nhân vật kéo được từ peer sang máy chủ hiện tại và tự kiểm tra mở lại Cloud ngay khi qua mốc reset hạn mức."
+      ]
+    },
+    {
+      "version": "v4.32.50",
+      "date": "05/12/2026",
+      "title": "Lá Chắn Chống Ghi Đè & Khôi Phục An Toàn Dữ Liệu Chủ Tiệm Sau Khi Xoá / Cài Lại App",
+      "highlights": [
+        "Ngăn chặn tuyệt đối trình duyệt mới/vừa xoá app ở chế độ Khách (hoặc mới tạo nhật ký ngày mới) tự đóng dấu thời gian làm ghi đè số dư xu, hồ sơ, linh thú hay 19 module dữ liệu đang lưu trên máy chủ & Google Cloud Firestore.",
+        "Bảo vệ hai tầng trên cả Express (/api/owner/full-sync) và Firestore: khi Chủ Tiệm đăng nhập lại trên thiết bị vừa xoá app, toàn bộ dữ liệu Chủ Tiệm (nhân vật, xu, cấp độ, linh thú, nhật ký, cài đặt) tự động khôi phục nguyên vẹn.",
+        "Bổ sung hướng dẫn & nút mở nhanh cổng khôi phục Chủ Tiệm ngay trong hộp thoại chào mừng khi thiết bị chưa có hồ sơ lưu cục bộ."
+      ]
+    },
+    {
+      "version": "v4.32.49",
+      "date": "05/12/2026",
+      "title": "Tắt ETag Máy Chủ & Dọn Sạch Cache Gốc Cho WebAPK Samsung Browser",
+      "highlights": [
+        "Tắt hoàn toàn ETag mặc định trên Express và chặn mọi header điều kiện (304) trước khi phục vụ HTML, Service Worker, manifest và tệp kiểm tra phiên bản.",
+        "Nâng cấp trình dọn cache tự động ép tải mới đồng thời cả \"/\" và \"/index.html\" (cache: reload), xoá cờ khóa tải lại khi bấm Làm mới thủ công."
+      ]
+    },
     {
       "version": "v4.32.48",
       "date": "05/12/2026",
       "title": "Thanh Trượt Điều Chỉnh Tốc Độ Đổi Màu (Phong Thư · Đồng Hồ Cát · Chuông Gió) & Nâng Cấp Chống Cache CDN",
-      "badge": "Mới nhất",
       "highlights": [
         "Bổ sung 3 thanh trượt điều chỉnh tốc độ tự đổi màu vô hạn (0,6 giây siêu nhanh tới 10,0 giây êm dịu) riêng cho Phong Thư Phép Thuật, Đồng Hồ Cát Ngân Hà và Chuông Gió ngay trong Cài đặt Tiệm Bánh (Giao diện & Màu chủ đạo).",
         "Đồng bộ tức thì tốc độ đổi màu hai chiều giữa Web (ais-dev), App (ais-pre) và biểu tượng góc dưới bên phải, tự điều chỉnh độ mượt chuyển sắc theo nhịp đã chọn.",
