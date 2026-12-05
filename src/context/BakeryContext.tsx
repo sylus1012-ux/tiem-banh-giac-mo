@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   auth,
   isFirestoreQuotaExceeded,
@@ -700,6 +700,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Admin state — token lives ONLY in JS memory (never localStorage)
   const adminTokenRef = useRef<string | null>(null);
   const adminAuthSeqRef = useRef(0);
+  const googleAuthExchangeInFlightRef = useRef(false);
   const entSaveTimerRef = useRef<number | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
   const ownerFullSyncInitializedRef = useRef(false);
@@ -1152,55 +1153,148 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Static fallback token kept in context API without triggering full-tree timer re-renders
 
-  const refreshAdminStatus = useCallback(async () => {
-    const seq = ++adminAuthSeqRef.current;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await fetch('/api/admin/status', {
-        headers: getAdminRequestHeaders(),
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      const ct = String(res.headers.get('content-type') || '');
-      if (res.ok && ct.includes('application/json') && seq === adminAuthSeqRef.current) {
-        hasExpressBackendRef.current = true;
-        setHasExpressBackend(true);
-        const data = (await res.json()) as AdminStatusState;
-        if (data.authenticated) {
-          setOwnerSyncModeActive(true);
+  type AdminPostResult<T> =
+    | { kind: 'json'; ok: boolean; status: number; data: T }
+    | { kind: 'no-express'; status: number }
+    | { kind: 'non-json'; status: number }
+    | { kind: 'network-error' };
+
+  const postAdminJson = useCallback(
+    async <T,>(url: string, body: Record<string, unknown>): Promise<AdminPostResult<T>> => {
+      const maxAttempts = 3;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 12000);
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'TBGM-Admin',
+            },
+            cache: 'no-store',
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          });
+          const ct = String(res.headers.get('content-type') || '').toLowerCase();
+          if (!ct.includes('application/json')) {
+            if (res.status >= 500 && attempt < maxAttempts - 1) {
+              await new Promise((r) => window.setTimeout(r, 450 * (attempt + 1)));
+              continue;
+            }
+            if (res.status === 404 || res.status === 405 || res.ok) {
+              hasExpressBackendRef.current = false;
+              setHasExpressBackend(false);
+              return { kind: 'no-express', status: res.status };
+            }
+            return { kind: 'non-json', status: res.status };
+          }
+          const rawText = await res.text();
+          let parsed: T;
           try {
-            window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
-            window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
+            parsed = (rawText ? JSON.parse(rawText) : {}) as T;
           } catch {
-            // ignore
+            if (attempt < maxAttempts - 1) {
+              await new Promise((r) => window.setTimeout(r, 450 * (attempt + 1)));
+              continue;
+            }
+            return { kind: 'non-json', status: res.status };
           }
-          if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
-            ownerDataUpdatedAtRef.current = 0;
-            clearOwnerSyncTimestamp();
+          if (res.status >= 500 && attempt < maxAttempts - 1) {
+            await new Promise((r) => window.setTimeout(r, 450 * (attempt + 1)));
+            continue;
           }
-        }
-        setAdminStatus((prev) => {
-          // Once Owner is authenticated in this session, keep locked unless server explicitly says not authenticated AND no active claim
-          return data.authenticated ? { ...data, authenticated: true } : prev.authenticated ? prev : data;
-        });
-        if (!data.authenticated && !isAdminRef.current) {
-          adminTokenRef.current = null;
-          setOwnerSyncModeActive(isCloudOwnerRef.current);
-        }
-      } else if ((!res.ok || !ct.includes('application/json')) && seq === adminAuthSeqRef.current) {
-        hasExpressBackendRef.current = false;
-        setHasExpressBackend(false);
-        if (isCloudOwnerRef.current) {
-          setAdminStatus((prev) => ({ ...prev, authenticated: true }));
-          setOwnerSyncModeActive(true);
+          hasExpressBackendRef.current = true;
+          setHasExpressBackend(true);
+          return { kind: 'json', ok: res.ok, status: res.status, data: parsed };
+        } catch {
+          if (attempt < maxAttempts - 1) {
+            await new Promise((r) => window.setTimeout(r, 450 * (attempt + 1)));
+            continue;
+          }
+          return { kind: 'network-error' };
+        } finally {
+          window.clearTimeout(timer);
         }
       }
-    } catch {
-      // Network offline fallback: keep current state cleanly without overwriting newer auth
+      return { kind: 'network-error' };
+    },
+    []
+  );
+
+  const refreshAdminStatus = useCallback(async () => {
+    const seq = ++adminAuthSeqRef.current;
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 10000);
+        try {
+          const res = await fetch('/api/admin/status', {
+            headers: getAdminRequestHeaders(),
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          const ct = String(res.headers.get('content-type') || '').toLowerCase();
+          if (res.ok && ct.includes('application/json') && seq === adminAuthSeqRef.current) {
+            hasExpressBackendRef.current = true;
+            setHasExpressBackend(true);
+            const data = (await res.json()) as AdminStatusState;
+            if (data.authenticated) {
+              setOwnerSyncModeActive(true);
+              try {
+                window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+                window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
+              } catch {
+                // ignore
+              }
+              if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+                ownerDataUpdatedAtRef.current = 0;
+                clearOwnerSyncTimestamp();
+              }
+            }
+            setAdminStatus((prev) => {
+              // Once Owner is authenticated in this session, keep locked unless server explicitly says not authenticated AND no active claim
+              return data.authenticated ? { ...data, authenticated: true } : prev.authenticated ? prev : data;
+            });
+            if (!data.authenticated && !isAdminRef.current) {
+              adminTokenRef.current = null;
+              setOwnerSyncModeActive(isCloudOwnerRef.current);
+            }
+            return;
+          }
+          if (res.status >= 500 && attempt === 0) {
+            await new Promise((r) => window.setTimeout(r, 500));
+            continue;
+          }
+          if ((!res.ok || !ct.includes('application/json')) && seq === adminAuthSeqRef.current) {
+            hasExpressBackendRef.current = false;
+            setHasExpressBackend(false);
+            if (isCloudOwnerRef.current) {
+              isAdminRef.current = true;
+              setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+              setOwnerSyncModeActive(true);
+            }
+            return;
+          }
+        } catch {
+          if (attempt === 0) {
+            await new Promise((r) => window.setTimeout(r, 500));
+            continue;
+          }
+          // Network offline fallback: keep current state cleanly without overwriting newer auth,
+          // and still allow verified Google Owner to remain unlocked
+          if (isCloudOwnerRef.current) {
+            isAdminRef.current = true;
+            setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+            setOwnerSyncModeActive(true);
+          }
+        } finally {
+          window.clearTimeout(timer);
+        }
+      }
     } finally {
-      window.clearTimeout(timer);
       setAdminChecked(true);
     }
   }, [getAdminRequestHeaders]);
@@ -3061,16 +3155,85 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     pushToast,
   ]);
 
+  const exchangeGoogleTokenWithExpress = useCallback(
+    async (
+      user: User,
+      options?: { silent?: boolean }
+    ): Promise<{ ok: boolean; mode: 'express' | 'cloud-only' | 'failed'; message?: string }> => {
+      if (!isVerifiedOwnerUser(user)) {
+        return { ok: false, mode: 'failed', message: 'Tài khoản Google chưa khớp Chủ Tiệm.' };
+      }
+      if (options?.silent && googleAuthExchangeInFlightRef.current) {
+        return { ok: false, mode: 'failed' };
+      }
+      googleAuthExchangeInFlightRef.current = true;
+      try {
+        if (!hasExpressBackendRef.current) {
+          isAdminRef.current = true;
+          setOwnerSyncModeActive(true);
+          setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
+          return { ok: true, mode: 'cloud-only' };
+        }
+        const idToken = await user.getIdToken();
+        const res = await postAdminJson<{
+          authenticated?: boolean;
+          token?: string;
+          message?: string;
+          error?: string;
+        }>('/api/admin/login-google', { idToken });
+
+        if (res.kind === 'json' && res.ok && res.data.token) {
+          adminAuthSeqRef.current += 1;
+          adminTokenRef.current = res.data.token;
+          isAdminRef.current = true;
+          setOwnerSyncModeActive(true);
+          try {
+            window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+            window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
+          } catch {
+            // ignore
+          }
+          if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+            ownerDataUpdatedAtRef.current = 0;
+            clearOwnerSyncTimestamp();
+          }
+          setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
+          return { ok: true, mode: 'express', message: res.data.message };
+        }
+        if (res.kind === 'no-express') {
+          isAdminRef.current = true;
+          setOwnerSyncModeActive(true);
+          setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
+          return { ok: true, mode: 'cloud-only' };
+        }
+        return {
+          ok: false,
+          mode: 'failed',
+          message:
+            res.kind === 'json'
+              ? res.data.error || 'Chưa xác thực được Google Chủ Tiệm trên máy chủ.'
+              : 'Máy chủ mật khẩu tạm thời không phản hồi khi xác thực Google.',
+        };
+      } catch {
+        return { ok: false, mode: 'failed' };
+      } finally {
+        googleAuthExchangeInFlightRef.current = false;
+      }
+    },
+    [postAdminJson]
+  );
+
   const connectCloudSync = useCallback(async (): Promise<boolean> => {
-    if (!isAdminRef.current && hasExpressBackendRef.current) return false;
     setCloudSyncBusy(true);
     setLastCloudSyncError(null);
     try {
-      const user = await signInOwnerWithGoogle();
+      const user = isVerifiedOwnerUser(auth.currentUser)
+        ? auth.currentUser!
+        : await signInOwnerWithGoogle();
       if (!isVerifiedOwnerUser(user)) {
         await signOutCloudSync();
         const errMsg =
-          'Vui lòng đăng nhập đúng tài khoản Google Chủ Tiệm (sylus1012@gmail.com) để bật Cloud Sync App ↔ Web nhé!';
+          'Vui lòng đăng nhập đúng tài khoản Google Chủ Tiệm (sylus1012@gmail.com) để mở khóa & bật Cloud Sync nhé!';
         setLastCloudSyncError(errMsg);
         pushToast(errMsg, 'error');
         return false;
@@ -3078,10 +3241,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsCloudOwner(true);
       isCloudOwnerRef.current = true;
       setCloudSyncEmail(user.email || null);
-      if (!hasExpressBackendRef.current) {
-        isAdminRef.current = true;
-        setAdminStatus((prev) => ({ ...prev, authenticated: true }));
-        setOwnerSyncModeActive(true);
+      if (!isAdminRef.current) {
+        const exchanged = await exchangeGoogleTokenWithExpress(user);
+        if (exchanged.ok) {
+          setAdminModalOpen(false);
+        } else if (!hasExpressBackendRef.current) {
+          isAdminRef.current = true;
+          setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+          setOwnerSyncModeActive(true);
+          setAdminModalOpen(false);
+        } else if (exchanged.message) {
+          setLastCloudSyncError(exchanged.message);
+        }
       }
       clearCloudQuotaCooldown();
       setCloudListenerGen((g) => g + 1);
@@ -3211,7 +3382,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         userMsg =
           'Trình duyệt đang chặn cửa sổ đăng nhập Google. Anh cho phép pop-up hoặc mở 1 lần bằng Samsung Internet/Chrome để nối Cloud nhé!';
       } else if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
-        userMsg = `Tên miền ${window.location.hostname} chưa được mở trong Firebase Auth Authorized Domains.`;
+        const host = window.location.hostname || 'domain hiện tại';
+        userMsg = `Tên miền "${host}" chưa được cấp phép đăng nhập Google trong Firebase. Anh mở Firebase Console (project quirky-pathway-4lcf1) → Authentication → Settings → Authorized domains → Add domain → dán "${host}" vào là bấm đăng nhập Google được ngay!`;
       } else if (
         code === 'auth/operation-not-supported-in-this-environment' ||
         msg.includes('operation-not-supported')
@@ -3241,6 +3413,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     applyIncomingCloudMovies,
     applyIncomingCloudMusic,
     applyIncomingOwnerCloudSync,
+    exchangeGoogleTokenWithExpress,
     syncMissingMusicToServer,
     pushOwnerFullSync,
     pushToast,
@@ -3258,7 +3431,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setLastCloudSyncError(null);
   }, []);
 
-  // Track Firebase Auth state across reloads so Cloud Sync stays active automatically
+  // Track Firebase Auth state across reloads so Cloud Sync & Owner Google auth stay active automatically
   useEffect(() => {
     const fallbackTimer = window.setTimeout(() => {
       setCloudAuthReady(true);
@@ -3270,11 +3443,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       isCloudOwnerRef.current = verifiedOwner;
       setCloudSyncEmail(verifiedOwner ? user?.email || null : null);
       setCloudAuthReady(true);
-      if (verifiedOwner) {
+      if (verifiedOwner && user) {
         setLastCloudSyncError(null);
         if (!hasExpressBackendRef.current) {
           isAdminRef.current = true;
           setAdminStatus((prev) => ({ ...prev, authenticated: true }));
+        } else if (!isAdminRef.current) {
+          void exchangeGoogleTokenWithExpress(user, { silent: true }).then((res) => {
+            if (res.ok && res.mode === 'express') {
+              void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
+            }
+          });
         }
       } else {
         cloudOwnerSyncPulledRef.current = false;
@@ -3285,7 +3464,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.clearTimeout(fallbackTimer);
       unsub();
     };
-  }, []);
+  }, [exchangeGoogleTokenWithExpress, refreshPublicCatalog, pullOwnerFullSync]);
 
   // Real-time Cloud Firestore listener: pulls any character uploaded from App or Web immediately for Owner,
   // and avoids wasteful full-collection guest reads whenever the Express server catalog is already serving public characters.
@@ -4995,97 +5174,123 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const claimAdminPasscode = useCallback(
     async (email: string, passcode: string) => {
       const seq = ++adminAuthSeqRef.current;
-      try {
-        const res = await fetch('/api/admin/claim', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TBGM-Admin' },
-          cache: 'no-store',
-          body: JSON.stringify({ email, passcode }),
-        });
-        const data = (await res.json()) as {
-          authenticated?: boolean;
-          token?: string;
-          message?: string;
-          error?: string;
+      const result = await postAdminJson<{
+        authenticated?: boolean;
+        token?: string;
+        message?: string;
+        error?: string;
+      }>('/api/admin/claim', { email, passcode });
+
+      if (result.kind === 'no-express') {
+        if (isVerifiedOwnerUser(auth.currentUser)) {
+          isAdminRef.current = true;
+          setOwnerSyncModeActive(true);
+          setAdminStatus({ authenticated: true, needsFirstRunClaim: false, envConfigured: false });
+          setAdminModalOpen(false);
+          pushToast('Đã mở khóa Chủ Tiệm qua Google Cloud!', 'sparkle');
+          return { ok: true, message: 'Thành công!' };
+        }
+        return {
+          ok: false,
+          message:
+            'Bản tĩnh/App này không dùng máy chủ mật khẩu — anh bấm nút "Mở Khóa Chủ Tiệm Bằng Google" ngay bên trên/bên dưới nhé!',
         };
-        if (!res.ok || !data.token) {
-          return { ok: false, message: data.error || 'Không thể khởi tạo quyền Chủ Tiệm.' };
-        }
-        adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
-        adminTokenRef.current = data.token;
-        isAdminRef.current = true;
-        setOwnerSyncModeActive(true);
-        try {
-          window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
-          window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
-        } catch {
-          // ignore
-        }
-        if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
-          ownerDataUpdatedAtRef.current = 0;
-          clearOwnerSyncTimestamp();
-        }
-        setAdminStatus({ authenticated: true, needsFirstRunClaim: false, envConfigured: false });
-        setAdminModalOpen(false);
-        void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
-        pushToast(data.message || 'Đã khóa cố định quyền Chủ Tiệm Bánh!', 'sparkle');
-        return { ok: true, message: data.message || 'Thành công!' };
-      } catch {
-        return { ok: false, message: 'Lỗi kết nối máy chủ. Hãy thử bấm lại nhé!' };
       }
+      if (result.kind !== 'json') {
+        return {
+          ok: false,
+          message:
+            'Máy chủ tạm thời không phản hồi sau nhiều lần thử. Anh bấm thử lại hoặc dùng nút Google Chủ Tiệm bên dưới nhé!',
+        };
+      }
+      const data = result.data;
+      if (!result.ok || !data.token) {
+        return { ok: false, message: data.error || 'Không thể khởi tạo quyền Chủ Tiệm.' };
+      }
+      adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
+      adminTokenRef.current = data.token;
+      isAdminRef.current = true;
+      setOwnerSyncModeActive(true);
+      try {
+        window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+        window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
+      } catch {
+        // ignore
+      }
+      if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+        ownerDataUpdatedAtRef.current = 0;
+        clearOwnerSyncTimestamp();
+      }
+      setAdminStatus({ authenticated: true, needsFirstRunClaim: false, envConfigured: false });
+      setAdminModalOpen(false);
+      void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
+      pushToast(data.message || 'Đã khóa cố định quyền Chủ Tiệm Bánh!', 'sparkle');
+      return { ok: true, message: data.message || 'Thành công!' };
     },
-    [pushToast, refreshPublicCatalog, pullOwnerFullSync]
+    [postAdminJson, pushToast, refreshPublicCatalog, pullOwnerFullSync]
   );
 
   const loginAdminPasscode = useCallback(
     async (email: string, passcode: string) => {
       const seq = ++adminAuthSeqRef.current;
-      try {
-        const res = await fetch('/api/admin/login', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TBGM-Admin' },
-          cache: 'no-store',
-          body: JSON.stringify({ email, passcode }),
-        });
-        const data = (await res.json()) as {
-          authenticated?: boolean;
-          needsFirstRunClaim?: boolean;
-          token?: string;
-          message?: string;
-          error?: string;
+      const result = await postAdminJson<{
+        authenticated?: boolean;
+        needsFirstRunClaim?: boolean;
+        token?: string;
+        message?: string;
+        error?: string;
+      }>('/api/admin/login', { email, passcode });
+
+      if (result.kind === 'no-express') {
+        if (isVerifiedOwnerUser(auth.currentUser)) {
+          isAdminRef.current = true;
+          setOwnerSyncModeActive(true);
+          setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
+          setAdminModalOpen(false);
+          pushToast('Đã mở khóa Chủ Tiệm qua Google Cloud!', 'sparkle');
+          return { ok: true, message: 'Đăng nhập thành công!' };
+        }
+        return {
+          ok: false,
+          message:
+            'Bản tĩnh/App này không dùng máy chủ mật khẩu — anh bấm nút "Mở Khóa Chủ Tiệm Bằng Google" ngay bên trên/bên dưới nhé!',
         };
-        if (!res.ok || !data.token) {
-          if (data.needsFirstRunClaim) {
-            setAdminStatus({ authenticated: false, needsFirstRunClaim: true, envConfigured: false });
-          }
-          return { ok: false, message: data.error || 'Thông tin Chủ Tiệm chưa đúng.' };
-        }
-        adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
-        adminTokenRef.current = data.token;
-        isAdminRef.current = true;
-        setOwnerSyncModeActive(true);
-        try {
-          window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
-          window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
-        } catch {
-          // ignore
-        }
-        if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
-          ownerDataUpdatedAtRef.current = 0;
-          clearOwnerSyncTimestamp();
-        }
-        setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
-        setAdminModalOpen(false);
-        void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
-        pushToast(data.message || 'Chào mừng Chủ Tiệm — Quyền quản lý đã khóa cố định!', 'sparkle');
-        return { ok: true, message: data.message || 'Đăng nhập thành công!' };
-      } catch {
-        return { ok: false, message: 'Lỗi kết nối máy chủ. Hãy thử bấm lại nhé!' };
       }
+      if (result.kind !== 'json') {
+        return {
+          ok: false,
+          message:
+            'Máy chủ tạm thời không phản hồi sau nhiều lần thử. Anh bấm thử lại hoặc dùng nút Google Chủ Tiệm bên dưới nhé!',
+        };
+      }
+      const data = result.data;
+      if (!result.ok || !data.token) {
+        if (data.needsFirstRunClaim) {
+          setAdminStatus({ authenticated: false, needsFirstRunClaim: true, envConfigured: false });
+        }
+        return { ok: false, message: data.error || 'Thông tin Chủ Tiệm chưa đúng.' };
+      }
+      adminAuthSeqRef.current = Math.max(adminAuthSeqRef.current, seq) + 1;
+      adminTokenRef.current = data.token;
+      isAdminRef.current = true;
+      setOwnerSyncModeActive(true);
+      try {
+        window.localStorage.setItem('tbgm_owner_device_locked_v1', 'true');
+        window.localStorage.removeItem('tbgm_guest_currencies_reset_v2');
+      } catch {
+        // ignore
+      }
+      if (isWipedOrFreshGuestEntertainment(entertainmentRef.current)) {
+        ownerDataUpdatedAtRef.current = 0;
+        clearOwnerSyncTimestamp();
+      }
+      setAdminStatus((prev) => ({ ...prev, authenticated: true, needsFirstRunClaim: false }));
+      setAdminModalOpen(false);
+      void Promise.all([refreshPublicCatalog(false), pullOwnerFullSync()]);
+      pushToast(data.message || 'Chào mừng Chủ Tiệm — Quyền quản lý đã khóa cố định!', 'sparkle');
+      return { ok: true, message: data.message || 'Đăng nhập thành công!' };
     },
-    [pushToast, refreshPublicCatalog, pullOwnerFullSync]
+    [postAdminJson, pushToast, refreshPublicCatalog, pullOwnerFullSync]
   );
 
   const logoutAdmin = useCallback(async () => {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, Crown, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Check, Cloud, Copy, Crown, ExternalLink, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 export const AdminAuthModal: React.FC = () => {
   const {
@@ -29,6 +30,28 @@ export const AdminAuthModal: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [error, setError] = useState('');
+  const [copiedDomain, setCopiedDomain] = useState(false);
+  const [showPasscodeInStatic, setShowPasscodeInStatic] = useState(false);
+
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isUnauthorizedDomainError = Boolean(
+    lastCloudSyncError &&
+      (lastCloudSyncError.includes('Authorized domains') ||
+        lastCloudSyncError.includes('chưa được cấp phép đăng nhập Google') ||
+        lastCloudSyncError.includes('chưa được mở trong Firebase Auth'))
+  );
+  const firebaseAuthSettingsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+
+  const handleCopyDomain = () => {
+    if (!currentHost) return;
+    try {
+      void navigator.clipboard?.writeText(currentHost);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   useEffect(() => {
     if (!adminModalOpen) return;
@@ -208,15 +231,18 @@ export const AdminAuthModal: React.FC = () => {
               <div className="p-3.5 rounded-2xl bg-purple-50/90 border border-purple-300 space-y-2.5 text-xs tbgm-permanent-black [text-shadow:0_1px_0_#fff]">
                 <div className="font-extrabold text-sm flex items-center gap-1.5 text-purple-900">
                   <Cloud className="w-4 h-4 text-purple-600 shrink-0" />
-                  <span>Đăng Nhập Google Chủ Tiệm (Bản Web Vercel)</span>
+                  <span>Đăng Nhập Google Chủ Tiệm (Bản Web Tĩnh / Vercel)</span>
                 </div>
                 <p className="font-semibold leading-relaxed text-purple-950">
-                  Trang đang chạy trên bản tĩnh Vercel (không có máy chủ mật khẩu Express). Anh bấm nút bên dưới đăng nhập đúng Google <strong>sylus1012@gmail.com</strong> để mở khóa toàn quyền Chủ Tiệm &amp; tự đồng bộ toàn bộ nhân vật, xu, linh thú từ Cloud nhé!
+                  Trang đang chạy bản web tĩnh (không có máy chủ Express riêng). Anh bấm nút bên dưới đăng nhập đúng Google <strong>sylus1012@gmail.com</strong> để mở khóa toàn quyền Chủ Tiệm &amp; tự đồng bộ toàn bộ nhân vật, xu, linh thú từ Cloud nhé!
                 </p>
                 <button
                   type="button"
                   disabled={cloudSyncBusy}
-                  onClick={() => void connectCloudSync()}
+                  onClick={() => {
+                    setError('');
+                    void connectCloudSync();
+                  }}
                   className="w-full h-9 px-4 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
                 >
                   <Cloud className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
@@ -227,18 +253,64 @@ export const AdminAuthModal: React.FC = () => {
                   </span>
                 </button>
                 {lastCloudSyncError && (
-                  <div className="p-2 rounded-xl bg-red-50 border border-red-300 text-[11px] font-bold text-red-700 leading-snug">
-                    {lastCloudSyncError}
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-300 text-[11px] font-bold text-red-700 leading-snug space-y-2">
+                    <div>{lastCloudSyncError}</div>
+                    {isUnauthorizedDomainError && currentHost && (
+                      <div className="pt-1.5 border-t border-red-200 space-y-1.5 text-slate-800">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <code className="px-2 py-0.5 rounded-md bg-white border border-red-200 font-mono text-[11px] text-rose-800 select-all">
+                            {currentHost}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={handleCopyDomain}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-[11px] font-bold text-rose-800 cursor-pointer"
+                          >
+                            {copiedDomain ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600" />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>Chép tên miền</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <a
+                          href={firebaseAuthSettingsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-extrabold text-purple-800 underline hover:text-purple-950"
+                        >
+                          <span>Mở Firebase Auth → Authorized domains để dán vào</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setShowPasscodeInStatic((v) => !v)}
+                  className="text-[11px] font-bold text-purple-800 underline cursor-pointer"
+                >
+                  {showPasscodeInStatic
+                    ? 'Ẩn khung mật khẩu máy chủ'
+                    : 'Đã cài ADMIN_PASSCODE trên Vercel? Mở khung nhập mật khẩu'}
+                </button>
               </div>
             )}
 
-            {adminStatus.needsFirstRunClaim && (
-              <div className="p-3 rounded-2xl bg-amber-50/78 border border-amber-300 text-xs font-bold tbgm-permanent-black [text-shadow:0_1px_0_#fff]">
-                Xác nhận đúng Email Chủ Tiệm và đặt mật khẩu bí mật (hoặc cấu hình <code>ADMIN_PASSCODE</code> trong Settings → Secrets để cố định vĩnh viễn).
-              </div>
-            )}
+            {(hasExpressBackend || showPasscodeInStatic) && (
+              <>
+                {adminStatus.needsFirstRunClaim && (
+                  <div className="p-3 rounded-2xl bg-amber-50/78 border border-amber-300 text-xs font-bold tbgm-permanent-black [text-shadow:0_1px_0_#fff]">
+                    Xác nhận đúng Email Chủ Tiệm và đặt mật khẩu bí mật (hoặc cấu hình <code>ADMIN_PASSCODE</code> trong Settings → Secrets để cố định vĩnh viễn).
+                  </div>
+                )}
 
             <div className="space-y-3">
               <div>
@@ -330,18 +402,94 @@ export const AdminAuthModal: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={submitting || checkingStatus}
+                disabled={submitting}
                 className="px-5 py-2 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary disabled:opacity-50 cursor-pointer"
               >
-                {checkingStatus
-                  ? 'Đang kiểm tra...'
-                  : submitting
-                    ? 'Đang xác thực...'
+                {submitting
+                  ? 'Đang xác thực...'
+                  : checkingStatus
+                    ? 'Mở khóa Chủ Tiệm'
                     : adminStatus.needsFirstRunClaim
                       ? 'Kích hoạt Chủ Tiệm'
                       : 'Mở khóa Chủ Tiệm'}
               </button>
             </div>
+
+              </>
+            )}
+
+            {!hasExpressBackend && !showPasscodeInStatic && (
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setAdminModalOpen(false)}
+                  className="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border border-[var(--tbgm-border)] bg-white/70 dark:bg-black/35 cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
+
+            {hasExpressBackend && (
+              <div className="pt-2 border-t border-pink-200/80 space-y-2">
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy || submitting}
+                  onClick={() => {
+                    setError('');
+                    void connectCloudSync();
+                  }}
+                  className="w-full h-9 px-4 rounded-full text-xs font-extrabold bg-white/90 hover:bg-purple-50 border border-purple-300 text-purple-900 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-xs"
+                >
+                  <Cloud className={`w-3.5 h-3.5 text-purple-600 ${cloudSyncBusy ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {cloudSyncBusy
+                      ? 'Đang mở khóa bằng Google...'
+                      : '☁️ Hoặc mở khóa nhanh bằng Google (sylus1012@gmail.com)'}
+                  </span>
+                </button>
+                {lastCloudSyncError && (
+                  <div className="p-2.5 rounded-xl bg-red-50/95 border border-red-300 text-[11px] font-bold text-red-700 leading-snug space-y-2">
+                    <div>{lastCloudSyncError}</div>
+                    {isUnauthorizedDomainError && currentHost && (
+                      <div className="pt-1.5 border-t border-red-200 space-y-1.5 text-slate-800">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <code className="px-2 py-0.5 rounded-md bg-white border border-red-200 font-mono text-[11px] text-rose-800 select-all">
+                            {currentHost}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={handleCopyDomain}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-[11px] font-bold text-rose-800 cursor-pointer"
+                          >
+                            {copiedDomain ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600" />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>Chép tên miền</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <a
+                          href={firebaseAuthSettingsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-extrabold text-purple-800 underline hover:text-purple-950"
+                        >
+                          <span>Mở Firebase Auth → Authorized domains để dán vào</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </form>
         )}
       </div>

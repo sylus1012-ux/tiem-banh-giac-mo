@@ -582,7 +582,7 @@ function setAdminSessionCookie(req: express.Request, res: express.Response, toke
   const isHttps = req.secure || fwdProto === 'https';
   const maxAgeSec = 60 * 60 * 24 * 365 * 10; // 10 years — permanently locked after Owner login
   const attrs = isHttps
-    ? `Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None`
+    ? `Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
     : `Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax`;
   res.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}; ${attrs}`);
 }
@@ -734,6 +734,225 @@ app.post('/api/admin/login', (req, res) => {
     authenticated: true,
     token,
     message: 'Chào mừng Chủ Tiệm quay trở lại — Quyền quản lý đã khóa cố định vĩnh viễn!',
+  });
+});
+
+// Server-side cryptographic verification for Firebase Google ID Tokens (Owner only)
+interface FirebaseClientConfig {
+  projectId: string;
+  apiKey: string;
+}
+
+const FIREBASE_CLIENT_CONFIG: FirebaseClientConfig | null = (() => {
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (!fs.existsSync(cfgPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+      projectId?: unknown;
+      apiKey?: unknown;
+    };
+    if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
+      return {
+        projectId: parsed.projectId.trim(),
+        apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
+      };
+    }
+  } catch {
+    // Ignore missing or unreadable firebase-applet-config.json
+  }
+  return null;
+})();
+
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+let cachedFirebaseCerts: Record<string, string> = {};
+let cachedFirebaseCertsExpiresAt = 0;
+
+async function getFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (!forceRefresh && now < cachedFirebaseCertsExpiresAt && Object.keys(cachedFirebaseCerts).length > 0) {
+    return cachedFirebaseCerts;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(FIREBASE_CERTS_URL, { signal: controller.signal });
+    if (!res.ok) {
+      return cachedFirebaseCerts;
+    }
+    const json = (await res.json()) as Record<string, string>;
+    if (json && typeof json === 'object' && !Array.isArray(json)) {
+      cachedFirebaseCerts = json;
+      const cacheControl = String(res.headers.get('cache-control') || '');
+      const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+      const maxAgeSec = maxAgeMatch ? Math.min(86400, Math.max(60, Number(maxAgeMatch[1]))) : 3600;
+      cachedFirebaseCertsExpiresAt = now + maxAgeSec * 1000;
+    }
+    return cachedFirebaseCerts;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function verifyOwnerFirebaseIdToken(
+  idToken: string
+): Promise<{ ok: true; email: string } | { ok: false; status: number; error: string }> {
+  const cfg = FIREBASE_CLIENT_CONFIG;
+  if (!cfg || !cfg.projectId) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Máy chủ chưa có cấu hình Firebase project để xác thực Google.',
+    };
+  }
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    return { ok: false, status: 400, error: 'Phiên đăng nhập Google không hợp lệ.' };
+  }
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header: { alg?: unknown; kid?: unknown };
+  let payload: {
+    aud?: unknown;
+    iss?: unknown;
+    sub?: unknown;
+    exp?: unknown;
+    iat?: unknown;
+    auth_time?: unknown;
+    email?: unknown;
+    email_verified?: unknown;
+  };
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as typeof header;
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as typeof payload;
+  } catch {
+    return { ok: false, status: 400, error: 'Token xác thực Google bị lỗi định dạng.' };
+  }
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return { ok: false, status: 401, error: 'Chữ ký Google không hợp lệ.' };
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIssuer = `https://securetoken.google.com/${cfg.projectId}`;
+  if (
+    payload.aud !== cfg.projectId ||
+    payload.iss !== expectedIssuer ||
+    typeof payload.sub !== 'string' ||
+    !payload.sub ||
+    payload.sub.length > 128 ||
+    typeof payload.exp !== 'number' ||
+    payload.exp <= nowSec - 30 ||
+    typeof payload.iat !== 'number' ||
+    payload.iat > nowSec + 120 ||
+    typeof payload.auth_time !== 'number' ||
+    payload.auth_time > nowSec + 120
+  ) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Phiên Google đã hết hạn hoặc không đúng dự án. Anh đăng nhập Google lại nhé!',
+    };
+  }
+
+  let verifiedSig = false;
+  try {
+    let certs = await getFirebasePublicCerts(false);
+    let certPem = certs[header.kid];
+    if (!certPem) {
+      certs = await getFirebasePublicCerts(true);
+      certPem = certs[header.kid];
+    }
+    if (certPem) {
+      const verifier = crypto.createVerify('RSA-SHA256');
+      verifier.update(`${headerB64}.${payloadB64}`);
+      verifier.end();
+      verifiedSig = verifier.verify(certPem, Buffer.from(sigB64, 'base64url'));
+    }
+  } catch {
+    verifiedSig = false;
+  }
+
+  if (!verifiedSig && cfg.apiKey) {
+    // Fallback verification directly through Google Identity Toolkit if public cert fetch was blocked
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+          signal: controller.signal,
+        }
+      );
+      if (lookupRes.ok) {
+        const lookupData = (await lookupRes.json()) as {
+          users?: Array<{ email?: unknown; emailVerified?: unknown }>;
+        };
+        const u = Array.isArray(lookupData.users) ? lookupData.users[0] : undefined;
+        if (u && u.emailVerified === true && verifyOwnerEmail(u.email)) {
+          return { ok: true, email: String(u.email).trim().toLowerCase() };
+        }
+        return {
+          ok: false,
+          status: 403,
+          error: 'Tài khoản Google này không phải Chủ Tiệm đã đăng ký (sylus1012@gmail.com).',
+        };
+      }
+    } catch {
+      // Keep error below
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (!verifiedSig) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Không xác minh được chữ ký Google từ máy chủ. Anh thử lại nhé!',
+    };
+  }
+
+  if (payload.email_verified !== true || !verifyOwnerEmail(payload.email)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Chỉ tài khoản Google Chủ Tiệm đã xác minh (sylus1012@gmail.com) mới được mở khóa!',
+    };
+  }
+
+  return { ok: true, email: String(payload.email).trim().toLowerCase() };
+}
+
+// Login as Chủ Tiệm via verified Firebase Google ID Token
+app.post('/api/admin/login-google', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = getClientIp(req);
+  if (isRateLimited(ip)) {
+    return res.status(429).json({
+      error: 'Bạn đã thử quá nhiều lần. Vui lòng quay lại sau 5 phút.',
+    });
+  }
+  const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+  if (idToken.length < 100 || idToken.length > 8192) {
+    return res.status(400).json({ error: 'Thiếu mã xác thực Google hợp lệ.' });
+  }
+  const result = await verifyOwnerFirebaseIdToken(idToken);
+  if (!result.ok) {
+    if (result.status === 401 || result.status === 403) {
+      recordFailedAttempt(ip);
+    }
+    return res.status(result.status).json({ error: result.error });
+  }
+  clearFailedAttempts(ip);
+  const token = issueAdminToken();
+  setAdminSessionCookie(req, res, token);
+  return res.json({
+    authenticated: true,
+    token,
+    message: 'Đã xác thực Google Chủ Tiệm — Quyền quản lý đã khóa cố định!',
   });
 });
 
