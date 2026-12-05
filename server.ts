@@ -85,20 +85,30 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.41',
+            : 'v4.32.48',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.41', releases: [] };
+  return { currentVersion: 'v4.32.48', releases: [] };
 }
 
-app.get('/api/app-version', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+function applyNoStoreHeaders(req: express.Request, res: express.Response) {
+  delete req.headers['if-none-match'];
+  delete req.headers['if-modified-since'];
+  res.removeHeader('ETag');
+  res.removeHeader('Last-Modified');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+  res.setHeader('Surrogate-Control', 'no-store');
+  res.setHeader('CDN-Cache-Control', 'no-store');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
+}
+
+app.get(['/api/app-version', '/version.json'], (req, res) => {
+  applyNoStoreHeaders(req, res);
   const releaseInfo = readReleaseHistory();
   res.json({
     version: getLiveAppVersion(),
@@ -109,11 +119,19 @@ app.get('/api/app-version', (_req, res) => {
   });
 });
 
-app.get('/manifest.webmanifest', (_req, res) => {
+app.get('/build-version.json', (req, res) => {
+  applyNoStoreHeaders(req, res);
+  const releaseInfo = readReleaseHistory();
+  res.json({
+    buildVersion: readDistBuildVersion() || releaseInfo.currentVersion,
+    releaseVersion: releaseInfo.currentVersion,
+    builtAt: Date.now(),
+  });
+});
+
+app.get('/manifest.webmanifest', (req, res) => {
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
+  applyNoStoreHeaders(req, res);
   res.json({
     id: '/',
     name: 'Tiệm Bánh Giấc Mơ',
@@ -139,9 +157,7 @@ app.get(['/sw.js', '/dev-sw.js', '/registerSW.js'], (req, res) => {
   const liveVer = getLiveAppVersion();
   const releaseVer = readReleaseHistory().currentVersion;
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
+  applyNoStoreHeaders(req, res);
 
   if (req.path === '/registerSW.js') {
     res.send(`// Tiệm Bánh Giấc Mơ Live SW Register (${liveVer})
@@ -4318,11 +4334,7 @@ async function startServer() {
           urlPath === '/src/main.tsx' ||
           urlPath.startsWith('/src/data/releaseHistory'));
       if (isHtmlEntry) {
-        delete req.headers['if-none-match'];
-        delete req.headers['if-modified-since'];
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
+        applyNoStoreHeaders(req, res);
       }
       next();
     });
@@ -4419,11 +4431,15 @@ async function startServer() {
             base === 'sw.js' ||
             base === 'registerSW.js' ||
             base === 'manifest.webmanifest' ||
+            base === 'version.json' ||
+            base === 'build-version.json' ||
             /^workbox-.*\.js$/.test(base)
           ) {
             res.removeHeader('ETag');
             res.removeHeader('Last-Modified');
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+            res.setHeader('Surrogate-Control', 'no-store');
+            res.setHeader('CDN-Cache-Control', 'no-store');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
           }
@@ -4432,13 +4448,7 @@ async function startServer() {
     );
     app.get('*', (req, res) => {
       if (fs.existsSync(distIndexPath)) {
-        delete req.headers['if-none-match'];
-        delete req.headers['if-modified-since'];
-        res.removeHeader('ETag');
-        res.removeHeader('Last-Modified');
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
+        applyNoStoreHeaders(req, res);
         res.sendFile(distIndexPath, { etag: false, lastModified: false });
       } else {
         res.status(503).send('Server starting up...');

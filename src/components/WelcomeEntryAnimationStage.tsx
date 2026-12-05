@@ -1,15 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Dices, Music, RefreshCw, Sparkles, Wind } from 'lucide-react';
+import { Check, Dices, Music, RefreshCw, RotateCcw, Sparkles, Wind } from 'lucide-react';
 import {
+  AUTO_COLOR_CHANGED_EVENT,
+  AUTO_COLOR_SPEED_CHANGED_EVENT,
+  type AutoColorEntryMode,
+  clampAutoColorSpeedSec,
   type ConcreteEntryAnimationMode,
+  createUnlimitedPaletteFromHue,
+  DEFAULT_AUTO_COLOR_SPEED_SEC,
+  DEFAULT_ENTRY_SPIRIT_NAME,
   ENVELOPE_SWEET_MESSAGES,
+  getLocalAutoColorPref,
+  getLocalAutoColorSpeedPref,
+  getSpiritMotionAnimClass,
   HOURGLASS_CLIP_PATHS,
   HOURGLASS_TIME_WHISPERS,
+  isValidSpiritMotion,
+  LOCAL_ENTRY_SPIRIT_MOTION_KEY,
+  LOCAL_ENTRY_SPIRIT_NAME_KEY,
   MUSICBOX_MELODY_WHISPERS,
   paletteFromHex,
   pickRandomItem,
   rollUnlimitedPalette,
+  sanitizeSpiritName,
+  setLocalAutoColorPref,
   SPIRIT_BLESSING_WISHES,
+  SPIRIT_MOTION_OPTIONS,
+  type SpiritMotionStyle,
   type UnlimitedEntryPalette,
   WELCOME_ENTRY_ASSETS,
   WINDCHIME_SWEET_EFFECTS,
@@ -23,6 +40,13 @@ interface WelcomeEntryAnimationStageProps {
   autoRandomColor: boolean;
   autoRandomWish: boolean;
   onToggleAutoRandomWish?: () => void;
+  autoColorModes?: Partial<Record<AutoColorEntryMode, boolean>>;
+  onToggleAutoColorMode?: (mode: AutoColorEntryMode) => void;
+  autoColorSpeeds?: Partial<Record<AutoColorEntryMode, number>>;
+  spiritName?: string;
+  onChangeSpiritName?: (nextName: string) => void;
+  spiritMotion?: SpiritMotionStyle;
+  onChangeSpiritMotion?: (nextMotion: SpiritMotionStyle) => void;
   customColorHex?: string;
   fontCssFamily: string;
   // Props forwarded when classic 'seal' mode is chosen
@@ -84,6 +108,13 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
   autoRandomColor,
   autoRandomWish,
   onToggleAutoRandomWish,
+  autoColorModes: propAutoColorModes,
+  onToggleAutoColorMode,
+  autoColorSpeeds: propAutoColorSpeeds,
+  spiritName: propSpiritName,
+  onChangeSpiritName,
+  spiritMotion: propSpiritMotion,
+  onChangeSpiritMotion,
   customColorHex,
   fontCssFamily,
   avatarUrl,
@@ -95,7 +126,306 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
 }) => {
   const autoColors = useSealAutoColors(autoRandomColor);
 
-  // Manual color override tick (when user clicks "Đổi màu" directly on stage)
+  // Synced Spirit Pet custom name & motion style ('float' | 'bounce' | 'idle')
+  const [localSpiritName, setLocalSpiritName] = useState<string>(() => {
+    if (typeof propSpiritName === 'string' && propSpiritName.trim()) {
+      return sanitizeSpiritName(propSpiritName);
+    }
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_NAME_KEY);
+      if (saved && saved.trim()) return sanitizeSpiritName(saved);
+    } catch {
+      // Ignore storage access errors
+    }
+    return DEFAULT_ENTRY_SPIRIT_NAME;
+  });
+
+  const [localSpiritMotion, setLocalSpiritMotion] = useState<SpiritMotionStyle>(() => {
+    if (isValidSpiritMotion(propSpiritMotion)) return propSpiritMotion;
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY);
+      if (isValidSpiritMotion(saved)) return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'float';
+  });
+
+  useEffect(() => {
+    if (typeof propSpiritName === 'string' && propSpiritName.trim()) {
+      setLocalSpiritName(sanitizeSpiritName(propSpiritName));
+    }
+  }, [propSpiritName]);
+
+  useEffect(() => {
+    if (isValidSpiritMotion(propSpiritMotion)) {
+      setLocalSpiritMotion(propSpiritMotion);
+    }
+  }, [propSpiritMotion]);
+
+  useEffect(() => {
+    const syncSpirit = () => {
+      try {
+        const savedName = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_NAME_KEY);
+        if (savedName && savedName.trim()) {
+          setLocalSpiritName(sanitizeSpiritName(savedName));
+        }
+        const savedMotion = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY);
+        if (isValidSpiritMotion(savedMotion)) {
+          setLocalSpiritMotion(savedMotion);
+        }
+      } catch {
+        // Ignore
+      }
+    };
+    window.addEventListener('tbgm-spirit-config-changed', syncSpirit);
+    window.addEventListener('storage', syncSpirit);
+    return () => {
+      window.removeEventListener('tbgm-spirit-config-changed', syncSpirit);
+      window.removeEventListener('storage', syncSpirit);
+    };
+  }, []);
+
+  const activeSpiritName = sanitizeSpiritName(propSpiritName || localSpiritName);
+  const activeSpiritMotion: SpiritMotionStyle = isValidSpiritMotion(propSpiritMotion)
+    ? propSpiritMotion
+    : localSpiritMotion;
+  const [spiritNameDraft, setSpiritNameDraft] = useState<string>(activeSpiritName);
+  const [spiritNameJustSaved, setSpiritNameJustSaved] = useState(false);
+
+  useEffect(() => {
+    setSpiritNameDraft(activeSpiritName);
+  }, [activeSpiritName]);
+
+  const commitSpiritName = (rawName: string) => {
+    const cleaned = sanitizeSpiritName(rawName);
+    setLocalSpiritName(cleaned);
+    setSpiritNameDraft(cleaned);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_NAME_KEY, cleaned);
+      window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
+    } catch {
+      // Ignore storage errors
+    }
+    onChangeSpiritName?.(cleaned);
+    bakeryAudio.playBakeryBell('gate');
+    setSpiritNameJustSaved(true);
+    window.setTimeout(() => setSpiritNameJustSaved(false), 1400);
+  };
+
+  const selectSpiritMotion = (nextMotion: SpiritMotionStyle) => {
+    setLocalSpiritMotion(nextMotion);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY, nextMotion);
+      window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
+    } catch {
+      // Ignore storage errors
+    }
+    onChangeSpiritMotion?.(nextMotion);
+    bakeryAudio.playBakeryBell('gate');
+  };
+
+  // Persistent synced toggles for unlimited 360° auto-color randomization per mode (default ON)
+  const [localAutoColorModes, setLocalAutoColorModes] = useState<
+    Record<AutoColorEntryMode, boolean>
+  >(() => ({
+    envelope:
+      typeof propAutoColorModes?.envelope === 'boolean'
+        ? propAutoColorModes.envelope
+        : getLocalAutoColorPref('envelope'),
+    hourglass:
+      typeof propAutoColorModes?.hourglass === 'boolean'
+        ? propAutoColorModes.hourglass
+        : getLocalAutoColorPref('hourglass'),
+    windchime:
+      typeof propAutoColorModes?.windchime === 'boolean'
+        ? propAutoColorModes.windchime
+        : getLocalAutoColorPref('windchime'),
+    musicbox:
+      typeof propAutoColorModes?.musicbox === 'boolean'
+        ? propAutoColorModes.musicbox
+        : getLocalAutoColorPref('musicbox'),
+  }));
+
+  useEffect(() => {
+    setLocalAutoColorModes((prev) => {
+      const next: Record<AutoColorEntryMode, boolean> = {
+        envelope:
+          typeof propAutoColorModes?.envelope === 'boolean'
+            ? propAutoColorModes.envelope
+            : prev.envelope,
+        hourglass:
+          typeof propAutoColorModes?.hourglass === 'boolean'
+            ? propAutoColorModes.hourglass
+            : prev.hourglass,
+        windchime:
+          typeof propAutoColorModes?.windchime === 'boolean'
+            ? propAutoColorModes.windchime
+            : prev.windchime,
+        musicbox:
+          typeof propAutoColorModes?.musicbox === 'boolean'
+            ? propAutoColorModes.musicbox
+            : prev.musicbox,
+      };
+      if (
+        next.envelope === prev.envelope &&
+        next.hourglass === prev.hourglass &&
+        next.windchime === prev.windchime &&
+        next.musicbox === prev.musicbox
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [
+    propAutoColorModes?.envelope,
+    propAutoColorModes?.hourglass,
+    propAutoColorModes?.windchime,
+    propAutoColorModes?.musicbox,
+  ]);
+
+  useEffect(() => {
+    const sync = () => {
+      setLocalAutoColorModes({
+        envelope: getLocalAutoColorPref('envelope'),
+        hourglass: getLocalAutoColorPref('hourglass'),
+        windchime: getLocalAutoColorPref('windchime'),
+        musicbox: getLocalAutoColorPref('musicbox'),
+      });
+    };
+    window.addEventListener(AUTO_COLOR_CHANGED_EVENT, sync);
+    window.addEventListener('tbgm-musicbox-auto-color-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(AUTO_COLOR_CHANGED_EVENT, sync);
+      window.removeEventListener('tbgm-musicbox-auto-color-changed', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const activeAutoColorModes: Record<AutoColorEntryMode, boolean> = {
+    envelope:
+      typeof propAutoColorModes?.envelope === 'boolean'
+        ? propAutoColorModes.envelope
+        : localAutoColorModes.envelope,
+    hourglass:
+      typeof propAutoColorModes?.hourglass === 'boolean'
+        ? propAutoColorModes.hourglass
+        : localAutoColorModes.hourglass,
+    windchime:
+      typeof propAutoColorModes?.windchime === 'boolean'
+        ? propAutoColorModes.windchime
+        : localAutoColorModes.windchime,
+    musicbox:
+      typeof propAutoColorModes?.musicbox === 'boolean'
+        ? propAutoColorModes.musicbox
+        : localAutoColorModes.musicbox,
+  };
+
+  // Persistent synced auto-color change speeds (seconds per shift, default 2.3s)
+  const [localAutoColorSpeeds, setLocalAutoColorSpeeds] = useState<
+    Record<AutoColorEntryMode, number>
+  >(() => ({
+    envelope: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.envelope === 'number'
+        ? propAutoColorSpeeds.envelope
+        : getLocalAutoColorSpeedPref('envelope')
+    ),
+    hourglass: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.hourglass === 'number'
+        ? propAutoColorSpeeds.hourglass
+        : getLocalAutoColorSpeedPref('hourglass')
+    ),
+    windchime: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.windchime === 'number'
+        ? propAutoColorSpeeds.windchime
+        : getLocalAutoColorSpeedPref('windchime')
+    ),
+    musicbox: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.musicbox === 'number'
+        ? propAutoColorSpeeds.musicbox
+        : getLocalAutoColorSpeedPref('musicbox')
+    ),
+  }));
+
+  useEffect(() => {
+    setLocalAutoColorSpeeds((prev) => {
+      const next: Record<AutoColorEntryMode, number> = {
+        envelope:
+          typeof propAutoColorSpeeds?.envelope === 'number'
+            ? clampAutoColorSpeedSec(propAutoColorSpeeds.envelope)
+            : prev.envelope,
+        hourglass:
+          typeof propAutoColorSpeeds?.hourglass === 'number'
+            ? clampAutoColorSpeedSec(propAutoColorSpeeds.hourglass)
+            : prev.hourglass,
+        windchime:
+          typeof propAutoColorSpeeds?.windchime === 'number'
+            ? clampAutoColorSpeedSec(propAutoColorSpeeds.windchime)
+            : prev.windchime,
+        musicbox:
+          typeof propAutoColorSpeeds?.musicbox === 'number'
+            ? clampAutoColorSpeedSec(propAutoColorSpeeds.musicbox)
+            : prev.musicbox,
+      };
+      if (
+        next.envelope === prev.envelope &&
+        next.hourglass === prev.hourglass &&
+        next.windchime === prev.windchime &&
+        next.musicbox === prev.musicbox
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [
+    propAutoColorSpeeds?.envelope,
+    propAutoColorSpeeds?.hourglass,
+    propAutoColorSpeeds?.windchime,
+    propAutoColorSpeeds?.musicbox,
+  ]);
+
+  useEffect(() => {
+    const syncSpeed = () => {
+      setLocalAutoColorSpeeds({
+        envelope: getLocalAutoColorSpeedPref('envelope'),
+        hourglass: getLocalAutoColorSpeedPref('hourglass'),
+        windchime: getLocalAutoColorSpeedPref('windchime'),
+        musicbox: getLocalAutoColorSpeedPref('musicbox'),
+      });
+    };
+    window.addEventListener(AUTO_COLOR_SPEED_CHANGED_EVENT, syncSpeed);
+    window.addEventListener('storage', syncSpeed);
+    return () => {
+      window.removeEventListener(AUTO_COLOR_SPEED_CHANGED_EVENT, syncSpeed);
+      window.removeEventListener('storage', syncSpeed);
+    };
+  }, []);
+
+  const activeAutoColorSpeeds: Record<AutoColorEntryMode, number> = {
+    envelope: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.envelope === 'number'
+        ? propAutoColorSpeeds.envelope
+        : localAutoColorSpeeds.envelope
+    ),
+    hourglass: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.hourglass === 'number'
+        ? propAutoColorSpeeds.hourglass
+        : localAutoColorSpeeds.hourglass
+    ),
+    windchime: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.windchime === 'number'
+        ? propAutoColorSpeeds.windchime
+        : localAutoColorSpeeds.windchime
+    ),
+    musicbox: clampAutoColorSpeedSec(
+      typeof propAutoColorSpeeds?.musicbox === 'number'
+        ? propAutoColorSpeeds.musicbox
+        : localAutoColorSpeeds.musicbox
+    ),
+  };
+
+  // Manual color override tick (only used when auto-random is turned OFF or non-auto modes)
   const [manualPalette, setManualPalette] = useState<UnlimitedEntryPalette | null>(null);
 
   // Reset manual stage override when mode changes or user picks a new custom hex
@@ -103,54 +433,71 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     setManualPalette(null);
   }, [mode, customColorHex]);
 
-  // Continuous unlimited rainbow drift for hourglass, windchime & carousel musicbox when autoRandomColor is ON
-  const [liveHueOffset, setLiveHueOffset] = useState<number>(() => Math.floor(Math.random() * 360));
+  const isAutoColorStageMode =
+    mode === 'envelope' ||
+    mode === 'hourglass' ||
+    mode === 'windchime' ||
+    mode === 'musicbox';
+  const effectiveAutoHueMode = isAutoColorStageMode ? activeAutoColorModes[mode] : false;
+  const activeSpeedSec = isAutoColorStageMode
+    ? activeAutoColorSpeeds[mode]
+    : DEFAULT_AUTO_COLOR_SPEED_SEC;
+  const activeIntervalMs = Math.round(activeSpeedSec * 1000);
+  const filterTransitionMs = Math.min(1000, Math.max(240, Math.round(activeIntervalMs * 0.45)));
+
   useEffect(() => {
-    if (
-      !autoRandomColor ||
-      (mode !== 'hourglass' && mode !== 'windchime' && mode !== 'musicbox')
-    ) {
-      return;
+    if (effectiveAutoHueMode) {
+      setManualPalette(null);
     }
+  }, [effectiveAutoHueMode]);
+
+  // Continuous unlimited random hue generator (picks vividly distinct unlimited hues across 360°!)
+  const [liveHueSeed, setLiveHueSeed] = useState<{ hue: number; sat: number; light: number }>(() => ({
+    hue: Math.floor(Math.random() * 360),
+    sat: 72 + Math.floor(Math.random() * 22),
+    light: 52 + Math.floor(Math.random() * 12),
+  }));
+
+  useEffect(() => {
+    if (!effectiveAutoHueMode) return;
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setLiveHueOffset((prev) => (prev + 30) % 360);
-    }, 2600);
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 68 + Math.floor(Math.random() * 26),
+        light: 50 + Math.floor(Math.random() * 14),
+      }));
+    }, activeIntervalMs);
     return () => window.clearInterval(id);
-  }, [autoRandomColor, mode]);
+  }, [effectiveAutoHueMode, mode, activeIntervalMs]);
 
   // Resolve active unlimited palette
   const palette: UnlimitedEntryPalette = useMemo(() => {
+    if (effectiveAutoHueMode) {
+      return createUnlimitedPaletteFromHue(
+        liveHueSeed.hue,
+        mode,
+        liveHueSeed.sat,
+        liveHueSeed.light
+      );
+    }
     if (manualPalette) return manualPalette;
     if (autoRandomColor) {
-      if (mode === 'hourglass' || mode === 'windchime' || mode === 'musicbox') {
-        const baseHex = autoColors?.ringHex;
-        const base = paletteFromHex(baseHex, mode);
-        const shiftedHue = (base.hueDeg + liveHueOffset) % 360;
-        const baseArtHue = mode === 'musicbox' ? 256 : mode === 'hourglass' ? 268 : 274;
-        return {
-          ...base,
-          hueDeg: shiftedHue,
-          hueShiftDeg: ((shiftedHue - baseArtHue + 540) % 360) - 180,
-          primaryHex: `hsl(${shiftedHue}, 82%, 58%)`,
-          secondaryHex: `hsl(${(shiftedHue + 54) % 360}, 86%, 62%)`,
-          tertiaryHex: `hsl(${(shiftedHue + 308) % 360}, 84%, 64%)`,
-          sandColors: [
-            `hsl(${shiftedHue}, 90%, 62%)`,
-            `hsl(${(shiftedHue + 54) % 360}, 92%, 64%)`,
-            `hsl(${(shiftedHue + 124) % 360}, 88%, 60%)`,
-            `hsl(${(shiftedHue + 204) % 360}, 92%, 63%)`,
-            `hsl(${(shiftedHue + 288) % 360}, 90%, 66%)`,
-          ],
-        };
-      }
       if (autoColors?.ringHex) {
         return paletteFromHex(autoColors.ringHex, mode);
       }
       return rollUnlimitedPalette(mode);
     }
     return paletteFromHex(customColorHex, mode);
-  }, [manualPalette, autoRandomColor, autoColors?.ringHex, customColorHex, mode, liveHueOffset]);
+  }, [
+    effectiveAutoHueMode,
+    manualPalette,
+    autoRandomColor,
+    autoColors?.ringHex,
+    customColorHex,
+    mode,
+    liveHueSeed,
+  ]);
 
   // 1. Envelope 3-phase real 3D opening state + 165+ random sweet messages
   // 'closed' -> 'opening' (wax sparkle + flap hinges open 175deg) -> 'open' (flap behind + letter slides UP out of pocket!)
@@ -232,6 +579,14 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
 
   const handleRollColor = (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (effectiveAutoHueMode) {
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 68 + Math.floor(Math.random() * 26),
+        light: 50 + Math.floor(Math.random() * 14),
+      }));
+      return;
+    }
     const next = rollUnlimitedPalette(mode);
     setManualPalette(next);
     if (autoRandomColor) {
@@ -239,11 +594,40 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     }
   };
 
+  const handleToggleAutoColorForMode = (
+    targetMode: AutoColorEntryMode,
+    e?: React.MouseEvent
+  ) => {
+    e?.stopPropagation();
+    const next = !activeAutoColorModes[targetMode];
+    setLocalAutoColorModes((prev) => ({ ...prev, [targetMode]: next }));
+    setLocalAutoColorPref(targetMode, next);
+    onToggleAutoColorMode?.(targetMode);
+    if (next) {
+      setManualPalette(null);
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 70 + Math.floor(Math.random() * 24),
+        light: 52 + Math.floor(Math.random() * 12),
+      }));
+    } else {
+      setManualPalette(palette);
+    }
+  };
+
   const handleOpenNewLetter = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     bakeryAudio.playBakeryBell('gate');
     setEnvelopeMsgState((prev) => pickRandomItem(ENVELOPE_SWEET_MESSAGES, prev.index));
-    setManualPalette(rollUnlimitedPalette('envelope'));
+    if (effectiveAutoHueMode) {
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 70 + Math.floor(Math.random() * 24),
+        light: 52 + Math.floor(Math.random() * 12),
+      }));
+    } else {
+      setManualPalette(rollUnlimitedPalette('envelope'));
+    }
     setEnvelopeAnimKey((k) => k + 1);
   };
 
@@ -260,7 +644,15 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     bakeryAudio.playBakeryBell('gate');
     setHourglassFlipping(true);
     setHourglassWhisperState((prev) => pickRandomItem(HOURGLASS_TIME_WHISPERS, prev.index));
-    setManualPalette(rollUnlimitedPalette('hourglass'));
+    if (effectiveAutoHueMode) {
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 70 + Math.floor(Math.random() * 24),
+        light: 52 + Math.floor(Math.random() * 12),
+      }));
+    } else {
+      setManualPalette(rollUnlimitedPalette('hourglass'));
+    }
     window.setTimeout(() => setHourglassFlipping(false), 680);
   };
 
@@ -268,7 +660,15 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     e?.stopPropagation();
     bakeryAudio.playBakeryBell('gate');
     setChimeEffectState((prev) => pickRandomItem(WINDCHIME_SWEET_EFFECTS, prev.index));
-    setManualPalette(rollUnlimitedPalette('windchime'));
+    if (effectiveAutoHueMode) {
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 70 + Math.floor(Math.random() * 24),
+        light: 52 + Math.floor(Math.random() * 12),
+      }));
+    } else {
+      setManualPalette(rollUnlimitedPalette('windchime'));
+    }
     setChimeBurstKey((k) => k + 1);
   };
 
@@ -277,7 +677,15 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     bakeryAudio.playBakeryBell('gate');
     setMusicBoxWinding(true);
     setMusicBoxState((prev) => pickRandomItem(MUSICBOX_MELODY_WHISPERS, prev.index));
-    setManualPalette(rollUnlimitedPalette('musicbox'));
+    if (activeAutoColorModes.musicbox) {
+      setLiveHueSeed((prev) => ({
+        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+        sat: 70 + Math.floor(Math.random() * 24),
+        light: 52 + Math.floor(Math.random() * 12),
+      }));
+    } else {
+      setManualPalette(rollUnlimitedPalette('musicbox'));
+    }
     setMusicBoxBurstKey((k) => k + 1);
     window.setTimeout(() => setMusicBoxWinding(false), 620);
   };
@@ -366,12 +774,13 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
 
             {/* LAYER 1 (z-10): Inner Dark Envelope Back Cavity (visible once top flap lifts!) */}
             <div
-              className="absolute left-[2.3%] right-[2.3%] top-[3.4%] bottom-[3.4%] rounded-[10px] border-2 border-[#1f1338] overflow-hidden"
+              className="absolute left-[2.3%] right-[2.3%] top-[3.4%] bottom-[3.4%] rounded-[10px] border-2 border-[#1f1338] overflow-hidden transition-[filter] ease-in-out"
               style={{
                 zIndex: 10,
                 background:
                   'linear-gradient(180deg, #2b1d4c 0%, #3d2a69 52%, #4a357d 100%)',
                 filter: tintFilter,
+                transitionDuration: `${filterTransitionMs}ms`,
                 boxShadow: 'inset 0 12px 24px rgba(15, 7, 36, 0.55)',
               }}
               aria-hidden="true"
@@ -394,19 +803,21 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
                 src={WELCOME_ENTRY_ASSETS.envelopeFlap}
                 alt=""
                 draggable={false}
-                className="w-full h-full object-contain select-none"
+                className="w-full h-full object-contain select-none transition-[filter] ease-in-out"
                 style={{
                   filter: tintFilter,
+                  transitionDuration: `${filterTransitionMs}ms`,
                   backfaceVisibility: 'hidden',
                 }}
               />
               {/* Inner underside of the opened flap (visible when hinged up behind the letter) */}
               <div
-                className="absolute left-[2.3%] right-[2.3%] top-[3.5%] h-[68%] rounded-b-[20px] border-2 border-[#231642]"
+                className="absolute left-[2.3%] right-[2.3%] top-[3.5%] h-[68%] rounded-b-[20px] border-2 border-[#231642] transition-[filter] ease-in-out"
                 style={{
                   background:
                     'linear-gradient(180deg, #4b3582 0%, #684ea8 65%, #7c61bd 100%)',
                   filter: tintFilter,
+                  transitionDuration: `${filterTransitionMs}ms`,
                   transform: 'rotateX(180deg)',
                   backfaceVisibility: 'hidden',
                   boxShadow: 'inset 0 -8px 18px rgba(24, 12, 54, 0.35)',
@@ -477,16 +888,17 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
               alt=""
               draggable={false}
               aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none"
+              className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none transition-[filter] ease-in-out"
               style={{
                 zIndex: 25,
                 filter: tintFilter,
+                transitionDuration: `${filterTransitionMs}ms`,
               }}
             />
 
             {/* Subtle Front Side Envelope Borders to Frame the Open Mouth Cleanly */}
             <div
-              className="absolute left-[2.3%] right-[2.3%] top-[44%] bottom-[3.4%] rounded-b-[10px] pointer-events-none"
+              className="absolute left-[2.3%] right-[2.3%] top-[44%] bottom-[3.4%] rounded-b-[10px] pointer-events-none transition-[filter] ease-in-out"
               style={{
                 zIndex: 24,
                 borderLeft: '2.5px solid #1f1338',
@@ -495,21 +907,41 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
                 background:
                   'linear-gradient(180deg, rgba(94,70,152,0) 0%, rgba(94,70,152,0.22) 60%, rgba(72,50,124,0.75) 100%)',
                 filter: tintFilter,
+                transitionDuration: `${filterTransitionMs}ms`,
               }}
               aria-hidden="true"
             />
           </div>
         </div>
 
-        {/* Mini Action Row: Replay Open Animation + Auto Random Wish Toggle + Unlimited Color */}
+        {/* Mini Action Row: Replay Open Animation + Unlimited Auto Color + Auto Random Wish + Manual Roll */}
         <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1">
           <button
             type="button"
             onClick={handleOpenNewLetter}
-            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95"
+            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
             <span>Mở thư khác</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => handleToggleAutoColorForMode('envelope', e)}
+            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+              activeAutoColorModes.envelope
+                ? 'text-white border-transparent'
+                : 'bg-white/88 hover:bg-white border-purple-200/90 text-[#3b1d68]'
+            }`}
+            style={
+              activeAutoColorModes.envelope
+                ? {
+                    background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                  }
+                : undefined
+            }
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Tự đổi màu: {activeAutoColorModes.envelope ? 'Bật' : 'Tắt'}</span>
           </button>
           {onToggleAutoRandomWish && (
             <button
@@ -518,7 +950,7 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
                 e.stopPropagation();
                 onToggleAutoRandomWish();
               }}
-              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-all active:scale-95 ${
+              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
                 autoRandomWish
                   ? 'bg-[#6d28d9] border-purple-500 text-white'
                   : 'bg-white/88 hover:bg-white border-purple-200/90 text-[#3b1d68]'
@@ -531,7 +963,7 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           <button
             type="button"
             onClick={handleRollColor}
-            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95"
+            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
           >
             <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
             <span>Đổi màu</span>
@@ -542,10 +974,16 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
   }
 
   // ---------------------------------------------------------------------------
-  // MODE 2: LINH THÚ BAN ĐIỀU ƯỚC / LỜI CHÚC PHÚC RANDOM
+  // MODE 2: LINH THÚ MELODY BAN ĐIỀU ƯỚC / ĐẶT TÊN & CHỌN CHUYỂN ĐỘNG
   // ---------------------------------------------------------------------------
   if (mode === 'spirit') {
     const wish = spiritWishState.item;
+    const spiritMotionAnimClass = getSpiritMotionAnimClass(activeSpiritMotion);
+    const hasUnsavedNameDraft =
+      sanitizeSpiritName(spiritNameDraft) !== activeSpiritName &&
+      spiritNameDraft.trim().length > 0;
+    const isCustomName = activeSpiritName !== DEFAULT_ENTRY_SPIRIT_NAME;
+
     return (
       <div className="relative z-20 flex flex-col items-center w-full max-w-[390px] sm:max-w-[430px] mx-auto px-2 select-none">
         {/* Transparent Celestial Spirit Pet Hovering in Unlimited Aura */}
@@ -556,11 +994,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             style={{
               background: `radial-gradient(circle, ${palette.primaryHex}77 0%, ${palette.secondaryHex}30 42%, transparent 70%)`,
             }}
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute w-52 h-52 sm:w-60 sm:h-60 rounded-full border-2 border-dashed opacity-45 tbgm-orbit-slow transition-colors duration-700"
-            style={{ borderColor: palette.primaryHex }}
             aria-hidden="true"
           />
 
@@ -587,17 +1020,17 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           <button
             type="button"
             onClick={onEnterShop}
-            aria-label="Nhận chúc phúc từ Linh Thú và ghé tiệm mua bánh"
+            aria-label={`Nhận chúc phúc từ linh thú ${activeSpiritName} và ghé tiệm mua bánh`}
             className={`relative z-10 cursor-pointer focus:outline-none transition-transform duration-500 ${
               knocking ? 'scale-95' : 'hover:scale-105'
             }`}
           >
             <img
-              key={`spirit-img-${spiritPulseKey}`}
+              key={`spirit-img-${spiritPulseKey}-${activeSpiritMotion}`}
               src={WELCOME_ENTRY_ASSETS.spirit}
-              alt="Linh thú ban điều ước ngọt ngào"
+              alt={`Linh thú ${activeSpiritName} ban điều ước ngọt ngào`}
               draggable={false}
-              className="w-[188px] sm:w-[220px] h-auto object-contain select-none tbgm-float-gentle transition-all duration-700"
+              className={`w-[188px] sm:w-[220px] h-auto object-contain select-none ${spiritMotionAnimClass} transition-[filter] duration-700`}
               style={{
                 filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.1) drop-shadow(0 12px 24px ${palette.primaryHex}66)`,
               }}
@@ -617,24 +1050,34 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
               onEnterShop();
             }
           }}
-          className="relative z-20 -mt-1 w-full max-w-[354px] rounded-2xl border px-4 py-3 text-center backdrop-blur-md cursor-pointer transition-all duration-500 tbgm-letter-rise"
+          className="relative z-20 -mt-1 w-full max-w-[366px] rounded-2xl border px-4 py-3 text-center backdrop-blur-md cursor-pointer transition-all duration-500 tbgm-letter-rise"
           style={{
             background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}f0 100%)`,
             borderColor: `${palette.primaryHex}66`,
             boxShadow: `0 12px 32px ${palette.primaryHex}2e`,
           }}
         >
-          <div className="flex items-center justify-center gap-1.5 mb-1 flex-wrap">
+          <div className="flex items-center justify-center gap-1.5 mb-1 flex-wrap text-xs">
             <span
-              className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white"
-              style={{
-                background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-              }}
+              className="font-extrabold tracking-wide"
+              style={{ color: palette.primaryHex }}
             >
-              ☾ {wish.auraTag}
+              ☾ {activeSpiritName}
+            </span>
+            <span aria-hidden="true" className="opacity-45" style={{ color: palette.deepTextHex }}>
+              ·
             </span>
             <span
-              className="text-xs font-extrabold"
+              className="font-bold opacity-80"
+              style={{ color: palette.deepTextHex }}
+            >
+              {wish.auraTag}
+            </span>
+            <span aria-hidden="true" className="opacity-45" style={{ color: palette.deepTextHex }}>
+              ·
+            </span>
+            <span
+              className="font-extrabold"
               style={{ color: palette.deepTextHex, fontFamily: fontCssFamily }}
             >
               {wish.title}
@@ -648,11 +1091,12 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1">
+        {/* Primary Action Buttons */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1.5">
           <button
             type="button"
             onClick={handleNewSpiritWish}
-            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95"
+            className="min-h-[36px] px-3 rounded-xl bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
           >
             <Sparkles className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
             <span>Lời chúc khác</span>
@@ -664,10 +1108,10 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
                 e.stopPropagation();
                 onToggleAutoRandomWish();
               }}
-              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-all active:scale-95 ${
+              className={`min-h-[36px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
                 autoRandomWish
                   ? 'bg-[#6d28d9] border-purple-500 text-white'
-                  : 'bg-white/88 hover:bg-white border-purple-200/90 text-[#3b1d68]'
+                  : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
               }`}
             >
               <Sparkles className="w-3 h-3" />
@@ -677,11 +1121,102 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           <button
             type="button"
             onClick={handleRollColor}
-            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95"
+            className="min-h-[36px] px-3 rounded-xl bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
           >
             <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
             <span>Đổi màu</span>
           </button>
+        </div>
+
+        {/* Interactive Spirit Customizer: Custom Name + Motion Style (Float / Bounce / Idle) */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative z-20 w-full max-w-[366px] rounded-2xl border border-purple-200/90 bg-white/88 backdrop-blur-md p-2.5 shadow-[0_8px_24px_rgba(109,40,217,0.14)] space-y-2 text-left"
+        >
+          {/* 1. Custom Name Input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitSpiritName(spiritNameDraft);
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <label htmlFor="tbgm-spirit-name-input" className="sr-only">
+              Đặt tên cho linh thú
+            </label>
+            <input
+              id="tbgm-spirit-name-input"
+              type="text"
+              value={spiritNameDraft}
+              maxLength={24}
+              onChange={(e) => setSpiritNameDraft(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              placeholder="Đặt tên linh thú (vd: Melody)..."
+              className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-purple-50/75 border border-purple-200/90 text-xs font-bold text-[#2e1e4b] placeholder:text-[#7c619c] focus:outline-none focus:ring-2 focus:ring-purple-400"
+            />
+            <button
+              type="submit"
+              className={`h-9 px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
+                spiritNameJustSaved
+                  ? 'bg-emerald-500 text-white'
+                  : hasUnsavedNameDraft
+                  ? 'bg-[#6d28d9] hover:bg-[#5b21b6] text-white'
+                  : 'bg-purple-100 hover:bg-purple-200 text-[#4c1d95]'
+              }`}
+              title="Lưu tên linh thú"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{spiritNameJustSaved ? 'Đã lưu' : 'Đặt tên'}</span>
+            </button>
+            {isCustomName && (
+              <button
+                type="button"
+                onClick={() => commitSpiritName(DEFAULT_ENTRY_SPIRIT_NAME)}
+                title="Đặt lại tên mặc định Melody"
+                aria-label="Đặt lại tên mặc định Melody"
+                className="w-9 h-9 rounded-xl border border-purple-200/90 bg-white hover:bg-purple-50 text-[#5b21b6] inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </form>
+
+          {/* 2. Motion Style Segmented Selector: Float / Bounce / Idle */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between px-0.5 text-[10.5px] font-bold text-[#5b21b6]">
+              <span>Kiểu chuyển động linh thú</span>
+              <span className="opacity-80">
+                {SPIRIT_MOTION_OPTIONS.find((o) => o.id === activeSpiritMotion)?.vnLabel ||
+                  'Lơ lửng'}
+              </span>
+            </div>
+            <div
+              className="grid grid-cols-3 gap-1.5"
+              role="radiogroup"
+              aria-label="Chọn kiểu chuyển động cho linh thú"
+            >
+              {SPIRIT_MOTION_OPTIONS.map((opt) => {
+                const selected = activeSpiritMotion === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => selectSpiritMotion(opt.id)}
+                    className={`min-h-[38px] px-2 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
+                      selected
+                        ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 border-purple-500 text-white shadow-sm'
+                        : 'bg-purple-50/75 hover:bg-purple-100/80 border-purple-200/80 text-[#3b1d68]'
+                    }`}
+                  >
+                    <span aria-hidden="true">{opt.emoji}</span>
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -714,9 +1249,10 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             {/* Layered True-Interior Cosmic Hourglass: Galaxy drains inside upper bulb, real painted drop & fine stardust fall inside neck, lower galaxy rises inside lower bulb — ALL behind the crisp glass shell & moon reflection! */}
             <div className="tbgm-float-gentle">
               <div
-                className="tbgm-hg-auto-flip"
+                className="tbgm-hg-auto-flip transition-[filter] ease-in-out"
                 style={{
                   filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.16) drop-shadow(0 12px 22px ${palette.primaryHex}6e)`,
+                  transitionDuration: `${filterTransitionMs}ms`,
                 }}
               >
                 <svg
@@ -881,10 +1417,29 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           <button
             type="button"
             onClick={handleFlipHourglass}
-            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95"
+            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5" style={{ color: palette.sandColors[0] }} />
             <span>Lật đồng hồ · Đổi màu</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => handleToggleAutoColorForMode('hourglass', e)}
+            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+              activeAutoColorModes.hourglass
+                ? 'text-white border-transparent'
+                : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
+            }`}
+            style={
+              activeAutoColorModes.hourglass
+                ? {
+                    background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                  }
+                : undefined
+            }
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Tự đổi màu: {activeAutoColorModes.hourglass ? 'Bật' : 'Tắt'}</span>
           </button>
           {onToggleAutoRandomWish && (
             <button
@@ -893,16 +1448,24 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
                 e.stopPropagation();
                 onToggleAutoRandomWish();
               }}
-              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 ${
+              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
                 autoRandomWish
                   ? 'bg-[#6d28d9] border-purple-500 text-white'
                   : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
               }`}
             >
               <Sparkles className="w-3 h-3" />
-              <span>Tự đổi: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
+              <span>Tự đổi lời: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleRollColor}
+            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
+            <span>Đổi màu</span>
+          </button>
         </div>
       </div>
     );
@@ -922,11 +1485,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             style={{
               background: `radial-gradient(circle, ${palette.primaryHex}6b 0%, ${palette.secondaryHex}30 42%, transparent 70%)`,
             }}
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full border-2 border-dashed opacity-45 tbgm-orbit-slow"
-            style={{ borderColor: palette.secondaryHex }}
             aria-hidden="true"
           />
 
@@ -964,22 +1522,213 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             aria-label="Chạm hộp nhạc đu quay để ghé tiệm mua bánh"
             className={`relative z-10 cursor-pointer focus:outline-none transition-transform duration-500 ${
               musicBoxWinding
-                ? 'scale-105 rotate-6'
+                ? 'scale-105'
                 : knocking
                   ? 'scale-95'
                   : 'hover:scale-105'
             }`}
           >
-            <img
-              src={WELCOME_ENTRY_ASSETS.musicbox}
-              alt="Hộp nhạc đu quay đổi màu không giới hạn"
-              draggable={false}
-              decoding="async"
-              className="w-[206px] sm:w-[238px] h-auto object-contain select-none tbgm-carousel-waltz"
-              style={{
-                filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.16) drop-shadow(0 12px 22px ${palette.primaryHex}77)`,
-              }}
-            />
+            {(() => {
+              const spinDur = musicBoxWinding ? 2.1 : 5.4;
+              const canopyDur = musicBoxWinding ? 1.3 : 3.4;
+              const poleDur = musicBoxWinding ? 0.55 : 1.3;
+              const crankDur = musicBoxWinding ? 0.55 : 1.7;
+              const pendants = [
+                { id: 0, src: WELCOME_ENTRY_ASSETS.musicboxPendantA, phase: 0 / 6, bobDelay: 0 },
+                { id: 1, src: WELCOME_ENTRY_ASSETS.musicboxPendantC, phase: 1 / 6, bobDelay: -1.1 },
+                { id: 2, src: WELCOME_ENTRY_ASSETS.musicboxPendantB, phase: 2 / 6, bobDelay: -0.35 },
+                { id: 3, src: WELCOME_ENTRY_ASSETS.musicboxPendantA, phase: 3 / 6, bobDelay: -1.45 },
+                { id: 4, src: WELCOME_ENTRY_ASSETS.musicboxPendantC, phase: 4 / 6, bobDelay: -0.7 },
+                { id: 5, src: WELCOME_ENTRY_ASSETS.musicboxPendantB, phase: 5 / 6, bobDelay: -1.8 },
+              ];
+              const rimOrbs = [0, 1, 2, 3, 4, 5];
+
+              return (
+                <div
+                  className="relative w-[216px] sm:w-[248px] aspect-[643/648] select-none transition-[filter] duration-1000 ease-in-out"
+                  style={
+                    {
+                      filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.18) drop-shadow(0 12px 22px ${palette.primaryHex}77)`,
+                      '--mb-spin-dur': `${spinDur}s`,
+                      '--mb-canopy-dur': `${canopyDur}s`,
+                      '--mb-pole-dur': `${poleDur}s`,
+                      '--mb-crank-dur': `${crankDur}s`,
+                      '--mb-rx': '225%',
+                      '--mb-ry': '12px',
+                      '--mb-base-rx': '235%',
+                    } as React.CSSProperties
+                  }
+                >
+                  {/* 1. SIX REAL HAND-PAINTED HANGING STAR PENDANTS ORBITING 360° (FRONT z-22 <-> BACK z-6) */}
+                  {pendants.map((p) => (
+                    <div
+                      key={`mb-pend-${p.id}`}
+                      className="pointer-events-none absolute top-[34.5%] left-[42.5%] w-[15%] tbgm-mb-orbit"
+                      style={{
+                        animationDelay: `${-(p.phase * spinDur)}s`,
+                      }}
+                    >
+                      <div
+                        className="w-full tbgm-mb-horse-bob"
+                        style={{ animationDelay: `${p.bobDelay}s` }}
+                      >
+                        <img
+                          src={p.src}
+                          alt=""
+                          draggable={false}
+                          decoding="async"
+                          className="w-full h-auto object-contain select-none"
+                        />
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* 2. TWISTING GOLDEN SPIRAL CENTER CAROUSEL POLE */}
+                  <div
+                    className="pointer-events-none absolute left-[46.6%] top-[46.2%] w-[6.8%] h-[15.2%] z-[12] rounded-full overflow-hidden opacity-75 mix-blend-screen"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="w-full h-[200%] tbgm-mb-pole-twist"
+                      style={{
+                        background:
+                          'repeating-linear-gradient(-38deg, rgba(255,235,165,0) 0px, rgba(255,235,165,0) 5px, rgba(255,244,196,0.92) 8px, rgba(255,214,120,0.65) 11px, rgba(255,235,165,0) 14px)',
+                      }}
+                    />
+                  </div>
+
+                  {/* 3. HAMSTER + STARRY BOAT CAROUSEL BASE + REVOLVING HULL SHEEN */}
+                  <div className="pointer-events-none absolute inset-0 z-[14] tbgm-mb-base-bob">
+                    <img
+                      src={WELCOME_ENTRY_ASSETS.musicboxBase}
+                      alt="Hộp nhạc đu quay đổi màu không giới hạn"
+                      draggable={false}
+                      decoding="async"
+                      className="w-full h-full object-contain select-none"
+                    />
+                    {/* Revolving golden sheen masked strictly to the lower purple boat */}
+                    <div
+                      className="absolute inset-0 overflow-hidden mix-blend-screen opacity-45"
+                      style={{
+                        WebkitMaskImage: `url(${WELCOME_ENTRY_ASSETS.musicboxBase})`,
+                        maskImage: `url(${WELCOME_ENTRY_ASSETS.musicboxBase})`,
+                        WebkitMaskSize: 'contain',
+                        maskSize: 'contain',
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                        WebkitMaskPosition: 'center',
+                        maskPosition: 'center',
+                        clipPath: 'inset(68% 8% 2% 8%)',
+                      }}
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="w-[200%] h-full tbgm-mb-canopy-spin"
+                        style={{
+                          background:
+                            'repeating-linear-gradient(100deg, transparent 0%, transparent 11%, rgba(255,246,204,0.75) 15%, rgba(255,255,255,0.9) 17%, transparent 21%, transparent 25%)',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 4. SIX ORBITING GOLDEN TURNTABLE RIM GEMS AROUND THE BOAT */}
+                  {rimOrbs.map((idx) => (
+                    <div
+                      key={`mb-orb-${idx}`}
+                      className="pointer-events-none absolute top-[73.5%] left-[43.5%] w-[13%] flex items-center justify-center tbgm-mb-rim-orbit"
+                      style={{
+                        animationDelay: `${-((idx / 6) * spinDur)}s`,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="block w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full"
+                        style={{
+                          background:
+                            idx % 2 === 0
+                              ? 'radial-gradient(circle, #fffef4 0%, #fde68a 45%, rgba(253,224,71,0) 75%)'
+                              : 'radial-gradient(circle, #ffffff 0%, #c4b5fd 48%, rgba(167,139,250,0) 75%)',
+                        }}
+                      />
+                    </div>
+                  ))}
+
+                  {/* 5. REAL TURNING PURPLE & GOLD WIND-UP CRANK HANDLE */}
+                  <div className="pointer-events-none absolute inset-0 z-[18] tbgm-mb-base-bob">
+                    <img
+                      src={WELCOME_ENTRY_ASSETS.musicboxCrank}
+                      alt=""
+                      draggable={false}
+                      decoding="async"
+                      className="absolute left-[80.2%] top-[76.5%] w-[17.4%] h-auto object-contain select-none tbgm-mb-crank-turn"
+                      style={{
+                        transformOrigin: '14% 48%',
+                      }}
+                    />
+                  </div>
+
+                  {/* 6. REVOLVING STRIPED CAROUSEL CANOPY ROOF & MARQUEE RIM (TOPMOST z-26) */}
+                  <div className="pointer-events-none absolute inset-0 z-[26] tbgm-mb-canopy-rock">
+                    <img
+                      src={WELCOME_ENTRY_ASSETS.musicboxCanopy}
+                      alt=""
+                      draggable={false}
+                      decoding="async"
+                      className="w-full h-full object-contain select-none"
+                    />
+                    {/* Revolving tent-roof rib stripes masked strictly to canopy cone */}
+                    <div
+                      className="absolute inset-0 overflow-hidden mix-blend-screen opacity-55"
+                      style={{
+                        WebkitMaskImage: `url(${WELCOME_ENTRY_ASSETS.musicboxCanopy})`,
+                        maskImage: `url(${WELCOME_ENTRY_ASSETS.musicboxCanopy})`,
+                        WebkitMaskSize: 'contain',
+                        maskSize: 'contain',
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                        WebkitMaskPosition: 'center',
+                        maskPosition: 'center',
+                        clipPath: 'polygon(10% 10%, 90% 10%, 90% 42%, 66% 42%, 65% 24%, 35% 24%, 34% 42%, 10% 42%)',
+                      }}
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="w-[200%] h-full tbgm-mb-canopy-spin"
+                        style={{
+                          background:
+                            'repeating-linear-gradient(104deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0) 5.5%, rgba(244,238,255,0.85) 8%, rgba(255,255,255,0.95) 9.2%, rgba(255,255,255,0) 11.8%, rgba(255,255,255,0) 16.66%)',
+                        }}
+                      />
+                    </div>
+                    {/* Revolving golden fairground marquee bulbs along the music-note brim */}
+                    <div
+                      className="absolute inset-0 overflow-hidden mix-blend-screen opacity-80"
+                      style={{
+                        WebkitMaskImage: `url(${WELCOME_ENTRY_ASSETS.musicboxCanopy})`,
+                        maskImage: `url(${WELCOME_ENTRY_ASSETS.musicboxCanopy})`,
+                        WebkitMaskSize: 'contain',
+                        maskSize: 'contain',
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                        WebkitMaskPosition: 'center',
+                        maskPosition: 'center',
+                        clipPath: 'inset(33% 10% 56% 10%)',
+                      }}
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="w-[200%] h-full tbgm-mb-canopy-spin"
+                        style={{
+                          background:
+                            'repeating-linear-gradient(90deg, transparent 0%, transparent 4.8%, rgba(255,244,184,0.95) 6.2%, rgba(255,255,255,1) 6.8%, rgba(255,244,184,0.95) 7.4%, transparent 8.8%, transparent 12.5%)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </button>
         </div>
 
@@ -1029,6 +1778,25 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             <Music className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
             <span>Lên dây cót · Đổi màu</span>
           </button>
+          <button
+            type="button"
+            onClick={(e) => handleToggleAutoColorForMode('musicbox', e)}
+            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+              activeAutoColorModes.musicbox
+                ? 'text-white border-transparent'
+                : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
+            }`}
+            style={
+              activeAutoColorModes.musicbox
+                ? {
+                    background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                  }
+                : undefined
+            }
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Tự đổi màu: {activeAutoColorModes.musicbox ? 'Bật' : 'Tắt'}</span>
+          </button>
           {onToggleAutoRandomWish && (
             <button
               type="button"
@@ -1043,7 +1811,7 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
               }`}
             >
               <Sparkles className="w-3 h-3" />
-              <span>Tự đổi: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
+              <span>Tự đổi lời: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
             </button>
           )}
           <button
@@ -1117,9 +1885,10 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             alt="Chuông gió đổi màu không giới hạn"
             draggable={false}
             decoding="async"
-            className="w-[192px] sm:w-[224px] h-auto object-contain select-none tbgm-windchime-sway"
+            className="w-[192px] sm:w-[224px] h-auto object-contain select-none tbgm-windchime-sway transition-[filter] ease-in-out"
             style={{
               filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.18) drop-shadow(0 12px 22px ${palette.primaryHex}66)`,
+              transitionDuration: `${filterTransitionMs}ms`,
             }}
           />
         </button>
@@ -1166,10 +1935,29 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
         <button
           type="button"
           onClick={handleRingWindChime}
-          className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95"
+          className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
         >
           <Wind className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
           <span>Thổi gió · Hiệu ứng mới</span>
+        </button>
+        <button
+          type="button"
+          onClick={(e) => handleToggleAutoColorForMode('windchime', e)}
+          className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+            activeAutoColorModes.windchime
+              ? 'text-white border-transparent'
+              : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
+          }`}
+          style={
+            activeAutoColorModes.windchime
+              ? {
+                  background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                }
+              : undefined
+          }
+        >
+          <Sparkles className="w-3 h-3" />
+          <span>Tự đổi màu: {activeAutoColorModes.windchime ? 'Bật' : 'Tắt'}</span>
         </button>
         {onToggleAutoRandomWish && (
           <button
@@ -1178,20 +1966,20 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
               e.stopPropagation();
               onToggleAutoRandomWish();
             }}
-            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 ${
+            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
               autoRandomWish
                 ? 'bg-[#6d28d9] border-purple-500 text-white'
                 : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
             }`}
           >
             <Sparkles className="w-3 h-3" />
-            <span>Tự đổi: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
+            <span>Tự đổi lời: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
           </button>
         )}
         <button
           type="button"
           onClick={handleRollColor}
-          className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95"
+          className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
         >
           <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
           <span>Đổi màu</span>

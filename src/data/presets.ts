@@ -8,13 +8,18 @@ import type {
   WorldItem,
 } from '../types';
 
+import ariaAvatarImg from '../assets/images/char_aria_patissiere_1795505721435.jpg';
+import noctisAvatarImg from '../assets/images/char_noctis_knight_1795505722003.jpg';
+import mochiAvatarImg from '../assets/images/char_mochi_spirit_1795505722378.jpg';
+import velvetAvatarImg from '../assets/images/char_velvet_detective_1795505721316.jpg';
+
 export const HERO_BAKERY_IMAGE = '/assets/aistudio/3aab6a3925cce01ea9fbb2c31f9e4227_e5e7d3c3.jpg';
 export const GLOBAL_SITE_BG_IMAGE = '/assets/aistudio/3cb760220ce0bc894bf875c15251ccb9_6058c2a9.jpg';
 export const DEMO_AVATARS = {
-  aria: '/src/assets/images/char_aria_patissiere_1795505721435.jpg',
-  noctis: '/src/assets/images/char_noctis_knight_1795505722003.jpg',
-  mochi: '/src/assets/images/char_mochi_spirit_1795505722378.jpg',
-  velvet: '/src/assets/images/char_velvet_detective_1795505721316.jpg',
+  aria: ariaAvatarImg,
+  noctis: noctisAvatarImg,
+  mochi: mochiAvatarImg,
+  velvet: velvetAvatarImg,
 };
 
 export interface AccentThemeConfig {

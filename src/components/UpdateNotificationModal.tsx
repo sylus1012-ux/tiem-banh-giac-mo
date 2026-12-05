@@ -729,9 +729,27 @@ export const UpdateNotificationModal: React.FC = () => {
               </span>
               {buildVersion && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/75 border border-black/20 text-black">
-                  Build: {buildVersion.slice(0, 14)}
+                  Build:{' '}
+                  {(() => {
+                    const prefix = `${releaseVersion}-`;
+                    const stripped = buildVersion.startsWith(prefix)
+                      ? buildVersion.slice(prefix.length)
+                      : buildVersion;
+                    const parts = stripped.split('-');
+                    const tail = parts[parts.length - 1] || stripped;
+                    return tail.length > 10 ? tail.slice(-8) : stripped.slice(0, 14);
+                  })()}
                 </span>
               )}
+              {typeof window !== 'undefined' &&
+                (window.location.hostname.includes('ais-pre-') ||
+                  window.location.hostname.includes('ais-dev-')) && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/80 border border-black/20 text-black">
+                    {window.location.hostname.includes('ais-pre-')
+                      ? 'App (ais-pre)'
+                      : 'Web Dev (ais-dev)'}
+                  </span>
+                )}
             </div>
 
             <h2

@@ -38,7 +38,18 @@ import {
   type PwaUpdateStatus,
 } from '../utils/pwaUpdate';
 import { CURRENT_RELEASE_VERSION } from '../data/releaseHistory';
-import type { AccentPresetKey, ExportPayload } from '../types';
+import {
+  type AutoColorEntryMode,
+  clampAutoColorSpeedSec,
+  DEFAULT_AUTO_COLOR_SPEED_SEC,
+  getLocalAutoColorPref,
+  getLocalAutoColorSpeedPref,
+  MAX_AUTO_COLOR_SPEED_SEC,
+  MIN_AUTO_COLOR_SPEED_SEC,
+  setLocalAutoColorPref,
+  setLocalAutoColorSpeedPref,
+} from '../data/welcomeEntryAnimationsData';
+import type { AccentPresetKey, ExportPayload, SealAppearanceConfig } from '../types';
 
 export const SettingsBackupPage: React.FC = () => {
   const {
@@ -127,6 +138,124 @@ export const SettingsBackupPage: React.FC = () => {
   };
 
   const hasCustomAvatarImage = isImageAvatarSrc(settings.profile?.avatar);
+
+  const sealApp = settings.sealAppearance || {};
+  const entryColorSpeeds: Record<'envelope' | 'hourglass' | 'windchime', number> = {
+    envelope:
+      typeof sealApp.entryAutoColorSpeedEnvelope === 'number'
+        ? clampAutoColorSpeedSec(sealApp.entryAutoColorSpeedEnvelope)
+        : getLocalAutoColorSpeedPref('envelope'),
+    hourglass:
+      typeof sealApp.entryAutoColorSpeedHourglass === 'number'
+        ? clampAutoColorSpeedSec(sealApp.entryAutoColorSpeedHourglass)
+        : getLocalAutoColorSpeedPref('hourglass'),
+    windchime:
+      typeof sealApp.entryAutoColorSpeedWindchime === 'number'
+        ? clampAutoColorSpeedSec(sealApp.entryAutoColorSpeedWindchime)
+        : getLocalAutoColorSpeedPref('windchime'),
+  };
+
+  const entryAutoColorEnabledMap: Record<'envelope' | 'hourglass' | 'windchime', boolean> = {
+    envelope:
+      typeof sealApp.entryAutoColorEnvelope === 'boolean'
+        ? sealApp.entryAutoColorEnvelope
+        : getLocalAutoColorPref('envelope'),
+    hourglass:
+      typeof sealApp.entryAutoColorHourglass === 'boolean'
+        ? sealApp.entryAutoColorHourglass
+        : getLocalAutoColorPref('hourglass'),
+    windchime:
+      typeof sealApp.entryAutoColorWindchime === 'boolean'
+        ? sealApp.entryAutoColorWindchime
+        : getLocalAutoColorPref('windchime'),
+  };
+
+  const speedFieldForMode = (
+    mode: 'envelope' | 'hourglass' | 'windchime'
+  ): keyof Pick<
+    SealAppearanceConfig,
+    'entryAutoColorSpeedEnvelope' | 'entryAutoColorSpeedHourglass' | 'entryAutoColorSpeedWindchime'
+  > =>
+    mode === 'envelope'
+      ? 'entryAutoColorSpeedEnvelope'
+      : mode === 'hourglass'
+        ? 'entryAutoColorSpeedHourglass'
+        : 'entryAutoColorSpeedWindchime';
+
+  const autoColorFieldForMode = (
+    mode: 'envelope' | 'hourglass' | 'windchime'
+  ): keyof Pick<
+    SealAppearanceConfig,
+    'entryAutoColorEnvelope' | 'entryAutoColorHourglass' | 'entryAutoColorWindchime'
+  > =>
+    mode === 'envelope'
+      ? 'entryAutoColorEnvelope'
+      : mode === 'hourglass'
+        ? 'entryAutoColorHourglass'
+        : 'entryAutoColorWindchime';
+
+  const handleChangeEntryAutoColorSpeed = (
+    mode: 'envelope' | 'hourglass' | 'windchime',
+    rawSec: number
+  ) => {
+    const clamped = clampAutoColorSpeedSec(rawSec);
+    setLocalAutoColorSpeedPref(mode, clamped);
+    const field = speedFieldForMode(mode);
+    updateSettings((p) => ({
+      ...p,
+      sealAppearance: {
+        ...(p.sealAppearance || {}),
+        [field]: clamped,
+      },
+    }));
+  };
+
+  const handleToggleEntryAutoColor = (mode: 'envelope' | 'hourglass' | 'windchime') => {
+    const nextVal = !entryAutoColorEnabledMap[mode];
+    setLocalAutoColorPref(mode, nextVal);
+    const field = autoColorFieldForMode(mode);
+    updateSettings((p) => ({
+      ...p,
+      sealAppearance: {
+        ...(p.sealAppearance || {}),
+        [field]: nextVal,
+      },
+    }));
+    const labelMap: Record<AutoColorEntryMode, string> = {
+      envelope: 'Phong Thư Phép Thuật',
+      hourglass: 'Đồng Hồ Cát Ngân Hà',
+      windchime: 'Chuông Gió Đổi Màu',
+      musicbox: 'Hộp Nhạc Đu Quay',
+    };
+    pushToast(
+      `${nextVal ? 'Đã BẬT' : 'Đã TẮT'} tự động đổi màu cho ${labelMap[mode]} (đồng bộ Web & App)!`,
+      'sparkle'
+    );
+  };
+
+  const handleResetEntryAutoColorSpeeds = () => {
+    (['envelope', 'hourglass', 'windchime'] as const).forEach((m) => {
+      setLocalAutoColorSpeedPref(m, DEFAULT_AUTO_COLOR_SPEED_SEC);
+    });
+    updateSettings((p) => ({
+      ...p,
+      sealAppearance: {
+        ...(p.sealAppearance || {}),
+        entryAutoColorSpeedEnvelope: DEFAULT_AUTO_COLOR_SPEED_SEC,
+        entryAutoColorSpeedHourglass: DEFAULT_AUTO_COLOR_SPEED_SEC,
+        entryAutoColorSpeedWindchime: DEFAULT_AUTO_COLOR_SPEED_SEC,
+      },
+    }));
+    pushToast(
+      `Đã đặt lại tốc độ đổi màu mặc định (${DEFAULT_AUTO_COLOR_SPEED_SEC.toFixed(1)} giây) cho cả 3 hiệu ứng! ✨`,
+      'sparkle'
+    );
+  };
+
+  const currentHostname =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+  const isSharedPreHost = currentHostname.includes('ais-pre-');
+  const isDevHost = currentHostname.includes('ais-dev-');
 
   const storageBytes = dbService.estimateBytes(getExportPayload());
 
@@ -371,6 +500,117 @@ export const SettingsBackupPage: React.FC = () => {
               >
                 {settings.animationsEnabled ? 'Đang bật hiệu ứng mềm mại ✨' : 'Đang tắt hiệu ứng'}
               </button>
+            </div>
+          </div>
+
+          {/* Entry Animation Auto-Color Speed Sliders (Envelope, Hourglass, Wind Chime) */}
+          <div className="p-4 sm:p-5 rounded-2xl border border-pink-200 dark:border-pink-800/60 bg-gradient-to-br from-pink-50/85 via-rose-50/75 to-purple-50/85 dark:from-rose-950/35 dark:via-purple-950/30 dark:to-pink-950/35 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <h3 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
+                  <span>Tốc Độ Tự Đổi Màu Vô Hạn (Phong Thư · Đồng Hồ Cát · Chuông Gió)</span>
+                </h3>
+                <p className="text-xs text-[var(--tbgm-muted)] mt-0.5 leading-relaxed">
+                  Kéo thanh trượt để chỉnh nhịp nhảy màu 360° nhanh hay chậm (từ 0.6s siêu nhanh tới 10.0s êm dịu). Mọi thay đổi tự động đồng bộ giữa Web, App cài ngoài màn hình và biểu tượng góc phải.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetEntryAutoColorSpeeds}
+                className="h-9 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:bg-white inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap self-start sm:self-center"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Mặc định ({DEFAULT_AUTO_COLOR_SPEED_SEC.toFixed(1)}s)</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {(
+                [
+                  {
+                    mode: 'envelope' as const,
+                    emoji: '💌',
+                    title: 'Phong Thư Phép Thuật',
+                    accent: 'accent-pink-500',
+                  },
+                  {
+                    mode: 'hourglass' as const,
+                    emoji: '⏳',
+                    title: 'Đồng Hồ Cát Ngân Hà',
+                    accent: 'accent-indigo-500',
+                  },
+                  {
+                    mode: 'windchime' as const,
+                    emoji: '🎐',
+                    title: 'Chuông Gió Đổi Màu',
+                    accent: 'accent-violet-500',
+                  },
+                ] as const
+              ).map((item) => {
+                const speedSec = entryColorSpeeds[item.mode];
+                const enabled = entryAutoColorEnabledMap[item.mode];
+                const tempoHint =
+                  speedSec <= 1.2
+                    ? 'Siêu nhanh'
+                    : speedSec <= 2.6
+                      ? 'Nhịp vừa'
+                      : speedSec <= 5.0
+                        ? 'Êm dịu'
+                        : 'Chậm chill';
+                return (
+                  <div
+                    key={item.mode}
+                    className="p-3.5 rounded-2xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 space-y-2.5 flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-xs sm:text-sm flex items-center gap-1.5">
+                          <span aria-hidden="true">{item.emoji}</span>
+                          <span className="truncate">{item.title}</span>
+                        </div>
+                        <div className="text-[11px] text-[var(--tbgm-muted)] mt-0.5">
+                          {tempoHint} ·{' '}
+                          <span className="font-mono-num font-bold text-[var(--tbgm-primary)]">
+                            {speedSec.toFixed(1)} giây/lần
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleEntryAutoColor(item.mode)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border cursor-pointer shrink-0 whitespace-nowrap transition-colors ${
+                          enabled
+                            ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                            : 'bg-white/80 dark:bg-black/25 text-[var(--tbgm-muted)] border-[var(--tbgm-border)]'
+                        }`}
+                      >
+                        {enabled ? 'Tự đổi: Bật' : 'Tự đổi: Tắt'}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <input
+                        type="range"
+                        min={MIN_AUTO_COLOR_SPEED_SEC}
+                        max={MAX_AUTO_COLOR_SPEED_SEC}
+                        step={0.2}
+                        value={speedSec}
+                        aria-label={`Tốc độ đổi màu ${item.title} (giây)`}
+                        onChange={(e) =>
+                          handleChangeEntryAutoColorSpeed(item.mode, Number(e.target.value))
+                        }
+                        className={`w-full cursor-pointer ${item.accent}`}
+                      />
+                      <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--tbgm-muted)]">
+                        <span>Nhanh {MIN_AUTO_COLOR_SPEED_SEC.toFixed(1)}s</span>
+                        <span>{DEFAULT_AUTO_COLOR_SPEED_SEC.toFixed(1)}s</span>
+                        <span>Chậm {MAX_AUTO_COLOR_SPEED_SEC.toFixed(1)}s</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -762,8 +1002,23 @@ export const SettingsBackupPage: React.FC = () => {
               )}
 
               {pwaStatus?.appVersion && (
-                <div className="text-[11px] text-[var(--tbgm-muted)]">
-                  Mã phiên bản máy chủ hiện tại: <span className="font-mono font-bold">{pwaStatus.appVersion}</span>
+                <div className="text-[11px] text-[var(--tbgm-muted)] space-y-1">
+                  <div>
+                    Mã phiên bản máy chủ hiện tại:{' '}
+                    <span className="font-mono font-bold">{pwaStatus.appVersion}</span>{' '}
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/80 dark:bg-black/30 border border-[var(--tbgm-border)] ml-1">
+                      {isSharedPreHost
+                        ? 'App Chia Sẻ (ais-pre)'
+                        : isDevHost
+                          ? 'Web Chỉnh Sửa (ais-dev)'
+                          : currentHostname || 'Web'}
+                    </span>
+                  </div>
+                  {isSharedPreHost && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold leading-relaxed">
+                      Lưu ý: Link App chia sẻ (ais-pre) giữ bản đóng gói riêng của Google AI Studio cho đến khi bạn bấm nút Share / Publish (Cập nhật link chia sẻ) trong AI Studio để đẩy code mới từ ais-dev sang ais-pre.
+                    </p>
+                  )}
                 </div>
               )}
             </div>

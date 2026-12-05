@@ -4,17 +4,20 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  let releaseTag = 'v4.32.29';
+  let releaseTag = 'v4.32.48';
+  let releaseNotes: unknown[] = [];
   try {
     const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { currentVersion?: string };
+    const parsed = JSON.parse(raw) as { currentVersion?: string; releases?: unknown[] };
     if (typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()) {
       releaseTag = parsed.currentVersion.trim();
+    }
+    if (Array.isArray(parsed.releases)) {
+      releaseNotes = parsed.releases;
     }
   } catch {
     // ignore
@@ -54,8 +57,8 @@ export default defineConfig(() => {
           return busted !== code ? { code: busted, map: null } : null;
         },
       },
-      // Writes dist/build-version.json so installed PWAs always compare their exact
-      // compiled bundle ID against the live server build without duplicating public/ or src/assets.
+      // Writes dist/build-version.json, dist/version.json, and dist/manifest.webmanifest so both Express
+      // and static/Vercel PWAs compare their compiled bundle & release ID reliably without stale caches.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -65,9 +68,42 @@ export default defineConfig(() => {
           }
           const distDir = path.resolve(__dirname, 'dist');
           if (fs.existsSync(distDir)) {
+            const builtAt = Date.now();
             fs.writeFileSync(
               path.join(distDir, 'build-version.json'),
-              JSON.stringify({buildVersion: APP_BUILD_VERSION, builtAt: Date.now()}),
+              JSON.stringify({ buildVersion: APP_BUILD_VERSION, releaseVersion: releaseTag, builtAt }),
+              'utf8'
+            );
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify({
+                version: `${releaseTag}-${APP_BUILD_VERSION}`,
+                releaseVersion: releaseTag,
+                buildVersion: APP_BUILD_VERSION,
+                builtAt: String(builtAt),
+                releases: releaseNotes,
+              }),
+              'utf8'
+            );
+            fs.writeFileSync(
+              path.join(distDir, 'manifest.webmanifest'),
+              JSON.stringify({
+                id: '/',
+                name: 'Tiệm Bánh Giấc Mơ',
+                short_name: 'Tiệm Bánh',
+                description:
+                  'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật với 347 địa điểm & hoạt động ngọt ngào đa sắc màu.',
+                theme_color: '#fb7185',
+                background_color: '#fff1f5',
+                display: 'standalone',
+                start_url: '/',
+                scope: '/',
+                icons: [
+                  { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+                  { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+                  { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+                ],
+              }),
               'utf8'
             );
           }
@@ -98,7 +134,7 @@ export default defineConfig(() => {
       ],
     },
     build: {
-      copyPublicDir: false,
+      copyPublicDir: true,
       sourcemap: false,
       cssCodeSplit: true,
       target: 'es2020',

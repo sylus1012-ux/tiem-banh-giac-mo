@@ -425,6 +425,15 @@ export interface SealAppearanceConfig {
   entryBgId?: string;
   entryAutoRandomBg?: boolean;
   entryAutoRandomWish?: boolean;
+  entrySpiritName?: string;
+  entrySpiritMotion?: 'float' | 'bounce' | 'idle';
+  entryAutoColorEnvelope?: boolean;
+  entryAutoColorHourglass?: boolean;
+  entryAutoColorWindchime?: boolean;
+  entryAutoColorMusicbox?: boolean;
+  entryAutoColorSpeedEnvelope?: number;
+  entryAutoColorSpeedHourglass?: number;
+  entryAutoColorSpeedWindchime?: number;
 }
 
 export interface AppSettings {

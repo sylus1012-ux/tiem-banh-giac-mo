@@ -105,14 +105,22 @@ h4,
 .char-feature-scope .bakery-card,
 .dark .char-feature-card,
 .dark .char-feature-scope .bakery-card {
+  background-color: var(--tbgm-card);
   background-image: url('/assets/aistudio/10e769994440cadfa6bcf930a6f48012_e4516b1a.jpg') !important;
   background-size: cover !important;
   background-position: center !important;
 }
 
 /* Navigation menu (Sidebar & Mobile Drawer) (Owner default) */
-.menu-bg-surface,
+.menu-bg-surface {
+  background-color: #fff8fc;
+  background-image: url('/assets/aistudio/b250139df9752b6249860f31e75ab682_7807d247.jpg') !important;
+  background-size: cover !important;
+  background-position: center !important;
+}
+
 .dark .menu-bg-surface {
+  background-color: #eaf3ff;
   background-image: url('/assets/aistudio/b250139df9752b6249860f31e75ab682_7807d247.jpg') !important;
   background-size: cover !important;
   background-position: center !important;
@@ -125,6 +133,7 @@ h4,
 .dark .sweet-tea-bg,
 .sweet-tea-feature-scope .bakery-card,
 .dark .sweet-tea-feature-scope .bakery-card {
+  background-color: var(--tbgm-card);
   background-image: url('/assets/aistudio/84c96f8e5cac6e2b29ed765d7eaf8002_a588ba82.jpg') !important;
   background-size: cover !important;
   background-position: center !important;
@@ -2945,6 +2954,47 @@ h4,
   will-change: transform;
 }
 
+@keyframes tbgm-spirit-motion-bounce {
+  0%,
+  100% {
+    transform: translate3d(0, 2px, 0) scale(1.045, 0.955);
+  }
+  18% {
+    transform: translate3d(0, -14px, 0) scale(0.975, 1.035) rotate(-2.5deg);
+  }
+  42% {
+    transform: translate3d(0, -20px, 0) scale(0.99, 1.02) rotate(2deg);
+  }
+  65% {
+    transform: translate3d(0, 3px, 0) scale(1.055, 0.945) rotate(0deg);
+  }
+  82% {
+    transform: translate3d(0, -8px, 0) scale(0.99, 1.02) rotate(2.2deg);
+  }
+}
+
+@keyframes tbgm-spirit-motion-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  50% {
+    transform: translate3d(0, 1.5px, 0) scale(1.032, 0.978);
+  }
+}
+
+.tbgm-spirit-motion-bounce {
+  transform-origin: 50% 88%;
+  animation: tbgm-spirit-motion-bounce 1.45s cubic-bezier(0.36, 0.08, 0.25, 1) infinite;
+  will-change: transform;
+}
+
+.tbgm-spirit-motion-idle {
+  transform-origin: 50% 86%;
+  animation: tbgm-spirit-motion-idle 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
 .tbgm-windchime-sway {
   transform-origin: 50% 6%;
   animation: tbgm-windchime-sway 4.2s ease-in-out infinite;
@@ -3907,8 +3957,221 @@ h4,
   will-change: transform, opacity;
 }
 
+/* ============================================================================
+   REAL 3D SPINNING CAROUSEL MUSIC BOX (GPU-ONLY 60FPS, FRONT/BACK DEPTH ORBIT)
+   ============================================================================ */
+@keyframes tbgm-mb-orbit {
+  0% {
+    transform: translate3d(0px, var(--mb-ry, 13px), 0) scale(1.15);
+    opacity: 1;
+    z-index: 22;
+  }
+  12.5% {
+    transform: translate3d(calc(var(--mb-rx, 82px) * 0.71), calc(var(--mb-ry, 13px) * 0.71), 0) scale(1.06);
+    opacity: 0.99;
+    z-index: 22;
+  }
+  25% {
+    transform: translate3d(var(--mb-rx, 82px), 0px, 0) scale(0.92);
+    opacity: 0.9;
+    z-index: 16;
+  }
+  37.5% {
+    transform: translate3d(calc(var(--mb-rx, 82px) * 0.71), calc(var(--mb-ry, 13px) * -0.71), 0) scale(0.76);
+    opacity: 0.74;
+    z-index: 6;
+  }
+  50% {
+    transform: translate3d(0px, calc(var(--mb-ry, 13px) * -1), 0) scale(0.66);
+    opacity: 0.64;
+    z-index: 6;
+  }
+  62.5% {
+    transform: translate3d(calc(var(--mb-rx, 82px) * -0.71), calc(var(--mb-ry, 13px) * -0.71), 0) scale(0.76);
+    opacity: 0.74;
+    z-index: 6;
+  }
+  75% {
+    transform: translate3d(calc(var(--mb-rx, 82px) * -1), 0px, 0) scale(0.92);
+    opacity: 0.9;
+    z-index: 16;
+  }
+  87.5% {
+    transform: translate3d(calc(var(--mb-rx, 82px) * -0.71), calc(var(--mb-ry, 13px) * 0.71), 0) scale(1.06);
+    opacity: 0.99;
+    z-index: 22;
+  }
+  100% {
+    transform: translate3d(0px, var(--mb-ry, 13px), 0) scale(1.15);
+    opacity: 1;
+    z-index: 22;
+  }
+}
+
+/* Carousel-horse vertical up-down bobbing + gentle centripetal swing */
+@keyframes tbgm-mb-horse-bob {
+  0%,
+  100% {
+    transform: translate3d(0px, -6px, 0) rotate(-3.2deg);
+  }
+  50% {
+    transform: translate3d(0px, 6px, 0) rotate(3.2deg);
+  }
+}
+
+/* Base turntable glowing rim orbs orbiting 360deg around the purple boat */
+@keyframes tbgm-mb-rim-orbit {
+  0% {
+    transform: translate3d(0px, 10px, 0) scale(1.15);
+    opacity: 1;
+    z-index: 20;
+  }
+  12.5% {
+    transform: translate3d(calc(var(--mb-base-rx, 76px) * 0.71), 7px, 0) scale(1.04);
+    opacity: 0.95;
+    z-index: 20;
+  }
+  25% {
+    transform: translate3d(var(--mb-base-rx, 76px), 0px, 0) scale(0.86);
+    opacity: 0.82;
+    z-index: 15;
+  }
+  37.5% {
+    transform: translate3d(calc(var(--mb-base-rx, 76px) * 0.71), -7px, 0) scale(0.68);
+    opacity: 0.55;
+    z-index: 7;
+  }
+  50% {
+    transform: translate3d(0px, -10px, 0) scale(0.58);
+    opacity: 0.42;
+    z-index: 7;
+  }
+  62.5% {
+    transform: translate3d(calc(var(--mb-base-rx, 76px) * -0.71), -7px, 0) scale(0.68);
+    opacity: 0.55;
+    z-index: 7;
+  }
+  75% {
+    transform: translate3d(calc(var(--mb-base-rx, 76px) * -1), 0px, 0) scale(0.86);
+    opacity: 0.82;
+    z-index: 15;
+  }
+  87.5% {
+    transform: translate3d(calc(var(--mb-base-rx, 76px) * -0.71), 7px, 0) scale(1.04);
+    opacity: 0.95;
+    z-index: 20;
+  }
+  100% {
+    transform: translate3d(0px, 10px, 0) scale(1.15);
+    opacity: 1;
+    z-index: 20;
+  }
+}
+
+/* Continuous left-to-right revolving canopy stripes & rim marquee */
+@keyframes tbgm-mb-canopy-spin {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+/* Continuous barber-pole spiral twist on the center golden carousel column */
+@keyframes tbgm-mb-pole-twist {
+  0% {
+    transform: translate3d(0, 0%, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+/* Realistic side-mounted 3D perspective wind-up crank handle turning */
+@keyframes tbgm-mb-crank-turn {
+  0% {
+    transform: rotate(0deg) scaleY(1);
+  }
+  25% {
+    transform: rotate(-16deg) scaleY(0.58);
+  }
+  50% {
+    transform: rotate(0deg) scaleY(1.04);
+  }
+  75% {
+    transform: rotate(16deg) scaleY(0.58);
+  }
+  100% {
+    transform: rotate(0deg) scaleY(1);
+  }
+}
+
+/* Graceful merry-go-round carousel canopy & base turntable bobbing */
+@keyframes tbgm-mb-canopy-rock {
+  0%,
+  100% {
+    transform: translate3d(0, -1.5px, 0) rotate(-1.3deg);
+  }
+  50% {
+    transform: translate3d(0, 1.5px, 0) rotate(1.3deg);
+  }
+}
+
+@keyframes tbgm-mb-base-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 1.5px, 0) rotate(1deg);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) rotate(-1deg);
+  }
+}
+
+.tbgm-mb-orbit {
+  animation: tbgm-mb-orbit var(--mb-spin-dur, 5.4s) linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-mb-horse-bob {
+  animation: tbgm-mb-horse-bob 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-mb-rim-orbit {
+  animation: tbgm-mb-rim-orbit var(--mb-spin-dur, 5.4s) linear infinite;
+  will-change: transform, opacity;
+}
+
+.tbgm-mb-canopy-spin {
+  animation: tbgm-mb-canopy-spin var(--mb-canopy-dur, 3.6s) linear infinite;
+  will-change: transform;
+}
+
+.tbgm-mb-pole-twist {
+  animation: tbgm-mb-pole-twist var(--mb-pole-dur, 1.4s) linear infinite;
+  will-change: transform;
+}
+
+.tbgm-mb-crank-turn {
+  animation: tbgm-mb-crank-turn var(--mb-crank-dur, 1.8s) linear infinite;
+  will-change: transform;
+}
+
+.tbgm-mb-canopy-rock {
+  animation: tbgm-mb-canopy-rock 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-mb-base-bob {
+  animation: tbgm-mb-base-bob 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tbgm-float-gentle,
+  .tbgm-spirit-motion-bounce,
+  .tbgm-spirit-motion-idle,
   .tbgm-windchime-sway,
   .tbgm-sand-fall,
   .tbgm-sand-stream,
@@ -3922,6 +4185,14 @@ h4,
   .tbgm-hg-micro-grain,
   .tbgm-hg-upper-grain,
   .tbgm-carousel-waltz,
+  .tbgm-mb-orbit,
+  .tbgm-mb-horse-bob,
+  .tbgm-mb-rim-orbit,
+  .tbgm-mb-canopy-spin,
+  .tbgm-mb-pole-twist,
+  .tbgm-mb-crank-turn,
+  .tbgm-mb-canopy-rock,
+  .tbgm-mb-base-bob,
   .tbgm-bg-butterfly-flight,
   .tbgm-bg-wing-beat,
   .tbgm-bg-star-pulse,

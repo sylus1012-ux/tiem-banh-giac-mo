@@ -36,12 +36,27 @@ import type { MusicGenre, MusicTrack } from '../types';
 import { bakeryAudio, extractSafeYoutubeId, formatDateVi } from '../utils/helpers';
 import { useSealAutoColors } from '../utils/sealAutoColor';
 import {
+  AUTO_COLOR_CHANGED_EVENT,
+  AUTO_COLOR_SPEED_CHANGED_EVENT,
+  type AutoColorEntryMode,
+  clampAutoColorSpeedSec,
   type ConcreteEntryAnimationMode,
+  createUnlimitedPaletteFromHue,
+  DEFAULT_AUTO_COLOR_SPEED_SEC,
+  DEFAULT_ENTRY_SPIRIT_NAME,
   FIVE_NEW_MODES,
+  getLocalAutoColorPref,
+  getLocalAutoColorSpeedPref,
+  getSpiritMotionAnimClass,
   isValidEntryAnimationMode,
+  isValidSpiritMotion,
   LOCAL_ENTRY_ANIMATION_STORAGE_KEY,
+  LOCAL_ENTRY_SPIRIT_MOTION_KEY,
+  LOCAL_ENTRY_SPIRIT_NAME_KEY,
   paletteFromHex,
   resolveConcreteEntryMode,
+  sanitizeSpiritName,
+  type SpiritMotionStyle,
   WELCOME_ENTRY_ASSETS,
   type WelcomeEntryAnimationMode,
 } from '../data/welcomeEntryAnimationsData';
@@ -120,6 +135,15 @@ interface FloatingSealOrbProps {
   ringColorHex?: string;
   autoRandomColor?: boolean;
   entryAnimation?: WelcomeEntryAnimationMode;
+  entryAutoColorEnvelope?: boolean;
+  entryAutoColorHourglass?: boolean;
+  entryAutoColorWindchime?: boolean;
+  entryAutoColorMusicbox?: boolean;
+  entryAutoColorSpeedEnvelope?: number;
+  entryAutoColorSpeedHourglass?: number;
+  entryAutoColorSpeedWindchime?: number;
+  entrySpiritName?: string;
+  entrySpiritMotion?: SpiritMotionStyle;
   activeUserAccount?: { displayName: string; avatarUrl?: string } | null;
   onOpen: () => void;
 }
@@ -166,6 +190,15 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
     ringColorHex,
     autoRandomColor,
     entryAnimation,
+    entryAutoColorEnvelope,
+    entryAutoColorHourglass,
+    entryAutoColorWindchime,
+    entryAutoColorMusicbox,
+    entryAutoColorSpeedEnvelope,
+    entryAutoColorSpeedHourglass,
+    entryAutoColorSpeedWindchime,
+    entrySpiritName,
+    entrySpiritMotion,
     activeUserAccount,
     onOpen,
   }) => {
@@ -228,14 +261,226 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
       return () => window.clearInterval(id);
     }, [effectiveSelection]);
 
-    const orbPalette = useMemo(
-      () => paletteFromHex(activeHex || undefined, concreteMode),
-      [activeHex, concreteMode]
-    );
+    const [localAutoColorModes, setLocalAutoColorModes] = useState<
+      Record<AutoColorEntryMode, boolean>
+    >(() => ({
+      envelope:
+        typeof entryAutoColorEnvelope === 'boolean'
+          ? entryAutoColorEnvelope
+          : getLocalAutoColorPref('envelope'),
+      hourglass:
+        typeof entryAutoColorHourglass === 'boolean'
+          ? entryAutoColorHourglass
+          : getLocalAutoColorPref('hourglass'),
+      windchime:
+        typeof entryAutoColorWindchime === 'boolean'
+          ? entryAutoColorWindchime
+          : getLocalAutoColorPref('windchime'),
+      musicbox:
+        typeof entryAutoColorMusicbox === 'boolean'
+          ? entryAutoColorMusicbox
+          : getLocalAutoColorPref('musicbox'),
+    }));
 
-    // Render transparent unlimited-color artwork emblem for the 4 new entry animations
+    useEffect(() => {
+      const syncAutoColor = () => {
+        setLocalAutoColorModes({
+          envelope: getLocalAutoColorPref('envelope'),
+          hourglass: getLocalAutoColorPref('hourglass'),
+          windchime: getLocalAutoColorPref('windchime'),
+          musicbox: getLocalAutoColorPref('musicbox'),
+        });
+      };
+      window.addEventListener(AUTO_COLOR_CHANGED_EVENT, syncAutoColor);
+      window.addEventListener('tbgm-musicbox-auto-color-changed', syncAutoColor);
+      window.addEventListener('storage', syncAutoColor);
+      return () => {
+        window.removeEventListener(AUTO_COLOR_CHANGED_EVENT, syncAutoColor);
+        window.removeEventListener('tbgm-musicbox-auto-color-changed', syncAutoColor);
+        window.removeEventListener('storage', syncAutoColor);
+      };
+    }, []);
+
+    const activeCornerAutoColor: Record<AutoColorEntryMode, boolean> = {
+      envelope:
+        typeof entryAutoColorEnvelope === 'boolean'
+          ? entryAutoColorEnvelope
+          : localAutoColorModes.envelope,
+      hourglass:
+        typeof entryAutoColorHourglass === 'boolean'
+          ? entryAutoColorHourglass
+          : localAutoColorModes.hourglass,
+      windchime:
+        typeof entryAutoColorWindchime === 'boolean'
+          ? entryAutoColorWindchime
+          : localAutoColorModes.windchime,
+      musicbox:
+        typeof entryAutoColorMusicbox === 'boolean'
+          ? entryAutoColorMusicbox
+          : localAutoColorModes.musicbox,
+    };
+
+    const isCornerAutoColorMode =
+      concreteMode === 'envelope' ||
+      concreteMode === 'hourglass' ||
+      concreteMode === 'windchime' ||
+      concreteMode === 'musicbox';
+    const cornerAutoHueActive =
+      isCornerAutoColorMode && activeCornerAutoColor[concreteMode];
+
+    const [localCornerAutoColorSpeeds, setLocalCornerAutoColorSpeeds] = useState<
+      Record<AutoColorEntryMode, number>
+    >(() => ({
+      envelope:
+        typeof entryAutoColorSpeedEnvelope === 'number'
+          ? clampAutoColorSpeedSec(entryAutoColorSpeedEnvelope)
+          : getLocalAutoColorSpeedPref('envelope'),
+      hourglass:
+        typeof entryAutoColorSpeedHourglass === 'number'
+          ? clampAutoColorSpeedSec(entryAutoColorSpeedHourglass)
+          : getLocalAutoColorSpeedPref('hourglass'),
+      windchime:
+        typeof entryAutoColorSpeedWindchime === 'number'
+          ? clampAutoColorSpeedSec(entryAutoColorSpeedWindchime)
+          : getLocalAutoColorSpeedPref('windchime'),
+      musicbox: getLocalAutoColorSpeedPref('musicbox'),
+    }));
+
+    useEffect(() => {
+      const syncSpeeds = () => {
+        setLocalCornerAutoColorSpeeds({
+          envelope: getLocalAutoColorSpeedPref('envelope'),
+          hourglass: getLocalAutoColorSpeedPref('hourglass'),
+          windchime: getLocalAutoColorSpeedPref('windchime'),
+          musicbox: getLocalAutoColorSpeedPref('musicbox'),
+        });
+      };
+      window.addEventListener(AUTO_COLOR_SPEED_CHANGED_EVENT, syncSpeeds);
+      window.addEventListener('storage', syncSpeeds);
+      return () => {
+        window.removeEventListener(AUTO_COLOR_SPEED_CHANGED_EVENT, syncSpeeds);
+        window.removeEventListener('storage', syncSpeeds);
+      };
+    }, []);
+
+    const activeCornerSpeedSec = isCornerAutoColorMode
+      ? clampAutoColorSpeedSec(
+          concreteMode === 'envelope' && typeof entryAutoColorSpeedEnvelope === 'number'
+            ? entryAutoColorSpeedEnvelope
+            : concreteMode === 'hourglass' && typeof entryAutoColorSpeedHourglass === 'number'
+              ? entryAutoColorSpeedHourglass
+              : concreteMode === 'windchime' && typeof entryAutoColorSpeedWindchime === 'number'
+                ? entryAutoColorSpeedWindchime
+                : localCornerAutoColorSpeeds[concreteMode]
+        )
+      : DEFAULT_AUTO_COLOR_SPEED_SEC;
+    const cornerIntervalMs = Math.round(activeCornerSpeedSec * 1000);
+    const cornerTransitionMs = Math.min(1000, Math.max(240, Math.round(cornerIntervalMs * 0.45)));
+
+    const [cornerHueSeed, setCornerHueSeed] = useState<{
+      hue: number;
+      sat: number;
+      light: number;
+    }>(() => ({
+      hue: Math.floor(Math.random() * 360),
+      sat: 76,
+      light: 56,
+    }));
+
+    useEffect(() => {
+      if (!cornerAutoHueActive) return;
+      const id = window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        setCornerHueSeed((prev) => ({
+          hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
+          sat: 70 + Math.floor(Math.random() * 24),
+          light: 52 + Math.floor(Math.random() * 12),
+        }));
+      }, cornerIntervalMs);
+      return () => window.clearInterval(id);
+    }, [cornerAutoHueActive, concreteMode, cornerIntervalMs]);
+
+    const [localSpiritName, setLocalSpiritName] = useState<string>(() => {
+      if (typeof entrySpiritName === 'string' && entrySpiritName.trim()) {
+        return sanitizeSpiritName(entrySpiritName);
+      }
+      try {
+        const saved = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_NAME_KEY);
+        if (saved && saved.trim()) return sanitizeSpiritName(saved);
+      } catch {
+        // Ignore
+      }
+      return DEFAULT_ENTRY_SPIRIT_NAME;
+    });
+
+    const [localSpiritMotion, setLocalSpiritMotion] = useState<SpiritMotionStyle>(() => {
+      if (isValidSpiritMotion(entrySpiritMotion)) return entrySpiritMotion;
+      try {
+        const saved = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY);
+        if (isValidSpiritMotion(saved)) return saved;
+      } catch {
+        // Ignore
+      }
+      return 'float';
+    });
+
+    useEffect(() => {
+      if (typeof entrySpiritName === 'string' && entrySpiritName.trim()) {
+        setLocalSpiritName(sanitizeSpiritName(entrySpiritName));
+      }
+    }, [entrySpiritName]);
+
+    useEffect(() => {
+      if (isValidSpiritMotion(entrySpiritMotion)) {
+        setLocalSpiritMotion(entrySpiritMotion);
+      }
+    }, [entrySpiritMotion]);
+
+    useEffect(() => {
+      const syncSpirit = () => {
+        try {
+          const savedName = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_NAME_KEY);
+          if (savedName && savedName.trim()) setLocalSpiritName(sanitizeSpiritName(savedName));
+          const savedMotion = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY);
+          if (isValidSpiritMotion(savedMotion)) setLocalSpiritMotion(savedMotion);
+        } catch {
+          // Ignore
+        }
+      };
+      window.addEventListener('tbgm-spirit-config-changed', syncSpirit);
+      window.addEventListener('storage', syncSpirit);
+      return () => {
+        window.removeEventListener('tbgm-spirit-config-changed', syncSpirit);
+        window.removeEventListener('storage', syncSpirit);
+      };
+    }, []);
+
+    const activeSpiritName = sanitizeSpiritName(entrySpiritName || localSpiritName);
+    const activeSpiritMotion: SpiritMotionStyle = isValidSpiritMotion(entrySpiritMotion)
+      ? entrySpiritMotion
+      : localSpiritMotion;
+
+    const orbPalette = useMemo(() => {
+      if (cornerAutoHueActive) {
+        return createUnlimitedPaletteFromHue(
+          cornerHueSeed.hue,
+          concreteMode,
+          cornerHueSeed.sat,
+          cornerHueSeed.light
+        );
+      }
+      return paletteFromHex(activeHex || undefined, concreteMode);
+    }, [activeHex, concreteMode, cornerAutoHueActive, cornerHueSeed]);
+
+    // Render transparent unlimited-color artwork emblem for the 5 new entry animations
     if (concreteMode !== 'seal') {
       const meta = ENTRY_ORB_META[concreteMode];
+      const displayLabel =
+        concreteMode === 'spirit' ? `Linh Thú ${activeSpiritName}` : meta.label;
+      const animClass =
+        concreteMode === 'spirit'
+          ? getSpiritMotionAnimClass(activeSpiritMotion)
+          : meta.animClass;
       return (
         <div className="fixed bottom-3 right-3 z-40 flex items-center tbgm-seal-touch-lock">
           <button
@@ -247,13 +492,13 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
             className="group relative tbgm-seal-touch-lock inline-flex items-center justify-center w-16 h-16 sm:w-[74px] sm:h-[74px] bg-transparent border-0 cursor-pointer overflow-visible transition-transform duration-300 hover:scale-110 active:scale-95 focus:outline-none"
             aria-label={
               activeUserAccount
-                ? `${meta.label} · ${activeUserAccount.displayName} — chạm để ghé tiệm mua bánh`
-                : `${meta.label} — chạm để ghé tiệm mua bánh`
+                ? `${displayLabel} · ${activeUserAccount.displayName} — chạm để ghé tiệm mua bánh`
+                : `${displayLabel} — chạm để ghé tiệm mua bánh`
             }
             title={
               activeUserAccount
-                ? `${activeUserAccount.displayName} · ${meta.label}`
-                : `${meta.label} · Ghé tiệm mua bánh`
+                ? `${activeUserAccount.displayName} · ${displayLabel}`
+                : `${displayLabel} · Ghé tiệm mua bánh`
             }
           >
             {/* Lightweight GPU Radial Ambient Halo (zero blur filter cost) */}
@@ -286,14 +531,15 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
             {/* Transparent Cutout Emblem Synchronized to Selected Animation & Unlimited Color */}
             <img
               src={meta.src}
-              alt={meta.label}
+              alt={displayLabel}
               draggable={false}
               decoding="async"
-              className={`relative z-10 object-contain select-none transition-transform duration-500 ${
+              className={`relative z-10 object-contain select-none transition-[filter] ease-in-out ${
                 meta.imgScaleClass
-              } ${animationsEnabled ? meta.animClass : ''}`}
+              } ${animationsEnabled ? animClass : ''}`}
               style={{
-                filter: `hue-rotate(${orbPalette.hueShiftDeg}deg) saturate(1.15) drop-shadow(0 5px 12px ${orbPalette.primaryHex}77)`,
+                filter: `hue-rotate(${orbPalette.hueShiftDeg}deg) saturate(1.18) drop-shadow(0 5px 12px ${orbPalette.primaryHex}77)`,
+                transitionDuration: `${cornerTransitionMs}ms`,
               }}
             />
           </button>
@@ -1419,6 +1665,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
         ringColorHex={settings.sealAppearance?.ringColorHex}
         autoRandomColor={settings.sealAppearance?.autoRandomColor}
         entryAnimation={settings.sealAppearance?.entryAnimation}
+        entryAutoColorEnvelope={settings.sealAppearance?.entryAutoColorEnvelope}
+        entryAutoColorHourglass={settings.sealAppearance?.entryAutoColorHourglass}
+        entryAutoColorWindchime={settings.sealAppearance?.entryAutoColorWindchime}
+        entryAutoColorMusicbox={settings.sealAppearance?.entryAutoColorMusicbox}
+        entryAutoColorSpeedEnvelope={settings.sealAppearance?.entryAutoColorSpeedEnvelope}
+        entryAutoColorSpeedHourglass={settings.sealAppearance?.entryAutoColorSpeedHourglass}
+        entryAutoColorSpeedWindchime={settings.sealAppearance?.entryAutoColorSpeedWindchime}
+        entrySpiritName={settings.sealAppearance?.entrySpiritName}
+        entrySpiritMotion={settings.sealAppearance?.entrySpiritMotion}
         activeUserAccount={activeUserAccount}
         onOpen={handleOpenSealModal}
       />

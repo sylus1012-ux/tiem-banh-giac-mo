@@ -32,6 +32,12 @@ export const WELCOME_ENTRY_ASSETS = {
   hourglassDrop: '/assets/welcome/hourglass_drop.png?v=1',
   windchime: '/assets/welcome/windchime_transparent.png',
   musicbox: '/assets/welcome/musicbox_transparent.png?v=1',
+  musicboxCanopy: '/assets/welcome/musicbox_canopy.png?v=2',
+  musicboxBase: '/assets/welcome/musicbox_base.png?v=2',
+  musicboxCrank: '/assets/welcome/musicbox_crank.png?v=2',
+  musicboxPendantA: '/assets/welcome/musicbox_pendant_a.png?v=2',
+  musicboxPendantB: '/assets/welcome/musicbox_pendant_b.png?v=2',
+  musicboxPendantC: '/assets/welcome/musicbox_pendant_c.png?v=2',
 } as const;
 
 export const HOURGLASS_CLIP_PATHS = {
@@ -114,6 +120,139 @@ export const LOCAL_ENTRY_ANIMATION_STORAGE_KEY = 'tbgm_entry_animation_pref_v1';
 export const LOCAL_ENTRY_BG_STORAGE_KEY = 'tbgm_entry_bg_pref_v1';
 export const LOCAL_ENTRY_AUTO_BG_STORAGE_KEY = 'tbgm_entry_auto_bg_v1';
 export const LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY = 'tbgm_entry_auto_wish_v1';
+export const LOCAL_MUSICBOX_AUTO_COLOR_KEY = 'tbgm_musicbox_auto_color_v1';
+export const LOCAL_ENVELOPE_AUTO_COLOR_KEY = 'tbgm_envelope_auto_color_v1';
+export const LOCAL_HOURGLASS_AUTO_COLOR_KEY = 'tbgm_hourglass_auto_color_v1';
+export const LOCAL_WINDCHIME_AUTO_COLOR_KEY = 'tbgm_windchime_auto_color_v1';
+export const AUTO_COLOR_CHANGED_EVENT = 'tbgm-entry-auto-color-changed';
+export const LOCAL_ENVELOPE_AUTO_COLOR_SPEED_KEY = 'tbgm_envelope_auto_color_speed_v1';
+export const LOCAL_HOURGLASS_AUTO_COLOR_SPEED_KEY = 'tbgm_hourglass_auto_color_speed_v1';
+export const LOCAL_WINDCHIME_AUTO_COLOR_SPEED_KEY = 'tbgm_windchime_auto_color_speed_v1';
+export const LOCAL_MUSICBOX_AUTO_COLOR_SPEED_KEY = 'tbgm_musicbox_auto_color_speed_v1';
+export const AUTO_COLOR_SPEED_CHANGED_EVENT = 'tbgm-entry-auto-color-speed-changed';
+export const DEFAULT_AUTO_COLOR_SPEED_SEC = 2.3;
+export const MIN_AUTO_COLOR_SPEED_SEC = 0.6;
+export const MAX_AUTO_COLOR_SPEED_SEC = 10.0;
+export const LOCAL_ENTRY_SPIRIT_NAME_KEY = 'tbgm_entry_spirit_name_v1';
+export const LOCAL_ENTRY_SPIRIT_MOTION_KEY = 'tbgm_entry_spirit_motion_v1';
+
+export type AutoColorEntryMode = 'envelope' | 'hourglass' | 'windchime' | 'musicbox';
+
+const AUTO_COLOR_STORAGE_KEY_BY_MODE: Record<AutoColorEntryMode, string> = {
+  envelope: LOCAL_ENVELOPE_AUTO_COLOR_KEY,
+  hourglass: LOCAL_HOURGLASS_AUTO_COLOR_KEY,
+  windchime: LOCAL_WINDCHIME_AUTO_COLOR_KEY,
+  musicbox: LOCAL_MUSICBOX_AUTO_COLOR_KEY,
+};
+
+const AUTO_COLOR_SPEED_KEY_BY_MODE: Record<AutoColorEntryMode, string> = {
+  envelope: LOCAL_ENVELOPE_AUTO_COLOR_SPEED_KEY,
+  hourglass: LOCAL_HOURGLASS_AUTO_COLOR_SPEED_KEY,
+  windchime: LOCAL_WINDCHIME_AUTO_COLOR_SPEED_KEY,
+  musicbox: LOCAL_MUSICBOX_AUTO_COLOR_SPEED_KEY,
+};
+
+export function clampAutoColorSpeedSec(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_AUTO_COLOR_SPEED_SEC;
+  const clamped = Math.max(MIN_AUTO_COLOR_SPEED_SEC, Math.min(MAX_AUTO_COLOR_SPEED_SEC, num));
+  return Math.round(clamped * 10) / 10;
+}
+
+export function getLocalAutoColorPref(mode: AutoColorEntryMode): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(AUTO_COLOR_STORAGE_KEY_BY_MODE[mode]) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setLocalAutoColorPref(mode: AutoColorEntryMode, enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AUTO_COLOR_STORAGE_KEY_BY_MODE[mode], String(enabled));
+    window.dispatchEvent(new CustomEvent(AUTO_COLOR_CHANGED_EVENT));
+    if (mode === 'musicbox') {
+      window.dispatchEvent(new CustomEvent('tbgm-musicbox-auto-color-changed'));
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function getLocalAutoColorSpeedPref(mode: AutoColorEntryMode): number {
+  if (typeof window === 'undefined') return DEFAULT_AUTO_COLOR_SPEED_SEC;
+  try {
+    const saved = window.localStorage.getItem(AUTO_COLOR_SPEED_KEY_BY_MODE[mode]);
+    if (!saved) return DEFAULT_AUTO_COLOR_SPEED_SEC;
+    return clampAutoColorSpeedSec(Number(saved));
+  } catch {
+    return DEFAULT_AUTO_COLOR_SPEED_SEC;
+  }
+}
+
+export function setLocalAutoColorSpeedPref(mode: AutoColorEntryMode, speedSec: number): void {
+  if (typeof window === 'undefined') return;
+  const normalized = clampAutoColorSpeedSec(speedSec);
+  try {
+    window.localStorage.setItem(AUTO_COLOR_SPEED_KEY_BY_MODE[mode], String(normalized));
+    window.dispatchEvent(new CustomEvent(AUTO_COLOR_SPEED_CHANGED_EVENT));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export type SpiritMotionStyle = 'float' | 'bounce' | 'idle';
+export const DEFAULT_ENTRY_SPIRIT_NAME = 'Melody';
+
+export interface SpiritMotionOption {
+  id: SpiritMotionStyle;
+  label: string;
+  vnLabel: string;
+  emoji: string;
+  animClass: string;
+}
+
+export const SPIRIT_MOTION_OPTIONS: readonly SpiritMotionOption[] = [
+  {
+    id: 'float',
+    label: 'Float',
+    vnLabel: 'Lơ lửng',
+    emoji: '☁️',
+    animClass: 'tbgm-float-gentle',
+  },
+  {
+    id: 'bounce',
+    label: 'Bounce',
+    vnLabel: 'Nhún nhảy',
+    emoji: '✨',
+    animClass: 'tbgm-spirit-motion-bounce',
+  },
+  {
+    id: 'idle',
+    label: 'Idle',
+    vnLabel: 'Thư giãn',
+    emoji: '🌙',
+    animClass: 'tbgm-spirit-motion-idle',
+  },
+];
+
+export function isValidSpiritMotion(val: unknown): val is SpiritMotionStyle {
+  return val === 'float' || val === 'bounce' || val === 'idle';
+}
+
+export function sanitizeSpiritName(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_ENTRY_SPIRIT_NAME;
+  const trimmed = raw.trim().replace(/\s+/g, ' ').slice(0, 24);
+  return trimmed || DEFAULT_ENTRY_SPIRIT_NAME;
+}
+
+export function getSpiritMotionAnimClass(motion?: SpiritMotionStyle | null): string {
+  if (motion === 'bounce') return 'tbgm-spirit-motion-bounce';
+  if (motion === 'idle') return 'tbgm-spirit-motion-idle';
+  return 'tbgm-float-gentle';
+}
 
 export type WelcomeGateBgEffect =
   | 'none'

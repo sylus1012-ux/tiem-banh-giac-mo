@@ -115,7 +115,7 @@ function stripSyncQueryParam() {
   }
 }
 
-async function clearStalePwaCachesAndSw(): Promise<boolean> {
+async function clearStalePwaCachesAndSw(forceUnregisterSw = false): Promise<boolean> {
   let clearedSomething = false;
   if (typeof window === 'undefined') return false;
   try {
@@ -138,7 +138,12 @@ async function clearStalePwaCachesAndSw(): Promise<boolean> {
             clearedSomething = true;
             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
           }
-          await reg.update().catch(() => {});
+          if (forceUnregisterSw) {
+            clearedSomething = true;
+            await reg.unregister().catch(() => false);
+          } else {
+            await reg.update().catch(() => {});
+          }
         } catch {
           // ignore
         }
@@ -149,6 +154,25 @@ async function clearStalePwaCachesAndSw(): Promise<boolean> {
   }
   return clearedSomething;
 }
+
+async function purgeRootHtmlHttpCache(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const pathTarget = window.location.pathname || '/';
+    await fetch(pathTarget, {
+      cache: 'reload',
+      credentials: 'same-origin',
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    });
+  } catch {
+    // Best-effort HTTP disk cache purge
+  }
+}
+
+const AUTO_RELOAD_ATTEMPTS_KEY = 'tbgm_auto_reload_attempts';
 
 function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
   if (typeof window === 'undefined' || isReloading) return;
@@ -162,17 +186,23 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
   try {
     if (!bypassThrottle) {
       const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_THROTTLE_KEY) || 0);
-      const cooldownMs = stillOnOlderRelease ? 8_000 : 15_000;
+      const cooldownMs = stillOnOlderRelease ? 6_000 : 14_000;
       if (Number.isFinite(lastReload) && Date.now() - lastReload < cooldownMs) {
         return;
       }
-      if (
-        !stillOnOlderRelease &&
-        effectiveTarget &&
-        window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === effectiveTarget
-      ) {
-        return;
+      if (effectiveTarget && window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === effectiveTarget) {
+        const attemptsRaw = Number(window.sessionStorage.getItem(AUTO_RELOAD_ATTEMPTS_KEY) || 0);
+        // Allow up to 2 automatic escape retries when still running an outdated release/build,
+        // and only stop auto-looping if the client host stubbornly returns the exact same stale shell.
+        if (!stillOnOlderRelease || attemptsRaw >= 2) {
+          return;
+        }
+        window.sessionStorage.setItem(AUTO_RELOAD_ATTEMPTS_KEY, String(attemptsRaw + 1));
+      } else {
+        window.sessionStorage.setItem(AUTO_RELOAD_ATTEMPTS_KEY, '1');
       }
+    } else {
+      window.sessionStorage.setItem(AUTO_RELOAD_ATTEMPTS_KEY, '0');
     }
     window.sessionStorage.setItem(SW_RELOAD_THROTTLE_KEY, String(Date.now()));
     if (effectiveTarget) {
@@ -187,9 +217,10 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
     isReloading = false;
   }, 4_000);
 
+  const shouldUnregisterSw = bypassThrottle || stillOnOlderRelease;
   const cacheCleanupWithTimeout = Promise.race([
-    clearStalePwaCachesAndSw(),
-    new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 800)),
+    Promise.all([clearStalePwaCachesAndSw(shouldUnregisterSw), purgeRootHtmlHttpCache()]),
+    new Promise<unknown>((resolve) => window.setTimeout(() => resolve(false), 1_300)),
   ]);
 
   void cacheCleanupWithTimeout.finally(() => {
@@ -202,6 +233,54 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
       window.location.reload();
     }
   });
+}
+
+async function fetchVersionPayload(): Promise<{
+  redirectedToAuthSync: boolean;
+  data: {
+    version?: string;
+    buildVersion?: string | null;
+    builtAt?: string | null;
+    releaseVersion?: string;
+    releases?: AppReleaseNote[];
+  } | null;
+}> {
+  const endpoints = ['/api/app-version', '/version.json', '/build-version.json'];
+  const isInIframe = (() => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  })();
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(`${endpoint}?t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache, no-store' },
+      });
+      if (!isInIframe && res.redirected && res.url.includes('__cookie_check')) {
+        return { redirectedToAuthSync: true, data: null };
+      }
+      if (!res.ok) continue;
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('application/json')) continue;
+      const parsed = (await res.json()) as {
+        version?: string;
+        buildVersion?: string | null;
+        builtAt?: string | null;
+        releaseVersion?: string;
+        releases?: AppReleaseNote[];
+      };
+      if (parsed && (parsed.version || parsed.buildVersion || parsed.releaseVersion)) {
+        return { redirectedToAuthSync: false, data: parsed };
+      }
+    } catch {
+      // Try next fallback endpoint
+    }
+  }
+  return { redirectedToAuthSync: false, data: null };
 }
 
 async function checkServerVersionChange(
@@ -217,40 +296,23 @@ async function checkServerVersionChange(
 
   checkInFlight = (async () => {
     try {
-      const res = await fetch(`/api/app-version?t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache' },
-      });
-      if (!res.ok) return { changed: false, targetVersion: '' };
-      const contentType = (res.headers.get('content-type') || '').toLowerCase();
-      // Only trigger auth-cookie top-level reload in standalone PWA (never inside an iframe preview, where it can blank out)
-      const isInIframe = (() => {
-        try {
-          return window.self !== window.top;
-        } catch {
-          return true;
-        }
-      })();
-      if (!isInIframe && res.redirected && res.url.includes('__cookie_check')) {
+      const { redirectedToAuthSync, data } = await fetchVersionPayload();
+      if (redirectedToAuthSync) {
         return { changed: true, targetVersion: `${CURRENT_RELEASE_VERSION}-auth-sync` };
       }
-      if (!contentType.includes('application/json')) {
+      if (!data) {
         return { changed: false, targetVersion: '' };
       }
-      const data = (await res.json()) as {
-        version?: string;
-        buildVersion?: string | null;
-        builtAt?: string | null;
-        releaseVersion?: string;
-        releases?: AppReleaseNote[];
-      };
-      const nextVersion = typeof data.version === 'string' ? data.version.trim() : '';
       const serverBuildVersion =
         typeof data.buildVersion === 'string' ? data.buildVersion.trim() : '';
       const serverReleaseVersion =
         typeof data.releaseVersion === 'string' && data.releaseVersion.trim()
           ? data.releaseVersion.trim()
           : CURRENT_RELEASE_VERSION;
+      const nextVersion =
+        typeof data.version === 'string' && data.version.trim()
+          ? data.version.trim()
+          : serverBuildVersion || serverReleaseVersion;
       const serverReleases =
         Array.isArray(data.releases) && data.releases.length > 0
           ? data.releases
@@ -284,7 +346,7 @@ async function checkServerVersionChange(
         return { changed: true, targetVersion: serverReleaseVersion };
       }
 
-      // 2. In PROD builds, compare exact compiled bundle ID against live build-version.json
+      // 2. In PROD builds, compare exact compiled bundle ID against live version/build-version.json
       if (
         import.meta.env.PROD &&
         RUNNING_BUILD_VERSION &&
@@ -429,7 +491,7 @@ export async function checkForAppUpdateNow(): Promise<{
   }
   setStatus({ checking: true });
   try {
-    await clearStalePwaCachesAndSw();
+    await clearStalePwaCachesAndSw(true);
     const { changed: versionChanged, targetVersion } = await checkServerVersionChange(true);
 
     setStatus({ checking: false, lastCheckedAt: Date.now() });

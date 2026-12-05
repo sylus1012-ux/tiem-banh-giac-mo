@@ -6,14 +6,78 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.41';
+export const CURRENT_RELEASE_VERSION = 'v4.32.48';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.48',
+    date: '05/12/2026',
+    title: 'Thanh Trượt Điều Chỉnh Tốc Độ Đổi Màu (Phong Thư · Đồng Hồ Cát · Chuông Gió) & Nâng Cấp Chống Cache CDN',
+    badge: 'Mới nhất',
+    highlights: [
+      'Bổ sung 3 thanh trượt điều chỉnh tốc độ tự đổi màu vô hạn (0,6 giây siêu nhanh tới 10,0 giây êm dịu) riêng cho Phong Thư Phép Thuật, Đồng Hồ Cát Ngân Hà và Chuông Gió ngay trong Cài đặt Tiệm Bánh (Giao diện & Màu chủ đạo).',
+      'Đồng bộ tức thì tốc độ đổi màu hai chiều giữa Web (ais-dev), App (ais-pre) và biểu tượng góc dưới bên phải, tự điều chỉnh độ mượt chuyển sắc theo nhịp đã chọn.',
+      'Tăng cường header chống cache CDN/Surrogate cho kiểm tra phiên bản PWA, sửa lỗi cắt gọn thẻ Build và hiển thị rõ nguồn đang mở (ais-dev / ais-pre).',
+    ],
+  },
+  {
+    version: 'v4.32.47',
+    date: '04/12/2026',
+    title: 'Tự Động Đổi Màu Vô Hạn 360° Cho Phong Thư, Đồng Hồ Cát & Chuông Gió (Đồng Bộ Web & App)',
+    highlights: [
+      'Bổ sung cơ chế tự động random màu sắc không giới hạn xuyên suốt toàn dải 360° mỗi 2,3 giây với chuyển sắc mượt 1 giây cho Phong Thư Phép Thuật, Đồng Hồ Cát Ngân Hà và Chuông Gió (cùng Hộp Nhạc Đu Quay).',
+      'Thêm nút bật/tắt "Tự đổi màu" riêng cho từng hoạt ảnh ngay trên màn hình Ghé Tiệm Mua Bánh và bảng Màu Sắc, tự động đồng bộ hai chiều giữa Web (ais-dev) và App (ais-pre) cũng như biểu tượng góc dưới bên phải.',
+    ],
+  },
+  {
+    version: 'v4.32.46',
+    date: '04/12/2026',
+    title: 'Đặt Tên & Chọn Chuyển Động (Float · Bounce · Idle) Cho Linh Thú Melody & Phá Kẹt Phiên Bản App (Hết Kẹt v4.32.42)',
+    highlights: [
+      'Thêm tính năng đặt tên tự do cho Linh Thú Melody ngay trên giao diện Ghé Tiệm Mua Bánh, đồng bộ hiển thị lên thiệp chúc phúc và biểu tượng góc dưới bên phải trên cả Web & App.',
+      'Thêm bộ chọn 3 kiểu chuyển động mượt 60fps cho linh thú ngay trong giao diện: Float (Lơ lửng), Bounce (Nhún nhảy) và Idle (Thư giãn), đồng bộ tức thì Web ↔ App.',
+      'Khắc phục triệt để lỗi App PWA/WebAPK & bản Vercel bị kẹt ở v4.32.42: bổ sung kho kiểm tra phiên bản tĩnh /version.json & /build-version.json không cache (no-store), tự động gỡ đăng ký Service Worker cũ, xóa sạch bộ nhớ đệm HTML trước khi nạp lại và sửa nút Làm mới Sidebar để ép đồng bộ tức thì lên v4.32.46.',
+    ],
+  },
+  {
+    version: 'v4.32.45',
+    date: '04/12/2026',
+    title: 'Tự Động Random Màu Sắc Không Giới Hạn Cho Hộp Nhạc Đu Quay (Web & App)',
+    highlights: [
+      'Kích hoạt cơ chế tự động random màu sắc không giới hạn xuyên suốt toàn dải 360° mỗi ~2,3 giây với chuyển sắc mượt mà cho toàn bộ Hộp Nhạc Đu Quay (mái lều, trục xoắn, 6 dây sao treo, khoang thuyền, tay quay, nốt nhạc và quầng sáng).',
+      'Thêm nút bật/tắt "Tự đổi màu" riêng cho Hộp Nhạc, khắc phục lỗi bị kẹt màu sau khi bấm "Lên dây cót · Đổi màu" và đồng bộ tự động đổi màu cho cả biểu tượng hộp nhạc góc dưới trên Web & App.',
+    ],
+  },
+  {
+    version: 'v4.32.44',
+    date: '04/12/2026',
+    title: 'Xoá Viền Tròn Nét Đứt Bên Ngoài Hộp Nhạc Đu Quay & Linh Thú Melody',
+    highlights: [
+      'Gỡ bỏ hoàn toàn viền tròn nét đứt xoay bên ngoài cả Linh Thú ban điều ước và Hộp Nhạc Đu Quay để nền và hoạt ảnh 3D nổi bật thoáng đẹp hơn, đồng bộ Web & App.',
+    ],
+  },
+  {
+    version: 'v4.32.43',
+    date: '04/12/2026',
+    title: 'Sửa Triệt Để Lỗi Menu Trượt Trong Suốt, Đè Nhãn 00:00 & Lỗi Không Tải Ảnh Trên Bản Build Vercel/Web',
+    highlights: [
+      'Bật copyPublicDir khi build (npm run build) và chuyển 4 ảnh đại diện mẫu sang import tĩnh để toàn bộ ảnh nền, ảnh bìa Trang chủ, ảnh nền menu, biểu tượng con dấu và hoạt ảnh Ghé tiệm hiển thị đầy đủ 100% khi deploy lên Vercel/Web tĩnh.',
+      'Thêm nền màu đặc dự phòng cho menu trượt điện thoại (.menu-bg-surface) kết hợp nâng lớp hiển thị menu (z-70) và hạ lớp nhãn 00:00 · Đêm (z-38) để menu luôn rõ nét, không bao giờ bị trong suốt hay bị đè chữ.',
+    ],
+  },
+  {
+    version: 'v4.32.42',
+    date: '04/12/2026',
+    title: 'Hộp Nhạc Đu Quay 3D Quay Tròn 360° Giống Hệt Đu Quay Thật (Web & App)',
+    highlights: [
+      'Tách lớp hộp nhạc thành mái lều đu quay, trục xoắn vàng, 6 dây sao pha lê lơ lửng, khoang thuyền chuột hamster và tay quay lên cót thật.',
+      'Hoạt ảnh quay tròn 360° như đu quay thật: 6 ngôi sao treo chạy vòng tròn trước–sau qua trục giữa kèm nhịp nhấp nhô lên xuống, mái lều sọc tím & đèn viền xoay liên tục, trụ vàng xoắn xoay, ngọc sáng chạy quanh thuyền và tay quay cót xoay mượt 60fps, tăng tốc khi bấm lên dây cót và đổi màu không giới hạn đồng bộ Web & App.',
+    ],
+  },
   {
     version: 'v4.32.41',
     date: '04/12/2026',
     title: 'Bướm Pha Lê Lớn Bay Đi Hẳn Rồi Quay Lại & Thêm Đàn Bướm Pha Lê Nhỏ Vỗ Cánh 3D',
-    badge: 'Mới nhất',
     highlights: [
       'Nâng cấp đường bay cho chú bướm pha lê tím lớn: vỗ cánh 3D lượn giữa trời, bay vút đi hẳn ra ngoài khung hình rồi lượn vòng quay trở lại siêu mượt.',
       'Bổ sung đàn 5 chú bướm pha lê nhỏ phát sáng cũng vỗ cánh 3D bay lượn đan xen khắp bầu trời đêm và nền mây bướm, đồng bộ tức thì Web & App.',

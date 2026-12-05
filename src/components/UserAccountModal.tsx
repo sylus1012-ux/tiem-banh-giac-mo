@@ -38,21 +38,59 @@ import {
   MYSTICAL_HEART_FRAMES,
 } from './AoiHeartCrestAvatar';
 import {
+  AUTO_COLOR_CHANGED_EVENT,
+  AUTO_COLOR_SPEED_CHANGED_EVENT,
+  type AutoColorEntryMode,
+  clampAutoColorSpeedSec,
   type ConcreteEntryAnimationMode,
+  DEFAULT_ENTRY_SPIRIT_NAME,
   findWelcomeGateBackground,
+  getLocalAutoColorPref,
+  getLocalAutoColorSpeedPref,
   isValidEntryAnimationMode,
+  isValidSpiritMotion,
   LOCAL_ENTRY_ANIMATION_STORAGE_KEY,
   LOCAL_ENTRY_AUTO_BG_STORAGE_KEY,
   LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY,
   LOCAL_ENTRY_BG_STORAGE_KEY,
+  LOCAL_ENTRY_SPIRIT_MOTION_KEY,
+  LOCAL_ENTRY_SPIRIT_NAME_KEY,
   pickRandomGateBackground,
   resolveConcreteEntryMode,
+  sanitizeSpiritName,
+  setLocalAutoColorPref,
+  setLocalAutoColorSpeedPref,
+  type SpiritMotionStyle,
   WELCOME_ENTRY_MODES,
   WELCOME_GATE_BACKGROUNDS,
   type WelcomeEntryAnimationMode,
 } from '../data/welcomeEntryAnimationsData';
 import { WelcomeEntryAnimationStage } from './WelcomeEntryAnimationStage';
 import { WelcomeGateLiveBackground } from './WelcomeGateLiveBackground';
+
+const AUTO_COLOR_FIELD_MAP: Record<
+  AutoColorEntryMode,
+  | 'entryAutoColorEnvelope'
+  | 'entryAutoColorHourglass'
+  | 'entryAutoColorWindchime'
+  | 'entryAutoColorMusicbox'
+> = {
+  envelope: 'entryAutoColorEnvelope',
+  hourglass: 'entryAutoColorHourglass',
+  windchime: 'entryAutoColorWindchime',
+  musicbox: 'entryAutoColorMusicbox',
+};
+
+const AUTO_COLOR_MODE_OPTIONS: ReadonlyArray<{
+  id: AutoColorEntryMode;
+  label: string;
+  emoji: string;
+}> = [
+  { id: 'envelope', label: 'Phong thư', emoji: '💌' },
+  { id: 'hourglass', label: 'Đồng hồ cát', emoji: '⏳' },
+  { id: 'windchime', label: 'Chuông gió', emoji: '🎐' },
+  { id: 'musicbox', label: 'Hộp nhạc', emoji: '🎠' },
+];
 
 const DEFAULT_SEAL_RING_SWATCHES = [
   '#818cf8',
@@ -277,6 +315,36 @@ export const UserAccountModal: React.FC = () => {
     return true;
   });
 
+  // Spirit Pet (Melody) custom name & motion style ('float' | 'bounce' | 'idle')
+  const syncedSpiritName =
+    typeof sealAppearance.entrySpiritName === 'string' && sealAppearance.entrySpiritName.trim()
+      ? sanitizeSpiritName(sealAppearance.entrySpiritName)
+      : null;
+  const [localSpiritName, setLocalSpiritName] = useState<string>(() => {
+    if (syncedSpiritName) return syncedSpiritName;
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_NAME_KEY);
+      if (saved && saved.trim()) return sanitizeSpiritName(saved);
+    } catch {
+      // Ignore
+    }
+    return DEFAULT_ENTRY_SPIRIT_NAME;
+  });
+
+  const syncedSpiritMotion = isValidSpiritMotion(sealAppearance.entrySpiritMotion)
+    ? sealAppearance.entrySpiritMotion
+    : null;
+  const [localSpiritMotion, setLocalSpiritMotion] = useState<SpiritMotionStyle>(() => {
+    if (syncedSpiritMotion) return syncedSpiritMotion;
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY);
+      if (isValidSpiritMotion(saved)) return saved;
+    } catch {
+      // Ignore
+    }
+    return 'float';
+  });
+
   // Keep local states synchronized whenever Owner cloud/app sync updates sealAppearance
   useEffect(() => {
     if (syncedEntryAnimation) {
@@ -327,6 +395,205 @@ export const UserAccountModal: React.FC = () => {
       }
     }
   }, [sealAppearance.entryAutoRandomWish]);
+
+  useEffect(() => {
+    if (syncedSpiritName) {
+      setLocalSpiritName(syncedSpiritName);
+      try {
+        window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_NAME_KEY, syncedSpiritName);
+        window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
+      } catch {
+        // Ignore
+      }
+    }
+  }, [syncedSpiritName]);
+
+  // Synced per-mode unlimited 360° auto-color toggles (Phong thư, Đồng hồ cát, Chuông gió, Hộp nhạc)
+  const [localAutoColorModes, setLocalAutoColorModes] = useState<
+    Record<AutoColorEntryMode, boolean>
+  >(() => ({
+    envelope:
+      typeof sealAppearance.entryAutoColorEnvelope === 'boolean'
+        ? sealAppearance.entryAutoColorEnvelope
+        : getLocalAutoColorPref('envelope'),
+    hourglass:
+      typeof sealAppearance.entryAutoColorHourglass === 'boolean'
+        ? sealAppearance.entryAutoColorHourglass
+        : getLocalAutoColorPref('hourglass'),
+    windchime:
+      typeof sealAppearance.entryAutoColorWindchime === 'boolean'
+        ? sealAppearance.entryAutoColorWindchime
+        : getLocalAutoColorPref('windchime'),
+    musicbox:
+      typeof sealAppearance.entryAutoColorMusicbox === 'boolean'
+        ? sealAppearance.entryAutoColorMusicbox
+        : getLocalAutoColorPref('musicbox'),
+  }));
+
+  useEffect(() => {
+    const syncLocal = () => {
+      setLocalAutoColorModes({
+        envelope: getLocalAutoColorPref('envelope'),
+        hourglass: getLocalAutoColorPref('hourglass'),
+        windchime: getLocalAutoColorPref('windchime'),
+        musicbox: getLocalAutoColorPref('musicbox'),
+      });
+    };
+    window.addEventListener(AUTO_COLOR_CHANGED_EVENT, syncLocal);
+    window.addEventListener('tbgm-musicbox-auto-color-changed', syncLocal);
+    window.addEventListener('storage', syncLocal);
+    return () => {
+      window.removeEventListener(AUTO_COLOR_CHANGED_EVENT, syncLocal);
+      window.removeEventListener('tbgm-musicbox-auto-color-changed', syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorEnvelope === 'boolean') {
+      setLocalAutoColorModes((prev) => ({
+        ...prev,
+        envelope: sealAppearance.entryAutoColorEnvelope as boolean,
+      }));
+      setLocalAutoColorPref('envelope', sealAppearance.entryAutoColorEnvelope);
+    }
+  }, [sealAppearance.entryAutoColorEnvelope]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorHourglass === 'boolean') {
+      setLocalAutoColorModes((prev) => ({
+        ...prev,
+        hourglass: sealAppearance.entryAutoColorHourglass as boolean,
+      }));
+      setLocalAutoColorPref('hourglass', sealAppearance.entryAutoColorHourglass);
+    }
+  }, [sealAppearance.entryAutoColorHourglass]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorWindchime === 'boolean') {
+      setLocalAutoColorModes((prev) => ({
+        ...prev,
+        windchime: sealAppearance.entryAutoColorWindchime as boolean,
+      }));
+      setLocalAutoColorPref('windchime', sealAppearance.entryAutoColorWindchime);
+    }
+  }, [sealAppearance.entryAutoColorWindchime]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorMusicbox === 'boolean') {
+      setLocalAutoColorModes((prev) => ({
+        ...prev,
+        musicbox: sealAppearance.entryAutoColorMusicbox as boolean,
+      }));
+      setLocalAutoColorPref('musicbox', sealAppearance.entryAutoColorMusicbox);
+    }
+  }, [sealAppearance.entryAutoColorMusicbox]);
+
+  const activeAutoColorModes: Record<AutoColorEntryMode, boolean> = {
+    envelope:
+      typeof sealAppearance.entryAutoColorEnvelope === 'boolean'
+        ? sealAppearance.entryAutoColorEnvelope
+        : localAutoColorModes.envelope,
+    hourglass:
+      typeof sealAppearance.entryAutoColorHourglass === 'boolean'
+        ? sealAppearance.entryAutoColorHourglass
+        : localAutoColorModes.hourglass,
+    windchime:
+      typeof sealAppearance.entryAutoColorWindchime === 'boolean'
+        ? sealAppearance.entryAutoColorWindchime
+        : localAutoColorModes.windchime,
+    musicbox:
+      typeof sealAppearance.entryAutoColorMusicbox === 'boolean'
+        ? sealAppearance.entryAutoColorMusicbox
+        : localAutoColorModes.musicbox,
+  };
+
+  const [localAutoColorSpeeds, setLocalAutoColorSpeeds] = useState<
+    Record<AutoColorEntryMode, number>
+  >(() => ({
+    envelope:
+      typeof sealAppearance.entryAutoColorSpeedEnvelope === 'number'
+        ? clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedEnvelope)
+        : getLocalAutoColorSpeedPref('envelope'),
+    hourglass:
+      typeof sealAppearance.entryAutoColorSpeedHourglass === 'number'
+        ? clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedHourglass)
+        : getLocalAutoColorSpeedPref('hourglass'),
+    windchime:
+      typeof sealAppearance.entryAutoColorSpeedWindchime === 'number'
+        ? clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedWindchime)
+        : getLocalAutoColorSpeedPref('windchime'),
+    musicbox: getLocalAutoColorSpeedPref('musicbox'),
+  }));
+
+  useEffect(() => {
+    const syncLocalSpeed = () => {
+      setLocalAutoColorSpeeds({
+        envelope: getLocalAutoColorSpeedPref('envelope'),
+        hourglass: getLocalAutoColorSpeedPref('hourglass'),
+        windchime: getLocalAutoColorSpeedPref('windchime'),
+        musicbox: getLocalAutoColorSpeedPref('musicbox'),
+      });
+    };
+    window.addEventListener(AUTO_COLOR_SPEED_CHANGED_EVENT, syncLocalSpeed);
+    window.addEventListener('storage', syncLocalSpeed);
+    return () => {
+      window.removeEventListener(AUTO_COLOR_SPEED_CHANGED_EVENT, syncLocalSpeed);
+      window.removeEventListener('storage', syncLocalSpeed);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorSpeedEnvelope === 'number') {
+      const clamped = clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedEnvelope);
+      setLocalAutoColorSpeeds((prev) => ({ ...prev, envelope: clamped }));
+      setLocalAutoColorSpeedPref('envelope', clamped);
+    }
+  }, [sealAppearance.entryAutoColorSpeedEnvelope]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorSpeedHourglass === 'number') {
+      const clamped = clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedHourglass);
+      setLocalAutoColorSpeeds((prev) => ({ ...prev, hourglass: clamped }));
+      setLocalAutoColorSpeedPref('hourglass', clamped);
+    }
+  }, [sealAppearance.entryAutoColorSpeedHourglass]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryAutoColorSpeedWindchime === 'number') {
+      const clamped = clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedWindchime);
+      setLocalAutoColorSpeeds((prev) => ({ ...prev, windchime: clamped }));
+      setLocalAutoColorSpeedPref('windchime', clamped);
+    }
+  }, [sealAppearance.entryAutoColorSpeedWindchime]);
+
+  const activeAutoColorSpeeds: Record<AutoColorEntryMode, number> = {
+    envelope:
+      typeof sealAppearance.entryAutoColorSpeedEnvelope === 'number'
+        ? clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedEnvelope)
+        : localAutoColorSpeeds.envelope,
+    hourglass:
+      typeof sealAppearance.entryAutoColorSpeedHourglass === 'number'
+        ? clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedHourglass)
+        : localAutoColorSpeeds.hourglass,
+    windchime:
+      typeof sealAppearance.entryAutoColorSpeedWindchime === 'number'
+        ? clampAutoColorSpeedSec(sealAppearance.entryAutoColorSpeedWindchime)
+        : localAutoColorSpeeds.windchime,
+    musicbox: localAutoColorSpeeds.musicbox,
+  };
+
+  useEffect(() => {
+    if (syncedSpiritMotion) {
+      setLocalSpiritMotion(syncedSpiritMotion);
+      try {
+        window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY, syncedSpiritMotion);
+        window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
+      } catch {
+        // Ignore
+      }
+    }
+  }, [syncedSpiritMotion]);
 
   const activeEntryBgId = syncedEntryBgId || localEntryBgId;
   const autoRandomBgEnabled =
@@ -472,6 +739,67 @@ export const UserAccountModal: React.FC = () => {
         ? 'Đã bật tự động random lời chúc ngọt ngào ngẫu nhiên! 💌✨'
         : 'Đã tắt tự động đổi lời chúc.',
       target ? 'sparkle' : 'info'
+    );
+  };
+
+  const activeSpiritName = syncedSpiritName || localSpiritName;
+  const activeSpiritMotion: SpiritMotionStyle = syncedSpiritMotion || localSpiritMotion;
+
+  const handleChangeSpiritName = (nextName: string) => {
+    const cleaned = sanitizeSpiritName(nextName);
+    setLocalSpiritName(cleaned);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_NAME_KEY, cleaned);
+      window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entrySpiritName: cleaned,
+      },
+    }));
+    pushToast(`Đã đặt tên linh thú thành "${cleaned}" ✨`, 'sparkle');
+  };
+
+  const handleChangeSpiritMotion = (nextMotion: SpiritMotionStyle) => {
+    setLocalSpiritMotion(nextMotion);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY, nextMotion);
+      window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entrySpiritMotion: nextMotion,
+      },
+    }));
+  };
+
+  const handleToggleAutoColorMode = (targetMode: AutoColorEntryMode) => {
+    const next = !activeAutoColorModes[targetMode];
+    setLocalAutoColorModes((prev) => ({ ...prev, [targetMode]: next }));
+    setLocalAutoColorPref(targetMode, next);
+    const field = AUTO_COLOR_FIELD_MAP[targetMode];
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        [field]: next,
+      },
+    }));
+    const meta = AUTO_COLOR_MODE_OPTIONS.find((item) => item.id === targetMode);
+    const name = meta ? `${meta.emoji} ${meta.label}` : targetMode;
+    pushToast(
+      next
+        ? `Đã bật tự đổi màu không giới hạn cho ${name} (đồng bộ Web & App)! ✨`
+        : `Đã tắt tự đổi màu cho ${name}.`,
+      next ? 'sparkle' : 'info'
     );
   };
 
@@ -1305,6 +1633,40 @@ export const UserAccountModal: React.FC = () => {
                   </button>
                 </div>
 
+                {/* Unlimited 360° Auto-Color Synced Toggles for Entry Animations */}
+                <div className="p-2.5 rounded-2xl bg-purple-50/85 border border-purple-200/80 space-y-2">
+                  <div>
+                    <div className="text-[11px] font-extrabold text-[#3b1d68]">
+                      Tự đổi màu vô hạn 360° (Web &amp; App)
+                    </div>
+                    <div className="text-[10px] text-[#6b4d8a]">
+                      Đổi màu liên tục toàn bộ dải màu không giới hạn
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {AUTO_COLOR_MODE_OPTIONS.map((opt) => {
+                      const enabled = activeAutoColorModes[opt.id];
+                      return (
+                        <button
+                          key={`auto-color-opt-${opt.id}`}
+                          type="button"
+                          onClick={() => handleToggleAutoColorMode(opt.id)}
+                          className={`min-h-[34px] px-2 py-1 rounded-xl border text-[10.5px] font-extrabold inline-flex items-center justify-between gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
+                            enabled
+                              ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 border-purple-500 text-white shadow-xs'
+                              : 'bg-white hover:bg-purple-50 border-purple-200 text-[#4c1d95]'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {opt.emoji} {opt.label}
+                          </span>
+                          <span className="shrink-0 opacity-90">{enabled ? 'Bật' : 'Tắt'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Title Text Color Picker ("GHÉ TIỆM MUA BÁNH") */}
                 <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-extrabold text-[#3b1d68]">
@@ -1685,6 +2047,13 @@ export const UserAccountModal: React.FC = () => {
             autoRandomColor={autoRandomColorEnabled}
             autoRandomWish={autoRandomWishEnabled}
             onToggleAutoRandomWish={() => handleToggleAutoRandomWish()}
+            autoColorModes={activeAutoColorModes}
+            onToggleAutoColorMode={handleToggleAutoColorMode}
+            autoColorSpeeds={activeAutoColorSpeeds}
+            spiritName={activeSpiritName}
+            onChangeSpiritName={handleChangeSpiritName}
+            spiritMotion={activeSpiritMotion}
+            onChangeSpiritMotion={handleChangeSpiritMotion}
             customColorHex={hasCustomSealRing ? activeSealRingHex : undefined}
             fontCssFamily={activeSealFont.cssFamily}
             avatarUrl={avatarUrl}

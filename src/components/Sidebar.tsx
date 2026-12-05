@@ -25,7 +25,7 @@ import {
 import type { AppRoute } from '../types';
 import { CURRENT_RELEASE_VERSION } from '../data/releaseHistory';
 import {
-  applyUpdateReloadNow,
+  checkForAppUpdateNow,
   getPwaUpdateStatus,
   subscribePwaUpdateStatus,
   triggerOpenUpdateNotice,
@@ -402,7 +402,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
               type="button"
               onClick={() => {
                 onCloseMobile();
-                applyUpdateReloadNow(liveReleaseVersion);
+                void checkForAppUpdateNow();
               }}
               title="Làm mới & đồng bộ phiên bản App/Web mới nhất"
               className={`h-8 px-2.5 rounded-xl text-[11px] font-extrabold border inline-flex items-center justify-center gap-1 cursor-pointer transition-all shrink-0 ${
@@ -411,7 +411,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
                   : 'bg-white/75 hover:bg-white text-[var(--tbgm-primary)] border-[var(--tbgm-border)]'
               }`}
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className={`w-3.5 h-3.5 ${pwaStatus.checking ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -428,27 +428,27 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[70] lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/45"
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[85vw] h-full menu-bg-surface border-r border-[var(--tbgm-border)] shadow-xl flex flex-col">
-            <div className="flex items-center justify-between px-4 h-14 border-b border-[var(--tbgm-border)] bg-white/40 dark:bg-black/25">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#fff8fc] dark:bg-[#eaf3ff] menu-bg-surface border-r border-[var(--tbgm-border)] shadow-2xl flex flex-col isolate">
+            <div className="flex items-center justify-between px-4 h-14 border-b border-[var(--tbgm-border)] bg-white/80 dark:bg-[#eaf3ff]/85 backdrop-blur-xs shrink-0">
               <span className="font-display font-bold text-sm text-[var(--tbgm-text)]">
                 Tiệm Bánh Giấc Mơ
               </span>
               <button
                 type="button"
                 onClick={onCloseMobile}
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center border border-[var(--tbgm-border)] bg-white/60 dark:bg-black/30 cursor-pointer"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center border border-[var(--tbgm-border)] bg-white/85 dark:bg-white/75 text-[var(--tbgm-text)] cursor-pointer"
                 aria-label="Đóng menu"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto">{navContent}</div>
+            <div className="flex-1 overflow-y-auto bg-white/35 dark:bg-[#eaf3ff]/30">{navContent}</div>
           </aside>
         </div>
       )}
