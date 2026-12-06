@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
   Edit3,
@@ -14,6 +14,11 @@ import {
 import type { Character, GgaiRoleLinks, ViewLayout } from '../types';
 import { useBakery } from '../context/BakeryContext';
 import {
+  generateHoverInstanceForCharacter,
+  type CharacterHoverChoreography,
+  type CharacterHoverFxMode,
+} from '../data/characterHoverEffectsData';
+import {
   formatDateVi,
   getVisibleGgaiSlotsForCharacter,
   sanitizeExternalHttpUrl,
@@ -22,12 +27,16 @@ import {
 interface CharacterCardProps {
   character: Character;
   layout?: ViewLayout;
+  hoverMode?: CharacterHoverFxMode;
+  onHoverEffectSample?: (label: string) => void;
   onRequestDelete?: (char: Character) => void;
 }
 
 export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   character,
   layout = 'grid-lg',
+  hoverMode = 'unlimited-random',
+  onHoverEffectSample,
   onRequestDelete,
 }) => {
   const {
@@ -44,6 +53,109 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   const [imgFailed, setImgFailed] = useState(false);
   const [editingLinks, setEditingLinks] = useState(false);
   const [draftLinks, setDraftLinks] = useState<GgaiRoleLinks>({});
+  const [hoverSeq, setHoverSeq] = useState(0);
+
+  const cardRef = useRef<HTMLElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const hoverInstance = useMemo(
+    () => generateHoverInstanceForCharacter(character.id, hoverMode, hoverSeq),
+    [character.id, hoverMode, hoverSeq]
+  );
+
+  const activeChoreography: CharacterHoverChoreography | 'off' =
+    hoverMode === 'off' ? 'off' : hoverInstance.choreography;
+
+  const hoverStyleVars = useMemo(() => {
+    if (hoverMode === 'off') return undefined;
+    return {
+      '--tbgm-hfx-hue-a': String(hoverInstance.hueA),
+      '--tbgm-hfx-hue-b': String(hoverInstance.hueB),
+      '--tbgm-hfx-hue-c': String(hoverInstance.hueC),
+      '--tbgm-hfx-angle': `${hoverInstance.sheenAngleDeg}deg`,
+      '--tbgm-hfx-lift': `${hoverInstance.liftPx}px`,
+      '--tbgm-hfx-scale': String(hoverInstance.scale),
+      '--tbgm-hfx-rot': `${hoverInstance.rotDeg}deg`,
+      '--tbgm-hfx-dur': `${hoverInstance.durationMs}ms`,
+    } as React.CSSProperties;
+  }, [hoverMode, hoverInstance]);
+
+  const handleCardMouseEnter = useCallback(() => {
+    if (hoverMode === 'off') return;
+    if (hoverMode === 'unlimited-random') {
+      const nextSeq = hoverSeq + 1;
+      setHoverSeq(nextSeq);
+      const preview = generateHoverInstanceForCharacter(character.id, hoverMode, nextSeq);
+      onHoverEffectSample?.(`${preview.glyphA} ${preview.choreographyLabel}`);
+    } else {
+      onHoverEffectSample?.(`${hoverInstance.glyphA} ${hoverInstance.choreographyLabel}`);
+    }
+  }, [hoverMode, hoverSeq, character.id, hoverInstance, onHoverEffectSample]);
+
+  const handleCardMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      if (hoverMode === 'off' || !cardRef.current) return;
+      const rect = cardRef.current.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        const el = cardRef.current;
+        if (!el) return;
+        const normX = (clientX - rect.left) / rect.width - 0.5;
+        const normY = (clientY - rect.top) / rect.height - 0.5;
+        const maxTilt = hoverMode === 'tilt-3d' ? 8.5 : layout === 'list' ? 2.4 : 4.6;
+        const rx = (-normY * maxTilt).toFixed(2);
+        const ry = (normX * maxTilt).toFixed(2);
+        const px = `${Math.round((normX + 0.5) * 100)}%`;
+        const py = `${Math.round((normY + 0.5) * 100)}%`;
+        el.style.setProperty('--tbgm-rx', `${rx}deg`);
+        el.style.setProperty('--tbgm-ry', `${ry}deg`);
+        el.style.setProperty('--tbgm-px', px);
+        el.style.setProperty('--tbgm-py', py);
+      });
+    },
+    [hoverMode, layout]
+  );
+
+  const handleCardMouseLeave = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const el = cardRef.current;
+    if (!el) return;
+    el.style.setProperty('--tbgm-rx', '0deg');
+    el.style.setProperty('--tbgm-ry', '0deg');
+    el.style.setProperty('--tbgm-px', '50%');
+    el.style.setProperty('--tbgm-py', '40%');
+  }, []);
+
+  const renderHoverOverlay = () => {
+    if (hoverMode === 'off') return null;
+    return (
+      <div aria-hidden="true" className="tbgm-char-hfx-overlay">
+        <div className="tbgm-char-hfx-aurora" />
+        <div className="tbgm-char-hfx-spotlight" />
+        <div className="tbgm-char-hfx-sheen" />
+        <span className="tbgm-char-hfx-glyph tbgm-char-hfx-glyph-a">{hoverInstance.glyphA}</span>
+        <span className="tbgm-char-hfx-glyph tbgm-char-hfx-glyph-b">{hoverInstance.glyphB}</span>
+        <span className="tbgm-char-hfx-glyph tbgm-char-hfx-glyph-c">{hoverInstance.glyphC}</span>
+      </div>
+    );
+  };
 
   const visibleGgaiSlots = getVisibleGgaiSlotsForCharacter(character.tags);
   const configuredCount = visibleGgaiSlots.filter((slot) =>
@@ -270,12 +382,21 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   // List Layout
   if (layout === 'list') {
     return (
-      <article className="bakery-card char-feature-card tbgm-perf-grid-card rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-transform duration-150 hover:-translate-y-0.5">
+      <article
+        ref={cardRef}
+        data-hfx={activeChoreography}
+        style={hoverStyleVars}
+        onMouseEnter={handleCardMouseEnter}
+        onMouseMove={handleCardMouseMove}
+        onMouseLeave={handleCardMouseLeave}
+        className="bakery-card char-feature-card tbgm-perf-grid-card tbgm-char-hfx-card rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group"
+      >
+        {renderHoverOverlay()}
         <div
           onClick={() => openCharacterDetail(character.id)}
-          className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
+          className="relative z-[4] flex items-start sm:items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
         >
-          <div className="w-14 h-14 rounded-2xl overflow-hidden border border-[var(--tbgm-border)] shrink-0">
+          <div className="w-14 h-14 rounded-2xl overflow-hidden border border-[var(--tbgm-border)] shrink-0 transition-transform duration-300 group-hover:scale-105">
             {renderAvatar('w-full h-full')}
           </div>
           <div className="min-w-0 flex-1">
@@ -323,7 +444,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-1 shrink-0">
+        <div className="relative z-[4] flex items-center justify-end gap-1 shrink-0">
           <button
             type="button"
             onClick={() => openCharacterDetail(character.id)}
@@ -392,13 +513,22 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
           : 'text-base sm:text-lg leading-tight truncate';
 
   return (
-    <article className="bakery-card char-feature-card tbgm-perf-grid-card rounded-3xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1">
+    <article
+      ref={cardRef}
+      data-hfx={activeChoreography}
+      style={hoverStyleVars}
+      onMouseEnter={handleCardMouseEnter}
+      onMouseMove={handleCardMouseMove}
+      onMouseLeave={handleCardMouseLeave}
+      className="bakery-card char-feature-card tbgm-perf-grid-card tbgm-char-hfx-card rounded-3xl overflow-hidden flex flex-col group"
+    >
+      {renderHoverOverlay()}
       {/* Top Avatar Showcase */}
       <div
         onClick={() => openCharacterDetail(character.id)}
-        className={`relative w-full ${
+        className={`relative z-[4] w-full ${
           isCompact ? 'aspect-square' : 'aspect-[4/3]'
-        } overflow-hidden cursor-pointer group`}
+        } overflow-hidden cursor-pointer`}
       >
         {renderAvatar('w-full h-full transition-transform duration-300 group-hover:scale-105')}
         <div
@@ -440,7 +570,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
       </div>
 
       {/* Body */}
-      <div className={`${isCompact ? 'p-3.5' : 'p-4'} flex-1 flex flex-col`}>
+      <div className={`relative z-[4] ${isCompact ? 'p-3.5' : 'p-4'} flex-1 flex flex-col`}>
         <div className="flex items-center justify-start gap-2 text-xs">
           <span className="inline-flex items-center gap-0.5 text-amber-500 shrink-0 font-mono-num">
             {Array.from({ length: character.sweetness }).map((_, i) => (
@@ -525,3 +655,4 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
     </article>
   );
 });
+

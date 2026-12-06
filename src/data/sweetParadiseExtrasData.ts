@@ -216,22 +216,6 @@ export const SWEET_PARADISE_EXTRA_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
   {
-    id: 'dai-thien-van-dem-cuu-00h',
-    name: 'Đài Thiên Văn Đếm Cừu Chúc Ngủ Ngon 00:00',
-    district: SWEET_CORNER_DISTRICT,
-    emoji: '🐑',
-    tagline: 'Chạm từng bé cừu kem bông nhảy qua hàng rào ánh trăng thu điểm giấc mơ',
-    description:
-      'Đêm khuya nhẹ nhàng chạm vào đàn cừu mây trắng nhảy qua hàng rào trăng tròn để gom điểm giấc mơ và mở quà ngủ ngon.',
-    activities: ['Chạm đếm cừu nhảy hàng rào', 'Ngắm trăng sao chuyển động', 'Nhận Quà Đêm Khuya'],
-    rewards: ['Dream', 'Candy', 'Star', 'Cừu Mây Ngủ Ngon'],
-    accentColor: '#ede9fe',
-    mode: 'sweet-corner',
-    baseCoins: 415,
-    baseExp: 26,
-    dropPool: [],
-  },
-  {
     id: 'khinh-khi-cau-dau-tay',
     name: 'Khinh Khí Cầu Dâu Tây Du Ngoạn Trên Mây',
     district: SWEET_CORNER_DISTRICT,

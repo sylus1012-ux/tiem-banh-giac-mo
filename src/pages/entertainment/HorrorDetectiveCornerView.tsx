@@ -72,6 +72,11 @@ const HorrorEffectsStudioPanel = React.lazy(() =>
     default: m.HorrorEffectsStudioPanel,
   }))
 );
+const ScarletKingdomView = React.lazy(() =>
+  import('./ScarletKingdomView').then((m) => ({
+    default: m.ScarletKingdomView,
+  }))
+);
 const HorrorBadgeCabinetPanel = React.lazy(() =>
   import('../../components/HorrorBadgeCabinetPanel').then((m) => ({
     default: m.HorrorBadgeCabinetPanel,
@@ -310,6 +315,7 @@ type StandaloneFeatureId =
   | 'horror-effects'
   | 'horror-badges'
   | 'horror-minigames'
+  | 'scarlet-kingdom'
   | 'midnight-mode'
   | 'cursed-mirror'
   | 'haunted-cases'
@@ -324,6 +330,7 @@ const STANDALONE_FEATURE_CARDS: Array<{
   icon: string;
   title: string;
 }> = [
+  { id: 'scarlet-kingdom', icon: '🩸', title: 'SCARLET KINGDOM — 120 Minigame Kinh Dị & Siêu Nhiên' },
   { id: 'horror-effects', icon: '✨', title: 'Kho 56 Hiệu Ứng Hoạt Ảnh Rùng Rợn Kinh Dị' },
   { id: 'horror-badges', icon: '🏅', title: 'Tủ Lưu Trữ Huy Hiệu Kinh Dị (24 Huy Hiệu)' },
   { id: 'horror-minigames', icon: '🎮', title: '12 Minigame Kinh Dị / Trinh Thám' },
@@ -1272,6 +1279,13 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
                   )
                 }
               />
+            </div>
+          )}
+
+          {/* SCARLET KINGDOM — 120 MINIGAME KINH DỊ */}
+          {selectedFeatureFilter === 'scarlet-kingdom' && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <ScarletKingdomView onBack={() => setSelectedFeatureFilter('dual-ending')} />
             </div>
           )}
 
@@ -3136,6 +3150,30 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
               }
             />
           </Suspense>
+        </div>
+      )}
+
+      {/* SCARLET KINGDOM GATEWAY CARD (KHI CHƯA MỞ TRỰC TIẾP) */}
+      {selectedFeatureFilter !== 'scarlet-kingdom' && (
+        <div className="rounded-3xl bg-gradient-to-r from-[#240610] via-[#17060b] to-[#0c0508] border-2 border-rose-500/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl text-white tbgm-permanent-white">
+          <div className="space-y-1">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-rose-300">
+              🩸 HỆ THỐNG ĐẠI SẢNH KINH DỊ MỚI
+            </div>
+            <h3 className="text-lg sm:text-xl font-extrabold text-white">
+              SCARLET KINGDOM — Bộ Sưu Tập 120 Minigame Kinh Dị · Bí Ẩn · Siêu Nhiên
+            </h3>
+            <p className="text-xs text-rose-100/80">
+              12 Khu Vực Chủ Đề · 10 Cơ Chế Chơi Riêng Biệt · Đối Thoại Thực Thể AI · 135 Huy Hiệu & 360 Kết Cục.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedFeatureFilter('scarlet-kingdom')}
+            className="px-5 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-rose-950/50"
+          >
+            Mở Scarlet Kingdom (120 Game)
+          </button>
         </div>
       )}
 

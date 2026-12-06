@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Candy,
-  Coffee,
   Flower2,
   Gift,
   Play,
@@ -16,9 +15,6 @@ import {
   GUMMY_MOLDS,
   GUMMY_TEXTURES,
   MOOD_FLOWERS,
-  TEA_ADDONS,
-  TEA_BASES,
-  TEA_BLESSINGS,
   type GachaCharm,
 } from '../../data/sweetCornerData';
 import { bakeryAudio } from '../../utils/helpers';
@@ -439,142 +435,6 @@ export const GachaCapsuleView: React.FC<SweetViewProps> = ({ data, updateData, o
             );
           })}
         </div>
-      </div>
-    </div>
-  );
-};
-
-/* =========================================================================
-   14. Quán Trà Hoa Chữa Lành (Healing Floral Tea Atelier)
-   ========================================================================= */
-export const FloralTeaAtelierView: React.FC<SweetViewProps> = ({ data, updateData, onReward }) => {
-  const [baseId, setBaseId] = useState<(typeof TEA_BASES)[number]['id']>('rose');
-  const [addonIds, setAddonIds] = useState<string[]>(['honey']);
-  const [steeping, setSteeping] = useState(false);
-  const [blessing, setBlessing] = useState<string | null>(null);
-
-  const teaBase = TEA_BASES.find((t) => t.id === baseId) || TEA_BASES[0];
-
-  const toggleAddon = (id: string) => {
-    setAddonIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(0, 3)
-    );
-  };
-
-  const handleBrewTea = () => {
-    if (steeping) return;
-    setSteeping(true);
-    bakeryAudio.playChime(587.33);
-    window.setTimeout(() => {
-      setSteeping(false);
-      const line = TEA_BLESSINGS[Math.floor(Math.random() * TEA_BLESSINGS.length)];
-      setBlessing(line);
-      updateData((prev) => ({ ...prev, brewedTeaCount: prev.brewedTeaCount + 1 }));
-      bakeryAudio.playSparkleMagicChime();
-      onReward(155, 15, `🫖 Đã ủ xong ấm trà ${teaBase.name} thơm dịu!`);
-    }, 650);
-  };
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-7 bakery-card rounded-3xl p-6 space-y-5">
-        <div className="space-y-1">
-          <h2 className="font-display font-bold text-xl">Phối &amp; Ủ Ấm Trà Hoa Chữa Lành</h2>
-          <p className="text-xs text-[var(--tbgm-muted)]">
-            Chọn nền trà hoa và tối đa 3 topping thảo mộc ấm lòng.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <div className="text-xs font-bold text-[var(--tbgm-muted)]">1. Chọn nền trà hoa</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {TEA_BASES.map((tb) => (
-              <button
-                key={tb.id}
-                type="button"
-                onClick={() => setBaseId(tb.id)}
-                className={`p-3 rounded-2xl border text-left flex items-center gap-3 cursor-pointer ${
-                  tb.id === baseId
-                    ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40'
-                    : 'border-[var(--tbgm-border)]'
-                }`}
-              >
-                <span
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"
-                  style={{ backgroundColor: tb.color }}
-                >
-                  {tb.emoji}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold">{tb.name}</div>
-                  <div className="text-[11px] text-[var(--tbgm-muted)] truncate">{tb.effect}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <div className="text-xs font-bold text-[var(--tbgm-muted)]">2. Thêm nguyên liệu ấm lòng (tối đa 3)</div>
-          <div className="flex flex-wrap gap-2">
-            {TEA_ADDONS.map((ad) => {
-              const active = addonIds.includes(ad.id);
-              return (
-                <button
-                  key={ad.id}
-                  type="button"
-                  onClick={() => toggleAddon(ad.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                    active
-                      ? 'border-[var(--tbgm-primary)] bg-amber-50 dark:bg-amber-950/40 text-[var(--tbgm-primary)]'
-                      : 'border-[var(--tbgm-border)]'
-                  }`}
-                >
-                  {ad.emoji} {ad.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleBrewTea}
-          disabled={steeping}
-          className="w-full py-2.5 px-5 rounded-full bakery-btn-primary text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
-        >
-          <Coffee className="w-4 h-4" />
-          <span>{steeping ? 'Đang ủ hương trà...' : 'Ủ Ấm Trà Ngay'}</span>
-        </button>
-      </div>
-
-      <div className="lg:col-span-5 bakery-card rounded-3xl p-6 flex flex-col items-center justify-center text-center gap-4">
-        <div className="text-xs font-mono-num text-[var(--tbgm-muted)]">
-          Đã ủ tổng cộng: {data.brewedTeaCount} ấm trà
-        </div>
-        <div
-          className={`w-40 h-40 rounded-full border-4 border-white/80 shadow-md flex flex-col items-center justify-center gap-1 transition-transform duration-500 ${
-            steeping ? 'scale-105' : ''
-          }`}
-          style={{ backgroundColor: teaBase.color }}
-        >
-          <span className="text-5xl">🫖</span>
-          <span className="text-xs font-extrabold text-slate-900">{teaBase.name}</span>
-        </div>
-        <div className="text-xs text-[var(--tbgm-muted)]">
-          Topping:{' '}
-          {addonIds.length > 0
-            ? addonIds
-                .map((id) => TEA_ADDONS.find((a) => a.id === id)?.name)
-                .filter(Boolean)
-                .join(' · ')
-            : 'Trà nguyên vị thanh nhẹ'}
-        </div>
-        {blessing && (
-          <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 p-4 text-xs leading-relaxed font-medium">
-            ✨ “{blessing}”
-          </div>
-        )}
       </div>
     </div>
   );

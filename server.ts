@@ -86,14 +86,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.57',
+            : 'v4.32.62',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.57', releases: [] };
+  return { currentVersion: 'v4.32.62', releases: [] };
 }
 
 function applyNoStoreHeaders(req: express.Request, res: express.Response) {
@@ -138,7 +138,7 @@ app.get('/manifest.webmanifest', (req, res) => {
     name: 'Tiệm Bánh Giấc Mơ',
     short_name: 'Tiệm Bánh',
     description:
-      'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật với 347 địa điểm & hoạt động ngọt ngào đa sắc màu.',
+      'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật với 345 địa điểm & hoạt động ngọt ngào đa sắc màu.',
     theme_color: '#fb7185',
     background_color: '#fff1f5',
     display: 'standalone',
@@ -177,13 +177,39 @@ if ('serviceWorker' in navigator) {
 const LIVE_VERSION = ${JSON.stringify(liveVer)};
 const RELEASE_VERSION = ${JSON.stringify(releaseVer)};
 
-self.addEventListener('install', () => {
+self.addEventListener('install', (event) => {
   self.skipWaiting();
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k).catch(() => false)))).catch(() => {})
+  );
 });
 
 self.addEventListener('message', (event) => {
   if (event && event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+});
+
+self.addEventListener('fetch', (event) => {
+  try {
+    const req = event.request;
+    if (!req || req.method !== 'GET') return;
+    const url = new URL(req.url);
+    if (url.origin !== self.location.origin) return;
+    if (
+      req.mode === 'navigate' ||
+      url.pathname === '/' ||
+      url.pathname === '/index.html' ||
+      url.pathname === '/api/app-version' ||
+      url.pathname === '/version.json' ||
+      url.pathname === '/build-version.json'
+    ) {
+      event.respondWith(
+        fetch(new Request(req, { cache: 'no-store' })).catch(() => fetch(req))
+      );
+    }
+  } catch {
+    // Let browser handle normally
   }
 });
 
@@ -3497,6 +3523,99 @@ app.post('/api/horror/ai-cold-case', async (req, res) => {
   }
 });
 
+// ============================================================================
+// Scarlet Kingdom AI Entity & Companion Chat (/api/scarlet/chat)
+// ============================================================================
+app.post('/api/scarlet/chat', async (req, res) => {
+  try {
+    const body = (req.body || {}) as {
+      gameTitle?: unknown;
+      personaName?: unknown;
+      roleTitle?: unknown;
+      openingLine?: unknown;
+      synopsis?: unknown;
+      cluesFound?: unknown;
+      history?: unknown;
+      userMessage?: unknown;
+    };
+
+    const userMessage =
+      typeof body.userMessage === 'string' ? body.userMessage.trim().slice(0, 600) : '';
+    if (!userMessage) {
+      return res.status(400).json({ error: 'Thiếu nội dung lời nhắn gửi tới thực thể.' });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: 'Chưa tìm thấy GEMINI_API_KEY trên máy chủ.',
+        code: 'NO_GEMINI_KEY',
+      });
+    }
+
+    const gameTitle =
+      typeof body.gameTitle === 'string' ? body.gameTitle.trim().slice(0, 120) : 'Scarlet Kingdom';
+    const personaName =
+      typeof body.personaName === 'string' ? body.personaName.trim().slice(0, 80) : 'Thực Thể Bóng Đêm';
+    const roleTitle =
+      typeof body.roleTitle === 'string' ? body.roleTitle.trim().slice(0, 80) : 'Nhân Chứng Bí Ẩn';
+    const openingLine =
+      typeof body.openingLine === 'string' ? body.openingLine.trim().slice(0, 300) : '';
+    const synopsis =
+      typeof body.synopsis === 'string' ? body.synopsis.trim().slice(0, 500) : '';
+    const cluesFound = Array.isArray(body.cluesFound)
+      ? body.cluesFound.filter((c): c is string => typeof c === 'string').slice(0, 12)
+      : [];
+    const history = Array.isArray(body.history)
+      ? body.history
+          .slice(-8)
+          .map((item) => {
+            const rec = (item && typeof item === 'object' ? item : {}) as {
+              sender?: unknown;
+              text?: unknown;
+            };
+            const sender = rec.sender === 'player' ? 'Người chơi' : personaName;
+            const text = typeof rec.text === 'string' ? rec.text.trim().slice(0, 260) : '';
+            return text ? `${sender}: ${text}` : '';
+          })
+          .filter(Boolean)
+      : [];
+
+    const systemInstruction = [
+      `Bạn đang nhập vai nhân vật "${personaName}" (vai trò: ${roleTitle}) trong minigame kinh dị bí ẩn "${gameTitle}" thuộc vũ trụ SCARLET KINGDOM.`,
+      'Hãy trả lời bằng tiếng Việt giàu không khí Gothic huyền bí, kịch tính nhưng KHÔNG quá dài dòng (tối đa 2-4 câu ngắn gọn).',
+      'Giữ đúng giọng điệu nhân vật: có thể gợi mở manh mối, thử thách tâm lý hoặc đưa ra lời cảnh báo ẩn ý giúp người chơi suy luận thêm.',
+      'Tuyệt đối không phá vỡ nhập vai, không nhắc tới AI/Gemini hay ngôn ngữ lập trình.',
+    ].join('\n');
+
+    const promptLines = [
+      synopsis ? `Bối cảnh vụ án: ${synopsis}` : '',
+      openingLine ? `Lời mở đầu của bạn: "${openingLine}"` : '',
+      cluesFound.length > 0 ? `Manh mối người chơi đã thu thập: ${cluesFound.join('; ')}` : '',
+      history.length > 0 ? `Lịch sử đối thoại gần nhất:\n${history.join('\n')}` : '',
+      `Người chơi vừa nói: "${userMessage}"`,
+    ].filter(Boolean);
+
+    const { text } = await generateGeminiTextWithFallback(ai, {
+      contents: promptLines.join('\n\n'),
+      systemInstruction,
+    });
+
+    const cleaned = (text || '').trim();
+    if (!cleaned) {
+      return res.status(502).json({ error: 'Thực thể im lặng giữa màn sương.' });
+    }
+    return res.json({ reply: cleaned, source: 'gemini' });
+  } catch (err: unknown) {
+    const classified = classifyGeminiError(err);
+    return res.status(classified.status).json({
+      error: classified.message,
+      code: classified.code,
+      retryAfterSeconds: classified.retryAfterSeconds,
+    });
+  }
+});
+
 function sanitizeFrameId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -3916,7 +4035,6 @@ const ALLOWED_LOCAL_MODULE_KEYS = new Set([
   'tbgm_sweet_paper_boats_v1',
   'tbgm_sweet_bouquets_v1',
   'tbgm_sweet_keepsake_vault_v1',
-  'tbgm_sweet_hairpins_v1',
   'tbgm_sweet_sticker_pages_v1',
   'tbgm_haunted_circus_daily_v1',
   'tbgm_haunted_street_notebook_v1',
@@ -3941,6 +4059,8 @@ const ALLOWED_LOCAL_MODULE_KEYS = new Set([
   'tbgm_lovedream_equipped_coord_v2',
   'tbgm_horror_badge_vault_v1',
   'tbgm_ggai_sweet_world_v1',
+  'tbgm_scarlet_kingdom_v1',
+  'tbgm_char_hover_fx_mode_v1',
 ]);
 
 interface OwnerFullSyncStore {
@@ -4676,19 +4796,29 @@ async function startServer() {
         next();
       }
     });
-    // Prevent stale 304 Not Modified on HTML shell & release metadata in WebAPK/Samsung Browser without rewriting bodies
+    // Prevent stale 304 Not Modified on HTML shell, /src/* ES modules & release metadata in WebAPK/Samsung Browser
     app.use((req, res, next) => {
       const accept = String(req.headers.accept || '');
       const urlPath = req.path || '';
-      const isHtmlEntry =
+      const isNoStoreDevAsset =
         (req.method === 'GET' || req.method === 'HEAD') &&
         (accept.includes('text/html') ||
           urlPath === '/' ||
           urlPath.endsWith('.html') ||
-          urlPath === '/src/main.tsx' ||
-          urlPath.startsWith('/src/data/releaseHistory'));
-      if (isHtmlEntry) {
+          urlPath.startsWith('/src/'));
+      if (isNoStoreDevAsset) {
         applyNoStoreHeaders(req, res);
+        const origSetHeader = res.setHeader.bind(res);
+        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+          const lower = name.toLowerCase();
+          if (lower === 'etag' || lower === 'last-modified') {
+            return res;
+          }
+          if (lower === 'cache-control') {
+            return origSetHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+          }
+          return origSetHeader(name, value);
+        }) as typeof res.setHeader;
       }
       next();
     });

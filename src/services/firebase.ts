@@ -222,7 +222,12 @@ let activeConnectionCheckPromise: Promise<boolean> | null = null;
 // Mandatory startup Firestore connectivity & quota check
 async function testConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await Promise.race([
+      getDocFromServer(doc(db, 'test', 'connection')),
+      new Promise<never>((_resolve, reject) =>
+        window.setTimeout(() => reject(new Error('network error: firestore probe timeout')), 6000)
+      ),
+    ]);
     cachedConnectionOk = true;
     return true;
   } catch (error) {

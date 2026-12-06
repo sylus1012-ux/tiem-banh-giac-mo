@@ -1034,9 +1034,29 @@ export const SettingsBackupPage: React.FC = () => {
                     </span>
                   </div>
                   {isSharedPreHost && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold leading-relaxed">
-                      Lưu ý: Link App chia sẻ (ais-pre) giữ bản đóng gói riêng của Google AI Studio cho đến khi bạn bấm nút Share / Publish (Cập nhật link chia sẻ) trong AI Studio để đẩy code mới từ ais-dev sang ais-pre.
-                    </p>
+                    <div className="space-y-1">
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold leading-relaxed">
+                        Lưu ý: Bản App chia sẻ (ais-pre) chạy gói đóng gói riêng và tự cập nhật khi máy chủ đóng gói xong bản mới.
+                      </p>
+                      {pwaStatus.peerReleaseVersion &&
+                        pwaStatus.peerReleaseVersion !== CURRENT_RELEASE_VERSION && (
+                          <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                            Phát hiện Web (ais-dev) đang chạy bản{' '}
+                            <span className="font-mono">{pwaStatus.peerReleaseVersion}</span> mới hơn bản hiện tại (
+                            <span className="font-mono">{CURRENT_RELEASE_VERSION}</span>).{' '}
+                            {pwaStatus.peerOriginUrl && (
+                              <a
+                                href={pwaStatus.peerOriginUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline hover:opacity-80"
+                              >
+                                Mở trực tiếp Web {pwaStatus.peerReleaseVersion} ↗
+                              </a>
+                            )}
+                          </p>
+                        )}
+                    </div>
                   )}
                 </div>
               )}

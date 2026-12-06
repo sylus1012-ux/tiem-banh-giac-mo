@@ -200,22 +200,6 @@ export const SWEET_BLOSSOM_EXTRA_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
   {
-    id: 'cua-hang-kep-toc-no-buom',
-    name: 'Cửa Hàng Kẹp Tóc & Nơ Bướm Kawaii',
-    district: 'Góc Cửa Tiệm',
-    emoji: '🦋',
-    tagline: 'Phối kẹp tóc ngọc trai, nơ lụa & charm bướm hồng ướm lên mẫu chibi',
-    description:
-      'Tự thiết kế cặp kẹp tóc đáng yêu với nền kẹp pastel, nơ bướm đôi và charm dâu tây, ướm thử lên nhân vật chibi và cất Hộp Phụ Kiện.',
-    activities: ['Chọn kiểu kẹp & nơ bướm', 'Gắn charm ngọc trai & dâu', 'Lưu Hộp Phụ Kiện Tóc'],
-    rewards: ['Dream', 'Candy', 'Star', 'Kẹp Tóc Kawaii'],
-    accentColor: '#fae8ff',
-    mode: 'sweet-corner',
-    baseCoins: 420,
-    baseExp: 28,
-    dropPool: [],
-  },
-  {
     id: 'ban-tiec-tra-chieu-cong-chua',
     name: 'Bàn Tiệc Trà Chiều Công Chúa Ba Tầng',
     district: 'Phố Ẩm Thực',

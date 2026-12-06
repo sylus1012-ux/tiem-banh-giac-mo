@@ -295,49 +295,6 @@ export const RainbowPuddingWobbleView: React.FC<SweetViewProps> = ({ onReward })
 };
 
 /* =========================================================================
-   13. Cửa Hàng Kẹp Tóc & Nơ Bướm Kawaii
-   ========================================================================= */
-const CLIP_BASES = ['🩷 Kẹp Trái Tim', '🩵 Kẹp Mây Xanh', '💜 Kẹp Bướm Tím', '💛 Kẹp Sao Vàng'];
-const CLIP_BOWS = ['🎀 Nơ Lụa Phấn', '🦋 Cánh Bướm Pha Lê', '🍓 Charm Dâu Ngọc', '🧸 Gấu Mini'];
-
-export const ButterflyHairpinBoutiqueView: React.FC<SweetViewProps> = ({ onReward }) => {
-  const [base, setBase] = useState(CLIP_BASES[0]);
-  const [bow, setBow] = useState(CLIP_BOWS[0]);
-  const [box, setBox] = usePersistentList<{ id: string; base: string; bow: string }>('tbgm_sweet_hairpins_v1');
-
-  return (
-    <div className="bakery-card rounded-3xl p-6 max-w-xl mx-auto space-y-4 text-center">
-      <h2 className="font-display font-bold text-xl">Cửa Hàng Kẹp Tóc &amp; Nơ Bướm ({box.length} món)</h2>
-      <div className="grid grid-cols-2 gap-2">
-        {CLIP_BASES.map((b) => (
-          <button key={b} type="button" onClick={() => setBase(b)} className={`p-2 rounded-xl border text-xs font-bold cursor-pointer ${base === b ? 'bakery-btn-primary border-transparent' : 'border-[var(--tbgm-border)]'}`}>{b}</button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        {CLIP_BOWS.map((w) => (
-          <button key={w} type="button" onClick={() => setBow(w)} className={`p-2 rounded-xl border text-xs font-bold cursor-pointer ${bow === w ? 'border-[var(--tbgm-primary)] bg-rose-50 dark:bg-rose-950/40' : 'border-[var(--tbgm-border)]'}`}>{w}</button>
-        ))}
-      </div>
-      <div className="rounded-3xl p-5 bg-rose-50 border border-rose-200 tbgm-permanent-black text-black space-y-1">
-        <div className="text-4xl">👧✨ {base.split(' ')[0]}{bow.split(' ')[0]}</div>
-        <div className="text-xs font-extrabold">{base} + {bow}</div>
-      </div>
-      <button
-        type="button"
-        onClick={() => {
-          setBox((prev) => [{ id: `hp-${Date.now()}`, base, bow }, ...prev.slice(0, 14)]);
-          bakeryAudio.playSparkleMagicChime();
-          onReward(190, 18, `🦋 Đã gắn xong cặp ${base} phối ${bow} cực xinh!`);
-        }}
-        className="w-full py-2.5 rounded-full bakery-btn-primary text-sm font-bold cursor-pointer"
-      >
-        🎀 Ướm Lên Tóc &amp; Lưu Hộp Phụ Kiện
-      </button>
-    </div>
-  );
-};
-
-/* =========================================================================
    14. Bàn Tiệc Trà Chiều Công Chúa Ba Tầng
    ========================================================================= */
 const TIER_1_OPTIONS = ['🥪 Sandwich Dâu Kem', '🥐 Bánh Scone Bơ Nóng'];

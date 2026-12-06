@@ -10,11 +10,20 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
+import {
+  CHAR_HOVER_FX_STORAGE_KEY,
+  CHARACTER_HOVER_MODE_OPTIONS,
+  readCharacterHoverFxMode,
+  writeCharacterHoverFxMode,
+  type CharacterHoverFxMode,
+} from '../data/characterHoverEffectsData';
+import { LOCAL_MODULES_SYNCED_EVENT } from '../utils/appSync';
 import type { Character, ViewLayout } from '../types';
 
 type SortOption =
@@ -55,8 +64,27 @@ export const CharacterVaultPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [deletingChar, setDeletingChar] = useState<Character | null>(null);
   const [confirmClearDemo, setConfirmClearDemo] = useState(false);
+  const [hoverMode, setHoverMode] = useState<CharacterHoverFxMode>(() => readCharacterHoverFxMode());
+  const [activeHoverLabel, setActiveHoverLabel] = useState<string>('');
 
   const pageSize = settings.layout === 'grid-sm' ? 16 : 12;
+
+  useEffect(() => {
+    const onSynced = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ key?: string }>).detail;
+      if (!detail?.key || detail.key === CHAR_HOVER_FX_STORAGE_KEY) {
+        setHoverMode(readCharacterHoverFxMode());
+      }
+    };
+    window.addEventListener(LOCAL_MODULES_SYNCED_EVENT, onSynced as EventListener);
+    return () => window.removeEventListener(LOCAL_MODULES_SYNCED_EVENT, onSynced as EventListener);
+  }, []);
+
+  const handleSelectHoverMode = useCallback((nextMode: CharacterHoverFxMode) => {
+    setHoverMode(nextMode);
+    setActiveHoverLabel('');
+    writeCharacterHoverFxMode(nextMode);
+  }, []);
 
   useEffect(() => {
     if (vaultGenreFilter) {
@@ -362,6 +390,40 @@ export const CharacterVaultPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Unlimited Hover Animation Mode Switcher */}
+        <div className="pt-2.5 border-t border-[var(--tbgm-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold shrink-0">
+            <Wand2 className="w-3.5 h-3.5 text-[var(--tbgm-primary)] shrink-0" />
+            <span>Hoạt họa di chuột:</span>
+            {activeHoverLabel && hoverMode !== 'off' && (
+              <span className="text-[11px] font-semibold text-[var(--tbgm-primary)] truncate max-w-[160px]">
+                · {activeHoverLabel}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto tbgm-no-scrollbar pb-0.5">
+            {CHARACTER_HOVER_MODE_OPTIONS.map((opt) => {
+              const active = hoverMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSelectHoverMode(opt.id)}
+                  title={opt.description}
+                  className={`h-8 px-3 rounded-xl text-[11px] font-bold border whitespace-nowrap inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
+                    active
+                      ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
+                      : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-[var(--tbgm-primary)]'
+                  }`}
+                >
+                  <span>{opt.badgeEmoji}</span>
+                  <span>{opt.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Realtime Search Tag Suggestions */}
         {searchSuggestions.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -522,6 +584,8 @@ export const CharacterVaultPage: React.FC = () => {
               key={char.id}
               character={char}
               layout={settings.layout}
+              hoverMode={hoverMode}
+              onHoverEffectSample={setActiveHoverLabel}
               onRequestDelete={handleRequestDelete}
             />
           ))}

@@ -9,14 +9,11 @@ export type SweetCornerFeatureId =
   | 'hop-nhac-ru-ngu'
   | 'thu-tinh-chim-bo-cau'
   | 'tiem-banh-macaron-xep-tang'
-  | 'xem-boi-tinh-duyen'
-  | 'bop-bong-bong-xa-stress'
   | 'lat-the-banh-ngot'
   | 'vong-quay-hom-nay-an-gi'
   | 'vuon-hoa-cam-xuc'
   | 'dem-sao-bang-uoc-nguyen'
   | 'quay-trung-gacha-keo'
-  | 'pha-tra-hoa-chua-lanh'
   | 'xuong-keo-deo'
   | 'thu-vien-qua-tang-phep-thuat'
   | 'nhat-ky-chu-tiem';
@@ -131,36 +128,6 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
   {
-    id: 'xem-boi-tinh-duyen',
-    name: 'Máy Đo Độ Hợp Đôi',
-    district: SWEET_CORNER_DISTRICT,
-    emoji: '💘',
-    tagline: 'Đo độ ngọt ngào giữa hai cái tên, gợi ý biệt danh & buổi hẹn',
-    description: 'Nhập tên hai người hoặc tên nhân vật yêu thích để xem chỉ số đồng điệu trái tim, danh hiệu cặp đôi và ý tưởng hẹn hò.',
-    activities: ['Đo chỉ số hợp đôi', 'Gợi ý biệt danh ngọt', 'Lưu Cặp Đôi Yêu Thích'],
-    rewards: ['Dream', 'Candy', 'Star', 'Quẻ Tình Duyên'],
-    accentColor: '#ffd6e8',
-    mode: 'sweet-corner',
-    baseCoins: 380,
-    baseExp: 20,
-    dropPool: [],
-  },
-  {
-    id: 'bop-bong-bong-xa-stress',
-    name: 'Bảng Pop-It & Mochi Núng Nính',
-    district: SWEET_CORNER_DISTRICT,
-    emoji: '🫧',
-    tagline: 'Bóp bong bóng cầu vồng phát nhạc & nắn bé Mochi mềm oặt xả stress',
-    description: 'Thư giãn tức thì với bảng Pop-It 25 nút màu kẹo phát âm thanh êm tai và bé thỏ Mochi núng nính nảy tưng tưng.',
-    activities: ['Bóp Pop-It 25 nút nhạc', 'Nắn bé Mochi núng nính', 'Tích chuỗi Combo xả stress'],
-    rewards: ['Dream', 'Candy', 'Star', 'Năng Lượng Vui Vẻ'],
-    accentColor: '#e0e7ff',
-    mode: 'sweet-corner',
-    baseCoins: 375,
-    baseExp: 20,
-    dropPool: [],
-  },
-  {
     id: 'lat-the-banh-ngot',
     name: 'Lật Thẻ Ký Ức Tiệm Bánh',
     district: SWEET_CORNER_DISTRICT,
@@ -233,21 +200,6 @@ export const SWEET_CORNER_LOCATIONS: EntertainmentLocation[] = [
     mode: 'sweet-corner',
     baseCoins: 410,
     baseExp: 26,
-    dropPool: [],
-  },
-  {
-    id: 'pha-tra-hoa-chua-lanh',
-    name: 'Quán Trà Hoa Chữa Lành',
-    district: 'Phố Ẩm Thực',
-    emoji: '🫖',
-    tagline: 'Tự tay ủ ấm trà hoa thơm dịu, thêm mật ong & nhận lời chúc ấm lòng',
-    description: 'Chọn nền trà hoa thảo mộc, phối thêm mật ong, cánh hoa khô hay sữa yến mạch, ngắm hơi trà bay và thưởng thức lời chúc an yên.',
-    activities: ['Phối 5 vị trà thảo mộc', 'Chọn topping & ấm trà', 'Ủ trà nhận lời chúc ấm'],
-    rewards: ['Dream', 'Candy', 'Star', 'Ấm Trà Chữa Lành'],
-    accentColor: '#ecfccb',
-    mode: 'sweet-corner',
-    baseCoins: 395,
-    baseExp: 24,
     dropPool: [],
   },
   {
@@ -443,15 +395,6 @@ export const CAKE_TOPPINGS = [
   { id: 'flowers', name: 'Hoa Kem Pastel', emoji: '🌸' },
 ] as const;
 
-/* ================= Feature 7: Love Compatibility Data ================= */
-export const COMPATIBILITY_TIERS = [
-  { min: 92, title: 'Định Mệnh Ngọt Lịm 💖', nickname: 'Cặp Đôi Kẹo Bông Vĩnh Cửu', dateIdea: 'Cùng nhau ngắm hoàng hôn tím, ăn bánh kem dâu và nghe nhạc hộp nhạc thật êm.' },
-  { min: 82, title: 'Tâm Đầu Ý Hợp ✨', nickname: 'Đôi Cánh Bướm Mơ Mộng', dateIdea: 'Đi uống trà sữa trân châu, chụp ảnh sticker và dạo phố đèn lồng buổi tối.' },
-  { min: 70, title: 'Duyên Lành Rung Động 🌸', nickname: 'Cặp Đôi Macaron Hồng', dateIdea: 'Cùng làm bánh quy tại nhà, xem một bộ phim hoạt hình ấm áp và ăn bỏng ngô.' },
-  { min: 55, title: 'Hấp Dẫn Đáng Yêu 🍓', nickname: 'Đôi Bạn Trò Chuyện Thâu Đêm', dateIdea: 'Ngồi quán trà hoa yên tĩnh kể chuyện vu vơ và chia nhau đĩa bánh ngọt.' },
-  { min: 0, title: 'Bất Ngờ Thú Vị 🎀', nickname: 'Mảnh Ghép Trái Dấu Dễ Thương', dateIdea: 'Thử cùng chơi máy gắp thú bông và thách đố nhau lật thẻ bánh ngọt nhé!' },
-] as const;
-
 /* ================= Feature 9: Memory Card Pairs ================= */
 export const MEMORY_CARD_SYMBOLS = [
   { id: 'cake', emoji: '🎂', label: 'Bánh Kem' },
@@ -559,32 +502,6 @@ export const GACHA_CHARMS: GachaCharm[] = [
   { id: 'ch-22', name: 'Vương Miện Pha Lê', emoji: '👑', rarity: 'Huyền Thoại', color: '#fde047' },
   { id: 'ch-23', name: 'Trái Tim Thiên Hà', emoji: '💖', rarity: 'Huyền Thoại', color: '#f472b6' },
   { id: 'ch-24', name: 'Con Dấu Giấc Mơ', emoji: '✨', rarity: 'Huyền Thoại', color: '#a855f7' },
-];
-
-/* ================= Feature 14: Healing Floral Tea Atelier ================= */
-export const TEA_BASES = [
-  { id: 'chamomile', name: 'Hoa Cúc Mật Ong', emoji: '🌼', color: '#fde68a', effect: 'Xoa dịu căng thẳng, giúp đầu óc nhẹ bẫng' },
-  { id: 'rose', name: 'Hoa Hồng Pháp', emoji: '🌹', color: '#fda4af', effect: 'Làm ấm trái tim, thơm dịu ngọt ngào' },
-  { id: 'peach', name: 'Oolong Đào Chín', emoji: '🍑', color: '#fdba74', effect: 'Tươi tỉnh dịu nhẹ, ngọt thanh đầu lưỡi' },
-  { id: 'lavender', name: 'Oải Hương Mơ', emoji: '🪻', color: '#d8b4fe', effect: 'Ru êm cảm xúc, cho giấc ngủ sâu bình yên' },
-  { id: 'butterfly-pea', name: 'Hoa Đậu Biếc Sữa', emoji: '🫧', color: '#93c5fd', effect: 'Trong trẻo mộng mơ, tiếp thêm cảm hứng sáng tạo' },
-] as const;
-
-export const TEA_ADDONS = [
-  { id: 'honey', name: 'Mật Ong Rừng', emoji: '🍯' },
-  { id: 'red-date', name: 'Táo Đỏ Kỷ Tử', emoji: '🍒' },
-  { id: 'oat-milk', name: 'Sữa Yến Mạch Béo', emoji: '🥛' },
-  { id: 'petals', name: 'Cánh Hoa Khô', emoji: '🌸' },
-  { id: 'cinnamon', name: 'Quế Thanh Ấm', emoji: '🪵' },
-  { id: 'sugar-star', name: 'Đường Phèn Sao', emoji: '⭐' },
-] as const;
-
-export const TEA_BLESSINGS = [
-  'Nhấp một ngụm trà ấm, chúc mọi âu lo hôm nay tan chậm theo làn khói thơm nhé.',
-  'Hương hoa này dành riêng cho trái tim dịu dàng của bạn — chúc một ngày thật êm ái!',
-  'Uống cạn chén trà mộng mơ này, mọi dự định sắp tới của bạn đều sẽ nở hoa rực rỡ.',
-  'Mỗi tách trà là một lời nhắc: bạn xứng đáng được nâng niu và yêu thương thật nhiều.',
-  'Chúc đôi tay bạn luôn ấm, đôi mắt luôn lấp lánh và giấc mơ đêm nay thật ngọt ngào.',
 ];
 
 /* ================= Feature 15: Gummy Candy Factory (Xưởng Kẹo Dẻo) ================= */

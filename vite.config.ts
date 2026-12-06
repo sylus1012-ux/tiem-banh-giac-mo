@@ -8,7 +8,7 @@ import {defineConfig} from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  let releaseTag = 'v4.32.53';
+  let releaseTag = 'v4.32.62';
   let releaseNotes: unknown[] = [];
   try {
     const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
@@ -68,6 +68,29 @@ export default defineConfig(() => {
           }
           const distDir = path.resolve(__dirname, 'dist');
           if (fs.existsSync(distDir)) {
+            const shouldCopyFullPublic = Boolean(
+              process.env.VERCEL || process.env.COPY_PUBLIC_DIR === 'true'
+            );
+            if (!shouldCopyFullPublic) {
+              const publicDir = path.resolve(__dirname, 'public');
+              for (const iconFile of [
+                'apple-touch-icon.png',
+                'icon.svg',
+                'pwa-192x192.png',
+                'pwa-512x512.png',
+                'pwa-maskable-512x512.png',
+                'sw.js',
+              ]) {
+                try {
+                  const srcFile = path.join(publicDir, iconFile);
+                  if (fs.existsSync(srcFile)) {
+                    fs.copyFileSync(srcFile, path.join(distDir, iconFile));
+                  }
+                } catch {
+                  // Ignore optional icon copy error
+                }
+              }
+            }
             const builtAt = Date.now();
             fs.writeFileSync(
               path.join(distDir, 'build-version.json'),
@@ -92,7 +115,7 @@ export default defineConfig(() => {
                 name: 'Tiệm Bánh Giấc Mơ',
                 short_name: 'Tiệm Bánh',
                 description:
-                  'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật với 347 địa điểm & hoạt động ngọt ngào đa sắc màu.',
+                  'Nơi những giấc mơ được nướng thành câu chuyện — Lưu trữ nhân vật, trò chuyện và Góc Giải Trí phép thuật với 345 địa điểm & hoạt động ngọt ngào đa sắc màu.',
                 theme_color: '#fb7185',
                 background_color: '#fff1f5',
                 display: 'standalone',
@@ -208,89 +231,59 @@ export default defineConfig(() => {
       ],
     },
     build: {
-      copyPublicDir: true,
+      copyPublicDir: Boolean(process.env.VERCEL || process.env.COPY_PUBLIC_DIR === 'true'),
       sourcemap: false,
       cssCodeSplit: true,
       target: 'es2020',
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
-              return 'vendor-react';
-            }
-            if (id.includes('node_modules/lucide-react')) {
-              return 'vendor-icons';
-            }
-            if (id.includes('node_modules/motion')) {
-              return 'vendor-motion';
-            }
-            if (
-              id.includes('node_modules/recharts') ||
-              id.includes('node_modules/d3-') ||
-              id.includes('node_modules/victory-vendor') ||
-              id.includes('node_modules/lodash')
-            ) {
-              return 'vendor-charts';
-            }
-            if (
-              id.includes('node_modules/canvas-confetti') ||
-              id.includes('/src/utils/confetti') ||
-              id.includes('/src/utils/sparkleEffects') ||
-              id.includes('/src/utils/seasonalEffects')
-            ) {
-              return 'fx-confetti';
-            }
-            if (
-              id.includes('/src/data/presets') ||
-              id.includes('/src/data/fonts')
-            ) {
-              return 'data-presets';
-            }
-            if (id.includes('/src/data/seasonalFestivalData')) {
-              return 'data-seasonal';
-            }
-            if (id.includes('/src/data/avatarFramesData')) {
-              return 'data-frames';
-            }
-            if (id.includes('/src/data/spiritCatalog')) {
-              return 'data-spirits';
-            }
-            if (
-              id.includes('/src/data/pokemonCatalog') ||
-              id.includes('/src/data/pokemon1025') ||
-              id.includes('/src/data/plushieTownData')
-            ) {
-              return 'data-catalogs';
-            }
-            if (id.includes('/src/data/sweetCornerData')) {
-              return 'data-sweet-corner';
-            }
-            if (id.includes('/src/data/luckyGiftShopData')) {
-              return 'data-lucky-gift';
-            }
-            if (
-              id.includes('/src/data/entertainmentData') ||
-              id.includes('/src/data/memoryBadgesData')
-            ) {
-              return 'data-entertainment';
-            }
-            if (id.includes('/src/data/foodStreetFullMenus')) {
-              return 'data-food-menus';
-            }
-            if (
-              id.includes('/src/data/horror850ChaptersEngine') ||
-              id.includes('/src/data/horrorIdeasData')
-            ) {
-              return 'data-horror-engine';
-            }
-            if (
-              id.includes('/src/data/foodStreetData') ||
-              id.includes('/src/data/milkTeaData') ||
-              id.includes('/src/data/magicItemsData') ||
-              id.includes('/src/data/gardenSeasons')
-            ) {
-              return 'data-shops';
-            }
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 50 },
+              { name: 'vendor-firebase-net', test: /node_modules\/(@firebase\/webchannel-wrapper|@firebase\/util|@firebase\/component|@firebase\/logger)/, priority: 50 },
+              { name: 'vendor-firestore', test: /node_modules\/(@firebase\/firestore|firebase\/firestore)/, priority: 45 },
+              { name: 'vendor-firebase', test: /node_modules\/(firebase|@firebase)\//, priority: 40 },
+              { name: 'vendor-icons', test: /node_modules\/lucide-react\//, priority: 40 },
+              { name: 'vendor-motion', test: /node_modules\/motion\//, priority: 40 },
+              { name: 'vendor-charts', test: /node_modules\/(recharts|d3-|victory-vendor|lodash)/, priority: 40 },
+              {
+                name: 'fx-confetti',
+                test: /(node_modules\/canvas-confetti|\/src\/utils\/(confetti|sparkleEffects|seasonalEffects))/,
+                priority: 35,
+              },
+              { name: 'data-presets', test: /\/src\/data\/(presets|fonts)/, priority: 30 },
+              {
+                name: 'data-release',
+                test: /\/src\/data\/(releaseHistory|welcomeEntryAnimationsData|expandedEntertainmentIdeas)/,
+                priority: 30,
+              },
+              { name: 'data-seasonal', test: /\/src\/data\/seasonalFestivalData/, priority: 30 },
+              { name: 'data-frames', test: /\/src\/data\/avatarFramesData/, priority: 30 },
+              { name: 'data-spirits', test: /\/src\/data\/spiritCatalog/, priority: 30 },
+              { name: 'data-catalogs', test: /\/src\/data\/(pokemonCatalog|pokemon1025|plushieTownData)/, priority: 30 },
+              { name: 'data-sweet-corner', test: /\/src\/data\/sweetCornerData/, priority: 30 },
+              { name: 'data-lucky-gift', test: /\/src\/data\/luckyGiftShopData/, priority: 30 },
+              { name: 'data-fishing', test: /\/src\/data\/fishingSpeciesData/, priority: 30 },
+              { name: 'data-entertainment', test: /\/src\/data\/(entertainmentData|memoryBadgesData)/, priority: 30 },
+              { name: 'data-food-menus', test: /\/src\/data\/foodStreetFullMenus/, priority: 30 },
+              { name: 'data-horror-engine', test: /\/src\/data\/(horror850ChaptersEngine|horrorIdeasData)/, priority: 30 },
+              { name: 'data-scarlet-kingdom', test: /\/src\/data\/(scarletKingdomZonesData|scarletKingdomScenarios)/, priority: 30 },
+              { name: 'data-ggai-world', test: /\/src\/data\/ggaiSweetWorldData/, priority: 30 },
+              { name: 'data-aikatsu-world', test: /\/src\/data\/aikatsuWorldData/, priority: 30 },
+              { name: 'data-crystal-chicken', test: /\/src\/data\/crystalChickenData/, priority: 30 },
+              {
+                name: 'data-shops',
+                test: /\/src\/data\/(foodStreetData|milkTeaData|magicItemsData|gardenSeasons)/,
+                priority: 30,
+              },
+              { name: 'bakery-context', test: /\/src\/context\/BakeryContext/, priority: 15 },
+              { name: 'ui-bubbles', test: /\/src\/components\/FloatingBubbles/, priority: 15 },
+              {
+                name: 'ui-modals',
+                test: /\/src\/components\/(UserAccountModal|UpdateNotificationModal|QuickSearchModal|AdminAuthModal|LuckyGiftShopModal)/,
+                priority: 15,
+              },
+            ],
           },
         },
       },

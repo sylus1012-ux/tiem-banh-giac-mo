@@ -174,6 +174,8 @@ export const UpdateNotificationModal: React.FC = () => {
   const [releaseVersion, setReleaseVersion] = useState<string>(CURRENT_RELEASE_VERSION);
   const [releases, setReleases] = useState<AppReleaseNote[]>(APP_RELEASE_HISTORY);
   const [buildVersion, setBuildVersion] = useState<string | null>(null);
+  const [peerReleaseVersion, setPeerReleaseVersion] = useState<string | null>(null);
+  const [peerOriginUrl, setPeerOriginUrl] = useState<string | null>(null);
   const [effect, setEffect] = useState<CuteUpdateEffectPreset>(() => pickRandomEffect());
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [audioUnlocked, setAudioUnlocked] = useState(() => bakeryAudio.isUnlocked());
@@ -453,6 +455,8 @@ export const UpdateNotificationModal: React.FC = () => {
     });
     return subscribePwaUpdateStatus((next) => {
       if (next.appVersion) setBuildVersion(next.appVersion);
+      setPeerReleaseVersion(next.peerReleaseVersion || null);
+      setPeerOriginUrl(next.peerOriginUrl || null);
       if (next.latestReleases.length > 0) {
         setReleases(next.latestReleases);
         setReleaseVersion(next.latestReleaseVersion);
@@ -856,6 +860,24 @@ export const UpdateNotificationModal: React.FC = () => {
             Đồng bộ cả Web &amp; App trên máy
           </span>
         </div>
+
+        {peerReleaseVersion && peerReleaseVersion !== releaseVersion && (
+          <div className="relative z-10 mx-3 sm:mx-5 mt-2 p-2.5 rounded-2xl border-2 border-amber-500/80 bg-amber-100/95 text-black text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Web chính (ais-dev) đang chạy bản <span className="font-mono font-extrabold">{peerReleaseVersion}</span> mới hơn bản đang mở (<span className="font-mono font-extrabold">{releaseVersion}</span>).
+            </span>
+            {peerOriginUrl && (
+              <a
+                href={peerOriginUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-7 px-3 rounded-full bg-white border border-black/30 text-[11px] font-extrabold text-black inline-flex items-center shrink-0 hover:bg-pink-100"
+              >
+                Mở Web {peerReleaseVersion} ↗
+              </a>
+            )}
+          </div>
+        )}
 
         {/* TAB 1: THÔNG BÁO KHI UP ĐĂNG TẢI CHAR MỚI (WEB & APP) */}
         {activeTab === 'char-updates' && (

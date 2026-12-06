@@ -9,7 +9,7 @@ import {
   DEFAULT_DREAM_BALANCES,
   DEFAULT_STAR_BALANCES,
 } from '../components/KonpeitoIcon';
-import { getLocalDateKey } from '../data/entertainmentData';
+import { getLocalDateKey } from './dateKey';
 import { mergeMovieLists, normalizeEntertainmentState, sanitizeIdList } from '../services/db';
 
 export const REALTIME_SYNC_CHANNEL_NAME = 'tbgm_realtime_sync_v1';
@@ -27,7 +27,6 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_sweet_paper_boats_v1',
   'tbgm_sweet_bouquets_v1',
   'tbgm_sweet_keepsake_vault_v1',
-  'tbgm_sweet_hairpins_v1',
   'tbgm_sweet_sticker_pages_v1',
   'tbgm_haunted_circus_daily_v1',
   'tbgm_haunted_street_notebook_v1',
@@ -52,6 +51,9 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_lovedream_equipped_coord_v2',
   'tbgm_horror_badge_vault_v1',
   'tbgm_ggai_sweet_world_v1',
+  'tbgm_scarlet_kingdom_v1',
+  'tbgm_scarlet_economy_v1',
+  'tbgm_char_hover_fx_mode_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -265,7 +267,7 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
       const b = Number(remoteRaw) || 0;
       return String(Math.max(a, b));
     }
-    if (key === 'tbgm_haunted_active_effect_v1') {
+    if (key === 'tbgm_haunted_active_effect_v1' || key === 'tbgm_char_hover_fx_mode_v1') {
       return preferRemote ? remoteRaw : localRaw;
     }
 
@@ -659,6 +661,147 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
         savedCakes: mergeArrayById(s.savedCakes, p.savedCakes, 20),
         savedMoodboards: mergeArrayById(s.savedMoodboards, p.savedMoodboards, 20),
         pets: mergeArrayById(s.pets, p.pets, 30),
+        updatedAt: Math.max(tsA, tsB),
+      });
+    }
+
+    if (key === 'tbgm_scarlet_kingdom_v1') {
+      const tsA = Number(objA.updatedAt) || 0;
+      const tsB = Number(objB.updatedAt) || 0;
+      const useRemoteAsPrimary = tsB !== tsA ? tsB > tsA : preferRemote;
+      const p = useRemoteAsPrimary ? objB : objA;
+      const s = useRemoteAsPrimary ? objA : objB;
+      const unionStr = (k: string, maxLen = 200) =>
+        Array.from(
+          new Set([
+            ...(Array.isArray(p[k]) ? (p[k] as string[]) : []),
+            ...(Array.isArray(s[k]) ? (s[k] as string[]) : []),
+          ])
+        ).slice(0, maxLen);
+
+      const endingsP = (p.endingsByGameId && typeof p.endingsByGameId === 'object' ? p.endingsByGameId : {}) as Record<string, unknown>;
+      const endingsS = (s.endingsByGameId && typeof s.endingsByGameId === 'object' ? s.endingsByGameId : {}) as Record<string, unknown>;
+      const mergedEndings: Record<string, string[]> = {};
+      for (const gid of new Set([...Object.keys(endingsP), ...Object.keys(endingsS)])) {
+        const listP = Array.isArray(endingsP[gid]) ? (endingsP[gid] as string[]) : [];
+        const listS = Array.isArray(endingsS[gid]) ? (endingsS[gid] as string[]) : [];
+        mergedEndings[gid] = Array.from(new Set([...listP, ...listS]));
+      }
+
+      const runsP = (p.savedRunsByGameId && typeof p.savedRunsByGameId === 'object' ? p.savedRunsByGameId : {}) as Record<string, { savedAt?: number }>;
+      const runsS = (s.savedRunsByGameId && typeof s.savedRunsByGameId === 'object' ? s.savedRunsByGameId : {}) as Record<string, { savedAt?: number }>;
+      const mergedRuns: Record<string, unknown> = { ...runsS, ...runsP };
+      for (const gid of new Set([...Object.keys(runsP), ...Object.keys(runsS)])) {
+        const rP = runsP[gid];
+        const rS = runsS[gid];
+        if (rP && rS) {
+          mergedRuns[gid] = (Number(rP.savedAt) || 0) >= (Number(rS.savedAt) || 0) ? rP : rS;
+        }
+      }
+
+      const statsP = (p.stats && typeof p.stats === 'object' ? p.stats : {}) as Record<string, number>;
+      const statsS = (s.stats && typeof s.stats === 'object' ? s.stats : {}) as Record<string, number>;
+
+      return JSON.stringify({
+        ...s,
+        ...p,
+        horrorCoins: Math.max(Number(p.horrorCoins) || 0, Number(s.horrorCoins) || 0),
+        soulShards: Math.max(Number(p.soulShards) || 0, Number(s.soulShards) || 0),
+        level: Math.max(Number(p.level) || 1, Number(s.level) || 1),
+        exp: Math.max(Number(p.exp) || 0, Number(s.exp) || 0),
+        rankScore: Math.max(Number(p.rankScore) || 0, Number(s.rankScore) || 0),
+        ownedShopItemIds: unionStr('ownedShopItemIds', 60),
+        completedGameIds: unionStr('completedGameIds', 130),
+        unlockedBadgeIds: unionStr('unlockedBadgeIds', 150),
+        claimedAchievementIds: unionStr('claimedAchievementIds', 40),
+        endingsByGameId: mergedEndings,
+        savedRunsByGameId: mergedRuns,
+        recentHistory: mergeArrayById(s.recentHistory, p.recentHistory, 30),
+        stats: {
+          totalPlays: Math.max(Number(statsP.totalPlays) || 0, Number(statsS.totalPlays) || 0),
+          nightmareWins: Math.max(Number(statsP.nightmareWins) || 0, Number(statsS.nightmareWins) || 0),
+          chatTurnsCount: Math.max(Number(statsP.chatTurnsCount) || 0, Number(statsS.chatTurnsCount) || 0),
+        },
+        updatedAt: Math.max(tsA, tsB),
+      });
+    }
+
+    if (key === 'tbgm_scarlet_economy_v1') {
+      const tsA = Number(objA.updatedAt) || 0;
+      const tsB = Number(objB.updatedAt) || 0;
+      const useRemoteAsPrimary = tsB !== tsA ? tsB > tsA : preferRemote;
+      const p = useRemoteAsPrimary ? objB : objA;
+      const s = useRemoteAsPrimary ? objA : objB;
+      const unionStr = (k: string, maxLen = 500) =>
+        Array.from(
+          new Set([
+            ...(Array.isArray(p[k]) ? (p[k] as string[]) : []),
+            ...(Array.isArray(s[k]) ? (s[k] as string[]) : []),
+          ])
+        ).slice(0, maxLen);
+
+      // Lossless Infinite Inventory merge: NEVER drop owned items across devices
+      const invP = (p.inventory && typeof p.inventory === 'object' ? p.inventory : {}) as Record<string, Record<string, unknown>>;
+      const invS = (s.inventory && typeof s.inventory === 'object' ? s.inventory : {}) as Record<string, Record<string, unknown>>;
+      const mergedInv: Record<string, unknown> = {};
+      for (const itemId of new Set([...Object.keys(invP), ...Object.keys(invS)])) {
+        const rP = invP[itemId];
+        const rS = invS[itemId];
+        if (rP && !rS) {
+          mergedInv[itemId] = rP;
+        } else if (!rP && rS) {
+          mergedInv[itemId] = rS;
+        } else if (rP && rS) {
+          const srcsP = Array.isArray(rP.sources) ? (rP.sources as string[]) : [];
+          const srcsS = Array.isArray(rS.sources) ? (rS.sources as string[]) : [];
+          mergedInv[itemId] = {
+            ...rS,
+            ...rP,
+            quantity: Math.max(Number(rP.quantity) || 0, Number(rS.quantity) || 0),
+            locked: Boolean(rP.locked || rS.locked),
+            favorite: Boolean(rP.favorite || rS.favorite),
+            firstAcquiredAt: Math.min(
+              Number(rP.firstAcquiredAt) || Date.now(),
+              Number(rS.firstAcquiredAt) || Date.now()
+            ),
+            lastAcquiredAt: Math.max(
+              Number(rP.lastAcquiredAt) || 0,
+              Number(rS.lastAcquiredAt) || 0
+            ),
+            sources: Array.from(new Set([...srcsP, ...srcsS])).slice(0, 6),
+          };
+        }
+      }
+
+      const statsP = (p.stats && typeof p.stats === 'object' ? p.stats : {}) as Record<string, number>;
+      const statsS = (s.stats && typeof s.stats === 'object' ? s.stats : {}) as Record<string, number>;
+
+      return JSON.stringify({
+        ...s,
+        ...p,
+        eventTokens: Math.max(Number(p.eventTokens) || 0, Number(s.eventTokens) || 0),
+        inventory: mergedInv,
+        firstClearedGameIds: unionStr('firstClearedGameIds', 200),
+        perfectClearedGameIds: unionStr('perfectClearedGameIds', 200),
+        secretRewardKeys: unionStr('secretRewardKeys', 300),
+        claimedEcoAchievementIds: unionStr('claimedEcoAchievementIds', 50),
+        claimedEventIds: unionStr('claimedEventIds', 50),
+        claimedCollectionIds: unionStr('claimedCollectionIds', 50),
+        showcasedItemIds: unionStr('showcasedItemIds', 24),
+        loadoutPresets: mergeArrayById(s.loadoutPresets, p.loadoutPresets, 12),
+        filterPresets: mergeArrayById(s.filterPresets, p.filterPresets, 12),
+        rewardHistory: mergeArrayById(s.rewardHistory, p.rewardHistory, 120),
+        transactionHistory: mergeArrayById(s.transactionHistory, p.transactionHistory, 120),
+        itemAuditLog: mergeArrayById(s.itemAuditLog, p.itemAuditLog, 120),
+        levelUpHistory: mergeArrayById(s.levelUpHistory, p.levelUpHistory, 80),
+        notifications: mergeArrayById(s.notifications, p.notifications, 60),
+        stats: {
+          totalItemsAcquired: Math.max(Number(statsP.totalItemsAcquired) || 0, Number(statsS.totalItemsAcquired) || 0),
+          chestsOpened: Math.max(Number(statsP.chestsOpened) || 0, Number(statsS.chestsOpened) || 0),
+          perfectClearsTotal: Math.max(Number(statsP.perfectClearsTotal) || 0, Number(statsS.perfectClearsTotal) || 0),
+          secretsFoundTotal: Math.max(Number(statsP.secretsFoundTotal) || 0, Number(statsS.secretsFoundTotal) || 0),
+          supportItemsUsed: Math.max(Number(statsP.supportItemsUsed) || 0, Number(statsS.supportItemsUsed) || 0),
+        },
         updatedAt: Math.max(tsA, tsB),
       });
     }

@@ -128,6 +128,9 @@ const AikatsuWorldView = lazy(() =>
 const GgaiSweetWorldView = lazy(() =>
   import('./GgaiSweetWorldView').then((m) => ({ default: m.GgaiSweetWorldView }))
 );
+const ScarletKingdomView = lazy(() =>
+  import('./ScarletKingdomView').then((m) => ({ default: m.ScarletKingdomView }))
+);
 
 const SubViewFallback: React.FC = () => (
   <div className="py-6">
@@ -373,6 +376,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
     const [sweetDiaryOuterStyle, setSweetDiaryOuterStyle] = useState<React.CSSProperties>(() =>
       readSweetDiaryOuterCardStyle()
     );
+    const [selectedDistrictFilter, setSelectedDistrictFilter] = useState<string>('all');
 
     useEffect(() => {
       const refreshOuterStyle = () => setSweetDiaryOuterStyle(readSweetDiaryOuterCardStyle());
@@ -384,9 +388,48 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
       };
     }, []);
 
+    const visibleDistricts = useMemo(
+      () =>
+        selectedDistrictFilter === 'all'
+          ? groupedByDistrict
+          : groupedByDistrict.filter(([d]) => d === selectedDistrictFilter),
+      [groupedByDistrict, selectedDistrictFilter]
+    );
+
     return (
-    <div className="space-y-8">
-      {groupedByDistrict.map(([district, locations]) => {
+    <div className="space-y-6">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 tbgm-no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setSelectedDistrictFilter('all')}
+          className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+            selectedDistrictFilter === 'all'
+              ? 'bakery-btn-primary border-transparent shadow-xs'
+              : 'bg-white/85 dark:bg-black/30 border-[var(--tbgm-border)] hover:border-rose-400'
+          }`}
+        >
+          🌐 Tất cả ({groupedByDistrict.length} khu)
+        </button>
+        {groupedByDistrict.map(([district, locs]) => {
+          const active = selectedDistrictFilter === district;
+          return (
+            <button
+              key={district}
+              type="button"
+              onClick={() => setSelectedDistrictFilter(district)}
+              className={`shrink-0 whitespace-nowrap px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                active
+                  ? 'bakery-btn-primary border-transparent shadow-xs'
+                  : 'bg-white/85 dark:bg-black/30 border-[var(--tbgm-border)] hover:border-rose-400'
+              }`}
+            >
+              {district} ({locs.length})
+            </button>
+          );
+        })}
+      </div>
+
+      {visibleDistricts.map(([district, locations]) => {
         const isSweetDiaryFolder = district === SWEET_DIARY_DISTRICT;
         const isHauntedStreet = district === HAUNTED_STREET_DISTRICT;
         const isRainbowMushroomFolder = district === RAINBOW_MUSHROOM_DISTRICT;
@@ -417,7 +460,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
               </h2>
               {isHauntedStreet && (
                 <span className="text-xs font-bold text-[var(--tbgm-muted)]">
-                  Đêm Halloween · Góc Kinh Dị / Trinh Thám · Rạp Xiếc Quỷ Ám
+                  Đêm Halloween · Góc Kinh Dị / Trinh Thám · Rạp Xiếc Quỷ Ám · Scarlet Kingdom (120 Game)
                 </span>
               )}
               {isSweetDiaryFolder && (
@@ -443,7 +486,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                 isGgaiSweetWorldFolder
                   ? 'grid grid-cols-1 gap-4'
                   : isHauntedStreet
-                    ? 'grid grid-cols-1 md:grid-cols-3 gap-4'
+                    ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
                     : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
               }`}
             >
@@ -451,11 +494,12 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                 const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
                 const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
                 const isCircusCard = loc.id === 'rap-xiec-quy-am';
+                const isScarletCard = loc.id === 'scarlet-kingdom';
                 const isRainbowMushroomCard = isRainbowMushroomFolder;
                 const isRainbowCandyEmpireCard = isRainbowCandyEmpireFolder;
                 const isLoveDreamCard = isLoveDreamFolder;
                 const isGgaiSweetWorldCard = isGgaiSweetWorldFolder;
-                const isDarkGothicCard = isHorrorCard || isCircusCard;
+                const isDarkGothicCard = isHorrorCard || isCircusCard || isScarletCard;
                 const isWhiteTextDarkCard = isDarkGothicCard || isRainbowMushroomCard;
                 const isCandyLand =
                   !isHalloweenCard &&
@@ -551,29 +595,36 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
-                        : isGgaiSweetWorldCard
+                        : isScarletCard
                           ? {
                               background:
-                                'linear-gradient(135deg, #FFE6F2 0%, #FFF7EC 38%, #E6F4FE 72%, #F3E8FF 100%)',
+                                'linear-gradient(135deg, #2a0712 0%, #17060b 55%, #0b0407 100%)',
                             }
-                          : undefined
+                          : isGgaiSweetWorldCard
+                            ? {
+                                background:
+                                  'linear-gradient(135deg, #FFE6F2 0%, #FFF7EC 38%, #E6F4FE 72%, #F3E8FF 100%)',
+                              }
+                            : undefined
                     }
                     className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
                       isHalloweenCard
                         ? 'tbgm-halloween-overlay-bg border-2 border-orange-400/80 tbgm-img-text-black text-black shadow-lg'
                         : isHorrorCard
                           ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
-                          : isCircusCard
-                            ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
-                            : isGgaiSweetWorldCard
-                              ? 'border-2 border-pink-300/90 tbgm-permanent-black text-black shadow-md'
-                              : isRainbowCandyEmpireCard
-                                ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
-                                : isLoveDreamCard
-                                  ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
-                                  : isRainbowMushroomCard
-                                    ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
-                                    : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                          : isScarletCard
+                            ? 'border-2 border-rose-500/75 tbgm-permanent-white text-white shadow-xl'
+                            : isCircusCard
+                              ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
+                              : isGgaiSweetWorldCard
+                                ? 'border-2 border-pink-300/90 tbgm-permanent-black text-black shadow-md'
+                                : isRainbowCandyEmpireCard
+                                  ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
+                                  : isLoveDreamCard
+                                    ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
+                                    : isRainbowMushroomCard
+                                      ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
+                                      : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                     }`}
                   >
                     {isCandyLand && <SweetFairyDust compact />}
@@ -1096,6 +1147,12 @@ export const EntertainmentHubPage: React.FC = () => {
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
+      } else if (loc.mode === 'scarlet-kingdom' || loc.id === 'scarlet-kingdom') {
+        content = (
+          <ScarletKingdomView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
       } else if (loc.mode === 'aikatsu-world') {
         content = (
           <AikatsuWorldView
@@ -1186,7 +1243,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 🍰 Góc Giải Trí — Tiệm Bánh Giấc Mơ
               </h1>
               <p className="text-sm text-[var(--tbgm-muted)] mt-1.5 max-w-2xl leading-relaxed">
-                Thế giới phép thuật giải trí với 347 địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
+                Thế giới phép thuật giải trí với 345 địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
               </p>
             </div>
           </div>
@@ -1289,9 +1346,9 @@ export const EntertainmentHubPage: React.FC = () => {
               type="button"
               onClick={() => setShowDirectoryModal(true)}
               className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bakery-btn-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap shadow-sm"
-              title="Tra cứu tổng hợp 347 địa điểm, tính năng & ý tưởng giải trí"
+              title="Tra cứu tổng hợp 345 địa điểm, tính năng & ý tưởng giải trí"
             >
-              <span>🧭 Tra Cứu 347 Tính Năng</span>
+              <span>🧭 Tra Cứu 345 Tính Năng</span>
             </button>
             <button
               type="button"
@@ -1311,7 +1368,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
         {/* Strict Rule Notice */}
         <div className="p-3.5 rounded-2xl bg-white/85 border border-[var(--tbgm-border)] text-xs tbgm-permanent-black leading-relaxed font-medium">
-          <strong>⚠️ Quy định chung:</strong> Tất cả 347 địa điểm, tính năng và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
+          <strong>⚠️ Quy định chung:</strong> Tất cả 345 địa điểm, tính năng và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
         </div>
 
         {/* Vertical Stats Column: Level/EXP, Pokédex, Linh Thú */}

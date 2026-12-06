@@ -158,9 +158,25 @@ let lastPushedOwnerSyncSig = '';
 const compressedDataUrlCache = new Map<string, string>();
 const MAX_COMPRESSED_URL_CACHE = 200;
 
+const CLOUD_OP_TIMEOUT_MS = 22_000;
+
 function runSerializedCloudOp<T>(queueKey: string, task: () => Promise<T>): Promise<T> {
   const prev = cloudOpQueues.get(queueKey) ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(task);
+  const guardedTask = () =>
+    Promise.race([
+      task(),
+      new Promise<T>((_resolve, reject) => {
+        window.setTimeout(() => {
+          reject(new Error('Kết nối Cloud Firestore phản hồi chậm, tự chuyển sang đồng bộ máy chủ.'));
+        }, CLOUD_OP_TIMEOUT_MS);
+      }),
+    ]).catch((err) => {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      } as unknown as T;
+    });
+  const next = prev.catch(() => undefined).then(guardedTask);
   const tracked = next.finally(() => {
     if (cloudOpQueues.get(queueKey) === tracked) {
       cloudOpQueues.delete(queueKey);
@@ -794,6 +810,15 @@ export function pushCharactersToCloud(
     const activeIdSet = new Set<string>();
 
     let firstError: string | undefined;
+    const pendingCharUploads: Array<{
+      id: string;
+      char: Character;
+      clientUpdatedAt: number;
+      isPublic: boolean;
+      name: string;
+      tagsSig: string;
+      prev: CachedCharMeta | undefined;
+    }> = [];
 
     for (const char of characters) {
       const id = String(char?.id || '').trim();
@@ -807,13 +832,12 @@ export function pushCharactersToCloud(
       const prev = existingMap.get(id);
 
       // Never allow an older or freshly reinstalled device to resurrect a newer Cloud deletion tombstone
-      if (!options?.force && prev?.deleted && prev.clientUpdatedAt >= clientUpdatedAt) {
+      if (prev?.deleted && prev.clientUpdatedAt >= clientUpdatedAt) {
         skippedCount += 1;
         continue;
       }
 
       if (
-        !options?.force &&
         prev &&
         !prev.deleted &&
         prev.clientUpdatedAt >= clientUpdatedAt &&
@@ -825,38 +849,46 @@ export function pushCharactersToCloud(
         continue;
       }
 
-      const characterData = await prepareCharacterForCloud(char);
+      pendingCharUploads.push({ id, char, clientUpdatedAt, isPublic, name, tagsSig, prev });
+    }
 
-      try {
-        await safeUpsertCloudDoc({
-          collectionName: SHARED_CHARACTERS_COLLECTION,
-          docId: id,
-          knownExists: Boolean(prev),
-          createData: {
-            id,
-            isPublic,
-            deleted: false,
-            name,
-            clientUpdatedAt,
-            characterData,
-          },
-          updateData: {
-            isPublic,
-            deleted: false,
-            name,
-            clientUpdatedAt,
-            characterData,
-          },
-        });
-        existingMap.set(id, { clientUpdatedAt, deleted: false, isPublic, name, tagsSig });
-        pushedCount += 1;
-      } catch (wrapped) {
-        markQuotaExceededIfNeeded(wrapped);
-        if (!firstError) {
-          firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
-        }
-        if (isFirestoreQuotaExceeded()) break;
-      }
+    for (let i = 0; i < pendingCharUploads.length; i += 4) {
+      if (isFirestoreQuotaExceeded()) break;
+      const batch = pendingCharUploads.slice(i, i + 4);
+      await Promise.all(
+        batch.map(async ({ id, char, clientUpdatedAt, isPublic, name, tagsSig, prev }) => {
+          const characterData = await prepareCharacterForCloud(char);
+          try {
+            await safeUpsertCloudDoc({
+              collectionName: SHARED_CHARACTERS_COLLECTION,
+              docId: id,
+              knownExists: Boolean(prev),
+              createData: {
+                id,
+                isPublic,
+                deleted: false,
+                name,
+                clientUpdatedAt,
+                characterData,
+              },
+              updateData: {
+                isPublic,
+                deleted: false,
+                name,
+                clientUpdatedAt,
+                characterData,
+              },
+            });
+            existingMap.set(id, { clientUpdatedAt, deleted: false, isPublic, name, tagsSig });
+            pushedCount += 1;
+          } catch (wrapped) {
+            markQuotaExceededIfNeeded(wrapped);
+            if (!firstError) {
+              firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+            }
+          }
+        })
+      );
     }
 
     if (!isFirestoreQuotaExceeded()) {
@@ -2132,52 +2164,53 @@ export function pushOwnerCloudSync(params: {
     const incomingIsWipedGuest = isWipedOrFreshGuestEntertainment(params.entertainment);
     let firstError: string | undefined;
 
-    for (const entry of docsToWrite) {
-      if (
-        entry.docId === OWNER_DOC_ENTERTAINMENT &&
-        incomingIsWipedGuest &&
-        existingMap.has(OWNER_DOC_ENTERTAINMENT)
-      ) {
-        continue;
-      }
-      if (Object.keys(entry.payloadData).length > 150) {
-        if (!firstError) {
-          firstError = `Dữ liệu ${entry.docId} vượt quá 150 trường hợp lệ.`;
+    await Promise.all(
+      docsToWrite.map(async (entry) => {
+        if (
+          entry.docId === OWNER_DOC_ENTERTAINMENT &&
+          incomingIsWipedGuest &&
+          existingMap.has(OWNER_DOC_ENTERTAINMENT)
+        ) {
+          return;
         }
-        continue;
-      }
-      if (approxUtf8Bytes(entry.payloadData) > 860_000) {
-        if (!firstError) {
-          firstError = `Gói dữ liệu ${entry.docId} vượt quá giới hạn dung lượng Cloud 1MB.`;
+        if (Object.keys(entry.payloadData).length > 150) {
+          if (!firstError) {
+            firstError = `Dữ liệu ${entry.docId} vượt quá 150 trường hợp lệ.`;
+          }
+          return;
         }
-        continue;
-      }
-      const prev = existingMap.get(entry.docId);
-      try {
-        await safeUpsertCloudDoc({
-          collectionName: OWNER_CLOUD_SYNC_COLLECTION,
-          docId: entry.docId,
-          knownExists: Boolean(prev),
-          createData: {
-            id: entry.docId,
-            ownerOnly: true,
-            clientUpdatedAt: clientTs,
-            payloadData: entry.payloadData,
-          },
-          updateData: {
-            clientUpdatedAt: clientTs,
-            payloadData: entry.payloadData,
-          },
-        });
-        existingMap.set(entry.docId, { clientUpdatedAt: clientTs });
-      } catch (wrapped) {
-        markQuotaExceededIfNeeded(wrapped);
-        if (!firstError) {
-          firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+        if (approxUtf8Bytes(entry.payloadData) > 860_000) {
+          if (!firstError) {
+            firstError = `Gói dữ liệu ${entry.docId} vượt quá giới hạn dung lượng Cloud 1MB.`;
+          }
+          return;
         }
-        if (isFirestoreQuotaExceeded()) break;
-      }
-    }
+        const prev = existingMap.get(entry.docId);
+        try {
+          await safeUpsertCloudDoc({
+            collectionName: OWNER_CLOUD_SYNC_COLLECTION,
+            docId: entry.docId,
+            knownExists: Boolean(prev),
+            createData: {
+              id: entry.docId,
+              ownerOnly: true,
+              clientUpdatedAt: clientTs,
+              payloadData: entry.payloadData,
+            },
+            updateData: {
+              clientUpdatedAt: clientTs,
+              payloadData: entry.payloadData,
+            },
+          });
+          existingMap.set(entry.docId, { clientUpdatedAt: clientTs });
+        } catch (wrapped) {
+          markQuotaExceededIfNeeded(wrapped);
+          if (!firstError) {
+            firstError = wrapped instanceof Error ? wrapped.message : String(wrapped);
+          }
+        }
+      })
+    );
 
     if (!firstError) {
       lastPushedOwnerSyncSig = ownerSig;

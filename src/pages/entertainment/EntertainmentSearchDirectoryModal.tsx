@@ -254,7 +254,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                 Tra Cứu Tính Năng &amp; Sưu Tập Kẹo ✨
               </h3>
               <p className="text-[11px] sm:text-xs font-semibold opacity-85 truncate">
-                Tìm kiếm toàn bộ 347 tính năng, 202 địa điểm &amp; góc tương tác, 144+ ý tưởng mở rộng &amp; Candy Rank!
+                Tìm kiếm toàn bộ 345 tính năng, 200 địa điểm &amp; góc tương tác, 144+ ý tưởng mở rộng &amp; Candy Rank!
               </p>
             </div>
           </div>
@@ -291,7 +291,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                   : 'bg-white/90 border-rose-200 hover:bg-rose-50'
               }`}
             >
-              Tất Cả (347 Tính Năng &amp; Ý Tưởng)
+              Tất Cả (345 Tính Năng &amp; Ý Tưởng)
             </button>
             <button
               type="button"

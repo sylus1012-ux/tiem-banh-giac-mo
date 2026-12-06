@@ -105,6 +105,11 @@ export default async function handler(
   req: IncomingMessage & { body?: unknown },
   res: ServerResponse
 ): Promise<void> {
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
@@ -112,9 +117,9 @@ export default async function handler(
 
   const envPasscode = getConfiguredEnvPasscode()?.normalize('NFC') || null;
   if (!envPasscode) {
-    sendJson(res, 404, {
+    sendJson(res, 400, {
       error:
-        'Trang Vercel chưa cài biến ADMIN_PASSCODE. Anh đăng nhập bằng nút Google Chủ Tiệm hoặc thêm ADMIN_PASSCODE vào Vercel Environment Variables nhé!',
+        'Trên Vercel chưa cấu hình biến ADMIN_PASSCODE. Anh vào Vercel → Project Settings → Environment Variables thêm ADMIN_PASSCODE (mật khẩu Chủ Tiệm) rồi Redeploy để mở khóa nhé!',
     });
     return;
   }

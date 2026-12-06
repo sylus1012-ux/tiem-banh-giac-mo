@@ -13,6 +13,8 @@ export interface PwaUpdateStatus {
   latestReleaseVersion: string;
   latestReleases: AppReleaseNote[];
   pendingTargetVersion: string | null;
+  peerReleaseVersion?: string | null;
+  peerOriginUrl?: string | null;
 }
 
 export type UpdateNoticeTab = 'char-updates' | 'owner-updates' | 'system-history';
@@ -62,6 +64,8 @@ let status: PwaUpdateStatus = {
   latestReleaseVersion: CURRENT_RELEASE_VERSION,
   latestReleases: APP_RELEASE_HISTORY,
   pendingTargetVersion: null,
+  peerReleaseVersion: null,
+  peerOriginUrl: null,
 };
 
 let initialized = false;
@@ -238,6 +242,62 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
   });
 }
 
+function getSiblingAppletOrigin(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const { protocol, host } = window.location;
+    if (protocol !== 'https:') return null;
+    if (host.startsWith('ais-dev-')) {
+      return `${protocol}//ais-pre-${host.slice('ais-dev-'.length)}`;
+    }
+    if (host.startsWith('ais-pre-')) {
+      return `${protocol}//ais-dev-${host.slice('ais-pre-'.length)}`;
+    }
+  } catch {
+    // Ignore invalid location
+  }
+  return null;
+}
+
+async function fetchPeerVersionSummary(): Promise<{
+  peerOriginUrl: string | null;
+  peerReleaseVersion: string | null;
+}> {
+  if (typeof window === 'undefined') {
+    return { peerOriginUrl: null, peerReleaseVersion: null };
+  }
+  const host = window.location.hostname || '';
+  if (!host.startsWith('ais-pre-')) {
+    return { peerOriginUrl: null, peerReleaseVersion: null };
+  }
+  const peerOrigin = getSiblingAppletOrigin();
+  if (!peerOrigin) {
+    return { peerOriginUrl: null, peerReleaseVersion: null };
+  }
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 3500);
+  try {
+    const res = await fetch(`${peerOrigin}/api/app-version?t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'include',
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return { peerOriginUrl: peerOrigin, peerReleaseVersion: null };
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('application/json')) return { peerOriginUrl: peerOrigin, peerReleaseVersion: null };
+    const parsed = (await res.json()) as { releaseVersion?: string };
+    const rel = typeof parsed.releaseVersion === 'string' ? parsed.releaseVersion.trim() : '';
+    return {
+      peerOriginUrl: peerOrigin,
+      peerReleaseVersion: rel || null,
+    };
+  } catch {
+    return { peerOriginUrl: peerOrigin, peerReleaseVersion: null };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function fetchVersionPayload(): Promise<{
   redirectedToAuthSync: boolean;
   data: {
@@ -258,10 +318,13 @@ async function fetchVersionPayload(): Promise<{
   })();
 
   for (const endpoint of endpoints) {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 4500);
     try {
-      const res = await fetch(`${endpoint}?t=${Date.now()}`, {
+      const res = await fetch(`${endpoint}?t=${Date.now()}&_cb=${Math.random().toString(36).slice(2, 7)}`, {
         cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache, no-store' },
+        headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+        signal: ctrl.signal,
       });
       if (!isInIframe && res.redirected && res.url.includes('__cookie_check')) {
         return { redirectedToAuthSync: true, data: null };
@@ -281,6 +344,8 @@ async function fetchVersionPayload(): Promise<{
       }
     } catch {
       // Try next fallback endpoint
+    } finally {
+      window.clearTimeout(timer);
     }
   }
   return { redirectedToAuthSync: false, data: null };
@@ -299,7 +364,16 @@ async function checkServerVersionChange(
 
   checkInFlight = (async () => {
     try {
-      const { redirectedToAuthSync, data } = await fetchVersionPayload();
+      const [{ redirectedToAuthSync, data }, peerInfo] = await Promise.all([
+        fetchVersionPayload(),
+        fetchPeerVersionSummary(),
+      ]);
+      if (peerInfo.peerOriginUrl || peerInfo.peerReleaseVersion) {
+        setStatus({
+          peerOriginUrl: peerInfo.peerOriginUrl,
+          peerReleaseVersion: peerInfo.peerReleaseVersion,
+        });
+      }
       if (redirectedToAuthSync) {
         return { changed: true, targetVersion: `${CURRENT_RELEASE_VERSION}-auth-sync` };
       }
@@ -345,6 +419,15 @@ async function checkServerVersionChange(
 
       // 1. Live release version mismatch (server released a newer changelog version than this loaded JS bundle)
       if (serverReleaseVersion && serverReleaseVersion !== CURRENT_RELEASE_VERSION) {
+        try {
+          const prevReloadedTarget = window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) || '';
+          if (prevReloadedTarget && prevReloadedTarget !== serverReleaseVersion) {
+            window.sessionStorage.removeItem(RELOADED_FOR_VERSION_KEY);
+            window.sessionStorage.removeItem(AUTO_RELOAD_ATTEMPTS_KEY);
+          }
+        } catch {
+          // Ignore
+        }
         setStatus({ updateAvailable: true, pendingTargetVersion: serverReleaseVersion });
         return { changed: true, targetVersion: serverReleaseVersion };
       }

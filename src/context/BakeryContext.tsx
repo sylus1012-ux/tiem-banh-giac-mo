@@ -1365,7 +1365,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const peerFetchPromise = peerOrigin
         ? (() => {
             const peerCtrl = new AbortController();
-            const peerTimer = window.setTimeout(() => peerCtrl.abort(), 12000);
+            const peerTimer = window.setTimeout(() => peerCtrl.abort(), 4500);
             return fetch(`${peerOrigin}/api/public/catalog`, {
               credentials: 'include',
               signal: peerCtrl.signal,
@@ -1843,12 +1843,25 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ) => {
       if (!isAdminRef.current || !hasExpressBackendRef.current || musicSyncInFlightRef.current) return;
       musicSyncInFlightRef.current = true;
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 8000);
       try {
+        const payloadStr = JSON.stringify({ tracks, deletedPresetIds, deletedTrackIds });
+        const peerOrigin = getPeerAppletOrigin();
+        if (peerOrigin) {
+          void fetch(`${peerOrigin}/api/music/tracks/sync`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
+            body: payloadStr,
+          }).catch(() => undefined);
+        }
         const res = await fetch('/api/music/tracks/sync', {
           method: 'POST',
           credentials: 'same-origin',
           headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ tracks, deletedPresetIds, deletedTrackIds }),
+          body: payloadStr,
+          signal: controller.signal,
         });
         if (!res.ok) return;
         const data = (await res.json()) as {
@@ -1873,16 +1886,37 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         // Keep local vault safe; will retry automatically next time
       } finally {
+        window.clearTimeout(timer);
         musicSyncInFlightRef.current = false;
       }
     },
-    [getAdminRequestHeaders]
+    [getAdminRequestHeaders, getPeerAppletOrigin]
   );
 
   const refreshSharedMusicTracks = useCallback(async () => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
+      const peerOrigin = getPeerAppletOrigin();
+      const peerPromise = peerOrigin
+        ? fetch(`${peerOrigin}/api/music/tracks?t=${Date.now()}`, {
+            cache: 'no-store',
+            credentials: 'include',
+            signal: controller.signal,
+          })
+            .then(async (r) => {
+              if (!r.ok) return null;
+              const pCt = String(r.headers.get('content-type') || '');
+              if (!pCt.includes('application/json')) return null;
+              return (await r.json()) as {
+                tracks?: MusicTrack[];
+                deletedPresetIds?: string[];
+                deletedTrackIds?: string[];
+              };
+            })
+            .catch(() => null)
+        : Promise.resolve(null);
+
       let res = await fetch('/api/music/tracks', {
         cache: 'no-store',
         signal: controller.signal,
@@ -1895,20 +1929,33 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
         ct = String(res.headers.get('content-type') || '');
       }
-      if (!res.ok || !ct.includes('application/json')) return;
-      const data = (await res.json()) as {
-        tracks?: MusicTrack[];
-        deletedPresetIds?: string[];
-        deletedTrackIds?: string[];
-      };
-      if (!Array.isArray(data.tracks)) return;
-      const serverTracks = data.tracks;
-      const serverDeletedPresetIds = Array.isArray(data.deletedPresetIds)
-        ? data.deletedPresetIds
-        : [];
-      const serverDeletedTrackIds = Array.isArray(data.deletedTrackIds)
-        ? data.deletedTrackIds
-        : [];
+      const peerData = await peerPromise;
+      const localMusicData =
+        res.ok && ct.includes('application/json')
+          ? ((await res.json()) as {
+              tracks?: MusicTrack[];
+              deletedPresetIds?: string[];
+              deletedTrackIds?: string[];
+            })
+          : null;
+      if (!Array.isArray(localMusicData?.tracks) && !Array.isArray(peerData?.tracks)) return;
+
+      const serverTracks = [
+        ...(Array.isArray(localMusicData?.tracks) ? localMusicData.tracks : []),
+        ...(Array.isArray(peerData?.tracks) ? peerData.tracks : []),
+      ];
+      const serverDeletedPresetIds = Array.from(
+        new Set([
+          ...(Array.isArray(localMusicData?.deletedPresetIds) ? localMusicData.deletedPresetIds : []),
+          ...(Array.isArray(peerData?.deletedPresetIds) ? peerData.deletedPresetIds : []),
+        ])
+      );
+      const serverDeletedTrackIds = Array.from(
+        new Set([
+          ...(Array.isArray(localMusicData?.deletedTrackIds) ? localMusicData.deletedTrackIds : []),
+          ...(Array.isArray(peerData?.deletedTrackIds) ? peerData.deletedTrackIds : []),
+        ])
+      );
 
       const vault = readMusicVault();
       const prevEnt = entertainmentRef.current;
@@ -2001,7 +2048,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       window.clearTimeout(timer);
     }
-  }, [syncMissingMusicToServer]);
+  }, [getPeerAppletOrigin, syncMissingMusicToServer]);
 
   const syncPermanentProgressToServer = useCallback(
     async (
@@ -2286,6 +2333,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
         const bodyStr = JSON.stringify(bodyObj);
         const allowKeepalive = Boolean(opts?.useKeepalive) && bodyStr.length < 60000;
+        const controller = !allowKeepalive ? new AbortController() : null;
+        const timer = controller ? window.setTimeout(() => controller.abort(), 8500) : null;
         try {
           const res = await fetch('/api/owner/full-sync', {
             method: 'PUT',
@@ -2293,6 +2342,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             keepalive: allowKeepalive,
             headers: getAdminRequestHeaders({ 'Content-Type': 'application/json' }),
             body: bodyStr,
+            ...(controller ? { signal: controller.signal } : {}),
           });
           if (res.ok) {
             const saved = (await res.json()) as {
@@ -2308,6 +2358,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
         } catch {
           serverOk = false;
+        } finally {
+          if (timer !== null) window.clearTimeout(timer);
         }
       }
 
@@ -2920,14 +2972,25 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const syncOwnerNow = useCallback(async (): Promise<boolean> => {
     setIsSyncingOwner(true);
-    try {
-      await Promise.allSettled([
-        refreshPublicCatalog(false),
-        refreshSharedMusicTracks(),
-        refreshPermanentProgress(),
+    const withSyncTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<T>((resolve) => {
+          window.setTimeout(() => resolve(fallback), ms);
+        }),
       ]);
+    try {
+      await withSyncTimeout(
+        Promise.allSettled([
+          refreshPublicCatalog(false),
+          refreshSharedMusicTracks(),
+          refreshPermanentProgress(),
+        ]).then(() => undefined),
+        11_000,
+        undefined
+      );
       if (!isAdminRef.current) {
-        const updated = await checkAppUpdateOnSync();
+        const updated = await withSyncTimeout(checkAppUpdateOnSync(), 5_000, false);
         if (updated) {
           pushToast('Đã phát hiện bản cập nhật mới — đang đồng bộ & tải lại app ngay! ✨', 'sparkle');
           return true;
@@ -2935,7 +2998,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
 
-      const pulledServerFirst = isAdminRef.current ? await pullOwnerFullSync() : false;
+      const pulledServerFirst = isAdminRef.current
+        ? await withSyncTimeout(pullOwnerFullSync(), 9_000, false)
+        : false;
 
       let cloudSyncOk = false;
       const cloudErrors: string[] = [];
@@ -2943,12 +3008,29 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const wasQuotaBlocked = isFirestoreQuotaExceeded();
         clearCloudQuotaCooldown();
         // 1) PULL latest Cloud characters, movies, music & owner tags/collections/currency FIRST so Web & App merge 100% losslessly before pushing back
-        const [pulledCharsRes, pulledMoviesRes, pulledMusicRes, pulledOwnerRes] = await Promise.all([
-          pullCloudCharactersOnce(true, { force: true }),
-          pullCloudMoviesOnce(true, { force: true }),
-          pullCloudMusicOnce(true, { force: true }),
-          pullOwnerCloudSyncOnce(true, { force: true }),
-        ]);
+        const [pulledCharsRes, pulledMoviesRes, pulledMusicRes, pulledOwnerRes] =
+          await withSyncTimeout(
+            Promise.all([
+              pullCloudCharactersOnce(true, { force: true }),
+              pullCloudMoviesOnce(true, { force: true }),
+              pullCloudMusicOnce(true, { force: true }),
+              pullOwnerCloudSyncOnce(true, { force: true }),
+            ]),
+            24_000,
+            [
+              { ok: false, characters: [], deletedIds: [], error: 'Cloud pull timeout' },
+              {
+                ok: false,
+                movies: [],
+                deletedIds: [],
+                explicitDeletedIds: [],
+                deletedAtById: {},
+                error: 'Cloud pull timeout',
+              },
+              { ok: false, tracks: [], deletedPresetIds: [], deletedTrackIds: [], error: 'Cloud pull timeout' },
+              { ok: false, update: null, error: 'Cloud pull timeout' },
+            ]
+          );
         if (pulledCharsRes.ok) {
           applyIncomingCloudCharacters({
             characters: pulledCharsRes.characters,
@@ -2991,37 +3073,46 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         writeTagsVault(tagsRef.current, deletedTagNamesRef.current, existingVaultTs);
 
         // 2) PUSH unified characters, movies, music, tags & owner state to Cloud Firestore
-        const [charsRes, moviesRes, musicRes, ownerRes] = await Promise.all([
-          pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current, { force: true }),
-          pushMoviesToCloud(
-            entertainmentRef.current.movies || [],
-            entertainmentRef.current.deletedMovieIds || [],
-            { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps, force: true }
-          ),
-          pushMusicToCloud(
-            entertainmentRef.current.musicTracks || [],
-            entertainmentRef.current.deletedPresetTrackIds || [],
-            entertainmentRef.current.deletedTrackIds || [],
-            { force: true }
-          ),
-          pushOwnerCloudSync({
-            clientUpdatedAt: Math.max(
-              ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
-              1
+        const [charsRes, moviesRes, musicRes, ownerRes] = await withSyncTimeout(
+          Promise.all([
+            pushCharactersToCloud(charactersRef.current, deletedCharacterIdsRef.current, { force: true }),
+            pushMoviesToCloud(
+              entertainmentRef.current.movies || [],
+              entertainmentRef.current.deletedMovieIds || [],
+              { deletedMovieTimestamps: entertainmentRef.current.deletedMovieTimestamps, force: true }
             ),
-            entertainment: entertainmentRef.current,
-            profile: settingsRef.current.profile,
-            themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
-            deviceUserAccounts: userAccountStoreRef.current,
-            localModules: readLocalModulesSnapshot(),
-            tags: tagsRef.current,
-            deletedTagNames: deletedTagNamesRef.current,
-            tagsUpdatedAt: existingVaultTs,
-            collections: collectionsRef.current,
-            deletedCollectionIds: deletedCollectionIdsRef.current,
-            force: true,
-          }),
-        ]);
+            pushMusicToCloud(
+              entertainmentRef.current.musicTracks || [],
+              entertainmentRef.current.deletedPresetTrackIds || [],
+              entertainmentRef.current.deletedTrackIds || [],
+              { force: true }
+            ),
+            pushOwnerCloudSync({
+              clientUpdatedAt: Math.max(
+                ownerDataUpdatedAtRef.current || getOwnerSyncTimestamp() || Date.now(),
+                1
+              ),
+              entertainment: entertainmentRef.current,
+              profile: settingsRef.current.profile,
+              themeSettings: extractOwnerThemeSnapshot(settingsRef.current),
+              deviceUserAccounts: userAccountStoreRef.current,
+              localModules: readLocalModulesSnapshot(),
+              tags: tagsRef.current,
+              deletedTagNames: deletedTagNamesRef.current,
+              tagsUpdatedAt: existingVaultTs,
+              collections: collectionsRef.current,
+              deletedCollectionIds: deletedCollectionIdsRef.current,
+              force: true,
+            }),
+          ]),
+          24_000,
+          [
+            { ok: false, pushedCount: 0, skippedCount: 0, error: 'Cloud push timeout' },
+            { ok: false, pushedCount: 0, skippedCount: 0, error: 'Cloud push timeout' },
+            { ok: false, pushedCount: 0, skippedCount: 0, error: 'Cloud push timeout' },
+            { ok: false, error: 'Cloud push timeout' },
+          ]
+        );
         cloudSyncOk = Boolean(charsRes.ok && moviesRes.ok && musicRes.ok && ownerRes.ok);
         for (const r of [
           pulledCharsRes,
@@ -3044,11 +3135,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       } else if (!isFirestoreQuotaExceeded()) {
         // Even before re-linking Google Cloud after reinstall, allow manual Chủ Tiệm Sync to pull public Cloud characters, movies & music
-        const [pulledPublicChars, pulledPublicMovies, pulledPublicMusic] = await Promise.all([
-          pullCloudCharactersOnce(false),
-          pullCloudMoviesOnce(false),
-          pullCloudMusicOnce(false),
-        ]);
+        const [pulledPublicChars, pulledPublicMovies, pulledPublicMusic] = await withSyncTimeout(
+          Promise.all([
+            pullCloudCharactersOnce(false),
+            pullCloudMoviesOnce(false),
+            pullCloudMusicOnce(false),
+          ]),
+          10_000,
+          [
+            { ok: false, characters: [], deletedIds: [] },
+            { ok: false, movies: [], deletedIds: [], explicitDeletedIds: [], deletedAtById: {} },
+            { ok: false, tracks: [], deletedPresetIds: [], deletedTrackIds: [] },
+          ]
+        );
         if (pulledPublicChars.ok) {
           applyIncomingCloudCharacters({
             characters: pulledPublicChars.characters,
@@ -3080,30 +3179,38 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       // 3) Persist the newly merged catalog (all chars + all tags + collections) & music to THIS origin's Express server too
       const catalogPushed = isAdminRef.current
-        ? await publishCatalogNowRef.current({
-            characters: charactersRef.current,
-            deletedCharacterIds: deletedCharacterIdsRef.current,
-            tags: tagsRef.current,
-            deletedTagNames: deletedTagNamesRef.current,
-            collections: collectionsRef.current,
-            deletedCollectionIds: deletedCollectionIdsRef.current,
-            retryOnFail: true,
-          })
+        ? await withSyncTimeout(
+            publishCatalogNowRef.current({
+              characters: charactersRef.current,
+              deletedCharacterIds: deletedCharacterIdsRef.current,
+              tags: tagsRef.current,
+              deletedTagNames: deletedTagNamesRef.current,
+              collections: collectionsRef.current,
+              deletedCollectionIds: deletedCollectionIdsRef.current,
+              retryOnFail: true,
+            }),
+            9_000,
+            false
+          )
         : false;
       if (isAdminRef.current && hasExpressBackendRef.current) {
-        await syncMissingMusicToServer(
-          entertainmentRef.current.musicTracks || [],
-          entertainmentRef.current.deletedPresetTrackIds || [],
-          entertainmentRef.current.deletedTrackIds || []
+        await withSyncTimeout(
+          syncMissingMusicToServer(
+            entertainmentRef.current.musicTracks || [],
+            entertainmentRef.current.deletedPresetTrackIds || [],
+            entertainmentRef.current.deletedTrackIds || []
+          ),
+          8_500,
+          undefined
         );
       }
-      const pulled = pulledServerFirst || (isAdminRef.current ? await pullOwnerFullSync() : false);
+      const pulled = pulledServerFirst || (isAdminRef.current ? await withSyncTimeout(pullOwnerFullSync(), 9_000, false) : false);
       if (isCloudOwnerRef.current) {
         skipNextCloudOwnerSyncPushRef.current = true;
       }
-      const pushed = isAdminRef.current ? await pushOwnerFullSync() : false;
+      const pushed = isAdminRef.current ? await withSyncTimeout(pushOwnerFullSync(), 9_000, false) : false;
       const ok = catalogPushed || cloudSyncOk || pulled || pushed;
-      const updatingBuild = await checkAppUpdateOnSync();
+      const updatingBuild = await withSyncTimeout(checkAppUpdateOnSync(), 5_000, false);
       if (updatingBuild) {
         setLastOwnerSyncAt(Date.now());
         pushToast('Đã đồng bộ dữ liệu & phát hiện bản cập nhật mới — đang tải lại app ngay! ✨', 'sparkle');
@@ -5193,14 +5300,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return {
           ok: false,
           message:
-            'Bản tĩnh/App này không dùng máy chủ mật khẩu — anh bấm nút "Mở Khóa Chủ Tiệm Bằng Google" ngay bên trên/bên dưới nhé!',
+            'Máy chủ xác thực không phản hồi (hoặc bản Vercel chưa có API/biến ADMIN_PASSCODE). Anh kiểm tra lại kết nối hoặc cấu hình ADMIN_PASSCODE trên máy chủ nhé!',
         };
       }
       if (result.kind !== 'json') {
         return {
           ok: false,
-          message:
-            'Máy chủ tạm thời không phản hồi sau nhiều lần thử. Anh bấm thử lại hoặc dùng nút Google Chủ Tiệm bên dưới nhé!',
+          message: 'Lỗi kết nối máy chủ. Anh đợi vài giây rồi bấm lại nhé!',
         };
       }
       const data = result.data;
@@ -5253,14 +5359,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return {
           ok: false,
           message:
-            'Bản tĩnh/App này không dùng máy chủ mật khẩu — anh bấm nút "Mở Khóa Chủ Tiệm Bằng Google" ngay bên trên/bên dưới nhé!',
+            'Máy chủ xác thực không phản hồi (hoặc bản Vercel chưa có API/biến ADMIN_PASSCODE). Anh kiểm tra lại kết nối hoặc cấu hình ADMIN_PASSCODE trên máy chủ nhé!',
         };
       }
       if (result.kind !== 'json') {
         return {
           ok: false,
-          message:
-            'Máy chủ tạm thời không phản hồi sau nhiều lần thử. Anh bấm thử lại hoặc dùng nút Google Chủ Tiệm bên dưới nhé!',
+          message: 'Lỗi kết nối máy chủ. Anh đợi vài giây rồi bấm lại nhé!',
         };
       }
       const data = result.data;

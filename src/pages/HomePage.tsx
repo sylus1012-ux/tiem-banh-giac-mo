@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import {
   ArrowRight,
   FolderHeart,
@@ -14,10 +14,13 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { HERO_BAKERY_IMAGE } from '../data/presets';
 import { CharacterCard } from '../components/CharacterCard';
-import { CharacterCatcherGame } from '../components/CharacterCatcherGame';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { getCharacterModeBadgeLabel } from '../utils/helpers';
 import type { Character } from '../types';
+
+const CharacterCatcherGame = lazy(() =>
+  import('../components/CharacterCatcherGame').then((m) => ({ default: m.CharacterCatcherGame }))
+);
 
 type RecentCharTab = 'CHAR LẺ: NP' | 'CHAR LẺ' | 'OPEN WORLD';
 
@@ -296,7 +299,9 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* CHARACTER CATCHER MINI-GAME */}
-      <CharacterCatcherGame characters={visibleChars} />
+      <Suspense fallback={null}>
+        <CharacterCatcherGame characters={visibleChars} />
+      </Suspense>
 
       {/* BÁNH VỪA RA LÒ — 3 TAB RIÊNG BIỆT: CHAR LẺ: NP | CHAR LẺ | OPEN WORLD */}
       <section className="space-y-4">

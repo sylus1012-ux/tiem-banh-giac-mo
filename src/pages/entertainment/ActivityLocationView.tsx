@@ -9,7 +9,6 @@ import {
   FARM_DECOR_SLOTS_PER_ZONE,
   FARM_DECORS,
   FARM_ZONES,
-  FISH_SPECIES,
   FOREST_SUB_LOCATIONS,
   GEMSTONE_PONDS,
   getGardenSweetnessTier,
@@ -23,6 +22,7 @@ import {
   type EntertainmentLocation,
   type TarotCardDef,
 } from '../../data/entertainmentData';
+import { FISH_SPECIES } from '../../data/fishingSpeciesData';
 import type { FarmDecorCategory, FarmZoneId, FishSpecies, ForestSubLocation, KonpeitoTier } from '../../types';
 import { TarotCardVisual } from '../../components/TarotCardVisual';
 import { SweetFairyDust } from '../../components/SweetFairyDust';

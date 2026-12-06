@@ -439,9 +439,9 @@ export function rollFeatureGrindExp(requestedExp?: number): number {
 export const EXP_EARNING_GUIDE: Array<{ icon: string; title: string; expText: string; detail: string }> = [
   {
     icon: '🎡',
-    title: 'Toàn Bộ 347 Tính Năng Góc Giải Trí & Toàn Web',
+    title: 'Toàn Bộ 345 Tính Năng Góc Giải Trí & Toàn Web',
     expText: '+350 ~ +400 EXP / lượt',
-    detail: 'Cày cấp không giới hạn tại toàn bộ 347 tính năng (202 địa điểm & góc tương tác gồm 21 góc Đế Quốc Kẹo Cầu Vồng & 98 tính năng Rừng Nấm Pha Lê, 144 ý tưởng mở rộng, 12 minigame & 23 khu tiện ích)...',
+    detail: 'Cày cấp không giới hạn tại toàn bộ 345 tính năng (200 địa điểm & góc tương tác gồm 21 góc Đế Quốc Kẹo Cầu Vồng & 98 tính năng Rừng Nấm Pha Lê, 144 ý tưởng mở rộng, 12 minigame & 23 khu tiện ích)...',
   },
   {
     icon: '⚡',

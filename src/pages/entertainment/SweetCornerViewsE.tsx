@@ -284,42 +284,6 @@ export const BakeryAsmrStudioView: React.FC<SweetViewProps> = ({ onReward }) => 
 };
 
 /* =========================================================================
-   14. Đài Thiên Văn Đếm Cừu Chúc Ngủ Ngon 00:00
-   ========================================================================= */
-export const SleepySheepObservatoryView: React.FC<SweetViewProps> = ({ onReward }) => {
-  const [sheepCount, setSheepCount] = useState(0);
-  const [jumping, setJumping] = useState(false);
-
-  const countSheep = () => {
-    const next = sheepCount + 1;
-    setSheepCount(next);
-    setJumping(true);
-    window.setTimeout(() => setJumping(false), 320);
-    bakeryAudio.playChime(659.25 + (next % 5) * 60);
-    if (next % 5 === 0) {
-      bakeryAudio.playSparkleMagicChime();
-      onReward(185, 16, `🐑 Đã đếm ${next} bé cừu kem bông nhảy qua ánh trăng khuya!`);
-    }
-  };
-
-  return (
-    <div className="bakery-card rounded-3xl p-6 max-w-xl mx-auto space-y-4 text-center">
-      <h2 className="font-display font-bold text-xl">Đài Thiên Văn Đếm Cừu 00:00</h2>
-      <div className="rounded-3xl p-6 bg-gradient-to-b from-indigo-950 to-purple-950 tbgm-permanent-white text-white space-y-3 border border-indigo-300/40">
-        <div className="text-xs font-bold text-amber-200">🌙 Đã đếm: {sheepCount} bé cừu (Mỗi 5 bé nhận quà giấc mơ!)</div>
-        <div className={`text-5xl transition-transform duration-200 ${jumping ? '-translate-y-4 scale-110' : ''}`}>
-          🐑✨
-        </div>
-        <div className="text-xs text-white/80">🪵🪵🪵 Hàng rào ánh trăng 🪵🪵🪵</div>
-      </div>
-      <button type="button" onClick={countSheep} className="px-7 py-3 rounded-full bakery-btn-primary text-sm font-bold cursor-pointer">
-        🐑 Chạm Cho Bé Cừu Nhảy Qua Rào
-      </button>
-    </div>
-  );
-};
-
-/* =========================================================================
    15. Khinh Khí Cầu Dâu Tây Du Ngoạn Trên Mây
    ========================================================================= */
 export const StrawberryHotAirBalloonView: React.FC<SweetViewProps> = ({ onReward }) => {

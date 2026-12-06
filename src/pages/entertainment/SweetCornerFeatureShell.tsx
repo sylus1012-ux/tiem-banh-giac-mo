@@ -33,12 +33,6 @@ const WaxSealPostOfficeView = lazy(() =>
 const CakeDesignerView = lazy(() =>
   import('./SweetCornerViewsB').then((m) => ({ default: m.CakeDesignerView }))
 );
-const LoveCompatibilityView = lazy(() =>
-  import('./SweetCornerViewsB').then((m) => ({ default: m.LoveCompatibilityView }))
-);
-const PopItMochiView = lazy(() =>
-  import('./SweetCornerViewsB').then((m) => ({ default: m.PopItMochiView }))
-);
 const SweetMemoryGameView = lazy(() =>
   import('./SweetCornerViewsB').then((m) => ({ default: m.SweetMemoryGameView }))
 );
@@ -54,9 +48,6 @@ const MeteorCatcherView = lazy(() =>
 );
 const GachaCapsuleView = lazy(() =>
   import('./SweetCornerViewsC').then((m) => ({ default: m.GachaCapsuleView }))
-);
-const FloralTeaAtelierView = lazy(() =>
-  import('./SweetCornerViewsC').then((m) => ({ default: m.FloralTeaAtelierView }))
 );
 const GummyCandyFactoryView = lazy(() =>
   import('./SweetCornerViewsC').then((m) => ({ default: m.GummyCandyFactoryView }))
@@ -126,9 +117,6 @@ const BeadBraceletDiyView = lazy(() =>
 const BakeryAsmrStudioView = lazy(() =>
   import('./SweetCornerViewsE').then((m) => ({ default: m.BakeryAsmrStudioView }))
 );
-const SleepySheepObservatoryView = lazy(() =>
-  import('./SweetCornerViewsE').then((m) => ({ default: m.SleepySheepObservatoryView }))
-);
 const StrawberryHotAirBalloonView = lazy(() =>
   import('./SweetCornerViewsE').then((m) => ({ default: m.StrawberryHotAirBalloonView }))
 );
@@ -178,9 +166,6 @@ const ResinKeychainAtelierView = lazy(() =>
 );
 const RainbowPuddingWobbleView = lazy(() =>
   import('./SweetCornerViewsG').then((m) => ({ default: m.RainbowPuddingWobbleView }))
-);
-const ButterflyHairpinBoutiqueView = lazy(() =>
-  import('./SweetCornerViewsG').then((m) => ({ default: m.ButterflyHairpinBoutiqueView }))
 );
 const PrincessAfternoonTeaView = lazy(() =>
   import('./SweetCornerViewsG').then((m) => ({ default: m.PrincessAfternoonTeaView }))
@@ -269,10 +254,6 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <WaxSealPostOfficeView {...viewProps} />;
       case 'tiem-banh-macaron-xep-tang':
         return <CakeDesignerView {...viewProps} />;
-      case 'xem-boi-tinh-duyen':
-        return <LoveCompatibilityView {...viewProps} />;
-      case 'bop-bong-bong-xa-stress':
-        return <PopItMochiView {...viewProps} />;
       case 'lat-the-banh-ngot':
         return <SweetMemoryGameView {...viewProps} />;
       case 'vong-quay-hom-nay-an-gi':
@@ -283,8 +264,6 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <MeteorCatcherView {...viewProps} />;
       case 'quay-trung-gacha-keo':
         return <GachaCapsuleView {...viewProps} />;
-      case 'pha-tra-hoa-chua-lanh':
-        return <FloralTeaAtelierView {...viewProps} />;
       case 'xuong-keo-deo':
         return <GummyCandyFactoryView {...viewProps} />;
       case 'thu-vien-qua-tang-phep-thuat':
@@ -329,8 +308,6 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <BeadBraceletDiyView {...viewProps} />;
       case 'phong-mix-asmr-tiem-banh':
         return <BakeryAsmrStudioView {...viewProps} />;
-      case 'dai-thien-van-dem-cuu-00h':
-        return <SleepySheepObservatoryView {...viewProps} />;
       case 'khinh-khi-cau-dau-tay':
         return <StrawberryHotAirBalloonView {...viewProps} />;
       case 'tau-luon-cau-vong-keo-ngot':
@@ -363,8 +340,6 @@ export const SweetCornerFeatureShell: React.FC<SweetCornerFeatureShellProps> = (
         return <ResinKeychainAtelierView {...viewProps} />;
       case 'quan-pudding-thach-cau-vong':
         return <RainbowPuddingWobbleView {...viewProps} />;
-      case 'cua-hang-kep-toc-no-buom':
-        return <ButterflyHairpinBoutiqueView {...viewProps} />;
       case 'ban-tiec-tra-chieu-cong-chua':
         return <PrincessAfternoonTeaView {...viewProps} />;
       case 'may-lam-keo-bong-gon-hinh-thu':

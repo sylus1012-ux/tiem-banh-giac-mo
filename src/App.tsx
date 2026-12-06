@@ -11,18 +11,6 @@ import {
   MagicOvenOverlay,
   runWithMagicOven,
 } from './components/MagicOvenLoader';
-import { HomePage } from './pages/HomePage';
-import { FloatingBubbles } from './components/FloatingBubbles';
-import { UpdateNotificationModal } from './components/UpdateNotificationModal';
-import { MidnightCursedOverlay } from './components/MidnightCursedOverlay';
-import { AdminAuthModal } from './components/AdminAuthModal';
-import { QuickSearchModal } from './components/QuickSearchModal';
-import { UserAccountModal } from './components/UserAccountModal';
-import { LuckyGiftShopModal } from './components/LuckyGiftShopModal';
-import { MagicWeatherOverlay } from './components/MagicWeatherOverlay';
-import { SparkleMagicOverlay } from './components/SparkleMagicOverlay';
-import { SweetMissionCelebration } from './components/SweetMissionCelebration';
-import { FriendshipCakeNotifier } from './components/FriendshipCakeNotifier';
 import type { AppRoute } from './types';
 
 function lazyWithRetry<T extends React.ComponentType<{}>>(
@@ -67,7 +55,57 @@ function lazyWithRetry<T extends React.ComponentType<{}>>(
   });
 }
 
-// Lazy-load secondary routes to keep initial entry bundle lean
+// Lazy-load pages & non-critical overlays to keep initial entry bundle lean
+const HomePage = lazyWithRetry(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
+);
+const FloatingBubbles = lazyWithRetry(() =>
+  import('./components/FloatingBubbles').then((m) => ({ default: m.FloatingBubbles }))
+);
+const UpdateNotificationModal = lazyWithRetry(() =>
+  import('./components/UpdateNotificationModal').then((m) => ({
+    default: m.UpdateNotificationModal,
+  }))
+);
+const MidnightCursedOverlay = lazyWithRetry(() =>
+  import('./components/MidnightCursedOverlay').then((m) => ({
+    default: m.MidnightCursedOverlay,
+  }))
+);
+const AdminAuthModal = lazyWithRetry(() =>
+  import('./components/AdminAuthModal').then((m) => ({ default: m.AdminAuthModal }))
+);
+const QuickSearchModal = lazyWithRetry(() =>
+  import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
+);
+const UserAccountModal = lazyWithRetry(() =>
+  import('./components/UserAccountModal').then((m) => ({ default: m.UserAccountModal }))
+);
+const LuckyGiftShopModal = lazyWithRetry(() =>
+  import('./components/LuckyGiftShopModal').then((m) => ({
+    default: m.LuckyGiftShopModal,
+  }))
+);
+const MagicWeatherOverlay = lazyWithRetry(() =>
+  import('./components/MagicWeatherOverlay').then((m) => ({
+    default: m.MagicWeatherOverlay,
+  }))
+);
+const SparkleMagicOverlay = lazyWithRetry(() =>
+  import('./components/SparkleMagicOverlay').then((m) => ({
+    default: m.SparkleMagicOverlay,
+  }))
+);
+const SweetMissionCelebration = lazyWithRetry(() =>
+  import('./components/SweetMissionCelebration').then((m) => ({
+    default: m.SweetMissionCelebration,
+  }))
+);
+const FriendshipCakeNotifier = lazyWithRetry(() =>
+  import('./components/FriendshipCakeNotifier').then((m) => ({
+    default: m.FriendshipCakeNotifier,
+  }))
+);
 const CharacterVaultPage = lazyWithRetry(() =>
   import('./pages/CharacterVaultPage').then((m) => ({ default: m.CharacterVaultPage }))
 );
@@ -275,6 +313,7 @@ const AppShell: React.FC = () => {
         <SweetMissionCelebration />
         <FriendshipCakeNotifier />
         <MidnightCursedOverlay />
+        <UpdateNotificationModal />
       </Suspense>
 
       {/* On-demand Modals */}
@@ -290,7 +329,6 @@ const AppShell: React.FC = () => {
       <MagicOvenOverlay />
       <ToastContainer />
       <BakeryNewsFeedToast />
-      <UpdateNotificationModal />
     </div>
   );
 };

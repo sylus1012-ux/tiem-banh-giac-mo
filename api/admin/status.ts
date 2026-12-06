@@ -112,8 +112,11 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 export default function handler(req: IncomingMessage, res: ServerResponse): void {
   const envPasscode = getConfiguredEnvPasscode();
   if (!envPasscode) {
-    // No Vercel ADMIN_PASSCODE configured — keep static Google login mode active
-    sendJson(res, 404, { staticOnly: true });
+    sendJson(res, 200, {
+      authenticated: false,
+      needsFirstRunClaim: false,
+      envConfigured: false,
+    });
     return;
   }
   const ownerEmail = resolveOwnerEmail();

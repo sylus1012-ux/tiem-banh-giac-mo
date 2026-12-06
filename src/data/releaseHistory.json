@@ -1,11 +1,60 @@
 {
-  "currentVersion": "v4.32.57",
+  "currentVersion": "v4.32.62",
   "releases": [
+    {
+      "version": "v4.32.62",
+      "date": "05/12/2026",
+      "title": "SCARLET KINGDOM: Hệ Thống Phần Thưởng Thống Nhất, Item Shop 10 Phân Khu & Kho Vô Hạn (Infinite Inventory)",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Ra mắt Hệ Thống Phần Thưởng thống nhất cho toàn bộ 120 minigame Scarlet Kingdom: First Clear, Replay, Perfect Clear, Secret Reward, điểm danh 7/14/30 ngày, 6 Nhiệm Vụ Ngày + Daily Completion Chest, 4 Nhiệm Vụ Tuần, 7 Thành Tựu Kinh Tế, Lịch Sử Lên Cấp, 5 Sự Kiện Limited giữ vĩnh viễn và 8 loại Rương Kho Báu có bảng xem trước tỷ lệ rơi.",
+        "Xây dựng Item Shop 10 phân khu (Royal Market, Dark Item Shop, Cosmetic, Outfit kèm xem trước, Accessory, Collection, Treasure, Event, Rotating có đếm ngược, Secret Shop mở theo điều kiện) kèm Mua xác nhận, Giỏ Mua Hàng Loạt, Bán/Bán Hàng Loạt bảo vệ đồ khóa & Key Item, Quy Đổi (Item Exchange), Gửi Tặng (Gift) và Lịch Sử Giao Dịch.",
+        "Tích hợp Kho Lưu Trữ Vô Hạn (Infinite Inventory) không giới hạn ô chứa, giữ nguyên bản sao trùng lặp, 12 danh mục, Grid/List, 10 chế độ sắp xếp, bộ lọc tùy chỉnh, Loadout Presets, Collection Book 6 bộ, Phòng Trưng Bày Cá Nhân, Trung Tâm Thông Báo và đồng bộ Web ↔ App ↔ Cloud không mất đồ."
+      ]
+    },
+    {
+      "version": "v4.32.61",
+      "date": "05/12/2026",
+      "title": "Gỡ Bỏ Bảng Pop-It & Máy Đo Độ Hợp Đôi, Đồng Bộ Tổng 345 Tính Năng Trên Web & App",
+      "highlights": [
+        "Gỡ bỏ vĩnh viễn 2 mục Bảng Pop-It & Mochi Núng Nính và Máy Đo Độ Hợp Đôi khỏi Xứ Sở Kẹo Que và Góc Giải Trí.",
+        "Cập nhật đồng bộ toàn bộ mô tả số lượng tính năng trên cả Web và App (Manifest, Tra Cứu Tính Năng, Bảng Cày Cấp, Quy Định Chung & Luna) từ 347 xuống 345 tính năng (200 địa điểm & góc tương tác)."
+      ]
+    },
+    {
+      "version": "v4.32.60",
+      "date": "05/12/2026",
+      "title": "Thu Gọn Gói Build Chống Kẹt Phiên Bản App & Tăng Tốc Đồng Bộ Cloud Không Treo",
+      "highlights": [
+        "Loại bỏ tình trạng nhân bản hàng chục MB thư mục ảnh vào gói build dist/ (và dọn ảnh chụp lỗi thừa), giúp gói cập nhật App nhẹ gấp nhiều lần để không bị kẹt lại ở v4.32.57.",
+        "Chặn triệt để mã 304/ETag trên toàn bộ ES module /src/* và nâng cấp Service Worker dự phòng để Samsung Browser / WebAPK luôn nạp code mới nhất ngay khi mở app.",
+        "Tăng tốc đồng bộ Cloud Firestore: bỏ qua bước nén/tải lại các nhân vật chưa đổi khi bấm Đồng bộ ngay, đẩy song song 4 nhân vật/lượt và ghi đồng thời các cụm dữ liệu Chủ Tiệm để App ↔ Web khớp tức thì không bị timeout."
+      ]
+    },
+    {
+      "version": "v4.32.59",
+      "date": "05/12/2026",
+      "title": "Bộ Hoạt Họa Hover Vô Hạn Cho Nhân Vật, Phá Kẹt Phiên Bản App & Chống Treo Đồng Bộ",
+      "highlights": [
+        "Thêm Bộ Hiệu Ứng Hoạt Họa Không Giới Hạn khi di chuột qua các nhân vật trong danh sách tại Kệ Bánh Nhân Vật: 12 vũ đạo GPU 60fps (Holo 7 sắc, 3D Parallax nghiêng theo chuột, Bụi tiên & Sao băng, Hào quang Aurora, Spotlight nhung, Nhún kem ngọt...) phối màu ngẫu nhiên 360° vô hạn mỗi lần lướt và đồng bộ Web ↔ App.",
+        "Khắc phục triệt để lỗi kẹt đồng bộ Cloud/Máy chủ sau khi Web cập nhật: thêm lá chắn timeout chống treo hàng đợi Firestore, tự chuyển cầu đồng bộ trực tiếp máy chủ & nhạc hai chiều ais-dev ↔ ais-pre.",
+        "Nâng cấp Service Worker chặn cache HTML/phiên bản cho WebAPK/Samsung Browser và tự động đối chiếu phiên bản ais-dev ↔ ais-pre để nhận diện ngay bản mới v4.32.59."
+      ]
+    },
+    {
+      "version": "v4.32.58",
+      "date": "05/12/2026",
+      "title": "SCARLET KINGDOM 120 Minigame Kinh Dị, Nén Góc Giải Trí < 2MB Siêu Mượt & Đồng Bộ App",
+      "highlights": [
+        "Ra mắt thế giới kinh dị tương tác SCARLET KINGDOM gồm 120 minigame chia thành 12 khu vực chủ đề, 10 cơ chế chơi, AI thực thể đồng hành, 135 huy hiệu và lưu ván tự động.",
+        "Gỡ bỏ vĩnh viễn 3 mục Đếm Cừu 00:00, Quán Trà Hoa Chữa Lành và Cửa Hàng Kẹp Tóc & Nơ Bướm Kawaii khỏi Góc Giải Trí.",
+        "Nén & tách nhỏ toàn bộ minigame Góc Giải Trí xuống siêu nhẹ (< 2MB), thêm thanh lọc khu vực 1 chạm và đồng bộ hai chiều Web ↔ App ↔ Cloud chạy mượt không lag."
+      ]
+    },
     {
       "version": "v4.32.57",
       "date": "05/12/2026",
       "title": "Candy Wonderland — Công Viên Giải Trí Pastel 45 Minigame, 5 Tiền Thưởng & Sweet Shop 9 Gian Hàng",
-      "badge": "Mới nhất",
       "highlights": [
         "Ra mắt khu vui chơi hoàn toàn mới Candy Wonderland – A Little World of Happiness theo phong cách Cute · Sweet · Pastel · Dreamy · Cozy.",
         "Tích hợp trọn vẹn 45 minigame tương tác chia thành 9 khu công viên: Daily Activities (01–05), Lucky Games (06–10), Creative Studio (11–15), Pet World (16–20), Puzzle Wonderland (21–25), Community (26–30), Chatbot World (31–35), Seasonal Events (36–40) và Collection & Achievements (41–45).",
