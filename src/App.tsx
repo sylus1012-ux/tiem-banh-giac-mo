@@ -356,7 +356,7 @@ const AppShell: React.FC = () => {
       )}
       {ambientOverlaysReady && (
         <Suspense fallback={null}>
-          <MagicWeatherOverlay />
+          {!userAccountModalOpen && <MagicWeatherOverlay />}
           <SparkleMagicOverlay />
           <SweetMissionCelebration />
           <FriendshipCakeNotifier />

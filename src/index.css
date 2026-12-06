@@ -3410,123 +3410,126 @@ main {
 }
 
 .tbgm-bg-butterfly-flight {
-  animation: tbgm-bg-butterfly-flight 10s ease-in-out infinite;
+  animation: tbgm-bg-butterfly-flight 4.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-wing-beat {
-  animation: tbgm-bg-wing-beat 0.52s ease-in-out infinite;
+  animation: tbgm-bg-wing-beat 0.28s ease-in-out infinite;
   will-change: transform;
 }
 
 .tbgm-bg-star-pulse {
-  animation: tbgm-bg-star-pulse 3s ease-in-out infinite;
+  animation: tbgm-bg-star-pulse 1.35s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-fish-swim {
-  animation: tbgm-bg-fish-swim 14s linear infinite;
+  animation: tbgm-bg-fish-swim 5.2s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-fish-swim-rev {
-  animation: tbgm-bg-fish-swim-rev 14s linear infinite;
+  animation: tbgm-bg-fish-swim-rev 5.2s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-bubble-rise {
-  animation: tbgm-bg-bubble-rise 7.5s linear infinite;
+  animation: tbgm-bg-bubble-rise 3.1s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-meteor-streak {
-  animation: tbgm-bg-meteor-streak 5s ease-out infinite;
+  animation: tbgm-bg-meteor-streak 1.9s ease-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-tech-scan {
-  animation: tbgm-bg-tech-scan 6.8s linear infinite;
+  animation: tbgm-bg-tech-scan 2.4s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-tech-pulse {
-  animation: tbgm-bg-tech-pulse 4.2s ease-in-out infinite;
+  animation: tbgm-bg-tech-pulse 1.6s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-bg-gentle-fall {
-  animation: tbgm-bg-gentle-fall 9.6s linear infinite;
+  animation: tbgm-bg-gentle-fall 3.5s linear infinite;
   will-change: transform, opacity;
 }
 
 /* ============================================================================
- * TRUE LIVE WALLPAPER GPU KEYFRAMES (animating real objects inside backgrounds)
+ * TRUE LIVE WALLPAPER GPU KEYFRAMES (fast, lively & 60fps GPU-only compositing)
  * ============================================================================ */
 @keyframes tbgm-live-bg-breathe {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) scale(1.02);
+    transform: translate3d(-2.2%, -1.8%, 0) scale(1.09);
   }
   50% {
-    transform: translate3d(0, -1.2%, 0) scale(1.06);
+    transform: translate3d(2.4%, 1.8%, 0) scale(1.14);
   }
 }
 
 @keyframes tbgm-live-wave-flow {
   0%,
   100% {
-    transform: translate3d(-1.8%, -1%, 0) scale(1.07);
+    transform: translate3d(-4%, -2.8%, 0) scale(1.13);
   }
-  33% {
-    transform: translate3d(1.6%, 1.2%, 0) scale(1.1);
+  25% {
+    transform: translate3d(3.8%, -1.6%, 0) scale(1.17);
   }
-  66% {
-    transform: translate3d(0.6%, -1.4%, 0) scale(1.08);
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.15);
+  }
+  75% {
+    transform: translate3d(-3.4%, 2.6%, 0) scale(1.16);
   }
 }
 
 @keyframes tbgm-live-shimmer-sweep {
   0% {
-    transform: translate3d(-65%, -25%, 0);
-    opacity: 0.15;
+    transform: translate3d(-72%, -28%, 0);
+    opacity: 0.12;
   }
   45% {
-    opacity: 0.55;
+    opacity: 0.52;
   }
   100% {
-    transform: translate3d(65%, 25%, 0);
-    opacity: 0.15;
+    transform: translate3d(72%, 28%, 0);
+    opacity: 0.12;
   }
 }
 
 @keyframes tbgm-live-pulse-soft {
   0%,
   100% {
-    transform: scale(0.94);
-    opacity: 0.45;
+    transform: scale(0.92);
+    opacity: 0.42;
   }
   50% {
-    transform: scale(1.08);
-    opacity: 0.72;
+    transform: scale(1.12);
+    opacity: 0.78;
   }
 }
 
-/* Giant Crystal Butterfly: Graceful Hover -> Flies Completely Off-Screen -> Swoops Back In! */
+/* Giant Crystal Butterfly: Brisk Hover -> Flies Completely Off-Screen -> Swoops Back In! */
 @keyframes tbgm-live-butterfly-flight {
   0% {
     transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
     opacity: 1;
   }
   16% {
-    transform: translate3d(20px, -24px, 0) rotate(4deg) scale(1.03);
+    transform: translate3d(26px, -28px, 0) rotate(5deg) scale(1.04);
     opacity: 1;
   }
   32% {
-    transform: translate3d(-18px, -12px, 0) rotate(-3deg) scale(0.99);
+    transform: translate3d(-24px, -14px, 0) rotate(-4deg) scale(0.99);
     opacity: 1;
   }
   44% {
-    transform: translate3d(28vw, -22vh, 0) rotate(12deg) scale(0.94);
+    transform: translate3d(32vw, -24vh, 0) rotate(14deg) scale(0.94);
     opacity: 1;
   }
   58% {
@@ -3543,7 +3546,7 @@ main {
   }
   72% {
     transform: translate3d(-105vw, 54vh, 0) rotate(-16deg) scale(0.78);
-    opacity: 0.9;
+    opacity: 0.92;
   }
   88% {
     transform: translate3d(-16vw, 8vh, 0) rotate(-6deg) scale(0.96);
@@ -3555,7 +3558,7 @@ main {
   }
 }
 
-/* Small Crystal Butterflies Sweeping Smoothly Across the Night Sky */
+/* Small Crystal Butterflies Sweeping Quickly Across the Night Sky */
 @keyframes tbgm-live-mini-bf-a {
   0% {
     transform: translate3d(0, 0, 0) scale(0.78);
@@ -3565,7 +3568,7 @@ main {
     opacity: 0.92;
   }
   35% {
-    transform: translate3d(44vw, -22vh, 0) scale(1.02);
+    transform: translate3d(44vw, -22vh, 0) scale(1.04);
     opacity: 0.95;
   }
   70% {
@@ -3620,13 +3623,13 @@ main {
   }
 }
 
-/* Seamless Drifting Cloud Seas (Night Meteors) */
+/* Seamless Fast Drifting Cloud Seas (Night Meteors) */
 @keyframes tbgm-live-cloud-drift-slow {
   0% {
     transform: translate3d(0%, 0px, 0);
   }
   50% {
-    transform: translate3d(-25%, -6px, 0);
+    transform: translate3d(-25%, -8px, 0);
   }
   100% {
     transform: translate3d(-50%, 0px, 0);
@@ -3638,22 +3641,22 @@ main {
     transform: translate3d(-50%, 0px, 0);
   }
   50% {
-    transform: translate3d(-25%, 7px, 0);
+    transform: translate3d(-25%, 9px, 0);
   }
   100% {
     transform: translate3d(0%, 0px, 0);
   }
 }
 
-/* Real Painted Big Stars Floating, Rocking & Shimmering (Pink Wave) */
+/* Real Painted Big Stars Floating, Rocking & Shimmering Briskly (Pink Wave) */
 @keyframes tbgm-live-star-orbit-a {
   0%,
   100% {
-    transform: translate3d(0px, 0px, 0) rotate(-8deg) scale(0.96);
+    transform: translate3d(0px, 0px, 0) rotate(-12deg) scale(0.94);
     opacity: 0.92;
   }
   50% {
-    transform: translate3d(-10px, 12px, 0) rotate(12deg) scale(1.09);
+    transform: translate3d(-18px, 20px, 0) rotate(18deg) scale(1.12);
     opacity: 1;
   }
 }
@@ -3661,11 +3664,11 @@ main {
 @keyframes tbgm-live-star-orbit-b {
   0%,
   100% {
-    transform: translate3d(0px, 0px, 0) rotate(10deg) scale(0.94);
+    transform: translate3d(0px, 0px, 0) rotate(14deg) scale(0.92);
     opacity: 0.88;
   }
   50% {
-    transform: translate3d(12px, -10px, 0) rotate(-14deg) scale(1.1);
+    transform: translate3d(20px, -18px, 0) rotate(-20deg) scale(1.13);
     opacity: 1;
   }
 }
@@ -3673,93 +3676,93 @@ main {
 @keyframes tbgm-live-star-orbit-c {
   0%,
   100% {
-    transform: translate3d(0px, 0px, 0) rotate(-10deg) scale(0.95);
+    transform: translate3d(0px, 0px, 0) rotate(-14deg) scale(0.93);
     opacity: 0.9;
   }
   50% {
-    transform: translate3d(-12px, -12px, 0) rotate(10deg) scale(1.08);
+    transform: translate3d(-20px, -18px, 0) rotate(16deg) scale(1.12);
     opacity: 1;
   }
 }
 
-/* 3D Multi-Plane Crystal Stars Parallax */
+/* 3D Multi-Plane Crystal Stars Fast Parallax */
 @keyframes tbgm-live-cosmos-drift {
   0%,
   100% {
-    transform: translate3d(-2.5%, -2%, 0) scale(1.08) rotate(-1deg);
+    transform: translate3d(-4%, -3.2%, 0) scale(1.12) rotate(-1.6deg);
   }
   50% {
-    transform: translate3d(2.5%, 2.2%, 0) scale(1.13) rotate(1.2deg);
+    transform: translate3d(4%, 3.4%, 0) scale(1.18) rotate(1.8deg);
   }
 }
 
 @keyframes tbgm-live-cosmos-counter {
   0%,
   100% {
-    transform: translate3d(3%, 2.4%, 0) scale(1.12) rotate(1.4deg);
-    opacity: 0.52;
+    transform: translate3d(4.4%, 3.6%, 0) scale(1.14) rotate(2deg);
+    opacity: 0.56;
   }
   50% {
-    transform: translate3d(-3%, -2.6%, 0) scale(1.18) rotate(-1.4deg);
-    opacity: 0.84;
+    transform: translate3d(-4.4%, -3.6%, 0) scale(1.22) rotate(-2deg);
+    opacity: 0.88;
   }
 }
 
-/* Aquarium Arch Rotating Sacred Mandala & Water Caustic Rays */
+/* Aquarium Arch Fast Rotating Sacred Mandala & Water Caustic Rays */
 @keyframes tbgm-live-mandala-spin {
   0% {
     transform: rotate(0deg) scale(0.98);
-    opacity: 0.72;
+    opacity: 0.74;
   }
   50% {
-    transform: rotate(180deg) scale(1.04);
-    opacity: 0.92;
+    transform: rotate(180deg) scale(1.06);
+    opacity: 0.94;
   }
   100% {
     transform: rotate(360deg) scale(0.98);
-    opacity: 0.72;
+    opacity: 0.74;
   }
 }
 
 @keyframes tbgm-live-water-rays {
   0%,
   100% {
-    transform: translate3d(-4%, 0, 0) skewX(-3deg);
+    transform: translate3d(-6%, 0, 0) skewX(-4deg);
     opacity: 0.25;
   }
   50% {
-    transform: translate3d(4%, 0, 0) skewX(3deg);
-    opacity: 0.48;
+    transform: translate3d(6%, 0, 0) skewX(4deg);
+    opacity: 0.5;
   }
 }
 
-/* Cyber Grid & Cyber Galaxy Live Directional Circuitry Waves */
+/* Cyber Grid & Cyber Galaxy Live Fast Directional Circuitry Waves */
 @keyframes tbgm-live-cyber-scroll-down {
   0% {
-    transform: translate3d(0, -5%, 0);
+    transform: translate3d(0, -6%, 0);
     opacity: 0.35;
   }
   50% {
     transform: translate3d(0, 3%, 0);
-    opacity: 0.85;
+    opacity: 0.88;
   }
   100% {
-    transform: translate3d(0, 8%, 0);
+    transform: translate3d(0, 9%, 0);
     opacity: 0.2;
   }
 }
 
 @keyframes tbgm-live-cyber-scroll-up {
   0% {
-    transform: translate3d(0, 8%, 0);
+    transform: translate3d(0, 9%, 0);
     opacity: 0.25;
   }
   50% {
-    transform: translate3d(0, -2%, 0);
-    opacity: 0.85;
+    transform: translate3d(0, -3%, 0);
+    opacity: 0.88;
   }
   100% {
-    transform: translate3d(0, -7%, 0);
+    transform: translate3d(0, -8%, 0);
     opacity: 0.25;
   }
 }
@@ -3770,10 +3773,10 @@ main {
     opacity: 0;
   }
   18% {
-    opacity: 0.95;
+    opacity: 0.92;
   }
   82% {
-    opacity: 0.85;
+    opacity: 0.82;
   }
   100% {
     transform: translate3d(0, 260%, 0);
@@ -3787,10 +3790,10 @@ main {
     opacity: 0;
   }
   18% {
-    opacity: 0.95;
+    opacity: 0.92;
   }
   82% {
-    opacity: 0.85;
+    opacity: 0.82;
   }
   100% {
     transform: translate3d(0, -260%, 0);
@@ -3801,10 +3804,10 @@ main {
 @keyframes tbgm-live-node-sonar {
   0% {
     transform: translate3d(-50%, -50%, 0) scale(0.55);
-    opacity: 0.88;
+    opacity: 0.9;
   }
   100% {
-    transform: translate3d(-50%, -50%, 0) scale(1.95);
+    transform: translate3d(-50%, -50%, 0) scale(2.05);
     opacity: 0;
   }
 }
@@ -3812,28 +3815,28 @@ main {
 @keyframes tbgm-live-cyber-diag-drift {
   0%,
   100% {
-    transform: translate3d(2%, 1%, 0) scale(1.04);
-    opacity: 0.55;
+    transform: translate3d(3.2%, 1.8%, 0) scale(1.07);
+    opacity: 0.58;
   }
   50% {
-    transform: translate3d(-2.5%, -1.2%, 0) scale(1.06);
-    opacity: 0.88;
+    transform: translate3d(-3.5%, -2%, 0) scale(1.1);
+    opacity: 0.9;
   }
 }
 
 @keyframes tbgm-live-diag-pulse {
   0% {
-    transform: translate3d(45%, 20%, 0);
+    transform: translate3d(48%, 22%, 0);
     opacity: 0;
   }
   20% {
-    opacity: 0.85;
+    opacity: 0.82;
   }
   80% {
-    opacity: 0.72;
+    opacity: 0.7;
   }
   100% {
-    transform: translate3d(-45%, -20%, 0);
+    transform: translate3d(-48%, -22%, 0);
     opacity: 0;
   }
 }
@@ -3841,147 +3844,147 @@ main {
 @keyframes tbgm-live-flame-rise {
   0%,
   100% {
-    transform: translate3d(0, 3%, 0) scale(1.03, 1.04);
-    opacity: 0.45;
+    transform: translate3d(0, 4%, 0) scale(1.04, 1.05);
+    opacity: 0.48;
   }
   50% {
-    transform: translate3d(0, -4%, 0) scale(1.06, 1.12);
-    opacity: 0.82;
+    transform: translate3d(0, -5.5%, 0) scale(1.08, 1.15);
+    opacity: 0.86;
   }
 }
 
 .tbgm-live-bg-breathe {
-  animation: tbgm-live-bg-breathe 12s ease-in-out infinite;
+  animation: tbgm-live-bg-breathe 4.2s ease-in-out infinite;
   will-change: transform;
 }
 
 .tbgm-live-wave-flow {
-  animation: tbgm-live-wave-flow 14s ease-in-out infinite;
+  animation: tbgm-live-wave-flow 4.6s ease-in-out infinite;
   will-change: transform;
 }
 
 .tbgm-live-shimmer-sweep {
-  animation: tbgm-live-shimmer-sweep 8.5s ease-in-out infinite;
+  animation: tbgm-live-shimmer-sweep 2.6s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-pulse-soft {
-  animation: tbgm-live-pulse-soft 3.4s ease-in-out infinite;
+  animation: tbgm-live-pulse-soft 1.5s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-butterfly-flight {
-  animation: tbgm-live-butterfly-flight 15.5s ease-in-out infinite;
+  animation: tbgm-live-butterfly-flight 5.8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-mini-bf-a {
-  animation: tbgm-live-mini-bf-a 11.5s ease-in-out infinite;
+  animation: tbgm-live-mini-bf-a 4.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-mini-bf-b {
-  animation: tbgm-live-mini-bf-b 12.5s ease-in-out infinite;
+  animation: tbgm-live-mini-bf-b 4.6s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-wing-left {
-  animation: tbgm-live-wing-left 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: tbgm-live-wing-left 0.46s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   will-change: transform;
 }
 
 .tbgm-live-wing-right {
-  animation: tbgm-live-wing-right 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: tbgm-live-wing-right 0.46s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   will-change: transform;
 }
 
 .tbgm-live-cloud-drift-slow {
-  animation: tbgm-live-cloud-drift-slow 26s linear infinite;
+  animation: tbgm-live-cloud-drift-slow 8.2s linear infinite;
   will-change: transform;
 }
 
 .tbgm-live-cloud-drift-front {
-  animation: tbgm-live-cloud-drift-front 17s linear infinite;
+  animation: tbgm-live-cloud-drift-front 5.2s linear infinite;
   will-change: transform;
 }
 
 .tbgm-live-star-orbit-a {
-  animation: tbgm-live-star-orbit-a 5.4s ease-in-out infinite;
+  animation: tbgm-live-star-orbit-a 2.0s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-star-orbit-b {
-  animation: tbgm-live-star-orbit-b 4.8s ease-in-out infinite;
+  animation: tbgm-live-star-orbit-b 1.8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-star-orbit-c {
-  animation: tbgm-live-star-orbit-c 5.8s ease-in-out infinite;
+  animation: tbgm-live-star-orbit-c 2.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-cosmos-drift {
-  animation: tbgm-live-cosmos-drift 15s ease-in-out infinite;
+  animation: tbgm-live-cosmos-drift 4.8s ease-in-out infinite;
   will-change: transform;
 }
 
 .tbgm-live-cosmos-counter {
-  animation: tbgm-live-cosmos-counter 12s ease-in-out infinite;
+  animation: tbgm-live-cosmos-counter 3.8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-mandala-spin {
-  animation: tbgm-live-mandala-spin 26s linear infinite;
+  animation: tbgm-live-mandala-spin 7.5s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-water-rays {
-  animation: tbgm-live-water-rays 7.5s ease-in-out infinite;
+  animation: tbgm-live-water-rays 2.6s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-cyber-scroll-down {
-  animation: tbgm-live-cyber-scroll-down 3.2s linear infinite;
+  animation: tbgm-live-cyber-scroll-down 1.35s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-cyber-scroll-up {
-  animation: tbgm-live-cyber-scroll-up 3.2s linear infinite;
+  animation: tbgm-live-cyber-scroll-up 1.35s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-beam-down {
-  animation: tbgm-live-beam-down 3.4s linear infinite;
+  animation: tbgm-live-beam-down 1.45s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-beam-up {
-  animation: tbgm-live-beam-up 3.4s linear infinite;
+  animation: tbgm-live-beam-up 1.45s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-node-sonar {
-  animation: tbgm-live-node-sonar 2.8s ease-out infinite;
+  animation: tbgm-live-node-sonar 1.3s ease-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-cyber-diag-drift {
-  animation: tbgm-live-cyber-diag-drift 6.5s ease-in-out infinite;
+  animation: tbgm-live-cyber-diag-drift 2.4s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-diag-pulse-a {
-  animation: tbgm-live-diag-pulse 4.4s linear infinite;
+  animation: tbgm-live-diag-pulse 1.8s linear infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-diag-pulse-b {
-  animation: tbgm-live-diag-pulse 5.8s linear 2.2s infinite;
+  animation: tbgm-live-diag-pulse 2.3s linear 0.9s infinite;
   will-change: transform, opacity;
 }
 
 .tbgm-live-flame-rise {
-  animation: tbgm-live-flame-rise 2.4s ease-in-out infinite;
+  animation: tbgm-live-flame-rise 1.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
 

@@ -772,7 +772,6 @@ export const WelcomeEntryAnimationStage = forwardRef<
             }`}
             style={{
               perspective: '1050px',
-              filter: `drop-shadow(0 16px 26px ${palette.primaryHex}4d)`,
             }}
           >
             {/* Ambient Twinkles Around Envelope */}
@@ -998,7 +997,7 @@ export const WelcomeEntryAnimationStage = forwardRef<
               draggable={false}
               className={`w-[188px] sm:w-[220px] h-auto object-contain select-none ${spiritMotionAnimClass} transition-[filter] duration-700`}
               style={{
-                filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.1) drop-shadow(0 12px 24px ${palette.primaryHex}66)`,
+                filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.1)`,
               }}
             />
           </button>
@@ -1089,7 +1088,7 @@ export const WelcomeEntryAnimationStage = forwardRef<
               <div
                 className="tbgm-hg-auto-flip transition-[filter] ease-in-out"
                 style={{
-                  filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.16) drop-shadow(0 12px 22px ${palette.primaryHex}6e)`,
+                  filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.16)`,
                   transitionDuration: `${filterTransitionMs}ms`,
                 }}
               >
@@ -1331,7 +1330,7 @@ export const WelcomeEntryAnimationStage = forwardRef<
                   className="relative w-[216px] sm:w-[248px] aspect-[643/648] select-none transition-[filter] duration-1000 ease-in-out"
                   style={
                     {
-                      filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.18) drop-shadow(0 12px 22px ${palette.primaryHex}77)`,
+                      filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.18)`,
                       '--mb-spin-dur': `${spinDur}s`,
                       '--mb-canopy-dur': `${canopyDur}s`,
                       '--mb-pole-dur': `${poleDur}s`,
@@ -1615,7 +1614,7 @@ export const WelcomeEntryAnimationStage = forwardRef<
             decoding="async"
             className="w-[192px] sm:w-[224px] h-auto object-contain select-none tbgm-windchime-sway transition-[filter] ease-in-out"
             style={{
-              filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.18) drop-shadow(0 12px 22px ${palette.primaryHex}66)`,
+              filter: `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.18)`,
               transitionDuration: `${filterTransitionMs}ms`,
             }}
           />

@@ -1,11 +1,21 @@
 {
-  "currentVersion": "v4.32.66",
+  "currentVersion": "v4.32.67",
   "releases": [
+    {
+      "version": "v4.32.67",
+      "date": "06/12/2026",
+      "title": "Thêm 28 Nền Hoạt Ảnh Ghé Tiệm Mới (Tổng 62 Nền), Tăng Tốc Chuyển Động Nhanh & Tối Ưu Siêu Mượt",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Cập nhật trọn bộ 28 ảnh nền mới vào kho nền hoạt ảnh ghé tiệm (nâng tổng lên 62 nền sống động) kèm ảnh xem trước siêu nhẹ tải tức thì và hiệu ứng riêng theo từng chủ đề (cánh hoa đào, sao băng, lông vũ thiên thần, đàn cá san hô, vòng phép tinh vân).",
+        "Tăng tốc toàn bộ chuyển động nền ghé tiệm lên nhanh và rõ nét hơn gấp 2.5–3.5 lần cho cả 34 nền cũ lẫn 28 nền mới, kích hoạt chuyển động sống động trên 100% nền trong kho.",
+        "Gỡ bỏ các lớp hòa trộn toàn màn hình và bóng mờ tính lại mỗi khung hình gây giật lag, đồng thời tạm ngưng lớp thời tiết ẩn phía sau khi mở cổng chào giúp cả Web và App PWA chạy siêu mượt 60fps."
+      ]
+    },
     {
       "version": "v4.32.66",
       "date": "06/12/2026",
       "title": "Tối Ưu Hiệu Năng Siêu Mượt Vĩnh Viễn Cho Cả Web & App PWA (60fps, Không Giật Lag)",
-      "badge": "Mới nhất",
       "highlights": [
         "Tối ưu tầng đồ họa GPU & cuộn trang siêu mượt: tạm dừng hiệu ứng trang trí khi đang lướt, nén hình nền dung lượng lớn sang WebP nhẹ hơn 5–8 lần, thay thế hoạt ảnh nặng bằng GPU transform/opacity thuần và trì hoãn tải các lớp trang trí phụ để mở app tức thì.",
         "Gom gọn nhịp lưu dữ liệu & đồng bộ nền khi thao tác nhanh (kết hợp tự xả dữ liệu tức thì khi ẩn/đóng app để không bao giờ mất tiến độ), đồng thời giảm tối đa các bộ đếm ngầm và giới hạn hạt lấp lánh khi chạm liên tục trên điện thoại.",

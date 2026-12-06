@@ -9,49 +9,74 @@ interface WelcomeGateLiveBackgroundProps {
 }
 
 const AQUA_SILHOUETTE_FISH = [
-  { id: 0, top: '24%', size: 46, delay: '0s', dur: '14s', reverse: false, opacity: 0.42 },
-  { id: 1, top: '38%', size: 32, delay: '3.2s', dur: '17s', reverse: true, opacity: 0.34 },
-  { id: 2, top: '54%', size: 54, delay: '6.8s', dur: '15.5s', reverse: false, opacity: 0.36 },
-  { id: 3, top: '70%', size: 36, delay: '1.6s', dur: '13.5s', reverse: true, opacity: 0.32 },
-  { id: 4, top: '46%', size: 28, delay: '9.4s', dur: '18s', reverse: false, opacity: 0.28 },
+  { id: 0, top: '24%', size: 46, delay: '0s', dur: '4.6s', reverse: false, opacity: 0.42 },
+  { id: 1, top: '38%', size: 32, delay: '1.1s', dur: '5.4s', reverse: true, opacity: 0.34 },
+  { id: 2, top: '54%', size: 54, delay: '2.2s', dur: '4.9s', reverse: false, opacity: 0.36 },
+  { id: 3, top: '70%', size: 36, delay: '0.6s', dur: '4.3s', reverse: true, opacity: 0.32 },
+  { id: 4, top: '46%', size: 28, delay: '3.0s', dur: '5.8s', reverse: false, opacity: 0.28 },
 ] as const;
 
 const AQUA_BUBBLES = [
-  { id: 0, left: '26%', size: 7, delay: '0s', dur: '7.2s' },
-  { id: 1, left: '42%', size: 5, delay: '1.8s', dur: '6.4s' },
-  { id: 2, left: '58%', size: 9, delay: '3.1s', dur: '8.0s' },
-  { id: 3, left: '70%', size: 6, delay: '4.4s', dur: '6.9s' },
-  { id: 4, left: '35%', size: 8, delay: '5.5s', dur: '7.6s' },
+  { id: 0, left: '26%', size: 7, delay: '0s', dur: '2.7s' },
+  { id: 1, left: '42%', size: 5, delay: '0.7s', dur: '2.4s' },
+  { id: 2, left: '58%', size: 9, delay: '1.3s', dur: '3.1s' },
+  { id: 3, left: '70%', size: 6, delay: '1.9s', dur: '2.6s' },
+  { id: 4, left: '35%', size: 8, delay: '2.3s', dur: '2.9s' },
 ] as const;
 
 const NIGHT_METEOR_STREAKS = [
-  { id: 0, left: '68%', top: '4%', width: 135, delay: '0s', dur: '4.2s' },
-  { id: 1, left: '92%', top: '14%', width: 165, delay: '1.6s', dur: '4.8s' },
-  { id: 2, left: '48%', top: '2%', width: 120, delay: '3.0s', dur: '4.5s' },
-  { id: 3, left: '82%', top: '28%', width: 145, delay: '4.1s', dur: '5.1s' },
+  { id: 0, left: '68%', top: '4%', width: 135, delay: '0s', dur: '1.7s' },
+  { id: 1, left: '92%', top: '14%', width: 165, delay: '0.65s', dur: '2.0s' },
+  { id: 2, left: '48%', top: '2%', width: 120, delay: '1.25s', dur: '1.85s' },
+  { id: 3, left: '82%', top: '28%', width: 145, delay: '1.8s', dur: '2.15s' },
 ] as const;
 
 const CYBER_GRID_NODES = [
   { id: 0, left: '62%', top: '8.5%', size: 38, delay: '0s', color: '#7dd3fc' },
-  { id: 1, left: '38%', top: '31%', size: 42, delay: '0.9s', color: '#e879f9' },
-  { id: 2, left: '14%', top: '57.5%', size: 34, delay: '1.7s', color: '#38bdf8' },
-  { id: 3, left: '44%', top: '82.5%', size: 40, delay: '2.3s', color: '#67e8f9' },
+  { id: 1, left: '38%', top: '31%', size: 42, delay: '0.35s', color: '#e879f9' },
+  { id: 2, left: '14%', top: '57.5%', size: 34, delay: '0.7s', color: '#38bdf8' },
+  { id: 3, left: '44%', top: '82.5%', size: 40, delay: '1.0s', color: '#67e8f9' },
 ] as const;
 
 const MINI_CRYSTAL_BUTTERFLIES = [
-  { id: 0, startLeft: '-12%', startTop: '72%', size: 58, delay: '0s', dur: '11.5s', hue: 0, path: 'a', flapDur: '0.78s' },
-  { id: 1, startLeft: '108%', startTop: '62%', size: 46, delay: '2.4s', dur: '13s', hue: 26, path: 'b', flapDur: '0.68s' },
-  { id: 2, startLeft: '-10%', startTop: '44%', size: 40, delay: '5.1s', dur: '10.8s', hue: -22, path: 'a', flapDur: '0.62s' },
-  { id: 3, startLeft: '106%', startTop: '82%', size: 52, delay: '7.4s', dur: '12.4s', hue: 14, path: 'b', flapDur: '0.74s' },
-  { id: 4, startLeft: '-14%', startTop: '86%', size: 36, delay: '9.2s', dur: '14s', hue: -12, path: 'a', flapDur: '0.66s' },
+  { id: 0, startLeft: '-12%', startTop: '72%', size: 56, delay: '0s', dur: '4.1s', path: 'a', flapDur: '0.34s' },
+  { id: 1, startLeft: '108%', startTop: '62%', size: 44, delay: '0.9s', dur: '4.6s', path: 'b', flapDur: '0.3s' },
+  { id: 2, startLeft: '-10%', startTop: '44%', size: 38, delay: '1.8s', dur: '3.9s', path: 'a', flapDur: '0.28s' },
+  { id: 3, startLeft: '106%', startTop: '82%', size: 50, delay: '2.6s', dur: '4.4s', path: 'b', flapDur: '0.32s' },
+  { id: 4, startLeft: '-14%', startTop: '86%', size: 36, delay: '3.3s', dur: '5.0s', path: 'a', flapDur: '0.3s' },
+] as const;
+
+const FAST_FALLING_PETALS = [
+  { id: 0, left: '12%', size: 14, delay: '0s', dur: '3.0s', color: '#f9a8d4' },
+  { id: 1, left: '28%', size: 11, delay: '0.6s', dur: '3.5s', color: '#fbcfe8' },
+  { id: 2, left: '46%', size: 15, delay: '1.2s', dur: '2.9s', color: '#f472b6' },
+  { id: 3, left: '64%', size: 12, delay: '1.7s', dur: '3.4s', color: '#fce7f3' },
+  { id: 4, left: '79%', size: 14, delay: '2.2s', dur: '3.1s', color: '#f9a8d4' },
+  { id: 5, left: '91%', size: 10, delay: '0.9s', dur: '3.7s', color: '#f472b6' },
+] as const;
+
+const FAST_GLIDING_FEATHERS = [
+  { id: 0, left: '15%', size: 22, delay: '0s', dur: '3.3s' },
+  { id: 1, left: '36%', size: 18, delay: '0.8s', dur: '3.8s' },
+  { id: 2, left: '58%', size: 24, delay: '1.5s', dur: '3.2s' },
+  { id: 3, left: '76%', size: 19, delay: '2.1s', dur: '3.7s' },
+  { id: 4, left: '89%', size: 16, delay: '0.4s', dur: '4.0s' },
+] as const;
+
+const FAST_TWINKLING_STARS = [
+  { id: 0, left: '14%', top: '18%', size: 14, delay: '0s', dur: '1.2s' },
+  { id: 1, left: '84%', top: '14%', size: 16, delay: '0.3s', dur: '1.4s' },
+  { id: 2, left: '24%', top: '62%', size: 12, delay: '0.6s', dur: '1.15s' },
+  { id: 3, left: '76%', top: '48%', size: 15, delay: '0.85s', dur: '1.35s' },
+  { id: 4, left: '54%', top: '24%', size: 11, delay: '0.45s', dur: '1.25s' },
+  { id: 5, left: '88%', top: '74%', size: 14, delay: '1.05s', dur: '1.5s' },
 ] as const;
 
 /**
  * True Live-Wallpaper Background Engine for the Welcome Gate.
- * Animates the ACTUAL objects inside each background artwork (flapping & flying giant crystal butterfly,
- * rolling & drifting seamless cloud seas, floating spinning painted stars, 3D parallax crystal stars,
- * rotating sacred underwater mandala, directional cyber circuitry energy waves, living blue flame, etc.).
- * Strictly GPU-composited (translate3d / scale / rotate / rotateY / opacity) for permanent 60fps smoothness.
+ * Fast, energetic, strictly GPU-composited (translate3d / scale / rotate / rotateY / opacity)
+ * with zero full-screen mix-blend-mode readbacks and zero per-frame filter blur passes
+ * for locked 60fps smoothness across both Web and mobile PWA.
  */
 export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps> = React.memo(
   ({ bgId, bgUrl, effect, enabled }) => {
@@ -69,7 +94,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 1. GIANT CRYSTAL BUTTERFLY — Real Giant Butterfly Flapping 3D Wings & Flying!
+    // 1. GIANT CRYSTAL BUTTERFLY — Fast 3D Flapping Wings & Sweeping Flight!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-crystal-butterfly') {
       return (
@@ -78,31 +103,28 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Clean dark indigo backdrop with sweeping silver crystal ribbons & shards */}
           <div
-            className="absolute inset-[-4%] bg-cover bg-center tbgm-live-bg-breathe"
+            className="absolute inset-[-7%] bg-cover bg-center tbgm-live-bg-breathe"
             style={{
               backgroundImage: "url('/assets/welcome/live/bf_bg_clean.jpg?v=1')",
             }}
           />
 
-          {/* Sweeping luminous crystal shimmer gliding along the silver ribbons */}
+          {/* Fast single-pass luminous ribbon shimmer (no expensive screen blend readback) */}
           <div
-            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-35"
+            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-30"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(125deg, transparent 28%, rgba(232, 121, 249, 0.28) 46%, rgba(255, 255, 255, 0.36) 50%, rgba(168, 85, 247, 0.24) 54%, transparent 72%)',
+                'linear-gradient(125deg, transparent 30%, rgba(232, 121, 249, 0.22) 46%, rgba(255, 255, 255, 0.28) 50%, rgba(168, 85, 247, 0.2) 54%, transparent 70%)',
             }}
           />
 
-          {/* THE ACTUAL GIANT CRYSTAL BUTTERFLY: 3D Flapping Left + Right Wings Flying Gracefully */}
+          {/* GIANT CRYSTAL BUTTERFLY */}
           <div
             className="absolute inset-0 flex items-center justify-center"
             style={{ perspective: '900px' }}
           >
             <div className="relative w-[min(92vw,520px)] aspect-[620/660] tbgm-live-butterfly-flight">
-              {/* Tilted natural butterfly orientation container (-17.5deg) */}
               <div
                 className="relative w-full h-full flex items-center justify-center"
                 style={{
@@ -110,7 +132,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
                   transformStyle: 'preserve-3d',
                 }}
               >
-                {/* Soft radiant wing aura behind thorax (pure radial gradient, zero blur cost) */}
                 <div
                   className="absolute w-[74%] h-[74%] rounded-full opacity-55 tbgm-live-pulse-soft"
                   style={{
@@ -118,8 +139,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
                       'radial-gradient(circle, rgba(232,121,249,0.34) 0%, rgba(168,85,247,0.12) 48%, transparent 72%)',
                   }}
                 />
-
-                {/* REAL LEFT CRYSTAL WING — Hinged at inner right edge (thorax spine) */}
                 <img
                   src="/assets/welcome/live/bf_wing_left.png?v=1"
                   alt=""
@@ -131,8 +150,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
                     mixBlendMode: 'screen',
                   }}
                 />
-
-                {/* REAL RIGHT CRYSTAL WING — Hinged at inner left edge (thorax spine) */}
                 <img
                   src="/assets/welcome/live/bf_wing_right.png?v=1"
                   alt=""
@@ -148,9 +165,9 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
             </div>
           </div>
 
-          {/* 5 SMALL GLOWING 3D-FLAPPING CRYSTAL BUTTERFLIES Fluttering Across the Night Sky */}
+          {/* 4 FAST 3D-FLAPPING MINI CRYSTAL BUTTERFLIES */}
           <div className="absolute inset-0 overflow-hidden" style={{ perspective: '600px' }}>
-            {MINI_CRYSTAL_BUTTERFLIES.map((mb) => (
+            {MINI_CRYSTAL_BUTTERFLIES.slice(0, 4).map((mb) => (
               <div
                 key={`mini-bf-${mb.id}`}
                 className={
@@ -172,7 +189,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
                   style={{
                     transform: mb.path === 'a' ? 'rotate(24deg)' : 'rotate(-26deg)',
                     transformStyle: 'preserve-3d',
-                    filter: mb.hue !== 0 ? `hue-rotate(${mb.hue}deg)` : undefined,
                   }}
                 >
                   <img
@@ -208,7 +224,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 2. NIGHT METEORS & DRIFTING CLOUD SEA — Real Seamless Drifting Clouds + Shooting Stars!
+    // 2. NIGHT METEORS & FAST DRIFTING CLOUD SEA
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-night-meteors') {
       return (
@@ -217,15 +233,13 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Starry twilight sky base slowly breathing */}
           <div
-            className="absolute inset-[-4%] bg-cover bg-top tbgm-live-bg-breathe"
+            className="absolute inset-[-7%] bg-cover bg-top tbgm-live-bg-breathe"
             style={{
               backgroundImage: `url('${bgUrl}')`,
             }}
           />
 
-          {/* Real diagonal shooting stars streaking across the upper night sky */}
           <div className="absolute inset-x-0 top-0 h-[56%] overflow-hidden">
             {NIGHT_METEOR_STREAKS.map((m) => (
               <span
@@ -244,7 +258,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
             ))}
           </div>
 
-          {/* REAL MIDDLE LAVENDER-PINK CLOUDS — Continuously Drifting Left Across the Sky (seamless mirrored 2x tile!) */}
           <div className="absolute inset-x-0 top-[36%] h-[38%] overflow-hidden opacity-95">
             <div
               className="flex w-[200%] h-full tbgm-live-cloud-drift-slow"
@@ -267,7 +280,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
             </div>
           </div>
 
-          {/* REAL FOREGROUND BILLOWING BLUE-WHITE CLOUD SEA — Continuously Rolling & Drifting Faster! */}
           <div className="absolute inset-x-0 bottom-[-2%] h-[42%] overflow-hidden">
             <div
               className="flex w-[200%] h-full tbgm-live-cloud-drift-front"
@@ -294,7 +306,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 3. PINK WAVE & BIG STARS — Real Pink Cloud Waves Swaying + 3 Real Painted Stars Floating & Twirling!
+    // 3. PINK WAVE & BIG STARS — Fast Flowing Waves + 3 Briskly Orbiting Stars!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-pink-wave-stars') {
       return (
@@ -303,59 +315,50 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Clean stars-removed pink-violet wave backdrop undulating gently like flowing pastel clouds */}
           <div
-            className="absolute inset-[-6%] bg-cover bg-center tbgm-live-wave-flow"
+            className="absolute inset-[-8%] bg-cover bg-center tbgm-live-wave-flow"
             style={{
               backgroundImage: "url('/assets/welcome/live/pink_wave_base.jpg?v=1')",
             }}
           />
 
-          {/* Soft luminous pastel cloud mist drifting diagonally across the waves */}
           <div
-            className="absolute inset-[-8%] tbgm-live-shimmer-sweep opacity-40"
+            className="absolute inset-[-8%] tbgm-live-shimmer-sweep opacity-35"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(135deg, transparent 24%, rgba(255,244,214,0.45) 48%, rgba(245,208,254,0.35) 56%, transparent 76%)',
+                'linear-gradient(135deg, transparent 26%, rgba(255,244,214,0.34) 48%, rgba(245,208,254,0.28) 56%, transparent 74%)',
             }}
           />
 
-          {/* REAL PAINTED TOP-RIGHT BIG GLOWING STAR — Floating, Rocking & Shimmering! */}
           <img
             src="/assets/welcome/live/pink_star_tr.png?v=1"
             alt=""
             draggable={false}
             decoding="async"
             className="absolute top-[5%] right-[5%] w-[26vw] max-w-[148px] h-auto select-none tbgm-live-star-orbit-a"
-            style={{ filter: 'drop-shadow(0 0 14px rgba(254,240,138,0.75))' }}
           />
 
-          {/* REAL PAINTED MID-LEFT VIOLET-GOLD STAR — Gently Floating & Spinning! */}
           <img
             src="/assets/welcome/live/pink_star_ml.png?v=1"
             alt=""
             draggable={false}
             decoding="async"
             className="absolute top-[33%] left-[3%] w-[20vw] max-w-[108px] h-auto select-none tbgm-live-star-orbit-b"
-            style={{ filter: 'drop-shadow(0 0 12px rgba(196,181,253,0.75))' }}
           />
 
-          {/* REAL PAINTED BOTTOM-RIGHT BIG GLOWING STAR — Floating, Rocking & Shimmering! */}
           <img
             src="/assets/welcome/live/pink_star_br.png?v=1"
             alt=""
             draggable={false}
             decoding="async"
             className="absolute bottom-[7%] right-[6%] w-[24vw] max-w-[136px] h-auto select-none tbgm-live-star-orbit-c"
-            style={{ filter: 'drop-shadow(0 0 14px rgba(254,240,138,0.75))' }}
           />
         </div>
       );
     }
 
     // -------------------------------------------------------------------------
-    // 4. CRYSTAL SKY STARS — Real Giant Crystal Stars Floating in 3D Counter-Parallax!
+    // 4. CRYSTAL SKY STARS — Fast 3D Counter-Parallax!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-crystal-sky-stars') {
       return (
@@ -364,7 +367,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Deep purple-blue giant stars plane drifting in smooth orbital figure-8 */}
           <div
             className="absolute inset-[-10%] bg-cover bg-center tbgm-live-cosmos-drift"
             style={{
@@ -372,22 +374,19 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
             }}
           />
 
-          {/* REAL LUMINOUS CRYSTAL STAR FACETS & FLARES gliding on a counter-drifting 3D depth plane */}
           <div
-            className="absolute inset-[-12%] bg-cover bg-center tbgm-live-cosmos-counter opacity-70"
+            className="absolute inset-[-12%] bg-cover bg-center tbgm-live-cosmos-counter opacity-65"
             style={{
               backgroundImage: "url('/assets/welcome/live/crystal_stars_parallax.jpg?v=1')",
               mixBlendMode: 'screen',
             }}
           />
 
-          {/* Prismatic starlight sweep across crystal facets */}
           <div
-            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-45"
+            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-35"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(118deg, transparent 30%, rgba(103,232,249,0.34) 47%, rgba(255,255,255,0.42) 51%, rgba(232,121,249,0.28) 56%, transparent 74%)',
+                'linear-gradient(118deg, transparent 32%, rgba(103,232,249,0.26) 47%, rgba(255,255,255,0.34) 51%, rgba(232,121,249,0.22) 56%, transparent 72%)',
             }}
           />
         </div>
@@ -395,7 +394,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 5. AQUARIUM ARCH — Rotating Real Sacred Mandala + Sweeping Underwater Rays + Silhouette Fish!
+    // 5. AQUARIUM ARCH — Fast Rotating Mandala + Underwater Rays + Swimming Fish!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-aquarium-arch') {
       return (
@@ -404,15 +403,13 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Stained-glass underwater cathedral arch base */}
           <div
-            className="absolute inset-[-2%] bg-cover bg-center tbgm-live-bg-breathe"
+            className="absolute inset-[-7%] bg-cover bg-center tbgm-live-bg-breathe"
             style={{
               backgroundImage: `url('${bgUrl}')`,
             }}
           />
 
-          {/* REAL GLOWING SACRED MANDALA Rotating Smoothly Inside the Arch Top! */}
           <div className="absolute inset-x-0 top-[3%] flex justify-center">
             <img
               src="/assets/welcome/live/aqua_mandala.png?v=1"
@@ -424,17 +421,14 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
             />
           </div>
 
-          {/* Sweeping underwater caustic sunbeams */}
           <div
-            className="absolute inset-[-10%] tbgm-live-water-rays opacity-35"
+            className="absolute inset-[-10%] tbgm-live-water-rays opacity-32"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'repeating-linear-gradient(104deg, transparent 0%, rgba(165,243,252,0.28) 6%, transparent 14%, rgba(56,189,248,0.20) 20%, transparent 28%)',
+                'repeating-linear-gradient(104deg, transparent 0%, rgba(165,243,252,0.22) 6%, transparent 14%, rgba(56,189,248,0.16) 20%, transparent 28%)',
             }}
           />
 
-          {/* Realistic translucent silhouette fish schools swimming smoothly across the arch */}
           {AQUA_SILHOUETTE_FISH.map((f) => (
             <div
               key={`aq-f-${f.id}`}
@@ -467,7 +461,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
             </div>
           ))}
 
-          {/* Fine rising underwater bubbles */}
           {AQUA_BUBBLES.map((b) => (
             <span
               key={`aq-b-${b.id}`}
@@ -486,7 +479,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 6. CYBER GRID — Dual Directional Energy Waves Lighting Up the Real Up/Down Chevrons & Circuitry!
+    // 6. CYBER GRID — Fast Dual Directional Energy Waves!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-cyber-grid') {
       return (
@@ -495,53 +488,45 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Base cyber grid artwork */}
           <div
-            className="absolute inset-0 bg-cover bg-center"
+            className="absolute inset-[-7%] bg-cover bg-center tbgm-live-bg-breathe"
             style={{ backgroundImage: `url('${bgUrl}')` }}
           />
 
-          {/* TOP HALF: Real Luminous Circuitry & Downward Chevrons (v v v) Streaming Energy DOWNWARD! */}
           <div className="absolute inset-x-0 top-0 h-[54%] overflow-hidden">
             <div
-              className="absolute inset-0 bg-cover bg-top opacity-85 tbgm-live-cyber-scroll-down"
+              className="absolute inset-0 bg-cover bg-top opacity-80 tbgm-live-cyber-scroll-down"
               style={{
                 backgroundImage: "url('/assets/welcome/live/cyber_grid_glow.jpg?v=1')",
                 mixBlendMode: 'screen',
               }}
             />
-            {/* Electric downward light wave sweeping through the actual top chevrons */}
             <div
               className="absolute inset-x-0 top-0 h-[42%] tbgm-live-beam-down"
               style={{
-                mixBlendMode: 'screen',
                 background:
-                  'linear-gradient(180deg, transparent 0%, rgba(103,232,249,0.34) 45%, rgba(232,121,249,0.38) 55%, transparent 100%)',
+                  'linear-gradient(180deg, transparent 0%, rgba(103,232,249,0.26) 45%, rgba(232,121,249,0.3) 55%, transparent 100%)',
               }}
             />
           </div>
 
-          {/* BOTTOM HALF: Real Luminous Circuitry & Upward Chevrons (^ ^ ^) Streaming Energy UPWARD! */}
           <div className="absolute inset-x-0 bottom-0 h-[52%] overflow-hidden">
             <div
-              className="absolute inset-0 bg-cover bg-bottom opacity-85 tbgm-live-cyber-scroll-up"
+              className="absolute inset-0 bg-cover bg-bottom opacity-80 tbgm-live-cyber-scroll-up"
               style={{
                 backgroundImage: "url('/assets/welcome/live/cyber_grid_glow.jpg?v=1')",
                 mixBlendMode: 'screen',
               }}
             />
-            {/* Electric upward light wave sweeping through the actual bottom chevrons */}
             <div
               className="absolute inset-x-0 bottom-0 h-[42%] tbgm-live-beam-up"
               style={{
-                mixBlendMode: 'screen',
                 background:
-                  'linear-gradient(0deg, transparent 0%, rgba(34,211,238,0.38) 45%, rgba(168,85,247,0.34) 55%, transparent 100%)',
+                  'linear-gradient(0deg, transparent 0%, rgba(34,211,238,0.3) 45%, rgba(168,85,247,0.26) 55%, transparent 100%)',
               }}
             />
           </div>
 
-          {/* Pulsing neon sonar rings synced over the real circular cyber power nodes */}
           {CYBER_GRID_NODES.map((n) => (
             <span
               key={`cgn-${n.id}`}
@@ -561,7 +546,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 7. CYBER GALAXY — Real Diagonal Tech Rails, <<< Chevrons & Hexagons Streaming Cosmic Data!
+    // 7. CYBER GALAXY — Fast Diagonal Cosmic Data Pulses!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-cyber-galaxy') {
       return (
@@ -570,36 +555,31 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           style={{ contain: 'strict' }}
           aria-hidden="true"
         >
-          {/* Base diagonal space tech bands */}
           <div
-            className="absolute inset-0 bg-cover bg-center"
+            className="absolute inset-[-7%] bg-cover bg-center tbgm-live-bg-breathe"
             style={{ backgroundImage: `url('${bgUrl}')` }}
           />
 
-          {/* REAL LUMINOUS DIAGONAL TECH LAYER gently drifting & pulsing with cosmic energy */}
           <div
-            className="absolute inset-[-4%] bg-cover bg-center opacity-75 tbgm-live-cyber-diag-drift"
+            className="absolute inset-[-6%] bg-cover bg-center opacity-70 tbgm-live-cyber-diag-drift"
             style={{
               backgroundImage: "url('/assets/welcome/live/cyber_galaxy_glow.jpg?v=1')",
               mixBlendMode: 'screen',
             }}
           />
 
-          {/* Live diagonal energy laser pulse racing along the exact 24deg diagonal tech band angle! */}
           <div
             className="absolute inset-[-25%] tbgm-live-diag-pulse-a"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(66deg, transparent 36%, rgba(129,140,248,0.28) 47%, rgba(255,255,255,0.45) 50%, rgba(192,132,252,0.32) 53%, transparent 64%)',
+                'linear-gradient(66deg, transparent 38%, rgba(129,140,248,0.24) 47%, rgba(255,255,255,0.34) 50%, rgba(192,132,252,0.26) 53%, transparent 62%)',
             }}
           />
           <div
             className="absolute inset-[-25%] tbgm-live-diag-pulse-b"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(66deg, transparent 40%, rgba(56,189,248,0.30) 49%, rgba(224,242,254,0.42) 51%, transparent 60%)',
+                'linear-gradient(66deg, transparent 41%, rgba(56,189,248,0.24) 49%, rgba(224,242,254,0.34) 51%, transparent 59%)',
             }}
           />
         </div>
@@ -607,7 +587,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 8. BLUE FLAME BANNER — Real Rising Flickering Blue Flame Wave Inside Golden Frame!
+    // 8. BLUE FLAME BANNER — Fast Rising Blue Flame!
     // -------------------------------------------------------------------------
     if (bgId === 'gate-bg-blue-flame') {
       return (
@@ -617,24 +597,22 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           aria-hidden="true"
         >
           <div
-            className="absolute inset-0 bg-cover bg-center"
+            className="absolute inset-[-6%] bg-cover bg-center tbgm-live-bg-breathe"
             style={{ backgroundImage: `url('${bgUrl}')` }}
           />
-          {/* Rising flickering blue flame highlight strictly inside the center banner column */}
           <div className="absolute inset-y-[6%] left-[18%] right-[18%] overflow-hidden">
             <div
-              className="absolute inset-[-8%] bg-cover bg-center opacity-65 tbgm-live-flame-rise"
+              className="absolute inset-[-8%] bg-cover bg-center opacity-60 tbgm-live-flame-rise"
               style={{
                 backgroundImage: `url('${bgUrl}')`,
                 mixBlendMode: 'screen',
               }}
             />
             <div
-              className="absolute inset-x-0 bottom-0 h-[70%] tbgm-live-beam-up opacity-75"
+              className="absolute inset-x-0 bottom-0 h-[70%] tbgm-live-beam-up opacity-70"
               style={{
-                mixBlendMode: 'screen',
                 background:
-                  'radial-gradient(ellipse at 50% 85%, rgba(56,189,248,0.42) 0%, rgba(37,99,235,0.22) 45%, transparent 72%)',
+                  'radial-gradient(ellipse at 50% 85%, rgba(56,189,248,0.36) 0%, rgba(37,99,235,0.2) 45%, transparent 72%)',
               }}
             />
           </div>
@@ -643,7 +621,7 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
     }
 
     // -------------------------------------------------------------------------
-    // 9. ALL OTHER TECH BACKGROUNDS (neon-circuit, cyber-moon, cyber-stars)
+    // 9. ALL OTHER TECH / ASTROLABE / COMPASS BACKGROUNDS
     // -------------------------------------------------------------------------
     if (effect === 'tech') {
       return (
@@ -653,35 +631,46 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           aria-hidden="true"
         >
           <div
-            className="absolute inset-[-3%] bg-cover bg-center tbgm-live-bg-breathe"
+            className="absolute inset-[-8%] bg-cover bg-center tbgm-live-wave-flow"
             style={{ backgroundImage: `url('${bgUrl}')` }}
           />
-          {/* Live electric energy sweep lighting up the actual neon lines & geometry */}
           <div
-            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-55"
+            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-42"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(122deg, transparent 32%, rgba(56,189,248,0.32) 46%, rgba(255,255,255,0.40) 50%, rgba(232,121,249,0.34) 54%, transparent 68%)',
+                'linear-gradient(122deg, transparent 34%, rgba(56,189,248,0.24) 46%, rgba(255,255,255,0.32) 50%, rgba(232,121,249,0.26) 54%, transparent 66%)',
             }}
           />
           <div
-            className="absolute inset-x-0 top-0 h-[28%] tbgm-live-beam-down opacity-55"
+            className="absolute inset-x-0 top-0 h-[26%] tbgm-live-beam-down opacity-50"
             style={{
-              mixBlendMode: 'screen',
               background:
-                'linear-gradient(180deg, transparent 0%, rgba(56,189,248,0.28) 50%, transparent 100%)',
+                'linear-gradient(180deg, transparent 0%, rgba(56,189,248,0.24) 50%, transparent 100%)',
             }}
           />
+          {FAST_TWINKLING_STARS.slice(0, 4).map((st) => (
+            <span
+              key={`tech-st-${st.id}`}
+              className="absolute tbgm-bg-star-pulse text-cyan-100/90 select-none leading-none"
+              style={{
+                left: st.left,
+                top: st.top,
+                fontSize: `${st.size}px`,
+                animationDelay: st.delay,
+                animationDuration: st.dur,
+              }}
+            >
+              ✦
+            </span>
+          ))}
         </div>
       );
     }
 
     // -------------------------------------------------------------------------
-    // 10. ALL OTHER STAR / METEOR / CLOUD / SAKURA / FEATHER BACKGROUNDS
-    //     Smooth Living Wallpaper Drift + Atmospheric Shimmer (never frozen static!)
+    // 10. ALL OTHER 62 ANIMATED BACKGROUNDS (SAKURA / STARS / METEORS / FEATHERS / FISH / CLOUDS)
+    //     Fast Energetic GPU Glide + Zero-Lag Single-Pass Shimmer + Fast Themed Particles
     // -------------------------------------------------------------------------
-    const isMotionScene = effect && effect !== 'none';
     return (
       <div
         className="fixed inset-0 overflow-hidden pointer-events-none"
@@ -689,25 +678,20 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
         aria-hidden="true"
       >
         <div
-          className={`absolute inset-[-5%] bg-cover bg-center ${
-            isMotionScene ? 'tbgm-live-wave-flow' : ''
-          }`}
+          className="absolute inset-[-8%] bg-cover bg-center tbgm-live-wave-flow"
           style={{ backgroundImage: `url('${bgUrl}')` }}
         />
 
-        {/* Luminous atmospheric sweep over starry / sakura / feather / cloud artwork */}
-        {isMotionScene && (
-          <div
-            className="absolute inset-0 tbgm-live-shimmer-sweep opacity-35"
-            style={{
-              mixBlendMode: 'screen',
-              background:
-                'linear-gradient(125deg, transparent 28%, rgba(255,255,255,0.38) 50%, transparent 72%)',
-            }}
-          />
-        )}
+        {/* Fast single-pass luminous atmospheric sweep (no screen blend framebuffer readback) */}
+        <div
+          className="absolute inset-0 tbgm-live-shimmer-sweep opacity-30"
+          style={{
+            background:
+              'linear-gradient(125deg, transparent 30%, rgba(255,255,255,0.3) 50%, transparent 70%)',
+          }}
+        />
 
-        {/* Mini fluttering butterflies on pastel butterfly-cloud backgrounds (e.g. pearl-clouds) */}
+        {/* Fast fluttering butterflies on pastel butterfly-cloud backgrounds */}
         {effect === 'butterfly' && (
           <div className="absolute inset-0 overflow-hidden" style={{ perspective: '600px' }}>
             {MINI_CRYSTAL_BUTTERFLIES.slice(0, 4).map((mb) => (
@@ -733,7 +717,6 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
                   style={{
                     transform: mb.path === 'a' ? 'rotate(24deg)' : 'rotate(-26deg)',
                     transformStyle: 'preserve-3d',
-                    filter: `hue-rotate(${mb.hue + 40}deg)`,
                   }}
                 >
                   <img
@@ -764,9 +747,9 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
           </div>
         )}
 
-        {/* Real shooting stars when effect === 'meteors' (e.g. golden-meteors) */}
+        {/* Fast diagonal shooting stars */}
         {effect === 'meteors' && (
-          <div className="absolute inset-x-0 top-0 h-[55%] overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-[62%] overflow-hidden">
             {NIGHT_METEOR_STREAKS.map((m) => (
               <span
                 key={`gm-${m.id}`}
@@ -776,11 +759,120 @@ export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps>
                   top: m.top,
                   width: `${m.width}px`,
                   background:
-                    'linear-gradient(90deg, #fef9c3 0%, #fde68a 24%, transparent 100%)',
+                    'linear-gradient(90deg, #ffffff 0%, #fde68a 30%, rgba(244,114,182,0.4) 68%, transparent 100%)',
                   animationDelay: m.delay,
                   animationDuration: m.dur,
                 }}
               />
+            ))}
+          </div>
+        )}
+
+        {/* Fast falling cherry blossom petals (pure GPU transform + opacity) */}
+        {effect === 'petals' && (
+          <div className="absolute inset-0 overflow-hidden">
+            {FAST_FALLING_PETALS.map((p) => (
+              <span
+                key={`pt-${p.id}`}
+                className="absolute -top-6 rounded-tl-full rounded-br-full tbgm-bg-gentle-fall"
+                style={{
+                  left: p.left,
+                  width: `${p.size}px`,
+                  height: `${Math.round(p.size * 0.72)}px`,
+                  backgroundColor: p.color,
+                  animationDelay: p.delay,
+                  animationDuration: p.dur,
+                }}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Fast gliding angel feathers */}
+        {effect === 'feathers' && (
+          <div className="absolute inset-0 overflow-hidden">
+            {FAST_GLIDING_FEATHERS.map((f) => (
+              <span
+                key={`ft-${f.id}`}
+                className="absolute -top-8 rounded-full bg-white/85 tbgm-bg-gentle-fall"
+                style={{
+                  left: f.left,
+                  width: `${Math.round(f.size * 0.42)}px`,
+                  height: `${f.size}px`,
+                  animationDelay: f.delay,
+                  animationDuration: f.dur,
+                }}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Fast swimming fish & rising bubbles for coral/pisces backgrounds */}
+        {effect === 'fish' && (
+          <div className="absolute inset-0 overflow-hidden">
+            {AQUA_SILHOUETTE_FISH.slice(0, 4).map((f) => (
+              <div
+                key={`gen-f-${f.id}`}
+                className={
+                  f.reverse ? 'absolute tbgm-bg-fish-swim-rev' : 'absolute tbgm-bg-fish-swim'
+                }
+                style={{
+                  top: f.top,
+                  left: f.reverse ? '106%' : '-14%',
+                  width: `${Math.round(f.size * 0.85)}px`,
+                  height: `${Math.round(f.size * 0.46)}px`,
+                  opacity: 0.46,
+                  animationDelay: f.delay,
+                  animationDuration: f.dur,
+                }}
+              >
+                <svg
+                  viewBox="0 0 48 26"
+                  className="w-full h-full"
+                  style={f.reverse ? { transform: 'scaleX(-1)' } : undefined}
+                  fill="none"
+                >
+                  <path
+                    d="M44 13 C36 4, 21 3, 11 13 C21 23, 36 22, 44 13 Z"
+                    fill="#ffffff"
+                  />
+                  <path d="M12 13 L2 4 L6 13 L2 22 Z" fill="#e0f2fe" />
+                </svg>
+              </div>
+            ))}
+            {AQUA_BUBBLES.map((b) => (
+              <span
+                key={`gen-b-${b.id}`}
+                className="absolute bottom-[-14px] rounded-full border border-white/80 bg-white/25 tbgm-bg-bubble-rise"
+                style={{
+                  left: b.left,
+                  width: `${b.size}px`,
+                  height: `${b.size}px`,
+                  animationDelay: b.delay,
+                  animationDuration: b.dur,
+                }}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Briskly twinkling stars for starry / pastel / cloud / ferris backgrounds */}
+        {(!effect || effect === 'stars' || effect === 'none') && (
+          <div className="absolute inset-0 overflow-hidden">
+            {FAST_TWINKLING_STARS.map((st) => (
+              <span
+                key={`gen-st-${st.id}`}
+                className="absolute tbgm-bg-star-pulse text-white/95 select-none leading-none"
+                style={{
+                  left: st.left,
+                  top: st.top,
+                  fontSize: `${st.size}px`,
+                  animationDelay: st.delay,
+                  animationDuration: st.dur,
+                }}
+              >
+                ✦
+              </span>
             ))}
           </div>
         )}
