@@ -477,6 +477,150 @@ h4,
   background-position: center;
 }
 
+/* Scarlet Kingdom — ảnh nền nến & sách cổ bên ngoài giao diện */
+.tbgm-scarlet-outer-card-bg,
+.dark .tbgm-scarlet-outer-card-bg {
+  position: relative;
+  overflow: hidden;
+  background-color: #120407 !important;
+  background-image: none !important;
+}
+
+.tbgm-scarlet-outer-card-bg > * {
+  position: relative;
+  z-index: 1;
+}
+
+.tbgm-scarlet-outer-card-bg::before,
+.dark .tbgm-scarlet-outer-card-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, rgba(10, 3, 5, 0.30) 0%, rgba(16, 4, 7, 0.40) 55%, rgba(8, 2, 4, 0.62) 100%),
+    url('/assets/aistudio/9d05ce1e47de1ee94fd1f8974b418c0a_446b82f2.jpg');
+  background-size: cover;
+  background-position: center 45%;
+  background-repeat: no-repeat;
+}
+
+.tbgm-scarlet-outer-card-bg,
+.dark .tbgm-scarlet-outer-card-bg,
+.tbgm-scarlet-outer-card-bg *,
+.dark .tbgm-scarlet-outer-card-bg * {
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+
+/* Scarlet Kingdom — ảnh nền lâu đài trăng máu riêng bên trong + các khung trong suốt & chữ trắng nổi bật */
+.tbgm-scarlet-inner-scope,
+.dark .tbgm-scarlet-inner-scope {
+  position: relative;
+  overflow: clip;
+  background-color: #0d0206 !important;
+  background-image: none !important;
+  color: #ffffff !important;
+}
+
+.tbgm-scarlet-bg-image {
+  background-color: #0d0206;
+  background-image:
+    linear-gradient(180deg, rgba(10, 2, 5, 0.22) 0%, rgba(14, 3, 7, 0.30) 55%, rgba(8, 2, 4, 0.44) 100%),
+    url('/assets/aistudio/d9cafd99fcd9f442151f13dbe9b0bf07_9dcf107a.jpg');
+  background-size: cover;
+  background-position: center 22%;
+  background-repeat: no-repeat;
+  transform: translateZ(0);
+}
+
+.tbgm-scarlet-modal-card,
+.dark .tbgm-scarlet-modal-card,
+.tbgm-scarlet-inner-scope .fixed.inset-0 > div,
+.dark .tbgm-scarlet-inner-scope .fixed.inset-0 > div {
+  position: relative;
+  overflow: hidden;
+  background-color: #0d0206 !important;
+  background-image:
+    linear-gradient(180deg, rgba(10, 2, 5, 0.28) 0%, rgba(14, 3, 7, 0.36) 55%, rgba(8, 2, 4, 0.50) 100%),
+    url('/assets/aistudio/d9cafd99fcd9f442151f13dbe9b0bf07_9dcf107a.jpg') !important;
+  background-size: cover !important;
+  background-position: center 22% !important;
+  background-repeat: no-repeat !important;
+}
+
+/* Làm trong suốt toàn bộ khung, thẻ, tab, ô danh sách tối màu bên trong Scarlet Kingdom */
+.tbgm-scarlet-inner-scope [class*="bg-[#"]:not(.tbgm-scarlet-bg-image):not(.tbgm-scarlet-modal-card),
+.dark .tbgm-scarlet-inner-scope [class*="bg-[#"]:not(.tbgm-scarlet-bg-image):not(.tbgm-scarlet-modal-card),
+.tbgm-scarlet-inner-scope [class*="bg-zinc-9"]:not(.tbgm-scarlet-modal-card),
+.dark .tbgm-scarlet-inner-scope [class*="bg-zinc-9"]:not(.tbgm-scarlet-modal-card),
+.tbgm-scarlet-inner-scope [class*="bg-zinc-8"],
+.dark .tbgm-scarlet-inner-scope [class*="bg-zinc-8"],
+.tbgm-scarlet-inner-scope [class*="bg-slate-9"]:not(.tbgm-scarlet-modal-card),
+.dark .tbgm-scarlet-inner-scope [class*="bg-slate-9"]:not(.tbgm-scarlet-modal-card),
+.tbgm-scarlet-inner-scope [class*="from-[#"],
+.dark .tbgm-scarlet-inner-scope [class*="from-[#"] {
+  background-color: rgba(12, 3, 7, 0.38) !important;
+  background-image: none !important;
+  border-color: rgba(251, 113, 133, 0.36) !important;
+}
+
+.tbgm-scarlet-inner-scope [class*="bg-rose-950"],
+.dark .tbgm-scarlet-inner-scope [class*="bg-rose-950"],
+.tbgm-scarlet-inner-scope [class*="bg-amber-950"],
+.dark .tbgm-scarlet-inner-scope [class*="bg-amber-950"],
+.tbgm-scarlet-inner-scope [class*="bg-emerald-950"],
+.dark .tbgm-scarlet-inner-scope [class*="bg-emerald-950"] {
+  background-color: rgba(24, 6, 12, 0.42) !important;
+}
+
+.tbgm-scarlet-inner-scope input,
+.tbgm-scarlet-inner-scope select,
+.tbgm-scarlet-inner-scope textarea,
+.dark .tbgm-scarlet-inner-scope input,
+.dark .tbgm-scarlet-inner-scope select,
+.dark .tbgm-scarlet-inner-scope textarea {
+  background-color: rgba(14, 4, 9, 0.52) !important;
+  color: #ffffff !important;
+  border-color: rgba(251, 113, 133, 0.5) !important;
+}
+
+.tbgm-scarlet-inner-scope select option,
+.dark .tbgm-scarlet-inner-scope select option {
+  background-color: #16060c !important;
+  color: #ffffff !important;
+}
+
+.tbgm-scarlet-inner-scope input::placeholder,
+.tbgm-scarlet-inner-scope textarea::placeholder,
+.dark .tbgm-scarlet-inner-scope input::placeholder,
+.dark .tbgm-scarlet-inner-scope textarea::placeholder {
+  color: rgba(255, 255, 255, 0.78) !important;
+  opacity: 1 !important;
+}
+
+/* Giữ chữ màu trắng sáng rõ dễ đọc trên nền ảnh trong suốt (trừ nút vàng sáng giữ chữ đậm) */
+.tbgm-scarlet-inner-scope,
+.dark .tbgm-scarlet-inner-scope,
+.tbgm-scarlet-inner-scope *:not([class*="bg-amber-500"]):not([class*="bg-amber-500"] *):not([class*="bg-amber-400"]):not([class*="bg-amber-400"] *):not([class*="bg-yellow-400"]):not([class*="bg-yellow-400"] *):not([class*="bg-yellow-500"]):not([class*="bg-yellow-500"] *),
+.dark .tbgm-scarlet-inner-scope *:not([class*="bg-amber-500"]):not([class*="bg-amber-500"] *):not([class*="bg-amber-400"]):not([class*="bg-amber-400"] *):not([class*="bg-yellow-400"]):not([class*="bg-yellow-400"] *):not([class*="bg-yellow-500"]):not([class*="bg-yellow-500"] *) {
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+
+.tbgm-scarlet-inner-scope [class*="bg-amber-500"],
+.tbgm-scarlet-inner-scope [class*="bg-amber-500"] *,
+.tbgm-scarlet-inner-scope [class*="bg-amber-400"],
+.tbgm-scarlet-inner-scope [class*="bg-amber-400"] *,
+.tbgm-scarlet-inner-scope [class*="bg-yellow-400"],
+.tbgm-scarlet-inner-scope [class*="bg-yellow-400"] *,
+.tbgm-scarlet-inner-scope [class*="bg-yellow-500"],
+.tbgm-scarlet-inner-scope [class*="bg-yellow-500"] * {
+  color: #0f172a !important;
+  text-shadow: none !important;
+}
+
 .tbgm-cinema-surface,
 .dark .tbgm-cinema-surface {
   background-color: rgba(20, 6, 42, 0.6) !important;

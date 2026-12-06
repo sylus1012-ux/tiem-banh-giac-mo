@@ -6,14 +6,24 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.67';
+export const CURRENT_RELEASE_VERSION = 'v4.32.68';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.68',
+    date: '06/12/2026',
+    title: 'Đổi Ảnh Nền Mới Bên Ngoài & Bên Trong Scarlet Kingdom (Khung Trong Suốt, Chữ Trắng Nổi Bật)',
+    badge: 'Mới nhất',
+    highlights: [
+      'Thay nền mới (ảnh nến & sách cổ huyền bí) cho toàn bộ thẻ cổng giao diện bên ngoài của Scarlet Kingdom tại sảnh Góc Giải Trí và Góc Kinh Dị.',
+      'Áp dụng riêng ảnh nền lâu đài trăng máu cho toàn bộ không gian bên trong Scarlet Kingdom cùng các cửa sổ trò chơi và bảng phụ.',
+      'Chuyển toàn bộ khung, thẻ và hộp thoại bên trong Scarlet Kingdom sang nền trong suốt tinh tế kèm chữ màu trắng sáng rõ dễ đọc trên cả Web và App PWA.',
+    ],
+  },
   {
     version: 'v4.32.67',
     date: '06/12/2026',
     title: 'Thêm 28 Nền Hoạt Ảnh Ghé Tiệm Mới (Tổng 62 Nền), Tăng Tốc Chuyển Động Nhanh & Tối Ưu Siêu Mượt',
-    badge: 'Mới nhất',
     highlights: [
       'Cập nhật trọn bộ 28 ảnh nền mới vào kho nền hoạt ảnh ghé tiệm (nâng tổng lên 62 nền sống động) kèm ảnh xem trước siêu nhẹ tải tức thì và hiệu ứng riêng theo từng chủ đề (cánh hoa đào, sao băng, lông vũ thiên thần, đàn cá san hô, vòng phép tinh vân).',
       'Tăng tốc toàn bộ chuyển động nền ghé tiệm lên nhanh và rõ nét hơn gấp 2.5–3.5 lần cho cả 34 nền cũ lẫn 28 nền mới, kích hoạt chuyển động sống động trên 100% nền trong kho.',

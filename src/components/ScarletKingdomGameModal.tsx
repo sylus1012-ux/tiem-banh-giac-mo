@@ -1510,11 +1510,11 @@ export const ScarletKingdomGameModal: React.FC<ScarletKingdomGameModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-4xl max-h-[94vh] flex flex-col rounded-3xl bg-[#0d070b] border border-rose-500/40 shadow-2xl overflow-hidden text-white tbgm-permanent-white">
+      <div className="tbgm-scarlet-inner-scope tbgm-scarlet-modal-card w-full max-w-4xl max-h-[94vh] flex flex-col rounded-3xl border border-rose-400/50 shadow-2xl overflow-hidden text-white tbgm-permanent-white">
         {/* Top Modal Bar */}
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-[#170b12] border-b border-rose-500/30">
           <div className="flex items-center gap-3 min-w-0">

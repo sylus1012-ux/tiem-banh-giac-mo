@@ -595,17 +595,12 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
-                        : isScarletCard
+                        : isGgaiSweetWorldCard
                           ? {
                               background:
-                                'linear-gradient(135deg, #2a0712 0%, #17060b 55%, #0b0407 100%)',
+                                'linear-gradient(135deg, #FFE6F2 0%, #FFF7EC 38%, #E6F4FE 72%, #F3E8FF 100%)',
                             }
-                          : isGgaiSweetWorldCard
-                            ? {
-                                background:
-                                  'linear-gradient(135deg, #FFE6F2 0%, #FFF7EC 38%, #E6F4FE 72%, #F3E8FF 100%)',
-                              }
-                            : undefined
+                          : undefined
                     }
                     className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
                       isHalloweenCard
@@ -613,7 +608,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                         : isHorrorCard
                           ? 'tbgm-horror-outer-card-bg border-2 border-slate-400/60 tbgm-permanent-white text-white shadow-lg'
                           : isScarletCard
-                            ? 'border-2 border-rose-500/75 tbgm-permanent-white text-white shadow-xl'
+                            ? 'tbgm-scarlet-outer-card-bg border-2 border-rose-500/75 tbgm-permanent-white text-white shadow-xl'
                             : isCircusCard
                               ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
                               : isGgaiSweetWorldCard

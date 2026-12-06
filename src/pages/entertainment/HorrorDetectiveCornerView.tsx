@@ -3155,7 +3155,7 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
 
       {/* SCARLET KINGDOM GATEWAY CARD (KHI CHƯA MỞ TRỰC TIẾP) */}
       {selectedFeatureFilter !== 'scarlet-kingdom' && (
-        <div className="rounded-3xl bg-gradient-to-r from-[#240610] via-[#17060b] to-[#0c0508] border-2 border-rose-500/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl text-white tbgm-permanent-white">
+        <div className="tbgm-scarlet-outer-card-bg rounded-3xl border-2 border-rose-500/65 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl text-white tbgm-permanent-white">
           <div className="space-y-1">
             <div className="text-xs font-extrabold uppercase tracking-wider text-rose-300">
               🩸 HỆ THỐNG ĐẠI SẢNH KINH DỊ MỚI

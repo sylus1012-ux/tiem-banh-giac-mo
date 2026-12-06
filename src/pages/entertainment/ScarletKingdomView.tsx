@@ -88,10 +88,10 @@ type ScarletTab =
 type LeaderboardPeriod = 'weekly' | 'monthly' | 'seasonal';
 
 const THEME_SURFACES: Record<string, string> = {
-  'sk-theme-obsidian': 'bg-gradient-to-b from-[#0d070b] via-[#13080e] to-[#090507] border-rose-500/35',
-  'sk-theme-midnight-velvet': 'bg-gradient-to-b from-[#11081c] via-[#180b26] to-[#0a0512] border-purple-400/35',
-  'sk-theme-blood-cathedral': 'bg-gradient-to-b from-[#1b060b] via-[#26080f] to-[#0d0407] border-amber-400/40',
-  'sk-theme-emerald-forest': 'bg-gradient-to-b from-[#061310] via-[#0a1d18] to-[#040c0a] border-emerald-400/35',
+  'sk-theme-obsidian': 'border-rose-400/50',
+  'sk-theme-midnight-velvet': 'border-purple-400/55',
+  'sk-theme-blood-cathedral': 'border-amber-400/55',
+  'sk-theme-emerald-forest': 'border-emerald-400/50',
 };
 
 export const ScarletKingdomView: React.FC<ScarletKingdomViewProps> = React.memo(({ onBack }) => {
@@ -310,8 +310,12 @@ export const ScarletKingdomView: React.FC<ScarletKingdomViewProps> = React.memo(
 
   return (
     <div
-      className={`rounded-3xl border p-4 sm:p-6 space-y-5 shadow-2xl text-white tbgm-permanent-white ${shellSurface}`}
+      className={`tbgm-scarlet-inner-scope rounded-3xl border shadow-2xl text-white tbgm-permanent-white ${shellSurface}`}
     >
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-0">
+        <div className="sticky top-0 w-full h-[100dvh] max-h-full tbgm-scarlet-bg-image" />
+      </div>
+      <div className="relative z-10 p-4 sm:p-6 space-y-5">
       {/* Top Hero & Player Profile Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-rose-500/25">
         <div className="space-y-1.5">
@@ -1120,8 +1124,8 @@ export const ScarletKingdomView: React.FC<ScarletKingdomViewProps> = React.memo(
 
       {/* Notification Center Modal */}
       {notifOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl border border-rose-500/35 bg-zinc-950 shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="tbgm-scarlet-modal-card w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl border border-rose-400/50 shadow-2xl overflow-hidden">
             <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <Bell className="w-4 h-4 text-amber-400" />
@@ -1189,6 +1193,7 @@ export const ScarletKingdomView: React.FC<ScarletKingdomViewProps> = React.memo(
           }}
         />
       )}
+      </div>
     </div>
   );
 });
