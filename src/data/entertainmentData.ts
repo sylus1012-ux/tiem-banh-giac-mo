@@ -33,6 +33,7 @@ export const RAINBOW_MUSHROOM_DISTRICT = 'Rừng Nấm Pha Lê Cầu Vồng' as 
 export const RAINBOW_CANDY_EMPIRE_DISTRICT = 'Đế Quốc Kẹo Cầu Vồng' as const;
 export const LOVE_DREAM_SYSTEM_DISTRICT = 'Love Dream Outfit Card System' as const;
 export const GGAI_SWEET_WORLD_DISTRICT = 'Candy Wonderland' as const;
+export const STARLIGHT_KINGDOM_DISTRICT = 'Starlight Kingdom · Ẩm Thực' as const;
 
 export interface EntertainmentLocation {
   id: string;
@@ -42,6 +43,7 @@ export interface EntertainmentLocation {
     | typeof SWEET_CORNER_DISTRICT
     | typeof FESTIVAL_CORNER_DISTRICT
     | typeof GGAI_SWEET_WORLD_DISTRICT
+    | typeof STARLIGHT_KINGDOM_DISTRICT
     | typeof HAUNTED_STREET_DISTRICT
     | typeof RAINBOW_MUSHROOM_DISTRICT
     | typeof RAINBOW_CANDY_EMPIRE_DISTRICT
@@ -86,6 +88,7 @@ export interface EntertainmentLocation {
     | 'aikatsu-world'
     | 'ggai-sweet-world'
     | 'scarlet-kingdom'
+    | 'starlight-kingdom'
     | 'recipe-book'
     | 'adventure';
   baseCoins: number;
@@ -101,6 +104,21 @@ export interface EntertainmentLocation {
 }
 
 const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
+  {
+    id: 'starlight-kingdom',
+    name: 'STARLIGHT KINGDOM — Cooking & Baking World',
+    district: STARLIGHT_KINGDOM_DISTRICT,
+    emoji: '🌟',
+    tagline: '120 minigame nấu ăn · làm bánh · pha chế · nhà hàng · đấu trường · sáng tạo, 8 tiền tệ, 15 rương, nhiệm vụ vô hạn, siêu cửa hàng 23 khu & BXH 10 loại',
+    description: 'Hệ thống trò chơi ẩm thực toàn diện STARLIGHT KINGDOM với 6 chuyên ngành (120 minigame có thể chơi trực tiếp), chấm điểm 5 tiêu chí (D → SSS), 7 chuỗi Combo, 8 loại tiền tệ, 15 rương kho báu, nhiệm vụ vô hạn QUEST #001+, Siêu Cửa Hàng 23 khu & 10 cấp độ, Bảng Xếp Hạng 10 hạng mục, 7 mùa giải, 8 lễ hội và 65 thành tựu.',
+    activities: ['120 Minigame Ẩm Thực (6 Khu)', 'Nhiệm Vụ Vô Hạn & 15 Rương', 'Siêu Cửa Hàng 23 Khu · BXH 10 Loại'],
+    rewards: ['Gold Coins', 'Diamonds', 'Chef Tokens', 'Baking Stars', 'Mixology Points', 'Reputation', 'Event Tickets', 'Culinary Crystals'],
+    accentColor: '#fef3c7',
+    mode: 'starlight-kingdom',
+    baseCoins: 600,
+    baseExp: 500,
+    dropPool: [],
+  },
   {
     id: 'ggai-sweet-world',
     name: 'Candy Wonderland',

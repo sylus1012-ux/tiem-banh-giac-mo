@@ -55,6 +55,7 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_scarlet_economy_v1',
   'tbgm_char_hover_fx_mode_v1',
   'tbgm_bakery_recipe_book_v1',
+  'tbgm_starlight_kitchen_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);

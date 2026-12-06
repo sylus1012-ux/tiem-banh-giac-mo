@@ -6,14 +6,24 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.70';
+export const CURRENT_RELEASE_VERSION = 'v4.32.71';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.71',
+    date: '06/12/2026',
+    title: 'Ra Mắt STARLIGHT KINGDOM — Cooking & Baking World: 120 Minigame, 8 Tiền Tệ, 15 Rương, Nhiệm Vụ Vô Hạn, Siêu Cửa Hàng 23 Khu & BXH 10 Hạng Mục',
+    badge: 'Mới nhất',
+    highlights: [
+      'Tích hợp trọn bộ STARLIGHT KINGDOM — Cooking & Baking World ngay đầu Góc Giải Trí với 120 minigame có thể chơi trực tiếp chia đều 6 khu (Nấu Ăn, Làm Bánh, Pha Chế, Nhà Hàng, Đấu Trường, Sáng Tạo) cùng 7 độ khó, chấm điểm 5 tiêu chí (0–1.000 điểm), xếp hạng D → SSS và 7 chuỗi Combo.',
+      'Xây dựng đầy đủ hệ thống phần thưởng & kinh tế: 8 loại tiền tệ, 5 nhánh EXP chuyên ngành, 6 cấp độ hiếm, 15 loại Rương mở trực tiếp, Kho vật phẩm không giới hạn và Lịch sử nhận thưởng mã định danh riêng.',
+      'Bổ sung Hệ Thống Nhiệm Vụ Vô Hạn (Hàng ngày/Tuần/Tháng/Chuyên ngành/15 Đặc biệt + máy tạo QUEST #001+ không giới hạn), Siêu Cửa Hàng 23 Khu & 10 Cấp Độ (giỏ hàng xác nhận số dư trước/sau, mua nhanh, so sánh, quy đổi tiền/vật phẩm trùng, hoàn tiền, bộ sưu tập), Bảng Xếp Hạng 10 loại × 10 hạng mục, 7 Mùa Giải, 8 Lễ Hội và 65 Thành Tựu.',
+    ],
+  },
   {
     version: 'v4.32.70',
     date: '06/12/2026',
     title: 'Thêm Sổ Tay Công Thức Làm Bánh & Hiệu Ứng Hoạt Hình Lò Nướng Ra Lò Nóng Hổi Trong Góc Giải Trí',
-    badge: 'Mới nhất',
     highlights: [
       'Thêm mục Sổ Tay Công Thức ngay trong khu Phố Ẩm Thực của Góc Giải Trí, cho phép tạo, chỉnh sửa, tìm kiếm, đánh dấu yêu thích và lưu vĩnh viễn các ý tưởng công thức làm bánh với đầy đủ trường: Tên món, Nguyên liệu, Các bước thực hiện, thời gian, nhiệt độ nướng và bí quyết riêng.',
       'Thiết kế hiệu ứng hoạt hình nhỏ Lò Nướng khi mở bất kỳ ý tưởng làm bánh nào: lò rung nhẹ kèm lửa ấm, tiếng chuông "Ting!" mở cửa lò tỏa tia sáng và trang công thức bật ra kèm làn khói ấm như vừa nướng chín nóng hổi.',

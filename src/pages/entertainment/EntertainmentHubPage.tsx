@@ -32,6 +32,7 @@ import {
   RAINBOW_CANDY_EMPIRE_DISTRICT,
   RAINBOW_MUSHROOM_DISTRICT,
   SPECIAL_QUEST_INTERVAL_MS,
+  STARLIGHT_KINGDOM_DISTRICT,
   sumDreamDrops,
   type ShopCategoryId,
 } from '../../data/entertainmentData';
@@ -133,6 +134,9 @@ const ScarletKingdomView = lazy(() =>
 );
 const BakingRecipeBookView = lazy(() =>
   import('./BakingRecipeBookView').then((m) => ({ default: m.BakingRecipeBookView }))
+);
+const StarlightKingdomView = lazy(() =>
+  import('./StarlightKingdomView').then((m) => ({ default: m.StarlightKingdomView }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -1038,6 +1042,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
   const groupedByDistrict = useMemo(() => {
     const DISTRICT_ORDER = [
+      STARLIGHT_KINGDOM_DISTRICT,
       SWEET_CORNER_DISTRICT,
       GGAI_SWEET_WORLD_DISTRICT,
       FESTIVAL_CORNER_DISTRICT,
@@ -1148,6 +1153,12 @@ export const EntertainmentHubPage: React.FC = () => {
       } else if (loc.mode === 'scarlet-kingdom' || loc.id === 'scarlet-kingdom') {
         content = (
           <ScarletKingdomView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'starlight-kingdom' || loc.id === 'starlight-kingdom') {
+        content = (
+          <StarlightKingdomView
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
