@@ -86,6 +86,7 @@ export interface EntertainmentLocation {
     | 'aikatsu-world'
     | 'ggai-sweet-world'
     | 'scarlet-kingdom'
+    | 'recipe-book'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -348,6 +349,23 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     ],
   },
   // Phố Ẩm Thực (tách rời ngay bên dưới Thị Trấn Thú Nhồi Bông)
+  {
+    id: 'so-tay-cong-thuc',
+    name: 'Sổ Tay Công Thức',
+    district: 'Phố Ẩm Thực',
+    emoji: '📖',
+    tagline: 'Lưu giữ mọi ý tưởng công thức làm bánh chi tiết · Tên món, nguyên liệu, các bước thực hiện & hiệu ứng Lò Nướng ra lò nóng hổi',
+    description: 'Sổ Tay Công Thức làm bánh chuyên biệt trong Góc Giải Trí: tạo, chỉnh sửa và lưu trữ không giới hạn các công thức bánh với tên món, nguyên liệu, từng bước thực hiện, mẹo canh lửa cùng hoạt ảnh Lò Nướng chín nóng hổi mỗi khi mở xem.',
+    activities: ['Lưu công thức: Tên món · Nguyên liệu · Các bước', 'Hiệu ứng hoạt ảnh Lò Nướng ra lò nóng hổi', 'Checklist đánh dấu nguyên liệu & tiến độ nướng'],
+    rewards: ['Dream', 'Candy', 'EXP', 'Sổ Công Thức Vĩnh Viễn'],
+    accentColor: '#fde68a',
+    mode: 'recipe-book',
+    baseCoins: 420,
+    baseExp: 32,
+    dropPool: [
+      { id: 'recipe-golden-bookmark', name: 'Thẻ Đánh Dấu Công Thức Hoàng Kim', emoji: '📖', category: 'item', rarity: 'Hiếm', description: 'Lưu giữ những công thức làm bánh tâm đắc nhất của Chủ Tiệm.' },
+    ],
+  },
   {
     id: 'pho-am-thuc',
     name: 'Phố Ẩm Thực Giấc Mơ',

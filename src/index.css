@@ -621,6 +621,144 @@ h4,
   text-shadow: none !important;
 }
 
+/* ==========================================================================
+   Hiệu ứng hoạt hình nhỏ Lò Nướng Chín Nóng Hổi (Sổ Tay Công Thức) — 60fps GPU
+   ========================================================================== */
+@keyframes tbgm-mini-oven-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tbgm-mini-oven-wiggle {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(-1.6deg) scale(1.015);
+  }
+  50% {
+    transform: rotate(1.6deg) scale(1.025);
+  }
+  75% {
+    transform: rotate(-1deg) scale(1.015);
+  }
+}
+
+@keyframes tbgm-mini-oven-door-open {
+  0% {
+    transform: perspective(520px) rotateX(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(520px) rotateX(-78deg);
+    opacity: 0.45;
+  }
+}
+
+@keyframes tbgm-mini-oven-flame {
+  0%, 100% {
+    transform: scaleY(1) translateY(0);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scaleY(1.18) translateY(-2px);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-fresh-baked-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(34px) scale(0.9);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tbgm-fresh-steam-drift {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) translateX(0) scale(0.75);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) translateX(5px) scale(1.15);
+  }
+}
+
+@keyframes tbgm-fresh-spark-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translateY(6px);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.1) translateY(-6px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.5) translateY(-18px);
+  }
+}
+
+.tbgm-mini-oven-pop {
+  animation: tbgm-mini-oven-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tbgm-mini-oven-baking {
+  animation: tbgm-mini-oven-wiggle 0.42s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.tbgm-mini-oven-door {
+  transform-origin: center bottom;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease;
+}
+
+.tbgm-mini-oven-door-opened {
+  animation: tbgm-mini-oven-door-open 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tbgm-mini-oven-flame {
+  transform-origin: center bottom;
+  animation: tbgm-mini-oven-flame 0.45s ease-in-out infinite;
+}
+
+.tbgm-fresh-baked-rise {
+  animation: tbgm-fresh-baked-rise 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tbgm-fresh-steam-1 {
+  animation: tbgm-fresh-steam-drift 1.8s ease-out infinite;
+}
+
+.tbgm-fresh-steam-2 {
+  animation: tbgm-fresh-steam-drift 2.1s ease-out 0.45s infinite;
+}
+
+.tbgm-fresh-steam-3 {
+  animation: tbgm-fresh-steam-drift 1.95s ease-out 0.9s infinite;
+}
+
+.tbgm-fresh-spark {
+  animation: tbgm-fresh-spark-burst 1.1s ease-out forwards;
+}
+
 .tbgm-cinema-surface,
 .dark .tbgm-cinema-surface {
   background-color: rgba(20, 6, 42, 0.6) !important;

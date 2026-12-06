@@ -17,11 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
-import {
-  isCakeAddressedToUser,
-  readSweetGardenLocalState,
-  SWEET_GARDEN_EVENT,
-} from '../services/sweetGardenStore';
 import type { AppRoute } from '../types';
 import { CURRENT_RELEASE_VERSION } from '../data/releaseHistory';
 import {
@@ -45,8 +40,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     openCharacterEditor,
     characters,
     entertainment,
-    settings,
-    activeUserAccount,
     setActiveEntertainmentLocation,
     setVaultGenreFilter,
     isCloudOwner,
@@ -58,7 +51,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
     syncOwnerNow,
   } = useBakery();
 
-  const [unreadFriendshipCakes, setUnreadFriendshipCakes] = useState(0);
   const [pwaStatus, setPwaStatus] = useState(() => getPwaUpdateStatus());
   const liveReleaseVersion = pwaStatus.latestReleaseVersion || CURRENT_RELEASE_VERSION;
 
@@ -67,25 +59,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
       setPwaStatus(next);
     });
   }, []);
-
-  useEffect(() => {
-    const computeUnread = () => {
-      const local = readSweetGardenLocalState();
-      const ids = [activeUserAccount?.id || '', isAdmin ? 'owner' : '', 'me'].filter(Boolean);
-      const names = [
-        settings.profile?.displayName || '',
-        activeUserAccount?.displayName || '',
-        isAdmin ? 'Chủ Tiệm' : '',
-      ].filter(Boolean);
-      const count = local.cakes.filter(
-        (c) => !c.openedAt && isCakeAddressedToUser(c, ids, names)
-      ).length;
-      setUnreadFriendshipCakes(count);
-    };
-    computeUnread();
-    window.addEventListener(SWEET_GARDEN_EVENT, computeUnread);
-    return () => window.removeEventListener(SWEET_GARDEN_EVENT, computeUnread);
-  }, [activeUserAccount?.id, activeUserAccount?.displayName, settings.profile?.displayName, isAdmin]);
 
   const favCount = useMemo(
     () => characters.filter((c) => c.favorite).length,
@@ -105,12 +78,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
   }> = [
     { id: 'home', label: 'Trang chủ', icon: <Home className="w-4 h-4" /> },
     { id: 'editor', label: 'Nướng Nhân Vật Mới', icon: <PlusCircle className="w-4 h-4" />, adminOnly: true },
+    { id: 'genres', label: 'Kệ Thể Loại & Tag', icon: <Tags className="w-4 h-4" /> },
     { id: 'vault', label: 'Kho Nhân Vật', icon: <LayoutGrid className="w-4 h-4" />, count: characters.length },
     { id: 'image-vault', label: 'Kho Ảnh Nhân Vật', icon: <ImageIcon className="w-4 h-4" />, adminOnly: true },
     { id: 'prompt-vault', label: 'Kho Lưu Trữ Lệnh', icon: <Terminal className="w-4 h-4" /> },
     { id: 'favorites', label: 'Yêu Thích & Nháp', icon: <Heart className="w-4 h-4" />, count: favCount },
     { id: 'collections', label: 'Bộ Sưu Tập', icon: <FolderHeart className="w-4 h-4" /> },
-    { id: 'genres', label: 'Kệ Thể Loại & Tag', icon: <Tags className="w-4 h-4" /> },
     { id: 'worlds', label: 'Lò Nướng Thế Giới', icon: <Globe2 className="w-4 h-4" /> },
     { id: 'settings', label: 'Góc Bếp & Sao Lưu', icon: <Settings className="w-4 h-4" />, adminOnly: true },
   ];
@@ -201,100 +174,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
             </span>
           )}
         </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobile();
-            setRoute('entertainment');
-            setActiveEntertainmentLocation('tiem-cafe-vu-tru-board-game');
-          }}
-          className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 text-white shadow-md hover:opacity-95"
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base leading-none shrink-0">🎲</span>
-            <span className="truncate">Tiệm Cafe Vũ Trụ Board Game</span>
-          </span>
-          <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-bold leading-none shrink-0">
-            12 Game
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobile();
-            setRoute('entertainment');
-            setActiveEntertainmentLocation('game-bai-uno-vu-tru');
-          }}
-          className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 text-white shadow-md hover:opacity-95"
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base leading-none shrink-0">🃏</span>
-            <span className="truncate">Game Bài Uno Vũ Trụ (108 Lá)</span>
-          </span>
-          <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-bold leading-none shrink-0">
-            UNO!
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelect('tea-lounge')}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
-            route === 'tea-lounge'
-              ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
-              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-pink-400'
-          }`}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base leading-none shrink-0">🫖</span>
-            <span className="truncate">Tiệc Trà &amp; Tiên Tri</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelect('sweet-garden')}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
-            route === 'sweet-garden'
-              ? 'bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white shadow-md'
-              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-[var(--tbgm-border)] hover:border-rose-400'
-          }`}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base leading-none shrink-0">🌸</span>
-            <span className="truncate">Vườn Ngọt Ngào</span>
-          </span>
-          {unreadFriendshipCakes > 0 && (
-            <span
-              className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-mono-num font-bold leading-none shrink-0"
-              title={`${unreadFriendshipCakes} Bánh Tình Bạn chưa mở`}
-            >
-              {unreadFriendshipCakes}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelect('crystal-chicken')}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-3 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
-            route === 'crystal-chicken'
-              ? 'bg-gradient-to-r from-sky-500 via-cyan-500 to-blue-600 text-white shadow-md'
-              : 'bg-white/45 dark:bg-white/35 text-[var(--tbgm-text)] border border-sky-300/80 dark:border-cyan-800 hover:border-sky-400'
-          }`}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base leading-none shrink-0">🍗</span>
-            <span className="truncate">Tiệm Gà Rán Pha Lê Xanh</span>
-          </span>
-          <span className="text-xs leading-none shrink-0">💎</span>
-        </button>
       </div>
 
       <div className="mt-2 px-3 text-[11px] leading-relaxed text-[var(--tbgm-text)]/80">
-        Góc Giải Trí, Tiệm Cafe Vũ Trụ Board Game, Game Bài Uno, Tiệc Trà, Vườn Ngọt Ngào &amp; Tiệm Gà Rán Pha Lê Xanh đã tích hợp đầy đủ.
+        Toàn bộ khu vực vui chơi &amp; minigame đã tích hợp gọn trong Góc Giải Trí.
       </div>
 
       {/* Bottom Bakery Cupcake Note */}

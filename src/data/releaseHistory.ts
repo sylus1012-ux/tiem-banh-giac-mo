@@ -6,14 +6,33 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.68';
+export const CURRENT_RELEASE_VERSION = 'v4.32.70';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.70',
+    date: '06/12/2026',
+    title: 'Thêm Sổ Tay Công Thức Làm Bánh & Hiệu Ứng Hoạt Hình Lò Nướng Ra Lò Nóng Hổi Trong Góc Giải Trí',
+    badge: 'Mới nhất',
+    highlights: [
+      'Thêm mục Sổ Tay Công Thức ngay trong khu Phố Ẩm Thực của Góc Giải Trí, cho phép tạo, chỉnh sửa, tìm kiếm, đánh dấu yêu thích và lưu vĩnh viễn các ý tưởng công thức làm bánh với đầy đủ trường: Tên món, Nguyên liệu, Các bước thực hiện, thời gian, nhiệt độ nướng và bí quyết riêng.',
+      'Thiết kế hiệu ứng hoạt hình nhỏ Lò Nướng khi mở bất kỳ ý tưởng làm bánh nào: lò rung nhẹ kèm lửa ấm, tiếng chuông "Ting!" mở cửa lò tỏa tia sáng và trang công thức bật ra kèm làn khói ấm như vừa nướng chín nóng hổi.',
+      'Hỗ trợ đánh dấu tick từng nguyên liệu, thanh tiến độ các bước làm bánh, nút nướng lại hiệu ứng và đồng bộ dữ liệu sổ tay tự động giữa Web và App PWA.',
+    ],
+  },
+  {
+    version: 'v4.32.69',
+    date: '06/12/2026',
+    title: 'Sắp Xếp Gọn Thanh Menu: Đẩy Kệ Thể Loại & Tag Lên Trên Kho Nhân Vật, Giữ Riêng Góc Giải Trí',
+    highlights: [
+      'Đưa mục Kệ Thể Loại & Tag lên ngay phía trên mục Kho Nhân Vật trên cả thanh menu Web và App di động.',
+      'Xóa vĩnh viễn các nút minigame phụ khỏi thanh menu (Board Game, Uno, Tiệc Trà, Vườn Ngọt Ngào, Gà Rán Pha Lê Xanh), chỉ giữ lại duy nhất mục Góc Giải Trí cho gọn đẹp.',
+    ],
+  },
   {
     version: 'v4.32.68',
     date: '06/12/2026',
     title: 'Đổi Ảnh Nền Mới Bên Ngoài & Bên Trong Scarlet Kingdom (Khung Trong Suốt, Chữ Trắng Nổi Bật)',
-    badge: 'Mới nhất',
     highlights: [
       'Thay nền mới (ảnh nến & sách cổ huyền bí) cho toàn bộ thẻ cổng giao diện bên ngoài của Scarlet Kingdom tại sảnh Góc Giải Trí và Góc Kinh Dị.',
       'Áp dụng riêng ảnh nền lâu đài trăng máu cho toàn bộ không gian bên trong Scarlet Kingdom cùng các cửa sổ trò chơi và bảng phụ.',

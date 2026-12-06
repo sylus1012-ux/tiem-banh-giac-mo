@@ -131,6 +131,9 @@ const GgaiSweetWorldView = lazy(() =>
 const ScarletKingdomView = lazy(() =>
   import('./ScarletKingdomView').then((m) => ({ default: m.ScarletKingdomView }))
 );
+const BakingRecipeBookView = lazy(() =>
+  import('./BakingRecipeBookView').then((m) => ({ default: m.BakingRecipeBookView }))
+);
 
 const SubViewFallback: React.FC = () => (
   <div className="py-6">
@@ -1145,6 +1148,12 @@ export const EntertainmentHubPage: React.FC = () => {
       } else if (loc.mode === 'scarlet-kingdom' || loc.id === 'scarlet-kingdom') {
         content = (
           <ScarletKingdomView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'recipe-book' || loc.id === 'so-tay-cong-thuc') {
+        content = (
+          <BakingRecipeBookView
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
