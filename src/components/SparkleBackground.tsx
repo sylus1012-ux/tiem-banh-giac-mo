@@ -29,6 +29,7 @@ const SparkleBackgroundLayer: React.FC<SparkleBackgroundLayerProps> = React.memo
         src={viewportBgSrc}
         alt=""
         decoding="async"
+        fetchPriority="high"
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover object-center"
       />

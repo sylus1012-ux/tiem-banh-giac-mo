@@ -86,14 +86,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.62',
+            : 'v4.32.66',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.62', releases: [] };
+  return { currentVersion: 'v4.32.66', releases: [] };
 }
 
 function applyNoStoreHeaders(req: express.Request, res: express.Response) {
@@ -173,15 +173,44 @@ if ('serviceWorker' in navigator) {
     return;
   }
 
-  res.send(`// Tiệm Bánh Giấc Mơ Safe Network-Only SW — Version: ${liveVer}
+  res.send(`// Tiệm Bánh Giấc Mơ Ultra-Smooth Auto-Updating SW — Version: ${liveVer}
 const LIVE_VERSION = ${JSON.stringify(liveVer)};
 const RELEASE_VERSION = ${JSON.stringify(releaseVer)};
+const IMMUTABLE_CACHE = 'tbgm-immutable-' + LIVE_VERSION;
+const MEDIA_CACHE = 'tbgm-media-v1';
+const MAX_MEDIA_ENTRIES = 75;
+const IMMUTABLE_ASSET_RE = /^\\/assets\\/[^/]+-[A-Za-z0-9_-]{6,}\\.(?:js|css|woff2?|ttf)$/i;
+const STATIC_MEDIA_RE = /^\\/(?:assets\\/.+\\.(?:webp|png|jpe?g|gif|svg|avif|ico)|pwa-[^/]+\\.png|apple-touch-icon\\.png|favicon\\.ico)$/i;
 
-self.addEventListener('install', (event) => {
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length > maxEntries) {
+      const overflow = keys.length - maxEntries;
+      await Promise.all(keys.slice(0, overflow).map((k) => cache.delete(k).catch(() => false)));
+    }
+  } catch {}
+}
+
+async function cacheFirst(req, cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    const response = await fetch(req);
+    if (response && response.ok && response.type === 'basic') {
+      cache.put(req, response.clone()).catch(() => {});
+      if (maxEntries) void trimCache(cacheName, maxEntries);
+    }
+    return response;
+  } catch {
+    return fetch(req);
+  }
+}
+
+self.addEventListener('install', () => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k).catch(() => false)))).catch(() => {})
-  );
 });
 
 self.addEventListener('message', (event) => {
@@ -200,13 +229,30 @@ self.addEventListener('fetch', (event) => {
       req.mode === 'navigate' ||
       url.pathname === '/' ||
       url.pathname === '/index.html' ||
+      url.pathname === '/sw.js' ||
+      url.pathname === '/registerSW.js' ||
+      url.pathname === '/manifest.webmanifest' ||
+      url.pathname === '/manifest.json' ||
       url.pathname === '/api/app-version' ||
       url.pathname === '/version.json' ||
       url.pathname === '/build-version.json'
     ) {
       event.respondWith(
-        fetch(new Request(req, { cache: 'no-store' })).catch(() => fetch(req))
+        fetch(req.url, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          redirect: 'follow',
+        }).catch(() => fetch(req))
       );
+      return;
+    }
+    if (url.pathname.startsWith('/api/')) return;
+    if (IMMUTABLE_ASSET_RE.test(url.pathname)) {
+      event.respondWith(cacheFirst(req, IMMUTABLE_CACHE, 0));
+      return;
+    }
+    if (STATIC_MEDIA_RE.test(url.pathname)) {
+      event.respondWith(cacheFirst(req, MEDIA_CACHE, MAX_MEDIA_ENTRIES));
     }
   } catch {
     // Let browser handle normally
@@ -218,7 +264,11 @@ self.addEventListener('activate', (event) => {
     (async () => {
       try {
         const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
+        await Promise.all(
+          keys
+            .filter((key) => key !== IMMUTABLE_CACHE && key !== MEDIA_CACHE)
+            .map((key) => caches.delete(key).catch(() => false))
+        );
       } catch (e) {}
       try {
         await self.clients.claim();
@@ -227,7 +277,7 @@ self.addEventListener('activate', (event) => {
         const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         for (const client of windowClients) {
           try {
-            client.postMessage({ type: 'TBGM_FORCE_RELOAD', version: RELEASE_VERSION, liveVersion: LIVE_VERSION });
+            client.postMessage({ type: 'TBGM_FORCE_RELOAD', version: RELEASE_VERSION, buildVersion: LIVE_VERSION, liveVersion: LIVE_VERSION });
           } catch (e) {}
         }
       } catch (e) {}

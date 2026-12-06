@@ -198,6 +198,8 @@ const AppShell: React.FC = () => {
     isAdmin,
   } = useBakery();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [bubblesReady, setBubblesReady] = useState(false);
+  const [ambientOverlaysReady, setAmbientOverlaysReady] = useState(false);
 
   useEffect(() => {
     const syncVisibility = () => {
@@ -205,9 +207,50 @@ const AppShell: React.FC = () => {
     };
     syncVisibility();
     document.addEventListener('visibilitychange', syncVisibility);
+
+    // Passive scroll-boost: pause non-essential ambient infinite animations while scrolling
+    // so mobile & PWA touch scrolling stays permanently locked at 60fps with zero jank.
+    let scrollEndTimer = 0;
+    let scrollActive = false;
+    const onScrollStart = () => {
+      if (!scrollActive) {
+        scrollActive = true;
+        document.documentElement.classList.add('tbgm-is-scrolling');
+      }
+      window.clearTimeout(scrollEndTimer);
+      scrollEndTimer = window.setTimeout(() => {
+        scrollActive = false;
+        document.documentElement.classList.remove('tbgm-is-scrolling');
+      }, 150);
+    };
+    window.addEventListener('scroll', onScrollStart, { passive: true });
+
+    // Stagger mounting heavy non-critical overlays until after initial paint
+    const bubblesTimer = window.setTimeout(() => setBubblesReady(true), 120);
+    let ambientTimer = 0;
+    let idleId = 0;
+    const winWithIdle = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof winWithIdle.requestIdleCallback === 'function') {
+      idleId = winWithIdle.requestIdleCallback(() => setAmbientOverlaysReady(true), {
+        timeout: 450,
+      });
+    } else {
+      ambientTimer = window.setTimeout(() => setAmbientOverlaysReady(true), 380);
+    }
+
     return () => {
       document.removeEventListener('visibilitychange', syncVisibility);
-      document.documentElement.classList.remove('tbgm-tab-hidden');
+      window.removeEventListener('scroll', onScrollStart);
+      window.clearTimeout(scrollEndTimer);
+      window.clearTimeout(bubblesTimer);
+      window.clearTimeout(ambientTimer);
+      if (idleId && typeof winWithIdle.cancelIdleCallback === 'function') {
+        winWithIdle.cancelIdleCallback(idleId);
+      }
+      document.documentElement.classList.remove('tbgm-tab-hidden', 'tbgm-is-scrolling');
     };
   }, []);
 
@@ -306,15 +349,21 @@ const AppShell: React.FC = () => {
       </div>
 
       {/* Deferred non-critical overlays, weather effects & background notifiers */}
-      <Suspense fallback={null}>
-        <MagicWeatherOverlay />
-        <FloatingBubbles />
-        <SparkleMagicOverlay />
-        <SweetMissionCelebration />
-        <FriendshipCakeNotifier />
-        <MidnightCursedOverlay />
-        <UpdateNotificationModal />
-      </Suspense>
+      {bubblesReady && (
+        <Suspense fallback={null}>
+          <FloatingBubbles />
+        </Suspense>
+      )}
+      {ambientOverlaysReady && (
+        <Suspense fallback={null}>
+          <MagicWeatherOverlay />
+          <SparkleMagicOverlay />
+          <SweetMissionCelebration />
+          <FriendshipCakeNotifier />
+          <MidnightCursedOverlay />
+          <UpdateNotificationModal />
+        </Suspense>
+      )}
 
       {/* On-demand Modals */}
       {(adminModalOpen || quickSearchOpen || userAccountModalOpen || luckyGiftModalOpen) && (

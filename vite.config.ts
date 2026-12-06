@@ -8,7 +8,7 @@ import {defineConfig} from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  let releaseTag = 'v4.32.62';
+  let releaseTag = 'v4.32.66';
   let releaseNotes: unknown[] = [];
   try {
     const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
@@ -71,15 +71,14 @@ export default defineConfig(() => {
             const shouldCopyFullPublic = Boolean(
               process.env.VERCEL || process.env.COPY_PUBLIC_DIR === 'true'
             );
+            const publicDir = path.resolve(__dirname, 'public');
             if (!shouldCopyFullPublic) {
-              const publicDir = path.resolve(__dirname, 'public');
               for (const iconFile of [
                 'apple-touch-icon.png',
                 'icon.svg',
                 'pwa-192x192.png',
                 'pwa-512x512.png',
                 'pwa-maskable-512x512.png',
-                'sw.js',
               ]) {
                 try {
                   const srcFile = path.join(publicDir, iconFile);
@@ -90,6 +89,24 @@ export default defineConfig(() => {
                   // Ignore optional icon copy error
                 }
               }
+            }
+            // Always stamp a unique build version into dist/sw.js so Vercel deploys trigger SW byte-diff detection
+            try {
+              const swSrcPath = path.join(publicDir, 'sw.js');
+              if (fs.existsSync(swSrcPath)) {
+                const swTemplate = fs.readFileSync(swSrcPath, 'utf8');
+                const stampedSw = swTemplate
+                  .replace(/__TBGM_SW_RELEASE_VERSION__/g, releaseTag)
+                  .replace(/__TBGM_SW_BUILD_VERSION__/g, APP_BUILD_VERSION);
+                fs.writeFileSync(path.join(distDir, 'sw.js'), stampedSw, 'utf8');
+                fs.writeFileSync(
+                  path.join(distDir, 'registerSW.js'),
+                  `// Tiệm Bánh Giấc Mơ Live SW Register (${APP_BUILD_VERSION})\nif ('serviceWorker' in navigator) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then((reg) => {\n      reg.update().catch(() => {});\n    }).catch(() => {});\n  });\n}\n`,
+                  'utf8'
+                );
+              }
+            } catch {
+              // Ignore optional SW stamp error
             }
             const builtAt = Date.now();
             fs.writeFileSync(

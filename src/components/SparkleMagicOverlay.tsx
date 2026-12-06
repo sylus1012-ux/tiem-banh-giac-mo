@@ -363,8 +363,17 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
     y: number,
     variant: 'default' | 'gold' | 'boost' = 'default'
   ) => {
+    if (
+      typeof document !== 'undefined' &&
+      document.documentElement.classList.contains('tbgm-is-scrolling')
+    ) {
+      return;
+    }
+
+    const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
     const now = Date.now();
-    if (variant === 'default' && now - lastClickSparkAtRef.current < 110) return;
+    const minInterval = isCompactViewport ? 180 : 110;
+    if (variant === 'default' && now - lastClickSparkAtRef.current < minInterval) return;
     lastClickSparkAtRef.current = now;
 
     if (
@@ -375,7 +384,6 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       return;
     }
 
-    const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
     const recentEffect =
       variant === 'default' &&
       lastBurstEffectRef.current &&
@@ -385,7 +393,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
 
     const palette = recentEffect ? recentEffect.colors : CLICK_VARIANT_COLORS[variant];
     const shapePool = recentEffect ? recentEffect.shapes : CLICK_SPARKLE_SHAPES;
-    const count = variant === 'default' ? (isCompactViewport ? 3 : 4) : 6;
+    const count = variant === 'default' ? (isCompactViewport ? 2 : 4) : isCompactViewport ? 4 : 6;
     const maxDist = variant === 'default' ? 38 : 54;
     const minDist = variant === 'default' ? 14 : 22;
 
@@ -419,7 +427,7 @@ export const SparkleMagicOverlay: React.FC = React.memo(() => {
       size: variant === 'default' ? 28 : 40,
     };
 
-    const maxRetained = isCompactViewport ? 7 : 10;
+    const maxRetained = isCompactViewport ? 4 : 7;
     setParticles((prev) => [...prev.slice(-maxRetained), ...spawned]);
     setClickRings((prev) => [...prev.slice(-2), ring]);
 

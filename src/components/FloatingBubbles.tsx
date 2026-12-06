@@ -204,10 +204,6 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
     activeUserAccount,
     onOpen,
   }) => {
-    const autoEnabled = autoRandomColor !== false;
-    const autoColors = useSealAutoColors(autoEnabled);
-    const activeHex = (autoEnabled ? autoColors?.ringHex : ringColorHex) || '';
-
     const [localPref, setLocalPref] = useState<WelcomeEntryAnimationMode>(() => {
       if (isValidEntryAnimationMode(entryAnimation)) return entryAnimation;
       try {
@@ -250,11 +246,21 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
       setConcreteMode(resolveConcreteEntryMode(effectiveSelection));
     }, [effectiveSelection]);
 
+    const autoEnabled = autoRandomColor !== false;
+    const autoColors = useSealAutoColors(autoEnabled && concreteMode === 'seal');
+    const activeHex = (autoEnabled ? autoColors?.ringHex : ringColorHex) || '';
+
     // When user selects 'random' mode, periodically rotate the bottom-right emblem across all 5 transparent artworks
     useEffect(() => {
       if (effectiveSelection !== 'random') return;
       const id = window.setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (
+          typeof document !== 'undefined' &&
+          (document.visibilityState === 'hidden' ||
+            document.documentElement.classList.contains('tbgm-is-scrolling'))
+        ) {
+          return;
+        }
         setConcreteMode((prev) => {
           const pool = FIVE_NEW_MODES.filter((m) => m !== prev);
           return pool[Math.floor(Math.random() * pool.length)] || 'envelope';
@@ -392,7 +398,13 @@ const FloatingSealOrb: React.FC<FloatingSealOrbProps> = React.memo(
     useEffect(() => {
       if (!cornerAutoHueActive) return;
       const id = window.setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (
+          typeof document !== 'undefined' &&
+          (document.visibilityState === 'hidden' ||
+            document.documentElement.classList.contains('tbgm-is-scrolling'))
+        ) {
+          return;
+        }
         setCornerHueSeed((prev) => ({
           hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
           sat: 70 + Math.floor(Math.random() * 24),

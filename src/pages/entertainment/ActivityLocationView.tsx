@@ -55,6 +55,9 @@ const ChickenSauceView = React.lazy(() =>
 const TwelveMinigamesView = React.lazy(() =>
   import('./TwelveMinigamesView').then((m) => ({ default: m.TwelveMinigamesView }))
 );
+const TanNhiFishingGameView = React.lazy(() =>
+  import('./TanNhiFishingGameView').then((m) => ({ default: m.TanNhiFishingGameView }))
+);
 import { HauntedMusicArchiveBar } from '../../components/HauntedMusicArchiveBar';
 const HauntedStreetVaultBar = React.lazy(() =>
   import('../../components/HauntedStreetVaultBar').then((m) => ({
@@ -249,6 +252,7 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   // Generic Adventure & Forest Map state
   const [recentLog, setRecentLog] = useState<string[]>([]);
   const [selectedForestSpotId, setSelectedForestSpotId] = useState<string | null>(null);
+  const [fishingModeTab, setFishingModeTab] = useState<'tannhi' | 'gemstone'>('tannhi');
 
   // Casino state (Internal Dream only, 15/day cap)
   const [slotReels, setSlotReels] = useState<string[]>(['🍓', '🧁', '🍒']);
@@ -3009,9 +3013,60 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
     ).length;
 
     return (
-      <div className="space-y-6 pb-20">
+      <div className="space-y-5 pb-20 w-full max-w-full overflow-x-hidden">
         {HeaderBar}
 
+        {/* Mode Switcher: Mini Game Câu Cá Tím Khói vs 12 Hồ Đá Quý */}
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 px-2">
+          <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-black/15 backdrop-blur-md border border-white/25">
+            <button
+              type="button"
+              onClick={() => setFishingModeTab('tannhi')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                fishingModeTab === 'tannhi'
+                  ? 'bg-[#3c2f54] text-white shadow-sm'
+                  : 'text-[var(--tbgm-text)] hover:opacity-80'
+              }`}
+            >
+              🎣 Hồ Câu Cá Tím Khói
+            </button>
+            <button
+              type="button"
+              onClick={() => setFishingModeTab('gemstone')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                fishingModeTab === 'gemstone'
+                  ? 'bg-[#3c2f54] text-white shadow-sm'
+                  : 'text-[var(--tbgm-text)] hover:opacity-80'
+              }`}
+            >
+              💎 12 Hồ Đá Quý & Sổ Tay ({unlockedSpeciesCount}/{totalSpeciesCount})
+            </button>
+          </div>
+        </div>
+
+        {fishingModeTab === 'tannhi' ? (
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto rounded-3xl border border-white/20 bg-[#2d233c]/40 backdrop-blur-md py-12 text-center text-sm text-white">
+                Đang mở Hồ Câu Cá Tím Khói...
+              </div>
+            }
+          >
+            <TanNhiFishingGameView
+              onFishCaughtForQuest={(entry) => {
+                if (entry.rarity !== 'trash') {
+                  rewardActivity({
+                    locationId: location.id,
+                    coins: Math.max(120, entry.sellValue * 2),
+                    exp: entry.rarity === 'mythic' ? 50 : entry.rarity === 'legendary' ? 38 : 24,
+                    toastText: `Câu trúng ${entry.emoji} ${entry.name} (+$${entry.sellValue})!`,
+                  });
+                }
+              }}
+            />
+          </Suspense>
+        ) : (
+          <>
         {/* Top Action Bar: Handbook Button */}
         <div className="max-w-4xl mx-auto flex items-center justify-between px-2 gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -3332,6 +3387,8 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
               </button>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     );

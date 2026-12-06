@@ -180,19 +180,28 @@ async function purgeRootHtmlHttpCache(): Promise<void> {
 
 const AUTO_RELOAD_ATTEMPTS_KEY = 'tbgm_auto_reload_attempts';
 
-function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
+function safeReloadOnce(
+  bypassThrottle = false,
+  targetVersion = '',
+  forceUnregisterSw = false
+) {
   if (typeof window === 'undefined' || isReloading) return;
   if (!bypassThrottle && isUserActivelyTyping()) {
     return;
   }
-  const effectiveTarget = (targetVersion || status.latestReleaseVersion || CURRENT_RELEASE_VERSION).trim();
+  const effectiveTarget = (
+    targetVersion ||
+    status.pendingTargetVersion ||
+    status.latestReleaseVersion ||
+    CURRENT_RELEASE_VERSION
+  ).trim();
   const isReleaseTarget = /^v\d+\.\d+/i.test(effectiveTarget);
   const stillOnOlderRelease = isReleaseTarget && effectiveTarget !== CURRENT_RELEASE_VERSION;
 
   try {
     if (!bypassThrottle) {
       const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_THROTTLE_KEY) || 0);
-      const cooldownMs = stillOnOlderRelease ? 6_000 : 14_000;
+      const cooldownMs = stillOnOlderRelease ? 6_000 : 12_000;
       if (Number.isFinite(lastReload) && Date.now() - lastReload < cooldownMs) {
         return;
       }
@@ -223,7 +232,9 @@ function safeReloadOnce(bypassThrottle = false, targetVersion = '') {
     isReloading = false;
   }, 4_000);
 
-  const shouldUnregisterSw = bypassThrottle || stillOnOlderRelease;
+  // Only unregister the SW on manual force reset or repeated stuck-version recovery;
+  // for normal Vercel deploys, keep the freshly activated SW active while purging Cache Storage & HTML cache.
+  const shouldUnregisterSw = forceUnregisterSw;
   const cleanupTimeoutMs = shouldUnregisterSw ? 3_200 : 1_500;
   const cacheCleanupWithTimeout = Promise.race([
     Promise.all([clearStalePwaCachesAndSw(shouldUnregisterSw), purgeRootHtmlHttpCache()]),
@@ -308,7 +319,13 @@ async function fetchVersionPayload(): Promise<{
     releases?: AppReleaseNote[];
   } | null;
 }> {
-  const endpoints = ['/api/app-version', '/version.json', '/build-version.json'];
+  const isAiStudioHost =
+    typeof window !== 'undefined' &&
+    /^(ais-dev-|ais-pre-)/.test(window.location.hostname || '');
+  const endpoints =
+    import.meta.env.PROD && !isAiStudioHost
+      ? ['/version.json', '/build-version.json', '/api/app-version']
+      : ['/api/app-version', '/version.json', '/build-version.json'];
   const isInIframe = (() => {
     try {
       return window.self !== window.top;
@@ -487,49 +504,130 @@ export function initPwaLiveSync(): void {
   stripSyncQueryParam();
 
   try {
+    let swRegistration: ServiceWorkerRegistration | null = null;
+
     if ('serviceWorker' in navigator) {
+      let hadInitialController = Boolean(navigator.serviceWorker.controller);
+
+      const activateWaitingWorker = (reg: ServiceWorkerRegistration) => {
+        if (reg.waiting) {
+          try {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          } catch {
+            // Ignore postMessage errors
+          }
+        }
+      };
+
+      // Automatically reload once when a newly deployed Vercel Service Worker takes control
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadInitialController) {
+          const nextTag =
+            status.pendingTargetVersion ||
+            (status.latestReleaseVersion !== CURRENT_RELEASE_VERSION
+              ? status.latestReleaseVersion
+              : `sw-${Date.now()}`);
+          safeReloadOnce(false, nextTag, false);
+        } else {
+          hadInitialController = true;
+        }
+      });
+
       navigator.serviceWorker.addEventListener('message', (event) => {
         if (event.data && event.data.type === 'TBGM_FORCE_RELOAD') {
-          const ver = typeof event.data.version === 'string' ? event.data.version : '';
-          if (ver && ver !== CURRENT_RELEASE_VERSION) {
-            safeReloadOnce(true, ver);
-          } else {
-            safeReloadOnce(false, ver);
+          const buildVer =
+            typeof event.data.buildVersion === 'string' &&
+            event.data.buildVersion &&
+            !event.data.buildVersion.includes('__TBGM_SW_')
+              ? event.data.buildVersion
+              : '';
+          const ver =
+            typeof event.data.version === 'string' &&
+            event.data.version &&
+            !event.data.version.includes('__TBGM_SW_')
+              ? event.data.version
+              : '';
+          const target = buildVer || ver;
+          const isBuildOrReleaseDiff =
+            (Boolean(ver) && ver !== CURRENT_RELEASE_VERSION) ||
+            (Boolean(buildVer) && Boolean(RUNNING_BUILD_VERSION) && buildVer !== RUNNING_BUILD_VERSION);
+          if (isBuildOrReleaseDiff) {
+            safeReloadOnce(true, target, false);
           }
         }
       });
 
-      // Register live network-first Service Worker so installed PWAs always check /sw.js on launch
+      // Register live network-first Service Worker with updateViaCache: 'none' so PWAs always check /sw.js
       navigator.serviceWorker
         .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then((reg) => {
+          swRegistration = reg;
+          activateWaitingWorker(reg);
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                try {
+                  installing.postMessage({ type: 'SKIP_WAITING' });
+                } catch {
+                  // Ignore
+                }
+              }
+            });
+          });
           void reg.update().catch(() => {});
         })
         .catch(() => {});
     }
+
+    const triggerSwUpdateCheck = () => {
+      if (swRegistration) {
+        void swRegistration.update().catch(() => {});
+      }
+    };
 
     const runLiveVersionCheck = (force = false) => {
       if (document.visibilityState === 'hidden' || isUserActivelyTyping()) return;
       void checkServerVersionChange(force).then(({ changed, targetVersion }) => {
         if (changed) {
           const isMajorReleaseJump =
-            /^v\d+\.\d+/i.test(targetVersion) && targetVersion !== CURRENT_RELEASE_VERSION;
+            (/^v\d+\.\d+/i.test(targetVersion) && targetVersion !== CURRENT_RELEASE_VERSION) ||
+            (import.meta.env.PROD &&
+              Boolean(RUNNING_BUILD_VERSION) &&
+              Boolean(targetVersion) &&
+              targetVersion !== RUNNING_BUILD_VERSION);
           safeReloadOnce(isMajorReleaseJump, targetVersion || status.latestReleaseVersion);
         }
       });
     };
 
     runLiveVersionCheck(true);
-    // Check every 10 seconds when visible; only reloads ONCE when release/build version actually changes
-    window.setInterval(() => runLiveVersionCheck(true), 10_000);
-    window.addEventListener('online', () => runLiveVersionCheck(true));
+    // Check every 45 seconds when visible (plus instant checks on startup/focus/online/visibilitychange)
+    window.setInterval(() => runLiveVersionCheck(true), 45_000);
+    // Periodically check /sw.js byte-diff for newly deployed Vercel builds
+    window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        triggerSwUpdateCheck();
+      }
+    }, 60_000);
+    window.addEventListener('online', () => {
+      triggerSwUpdateCheck();
+      runLiveVersionCheck(true);
+    });
+    window.addEventListener('focus', () => {
+      triggerSwUpdateCheck();
+      runLiveVersionCheck(true);
+    });
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
+        triggerSwUpdateCheck();
         runLiveVersionCheck(true);
       }
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
+        triggerSwUpdateCheck();
         runLiveVersionCheck(true);
       }
     });
@@ -565,7 +663,7 @@ export function applyUpdateReloadNow(targetVersion = ''): void {
     // Ignore storage restrictions
   }
   isReloading = false;
-  safeReloadOnce(true, targetVersion);
+  safeReloadOnce(true, targetVersion, true);
 }
 
 export async function checkForAppUpdateNow(): Promise<{

@@ -1,11 +1,51 @@
 {
-  "currentVersion": "v4.32.62",
+  "currentVersion": "v4.32.66",
   "releases": [
+    {
+      "version": "v4.32.66",
+      "date": "06/12/2026",
+      "title": "Tối Ưu Hiệu Năng Siêu Mượt Vĩnh Viễn Cho Cả Web & App PWA (60fps, Không Giật Lag)",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Tối ưu tầng đồ họa GPU & cuộn trang siêu mượt: tạm dừng hiệu ứng trang trí khi đang lướt, nén hình nền dung lượng lớn sang WebP nhẹ hơn 5–8 lần, thay thế hoạt ảnh nặng bằng GPU transform/opacity thuần và trì hoãn tải các lớp trang trí phụ để mở app tức thì.",
+        "Gom gọn nhịp lưu dữ liệu & đồng bộ nền khi thao tác nhanh (kết hợp tự xả dữ liệu tức thì khi ẩn/đóng app để không bao giờ mất tiến độ), đồng thời giảm tối đa các bộ đếm ngầm và giới hạn hạt lấp lánh khi chạm liên tục trên điện thoại.",
+        "Nâng cấp Service Worker Web & PWA: lưu đệm tốc độ cao cho mã nguồn đóng gói theo phiên bản và hình nền/biểu tượng tĩnh trong khi vẫn giữ cơ chế chống kẹt cache tự cập nhật bản mới nhất trên Vercel."
+      ]
+    },
+    {
+      "version": "v4.32.65",
+      "date": "06/12/2026",
+      "title": "Nâng Cấp Hồ Câu Cá: 40 Địa Điểm, 25 Cần Câu, 35 Mồi Trái Cây & Rau Củ, Đổi Màu Hồ Vô Hạn Tự Động",
+      "highlights": [
+        "Mở rộng khu vực câu cá lên 40 địa điểm độc đáo chia theo 4 vùng (Hồ Sương, Suối Rừng, Biển Đêm, Đảo Huyền Bí), có nút chuyển nhanh, tìm kiếm và cộng thưởng % tiền $, tăng tỉ lệ hiếm riêng cho từng điểm.",
+        "Nâng cấp Shop lên 25 loại cần câu từ cấp #1 đến #25 và 35 loại mồi câu hoàn toàn bằng trái cây (20 loại) và rau củ (15 loại), hỗ trợ lọc theo nhóm và chọn nhanh mồi đang có ngay tại mặt hồ.",
+        "Bổ sung tính năng đổi màu hồ câu không giới hạn (bảng chọn màu toàn phổ, thanh trượt 0°–359°, độ rực màu) kết hợp chế độ tự động đổi màu ngẫu nhiên liên tục (tùy chỉnh tốc độ Nhanh · Vừa · Chậm hoặc tạm dừng bất cứ lúc nào)."
+      ]
+    },
+    {
+      "version": "v4.32.64",
+      "date": "05/12/2026",
+      "title": "Thu Gọn Giao Diện Ghé Tiệm Vào “Nhật Ký Hiệu Ứng” & Chống Kẹt Cache Web/PWA Trên Vercel",
+      "highlights": [
+        "Ẩn toàn bộ các ô nút tính năng, bộ tùy chỉnh tên/chuyển động Linh Thú và thanh chuyển đổi 7 hiệu ứng bên dưới vào gọn trong mục “Nhật ký hiệu ứng” đặt xếp ngay bên dưới “Hoạt ảnh & Màu”.",
+        "Màn hình chào mừng lúc ghé tiệm nay chỉ giữ lại hình hoạt ảnh, ô lời chúc và nút “GHÉ TIỆM MUA BÁNH” cho thật tinh gọn, thoáng mắt trên cả điện thoại lẫn máy tính.",
+        "Cấu hình cơ chế chống kẹt cache bản cũ trên Vercel & PWA cài ngoài màn hình chính: đóng dấu mã build tự động vào sw.js với skipWaiting() + clients.claim() + tự tải lại khi có bản deploy mới, và đặt Cache-Control: no-cache, no-store, must-revalidate cho index.html, sw.js và tệp phiên bản trong vercel.json mà vẫn giữ nguyên toàn bộ dữ liệu người dùng."
+      ]
+    },
+    {
+      "version": "v4.32.63",
+      "date": "05/12/2026",
+      "title": "Mini Game Câu Cá Hồ Tím Khói — 4 Bậc Hiếm + Rác, Shop Cần & Mồi, Balo Yêu Thích",
+      "highlights": [
+        "Ra mắt Mini Game Câu Cá chạy mượt trong phiên tại Hồ Câu Cá với bảng màu tím khói · bạc · xanh ngọc nhạt, hiệu ứng loang màu, nền mờ ~20% và viền rắn uốn lượn thanh mảnh, không tràn ngang trên điện thoại và giữ nguyên nhạc nền tự động.",
+        "Thiết kế mặt hồ cùng phao câu nhịp Thả cần → Chờ cắn → Kéo cá, hiển thị số dư tiền $ ở góc trên và chia 4 độ hiếm (Thường, Epic, Huyền Thoại, Vĩ Đại) kèm Rác giá trị $0–$3.",
+        "Bổ sung Shop 2 tab Mua Cần Câu (nâng cấp & trang bị tăng tỉ lệ hiếm/thưởng $) và Mua Mồi Câu (mua theo lượt dùng), cùng Balo cá gắn Yêu thích (♥), bán lẻ từng con và nút Bán tất cả cá trong giỏ luôn bảo vệ giữ lại toàn bộ cá đã đánh dấu Yêu thích."
+      ]
+    },
     {
       "version": "v4.32.62",
       "date": "05/12/2026",
       "title": "SCARLET KINGDOM: Hệ Thống Phần Thưởng Thống Nhất, Item Shop 10 Phân Khu & Kho Vô Hạn (Infinite Inventory)",
-      "badge": "Mới nhất",
       "highlights": [
         "Ra mắt Hệ Thống Phần Thưởng thống nhất cho toàn bộ 120 minigame Scarlet Kingdom: First Clear, Replay, Perfect Clear, Secret Reward, điểm danh 7/14/30 ngày, 6 Nhiệm Vụ Ngày + Daily Completion Chest, 4 Nhiệm Vụ Tuần, 7 Thành Tựu Kinh Tế, Lịch Sử Lên Cấp, 5 Sự Kiện Limited giữ vĩnh viễn và 8 loại Rương Kho Báu có bảng xem trước tỷ lệ rơi.",
         "Xây dựng Item Shop 10 phân khu (Royal Market, Dark Item Shop, Cosmetic, Outfit kèm xem trước, Accessory, Collection, Treasure, Event, Rotating có đếm ngược, Secret Shop mở theo điều kiện) kèm Mua xác nhận, Giỏ Mua Hàng Loạt, Bán/Bán Hàng Loạt bảo vệ đồ khóa & Key Item, Quy Đổi (Item Exchange), Gửi Tặng (Gift) và Lịch Sử Giao Dịch.",

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Dices, Music, RefreshCw, RotateCcw, Sparkles, Wind } from 'lucide-react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import {
   AUTO_COLOR_CHANGED_EVENT,
   AUTO_COLOR_SPEED_CHANGED_EVENT,
@@ -23,9 +23,7 @@ import {
   pickRandomItem,
   rollUnlimitedPalette,
   sanitizeSpiritName,
-  setLocalAutoColorPref,
   SPIRIT_BLESSING_WISHES,
-  SPIRIT_MOTION_OPTIONS,
   type SpiritMotionStyle,
   type UnlimitedEntryPalette,
   WELCOME_ENTRY_ASSETS,
@@ -35,18 +33,26 @@ import { bakeryAudio } from '../utils/helpers';
 import { rollSealAutoColors, useSealAutoColors } from '../utils/sealAutoColor';
 import { AoiHeartCrestAvatar } from './AoiHeartCrestAvatar';
 
+export interface WelcomeEntryEffectLogPayload {
+  icon: string;
+  label: string;
+  detail: string;
+}
+
+export interface WelcomeEntryAnimationStageHandle {
+  triggerPrimaryAction: () => void;
+  rollColor: () => void;
+}
+
 interface WelcomeEntryAnimationStageProps {
   mode: ConcreteEntryAnimationMode;
   autoRandomColor: boolean;
   autoRandomWish: boolean;
-  onToggleAutoRandomWish?: () => void;
   autoColorModes?: Partial<Record<AutoColorEntryMode, boolean>>;
-  onToggleAutoColorMode?: (mode: AutoColorEntryMode) => void;
   autoColorSpeeds?: Partial<Record<AutoColorEntryMode, number>>;
   spiritName?: string;
-  onChangeSpiritName?: (nextName: string) => void;
   spiritMotion?: SpiritMotionStyle;
-  onChangeSpiritMotion?: (nextMotion: SpiritMotionStyle) => void;
+  onRecordEffect?: (entry: WelcomeEntryEffectLogPayload) => void;
   customColorHex?: string;
   fontCssFamily: string;
   // Props forwarded when classic 'seal' mode is chosen
@@ -103,28 +109,35 @@ const REAL_PAINTED_DROPS = [
   { id: 1, delaySec: 0.98 },
 ] as const;
 
-export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProps> = ({
-  mode,
-  autoRandomColor,
-  autoRandomWish,
-  onToggleAutoRandomWish,
-  autoColorModes: propAutoColorModes,
-  onToggleAutoColorMode,
-  autoColorSpeeds: propAutoColorSpeeds,
-  spiritName: propSpiritName,
-  onChangeSpiritName,
-  spiritMotion: propSpiritMotion,
-  onChangeSpiritMotion,
-  customColorHex,
-  fontCssFamily,
-  avatarUrl,
-  frameId,
-  displayName,
-  gateCaption,
-  knocking,
-  onEnterShop,
-}) => {
+export const WelcomeEntryAnimationStage = forwardRef<
+  WelcomeEntryAnimationStageHandle,
+  WelcomeEntryAnimationStageProps
+>(function WelcomeEntryAnimationStage(
+  {
+    mode,
+    autoRandomColor,
+    autoRandomWish,
+    autoColorModes: propAutoColorModes,
+    autoColorSpeeds: propAutoColorSpeeds,
+    spiritName: propSpiritName,
+    spiritMotion: propSpiritMotion,
+    onRecordEffect,
+    customColorHex,
+    fontCssFamily,
+    avatarUrl,
+    frameId,
+    displayName,
+    gateCaption,
+    knocking,
+    onEnterShop,
+  },
+  ref
+) {
   const autoColors = useSealAutoColors(autoRandomColor);
+  const onRecordEffectRef = useRef(onRecordEffect);
+  useEffect(() => {
+    onRecordEffectRef.current = onRecordEffect;
+  }, [onRecordEffect]);
 
   // Synced Spirit Pet custom name & motion style ('float' | 'bounce' | 'idle')
   const [localSpiritName, setLocalSpiritName] = useState<string>(() => {
@@ -190,40 +203,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
   const activeSpiritMotion: SpiritMotionStyle = isValidSpiritMotion(propSpiritMotion)
     ? propSpiritMotion
     : localSpiritMotion;
-  const [spiritNameDraft, setSpiritNameDraft] = useState<string>(activeSpiritName);
-  const [spiritNameJustSaved, setSpiritNameJustSaved] = useState(false);
-
-  useEffect(() => {
-    setSpiritNameDraft(activeSpiritName);
-  }, [activeSpiritName]);
-
-  const commitSpiritName = (rawName: string) => {
-    const cleaned = sanitizeSpiritName(rawName);
-    setLocalSpiritName(cleaned);
-    setSpiritNameDraft(cleaned);
-    try {
-      window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_NAME_KEY, cleaned);
-      window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
-    } catch {
-      // Ignore storage errors
-    }
-    onChangeSpiritName?.(cleaned);
-    bakeryAudio.playBakeryBell('gate');
-    setSpiritNameJustSaved(true);
-    window.setTimeout(() => setSpiritNameJustSaved(false), 1400);
-  };
-
-  const selectSpiritMotion = (nextMotion: SpiritMotionStyle) => {
-    setLocalSpiritMotion(nextMotion);
-    try {
-      window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_MOTION_KEY, nextMotion);
-      window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
-    } catch {
-      // Ignore storage errors
-    }
-    onChangeSpiritMotion?.(nextMotion);
-    bakeryAudio.playBakeryBell('gate');
-  };
 
   // Persistent synced toggles for unlimited 360° auto-color randomization per mode (default ON)
   const [localAutoColorModes, setLocalAutoColorModes] = useState<
@@ -577,6 +556,49 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     return () => window.clearInterval(id);
   }, [autoRandomWish, mode]);
 
+  // Record initial / active wish & effect into the Effect Log when mode or active message changes
+  useEffect(() => {
+    if (mode === 'envelope') {
+      onRecordEffectRef.current?.({
+        icon: '💌',
+        label: `Thư Ngọt #${String(envelopeMsgState.index + 1).padStart(3, '0')}`,
+        detail: envelopeMsgState.item,
+      });
+    } else if (mode === 'spirit') {
+      onRecordEffectRef.current?.({
+        icon: '☾',
+        label: `${activeSpiritName} · ${spiritWishState.item.title}`,
+        detail: spiritWishState.item.blessing,
+      });
+    } else if (mode === 'hourglass') {
+      onRecordEffectRef.current?.({
+        icon: '⏳',
+        label: 'Đồng Hồ Cát Ngân Hà',
+        detail: hourglassWhisperState.item,
+      });
+    } else if (mode === 'windchime') {
+      onRecordEffectRef.current?.({
+        icon: chimeEffectState.item.symbols[0] || '🎐',
+        label: chimeEffectState.item.name,
+        detail: chimeEffectState.item.whisper,
+      });
+    } else if (mode === 'musicbox') {
+      onRecordEffectRef.current?.({
+        icon: '🎠',
+        label: musicBoxState.item.title,
+        detail: musicBoxState.item.whisper,
+      });
+    }
+  }, [
+    mode,
+    envelopeMsgState,
+    spiritWishState,
+    activeSpiritName,
+    hourglassWhisperState,
+    chimeEffectState,
+    musicBoxState,
+  ]);
+
   const handleRollColor = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (effectiveAutoHueMode) {
@@ -591,27 +613,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     setManualPalette(next);
     if (autoRandomColor) {
       rollSealAutoColors();
-    }
-  };
-
-  const handleToggleAutoColorForMode = (
-    targetMode: AutoColorEntryMode,
-    e?: React.MouseEvent
-  ) => {
-    e?.stopPropagation();
-    const next = !activeAutoColorModes[targetMode];
-    setLocalAutoColorModes((prev) => ({ ...prev, [targetMode]: next }));
-    setLocalAutoColorPref(targetMode, next);
-    onToggleAutoColorMode?.(targetMode);
-    if (next) {
-      setManualPalette(null);
-      setLiveHueSeed((prev) => ({
-        hue: (prev.hue + 48 + Math.floor(Math.random() * 264)) % 360,
-        sat: 70 + Math.floor(Math.random() * 24),
-        light: 52 + Math.floor(Math.random() * 12),
-      }));
-    } else {
-      setManualPalette(palette);
     }
   };
 
@@ -689,6 +690,31 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
     setMusicBoxBurstKey((k) => k + 1);
     window.setTimeout(() => setMusicBoxWinding(false), 620);
   };
+
+  useImperativeHandle(ref, () => ({
+    triggerPrimaryAction: () => {
+      if (mode === 'envelope') {
+        handleOpenNewLetter();
+      } else if (mode === 'spirit') {
+        handleNewSpiritWish();
+      } else if (mode === 'hourglass') {
+        handleFlipHourglass();
+      } else if (mode === 'windchime') {
+        handleRingWindChime();
+      } else if (mode === 'musicbox') {
+        handleWindMusicBox();
+      } else {
+        rollSealAutoColors();
+      }
+    },
+    rollColor: () => {
+      if (mode === 'seal') {
+        rollSealAutoColors();
+      } else {
+        handleRollColor();
+      }
+    },
+  }));
 
   // Classic Kuromi Seal Mode
   if (mode === 'seal') {
@@ -913,62 +939,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             />
           </div>
         </div>
-
-        {/* Mini Action Row: Replay Open Animation + Unlimited Auto Color + Auto Random Wish + Manual Roll */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1">
-          <button
-            type="button"
-            onClick={handleOpenNewLetter}
-            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <RefreshCw className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
-            <span>Mở thư khác</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => handleToggleAutoColorForMode('envelope', e)}
-            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-              activeAutoColorModes.envelope
-                ? 'text-white border-transparent'
-                : 'bg-white/88 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-            }`}
-            style={
-              activeAutoColorModes.envelope
-                ? {
-                    background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-                  }
-                : undefined
-            }
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>Tự đổi màu: {activeAutoColorModes.envelope ? 'Bật' : 'Tắt'}</span>
-          </button>
-          {onToggleAutoRandomWish && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleAutoRandomWish();
-              }}
-              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                autoRandomWish
-                  ? 'bg-[#6d28d9] border-purple-500 text-white'
-                  : 'bg-white/88 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Tự đổi lời chúc: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleRollColor}
-            className="min-h-[34px] px-3 rounded-full bg-white/88 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
-            <span>Đổi màu</span>
-          </button>
-        </div>
       </div>
     );
   }
@@ -979,10 +949,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
   if (mode === 'spirit') {
     const wish = spiritWishState.item;
     const spiritMotionAnimClass = getSpiritMotionAnimClass(activeSpiritMotion);
-    const hasUnsavedNameDraft =
-      sanitizeSpiritName(spiritNameDraft) !== activeSpiritName &&
-      spiritNameDraft.trim().length > 0;
-    const isCustomName = activeSpiritName !== DEFAULT_ENTRY_SPIRIT_NAME;
 
     return (
       <div className="relative z-20 flex flex-col items-center w-full max-w-[390px] sm:max-w-[430px] mx-auto px-2 select-none">
@@ -1089,134 +1055,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           >
             {wish.blessing}
           </p>
-        </div>
-
-        {/* Primary Action Buttons */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1.5">
-          <button
-            type="button"
-            onClick={handleNewSpiritWish}
-            className="min-h-[36px] px-3 rounded-xl bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
-            <span>Lời chúc khác</span>
-          </button>
-          {onToggleAutoRandomWish && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleAutoRandomWish();
-              }}
-              className={`min-h-[36px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm backdrop-blur-md cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                autoRandomWish
-                  ? 'bg-[#6d28d9] border-purple-500 text-white'
-                  : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Tự đổi: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleRollColor}
-            className="min-h-[36px] px-3 rounded-xl bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
-            <span>Đổi màu</span>
-          </button>
-        </div>
-
-        {/* Interactive Spirit Customizer: Custom Name + Motion Style (Float / Bounce / Idle) */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="relative z-20 w-full max-w-[366px] rounded-2xl border border-purple-200/90 bg-white/88 backdrop-blur-md p-2.5 shadow-[0_8px_24px_rgba(109,40,217,0.14)] space-y-2 text-left"
-        >
-          {/* 1. Custom Name Input */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              commitSpiritName(spiritNameDraft);
-            }}
-            className="flex items-center gap-1.5"
-          >
-            <label htmlFor="tbgm-spirit-name-input" className="sr-only">
-              Đặt tên cho linh thú
-            </label>
-            <input
-              id="tbgm-spirit-name-input"
-              type="text"
-              value={spiritNameDraft}
-              maxLength={24}
-              onChange={(e) => setSpiritNameDraft(e.target.value)}
-              onClick={(e) => e.stopPropagation()}
-              placeholder="Đặt tên linh thú (vd: Melody)..."
-              className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-purple-50/75 border border-purple-200/90 text-xs font-bold text-[#2e1e4b] placeholder:text-[#7c619c] focus:outline-none focus:ring-2 focus:ring-purple-400"
-            />
-            <button
-              type="submit"
-              className={`h-9 px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
-                spiritNameJustSaved
-                  ? 'bg-emerald-500 text-white'
-                  : hasUnsavedNameDraft
-                  ? 'bg-[#6d28d9] hover:bg-[#5b21b6] text-white'
-                  : 'bg-purple-100 hover:bg-purple-200 text-[#4c1d95]'
-              }`}
-              title="Lưu tên linh thú"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{spiritNameJustSaved ? 'Đã lưu' : 'Đặt tên'}</span>
-            </button>
-            {isCustomName && (
-              <button
-                type="button"
-                onClick={() => commitSpiritName(DEFAULT_ENTRY_SPIRIT_NAME)}
-                title="Đặt lại tên mặc định Melody"
-                aria-label="Đặt lại tên mặc định Melody"
-                className="w-9 h-9 rounded-xl border border-purple-200/90 bg-white hover:bg-purple-50 text-[#5b21b6] inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </form>
-
-          {/* 2. Motion Style Segmented Selector: Float / Bounce / Idle */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between px-0.5 text-[10.5px] font-bold text-[#5b21b6]">
-              <span>Kiểu chuyển động linh thú</span>
-              <span className="opacity-80">
-                {SPIRIT_MOTION_OPTIONS.find((o) => o.id === activeSpiritMotion)?.vnLabel ||
-                  'Lơ lửng'}
-              </span>
-            </div>
-            <div
-              className="grid grid-cols-3 gap-1.5"
-              role="radiogroup"
-              aria-label="Chọn kiểu chuyển động cho linh thú"
-            >
-              {SPIRIT_MOTION_OPTIONS.map((opt) => {
-                const selected = activeSpiritMotion === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => selectSpiritMotion(opt.id)}
-                    className={`min-h-[38px] px-2 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                      selected
-                        ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 border-purple-500 text-white shadow-sm'
-                        : 'bg-purple-50/75 hover:bg-purple-100/80 border-purple-200/80 text-[#3b1d68]'
-                    }`}
-                  >
-                    <span aria-hidden="true">{opt.emoji}</span>
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -1411,61 +1249,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           >
             {hourglassWhisperState.item}
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1">
-          <button
-            type="button"
-            onClick={handleFlipHourglass}
-            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <RefreshCw className="w-3.5 h-3.5" style={{ color: palette.sandColors[0] }} />
-            <span>Lật đồng hồ · Đổi màu</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => handleToggleAutoColorForMode('hourglass', e)}
-            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-              activeAutoColorModes.hourglass
-                ? 'text-white border-transparent'
-                : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-            }`}
-            style={
-              activeAutoColorModes.hourglass
-                ? {
-                    background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-                  }
-                : undefined
-            }
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>Tự đổi màu: {activeAutoColorModes.hourglass ? 'Bật' : 'Tắt'}</span>
-          </button>
-          {onToggleAutoRandomWish && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleAutoRandomWish();
-              }}
-              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-                autoRandomWish
-                  ? 'bg-[#6d28d9] border-purple-500 text-white'
-                  : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Tự đổi lời: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleRollColor}
-            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-          >
-            <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
-            <span>Đổi màu</span>
-          </button>
         </div>
       </div>
     );
@@ -1768,61 +1551,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
             {melody.whisper}
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1">
-          <button
-            type="button"
-            onClick={handleWindMusicBox}
-            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95"
-          >
-            <Music className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
-            <span>Lên dây cót · Đổi màu</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => handleToggleAutoColorForMode('musicbox', e)}
-            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-              activeAutoColorModes.musicbox
-                ? 'text-white border-transparent'
-                : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-            }`}
-            style={
-              activeAutoColorModes.musicbox
-                ? {
-                    background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-                  }
-                : undefined
-            }
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>Tự đổi màu: {activeAutoColorModes.musicbox ? 'Bật' : 'Tắt'}</span>
-          </button>
-          {onToggleAutoRandomWish && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleAutoRandomWish();
-              }}
-              className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 ${
-                autoRandomWish
-                  ? 'bg-[#6d28d9] border-purple-500 text-white'
-                  : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Tự đổi lời: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleRollColor}
-            className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95"
-          >
-            <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
-            <span>Đổi màu</span>
-          </button>
-        </div>
       </div>
     );
   }
@@ -1930,61 +1658,6 @@ export const WelcomeEntryAnimationStage: React.FC<WelcomeEntryAnimationStageProp
           {chimeEffect.whisper}
         </p>
       </div>
-
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2 mb-1">
-        <button
-          type="button"
-          onClick={handleRingWindChime}
-          className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-        >
-          <Wind className="w-3.5 h-3.5" style={{ color: palette.primaryHex }} />
-          <span>Thổi gió · Hiệu ứng mới</span>
-        </button>
-        <button
-          type="button"
-          onClick={(e) => handleToggleAutoColorForMode('windchime', e)}
-          className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-            activeAutoColorModes.windchime
-              ? 'text-white border-transparent'
-              : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-          }`}
-          style={
-            activeAutoColorModes.windchime
-              ? {
-                  background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-                }
-              : undefined
-          }
-        >
-          <Sparkles className="w-3 h-3" />
-          <span>Tự đổi màu: {activeAutoColorModes.windchime ? 'Bật' : 'Tắt'}</span>
-        </button>
-        {onToggleAutoRandomWish && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleAutoRandomWish();
-            }}
-            className={`min-h-[34px] px-3 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-              autoRandomWish
-                ? 'bg-[#6d28d9] border-purple-500 text-white'
-                : 'bg-white/90 hover:bg-white border-purple-200/90 text-[#3b1d68]'
-            }`}
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>Tự đổi lời: {autoRandomWish ? 'Bật' : 'Tắt'}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={handleRollColor}
-          className="min-h-[34px] px-3 rounded-full bg-white/90 hover:bg-white border border-purple-200/90 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-        >
-          <Dices className="w-3.5 h-3.5" style={{ color: palette.secondaryHex }} />
-          <span>Đổi màu</span>
-        </button>
-      </div>
     </div>
   );
-};
+});

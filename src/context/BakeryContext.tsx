@@ -702,6 +702,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const adminAuthSeqRef = useRef(0);
   const googleAuthExchangeInFlightRef = useRef(false);
   const entSaveTimerRef = useRef<number | null>(null);
+  const permanentProgressSyncTimerRef = useRef<number | null>(null);
+  const pendingPermanentProgressRef = useRef<{ explicitEquip: boolean; syncServer: boolean } | null>(null);
   const settingsSaveTimerRef = useRef<number | null>(null);
   const ownerFullSyncInitializedRef = useRef(false);
   const ownerFullSyncInFlightRef = useRef(false);
@@ -4317,7 +4319,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (document.visibilityState === 'visible') {
         checkAndResetDailyQuests();
       }
-    }, 15000);
+    }, 120000);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkAndResetDailyQuests();
@@ -4352,7 +4354,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ) {
         void refreshPublicCatalog();
       }
-    }, 45000);
+    }, 90000);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible' && !adminStatus.authenticated) {
@@ -4591,7 +4593,24 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (entSaveTimerRef.current) {
         window.clearTimeout(entSaveTimerRef.current);
         entSaveTimerRef.current = null;
+        if (pendingPermanentProgressRef.current) {
+          writePermanentProgressVault(entertainmentRef.current, {
+            explicitEquip: pendingPermanentProgressRef.current.explicitEquip,
+          });
+        }
         void dbService.saveEntertainment(entertainmentRef.current);
+      }
+      if (permanentProgressSyncTimerRef.current !== null) {
+        window.clearTimeout(permanentProgressSyncTimerRef.current);
+        permanentProgressSyncTimerRef.current = null;
+        const pendingPerm = pendingPermanentProgressRef.current;
+        pendingPermanentProgressRef.current = null;
+        if (pendingPerm?.syncServer) {
+          void syncPermanentProgressToServer(entertainmentRef.current, {
+            explicitEquip: pendingPerm.explicitEquip,
+            useKeepalive: true,
+          });
+        }
       }
       if (settingsSaveTimerRef.current !== null) {
         window.clearTimeout(settingsSaveTimerRef.current);
@@ -4609,11 +4628,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void pushOwnerFullSync({ useKeepalive: true });
       }
     };
+    const onVisibilityHide = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingSaves();
+      }
+    };
     window.addEventListener('pagehide', flushPendingSaves);
     window.addEventListener('beforeunload', flushPendingSaves);
+    document.addEventListener('visibilitychange', onVisibilityHide);
     return () => {
       window.removeEventListener('pagehide', flushPendingSaves);
       window.removeEventListener('beforeunload', flushPendingSaves);
+      document.removeEventListener('visibilitychange', onVisibilityHide);
       flushPendingSaves();
     };
   }, [publishCatalogNow, pushOwnerFullSync]);
@@ -6737,65 +6763,64 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (isAdminRef.current || isCloudOwnerRef.current) {
           ownerDataUpdatedAtRef.current = touchOwnerSyncTimestamp();
         }
-        if (framesChanged || equipChanged || checkInChanged || expChanged) {
+        const isPermanentChange = framesChanged || equipChanged || checkInChanged || expChanged;
+        if (isPermanentChange) {
           permanentDelta = {
             next,
             explicitEquip: equipChanged,
             syncServer: true,
           };
-          if (entSaveTimerRef.current) {
-            window.clearTimeout(entSaveTimerRef.current);
-            entSaveTimerRef.current = null;
-          }
-        } else if (inventoryChanged) {
-          if (entSaveTimerRef.current) {
-            window.clearTimeout(entSaveTimerRef.current);
-            entSaveTimerRef.current = null;
+          pendingPermanentProgressRef.current = {
+            explicitEquip: Boolean(pendingPermanentProgressRef.current?.explicitEquip || equipChanged),
+            syncServer: true,
+          };
+        }
+
+        // Coalesce IndexedDB + localStorage writes to avoid synchronous main-thread jank on rapid taps;
+        // flushed immediately on pagehide / beforeunload / visibilitychange hidden so zero progress is ever lost.
+        if (entSaveTimerRef.current) {
+          window.clearTimeout(entSaveTimerRef.current);
+        }
+        const localDebounceMs = isPermanentChange || inventoryChanged ? 320 : 500;
+        entSaveTimerRef.current = window.setTimeout(() => {
+          entSaveTimerRef.current = null;
+          const latest = entertainmentRef.current;
+          if (pendingPermanentProgressRef.current) {
+            writePermanentProgressVault(latest, {
+              explicitEquip: pendingPermanentProgressRef.current.explicitEquip,
+            });
           }
           void dbService
-            .saveEntertainment(next)
+            .saveEntertainment(latest)
             .then(() => broadcastSyncSignal('entertainment'));
-        } else {
-          if (entSaveTimerRef.current) {
-            window.clearTimeout(entSaveTimerRef.current);
-          }
-          entSaveTimerRef.current = window.setTimeout(() => {
-            entSaveTimerRef.current = null;
-            void dbService
-              .saveEntertainment(entertainmentRef.current)
-              .then(() => broadcastSyncSignal('entertainment'));
-          }, 450);
-        }
+        }, localDebounceMs);
 
         if (inventoryChanged && isAdminRef.current && dbHydratedRef.current) {
           if (ownerFullSyncTimerRef.current) {
             window.clearTimeout(ownerFullSyncTimerRef.current);
-            ownerFullSyncTimerRef.current = null;
           }
-          queueMicrotask(() => {
+          ownerFullSyncTimerRef.current = window.setTimeout(() => {
+            ownerFullSyncTimerRef.current = null;
             void pushOwnerFullSync({ useKeepalive: true });
-          });
+          }, 1200);
         }
         return next;
       });
       if (permanentDelta) {
-        const delta = permanentDelta as {
-          next: EntertainmentState;
-          explicitEquip: boolean;
-          syncServer: boolean;
-        };
-        writePermanentProgressVault(delta.next, {
-          explicitEquip: delta.explicitEquip,
-        });
-        void dbService
-          .saveEntertainment(delta.next)
-          .then(() => broadcastSyncSignal('entertainment'));
-        if (delta.syncServer) {
-          void syncPermanentProgressToServer(delta.next, {
-            explicitEquip: delta.explicitEquip,
-            useKeepalive: true,
-          });
+        if (permanentProgressSyncTimerRef.current !== null) {
+          window.clearTimeout(permanentProgressSyncTimerRef.current);
         }
+        permanentProgressSyncTimerRef.current = window.setTimeout(() => {
+          permanentProgressSyncTimerRef.current = null;
+          const pendingPerm = pendingPermanentProgressRef.current;
+          pendingPermanentProgressRef.current = null;
+          if (pendingPerm?.syncServer) {
+            void syncPermanentProgressToServer(entertainmentRef.current, {
+              explicitEquip: pendingPerm.explicitEquip,
+              useKeepalive: true,
+            });
+          }
+        }, 1200);
       }
       if (unlockedBadgesToastQueue.length > 0) {
         const badgeList = unlockedBadgesToastQueue;
@@ -8454,7 +8479,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (document.visibilityState === 'visible') {
         checkHourlySpecialQuestSpawn();
       }
-    }, 10_000);
+    }, 60_000);
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(intervalId);

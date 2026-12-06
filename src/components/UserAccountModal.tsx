@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   Crown,
   Dices,
@@ -9,8 +10,10 @@ import {
   ImagePlus,
   LogIn,
   LogOut,
+  Music,
   Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -19,6 +22,7 @@ import {
   UserPlus,
   Volume2,
   VolumeX,
+  Wind,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
@@ -61,12 +65,17 @@ import {
   sanitizeSpiritName,
   setLocalAutoColorPref,
   setLocalAutoColorSpeedPref,
+  SPIRIT_MOTION_OPTIONS,
   type SpiritMotionStyle,
   WELCOME_ENTRY_MODES,
   WELCOME_GATE_BACKGROUNDS,
   type WelcomeEntryAnimationMode,
 } from '../data/welcomeEntryAnimationsData';
-import { WelcomeEntryAnimationStage } from './WelcomeEntryAnimationStage';
+import {
+  WelcomeEntryAnimationStage,
+  type WelcomeEntryAnimationStageHandle,
+  type WelcomeEntryEffectLogPayload,
+} from './WelcomeEntryAnimationStage';
 import { WelcomeGateLiveBackground } from './WelcomeGateLiveBackground';
 
 const AUTO_COLOR_FIELD_MAP: Record<
@@ -151,7 +160,7 @@ const SealGateMottoButton: React.FC<{
         fontFamily: fontCssFamily,
         color: activeColor,
       }}
-      className="relative z-20 mt-1.5 sm:mt-2 px-5 py-2 rounded-full bg-white/85 border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase transition-colors duration-700 cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+      className="relative z-20 mt-3.5 sm:mt-4 px-5 py-2.5 rounded-full bg-white/88 border border-purple-200/90 text-xs sm:text-base font-bold tracking-[0.2em] uppercase transition-colors duration-700 cursor-pointer shadow-[0_6px_22px_rgba(124,90,178,0.22)] backdrop-blur-md hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
     >
       {caption}
     </button>
@@ -249,12 +258,40 @@ export const UserAccountModal: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [sealAudioUnlocked, setSealAudioUnlocked] = useState(() => bakeryAudio.isUnlocked());
   const [sealStyleOpen, setSealStyleOpen] = useState(false);
+  const [effectLogOpen, setEffectLogOpen] = useState(false);
+  const [effectLogs, setEffectLogs] = useState<
+    Array<{ id: string; icon: string; label: string; detail: string; time: string }>
+  >([]);
   const [sealStyleTab, setSealStyleTab] = useState<'animation' | 'background' | 'color' | 'font'>(
     'animation'
   );
   const sealStylePopoverRef = useRef<HTMLDivElement | null>(null);
+  const animationStageRef = useRef<WelcomeEntryAnimationStageHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const knockTimerRef = useRef<number | null>(null);
+
+  const handleRecordEffectLog = useCallback((entry: WelcomeEntryEffectLogPayload) => {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const timeStr = `${hh}:${mm}:${ss}`;
+    setEffectLogs((prev) => {
+      if (prev[0] && prev[0].label === entry.label && prev[0].detail === entry.detail) {
+        return prev;
+      }
+      return [
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          icon: entry.icon,
+          label: entry.label,
+          detail: entry.detail,
+          time: timeStr,
+        },
+        ...prev,
+      ].slice(0, 12);
+    });
+  }, []);
 
   const sealAppearance = settings.sealAppearance || {};
   const syncedEntryAnimation = isValidEntryAnimationMode(sealAppearance.entryAnimation)
@@ -746,10 +783,17 @@ export const UserAccountModal: React.FC = () => {
 
   const activeSpiritName = syncedSpiritName || localSpiritName;
   const activeSpiritMotion: SpiritMotionStyle = syncedSpiritMotion || localSpiritMotion;
+  const [spiritNameDraft, setSpiritNameDraft] = useState<string>(activeSpiritName);
+  const [spiritNameJustSaved, setSpiritNameJustSaved] = useState(false);
+
+  useEffect(() => {
+    setSpiritNameDraft(activeSpiritName);
+  }, [activeSpiritName]);
 
   const handleChangeSpiritName = (nextName: string) => {
     const cleaned = sanitizeSpiritName(nextName);
     setLocalSpiritName(cleaned);
+    setSpiritNameDraft(cleaned);
     try {
       window.localStorage.setItem(LOCAL_ENTRY_SPIRIT_NAME_KEY, cleaned);
       window.dispatchEvent(new CustomEvent('tbgm-spirit-config-changed'));
@@ -763,6 +807,9 @@ export const UserAccountModal: React.FC = () => {
         entrySpiritName: cleaned,
       },
     }));
+    bakeryAudio.playBakeryBell('gate');
+    setSpiritNameJustSaved(true);
+    window.setTimeout(() => setSpiritNameJustSaved(false), 1400);
     pushToast(`Đã đặt tên linh thú thành "${cleaned}" ✨`, 'sparkle');
   };
 
@@ -781,6 +828,7 @@ export const UserAccountModal: React.FC = () => {
         entrySpiritMotion: nextMotion,
       },
     }));
+    bakeryAudio.playBakeryBell('gate');
   };
 
   const handleToggleAutoColorMode = (targetMode: AutoColorEntryMode) => {
@@ -865,18 +913,20 @@ export const UserAccountModal: React.FC = () => {
   }, [activeTitleTextHex]);
 
   useEffect(() => {
-    if (!sealStyleOpen) return;
+    if (!sealStyleOpen && !effectLogOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (
         sealStylePopoverRef.current &&
         !sealStylePopoverRef.current.contains(e.target as Node)
       ) {
         setSealStyleOpen(false);
+        setEffectLogOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSealStyleOpen(false);
+        setEffectLogOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -885,7 +935,7 @@ export const UserAccountModal: React.FC = () => {
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [sealStyleOpen]);
+  }, [sealStyleOpen, effectLogOpen]);
 
   const toggleAutoRandomColor = (nextEnabled?: boolean) => {
     const target = typeof nextEnabled === 'boolean' ? nextEnabled : !autoRandomColorEnabled;
@@ -1335,7 +1385,10 @@ export const UserAccountModal: React.FC = () => {
         {/* Unlimited Outer Circle Color Palette, Entry Animation Switcher & Font Button */}
         <button
           type="button"
-          onClick={() => setSealStyleOpen((v) => !v)}
+          onClick={() => {
+            setEffectLogOpen(false);
+            setSealStyleOpen((v) => !v);
+          }}
           aria-expanded={sealStyleOpen}
           aria-label="Mở tuỳ chỉnh hoạt ảnh ghé tiệm, bảng màu không giới hạn và font chữ"
           title="Đổi hoạt ảnh ghé tiệm, bảng màu không giới hạn & font chữ"
@@ -1348,6 +1401,26 @@ export const UserAccountModal: React.FC = () => {
           <SealPaletteDot autoEnabled={autoRandomColorEnabled} fallbackHex={activeSealRingHex} />
           <Sparkles className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
           <span>Hoạt ảnh &amp; Màu</span>
+        </button>
+
+        {/* Nhật ký hiệu ứng Button (directly beneath Hoạt ảnh & Màu) */}
+        <button
+          type="button"
+          onClick={() => {
+            setSealStyleOpen(false);
+            setEffectLogOpen((v) => !v);
+          }}
+          aria-expanded={effectLogOpen}
+          aria-label="Mở nhật ký hiệu ứng và điều khiển giao diện ghé tiệm"
+          title="Nhật ký hiệu ứng & tất cả nút điều khiển giao diện"
+          className={`h-10 px-3.5 rounded-full border text-[#3b1d68] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer backdrop-blur-md shadow-md transition-colors ${
+            effectLogOpen
+              ? 'bg-white border-purple-400 ring-2 ring-purple-300/60'
+              : 'bg-white/88 hover:bg-white border-purple-200'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
+          <span>Nhật ký hiệu ứng</span>
         </button>
 
         {sealStyleOpen && (
@@ -2028,6 +2101,292 @@ export const UserAccountModal: React.FC = () => {
             )}
           </div>
         )}
+
+        {/* Nhật ký hiệu ứng Popover: All Gate Interface Controls, Mode Switcher, Spirit Customizer & Recent Log */}
+        {effectLogOpen && (
+          <div className="w-[320px] sm:w-[360px] max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto rounded-3xl bg-white/95 border border-purple-200/95 p-3.5 shadow-[0_18px_48px_rgba(88,28,135,0.28)] text-[#2e1e4b] tbgm-surface-keep-colors space-y-3">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-purple-100">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <BookOpen className="w-4 h-4 text-[#6d28d9] shrink-0" />
+                <span className="text-xs font-extrabold text-[#3b1d68] truncate">
+                  Nhật Ký Hiệu Ứng · Điều Khiển
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEffectLogOpen(false)}
+                aria-label="Đóng nhật ký hiệu ứng"
+                className="w-7 h-7 rounded-full bg-purple-50 hover:bg-purple-100 text-[#4c1d95] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* 1. Quick Mode Switcher (formerly bottom dock) */}
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] font-extrabold text-[#5b21b6] px-0.5">
+                Chọn hiệu ứng giao diện ghé tiệm
+              </div>
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="radiogroup"
+                aria-label="Chọn hoạt ảnh ghé tiệm mua bánh"
+              >
+                {WELCOME_ENTRY_MODES.map((item) => {
+                  const selected = activeEntrySelection === item.id;
+                  return (
+                    <button
+                      key={`log-mode-${item.id}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => handleSelectEntryAnimation(item.id)}
+                      title={item.subtitle}
+                      className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                        selected
+                          ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 text-white shadow-sm'
+                          : 'bg-purple-50/80 hover:bg-purple-100/80 text-[#3b1d68] border border-purple-100'
+                      }`}
+                    >
+                      {item.assetPath ? (
+                        <img
+                          src={item.assetPath}
+                          alt=""
+                          aria-hidden="true"
+                          className="w-4 h-4 object-contain shrink-0"
+                        />
+                      ) : (
+                        <span className="text-xs leading-none" aria-hidden="true">
+                          {item.accentEmoji}
+                        </span>
+                      )}
+                      <span className="whitespace-nowrap">{item.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Active Animation Controls (formerly inline buttons below wish card) */}
+            <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2">
+              <div className="text-[10.5px] font-extrabold text-[#3b1d68]">
+                Thao tác hiệu ứng đang hiển thị
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {resolvedConcreteMode !== 'seal' && (
+                  <button
+                    type="button"
+                    onClick={() => animationStageRef.current?.triggerPrimaryAction()}
+                    className="min-h-[34px] px-3 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap"
+                  >
+                    {resolvedConcreteMode === 'windchime' ? (
+                      <Wind className="w-3.5 h-3.5 text-[#6d28d9]" />
+                    ) : resolvedConcreteMode === 'musicbox' ? (
+                      <Music className="w-3.5 h-3.5 text-[#6d28d9]" />
+                    ) : resolvedConcreteMode === 'spirit' ? (
+                      <Sparkles className="w-3.5 h-3.5 text-[#6d28d9]" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-[#6d28d9]" />
+                    )}
+                    <span>
+                      {resolvedConcreteMode === 'envelope'
+                        ? 'Mở thư khác'
+                        : resolvedConcreteMode === 'spirit'
+                          ? 'Lời chúc khác'
+                          : resolvedConcreteMode === 'hourglass'
+                            ? 'Lật đồng hồ · Đổi màu'
+                            : resolvedConcreteMode === 'windchime'
+                              ? 'Thổi gió · Hiệu ứng mới'
+                              : 'Lên dây cót · Đổi màu'}
+                    </span>
+                  </button>
+                )}
+
+                {(resolvedConcreteMode === 'envelope' ||
+                  resolvedConcreteMode === 'hourglass' ||
+                  resolvedConcreteMode === 'windchime' ||
+                  resolvedConcreteMode === 'musicbox') && (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAutoColorMode(resolvedConcreteMode)}
+                    className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+                      activeAutoColorModes[resolvedConcreteMode]
+                        ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 border-purple-500 text-white shadow-xs'
+                        : 'bg-white hover:bg-purple-50 border-purple-200 text-[#3b1d68]'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>
+                      Tự đổi màu: {activeAutoColorModes[resolvedConcreteMode] ? 'Bật' : 'Tắt'}
+                    </span>
+                  </button>
+                )}
+
+                {resolvedConcreteMode !== 'seal' && (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAutoRandomWish()}
+                    className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+                      autoRandomWishEnabled
+                        ? 'bg-[#6d28d9] border-purple-500 text-white'
+                        : 'bg-white hover:bg-purple-50 border-purple-200 text-[#3b1d68]'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Tự đổi lời chúc: {autoRandomWishEnabled ? 'Bật' : 'Tắt'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (resolvedConcreteMode === 'seal') {
+                      rollSealAutoColors();
+                    } else {
+                      animationStageRef.current?.rollColor();
+                    }
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[11px] font-extrabold text-[#3b1d68] inline-flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap"
+                >
+                  <Dices className="w-3.5 h-3.5 text-[#6d28d9]" />
+                  <span>Đổi màu</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Spirit Pet Customizer (Name + Float / Bounce / Idle) when in Spirit mode */}
+            {resolvedConcreteMode === 'spirit' && (
+              <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200/80 space-y-2 text-left">
+                <div className="text-[10.5px] font-extrabold text-[#3b1d68]">
+                  Tuỳ chỉnh linh thú ({activeSpiritName})
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleChangeSpiritName(spiritNameDraft);
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <label htmlFor="tbgm-spirit-name-log-input" className="sr-only">
+                    Đặt tên cho linh thú
+                  </label>
+                  <input
+                    id="tbgm-spirit-name-log-input"
+                    type="text"
+                    value={spiritNameDraft}
+                    maxLength={24}
+                    onChange={(e) => setSpiritNameDraft(e.target.value)}
+                    placeholder="Đặt tên linh thú (vd: Melody)..."
+                    className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-white border border-purple-200/90 text-xs font-bold text-[#2e1e4b] placeholder:text-[#7c619c] focus:outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                  <button
+                    type="submit"
+                    className={`h-9 px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
+                      spiritNameJustSaved
+                        ? 'bg-emerald-500 text-white'
+                        : sanitizeSpiritName(spiritNameDraft) !== activeSpiritName &&
+                            spiritNameDraft.trim().length > 0
+                          ? 'bg-[#6d28d9] hover:bg-[#5b21b6] text-white'
+                          : 'bg-purple-100 hover:bg-purple-200 text-[#4c1d95]'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{spiritNameJustSaved ? 'Đã lưu' : 'Đặt tên'}</span>
+                  </button>
+                  {activeSpiritName !== DEFAULT_ENTRY_SPIRIT_NAME && (
+                    <button
+                      type="button"
+                      onClick={() => handleChangeSpiritName(DEFAULT_ENTRY_SPIRIT_NAME)}
+                      title="Đặt lại tên mặc định Melody"
+                      aria-label="Đặt lại tên mặc định Melody"
+                      className="w-9 h-9 rounded-xl border border-purple-200/90 bg-white hover:bg-purple-50 text-[#5b21b6] inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </form>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between px-0.5 text-[10px] font-bold text-[#5b21b6]">
+                    <span>Kiểu chuyển động linh thú</span>
+                    <span className="opacity-80">
+                      {SPIRIT_MOTION_OPTIONS.find((o) => o.id === activeSpiritMotion)?.vnLabel ||
+                        'Lơ lửng'}
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-3 gap-1.5"
+                    role="radiogroup"
+                    aria-label="Chọn kiểu chuyển động cho linh thú"
+                  >
+                    {SPIRIT_MOTION_OPTIONS.map((opt) => {
+                      const selected = activeSpiritMotion === opt.id;
+                      return (
+                        <button
+                          key={`log-motion-${opt.id}`}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => handleChangeSpiritMotion(opt.id)}
+                          className={`min-h-[36px] px-2 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
+                            selected
+                              ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 border-purple-500 text-white shadow-sm'
+                              : 'bg-white hover:bg-purple-50 border-purple-200/80 text-[#3b1d68]'
+                          }`}
+                        >
+                          <span aria-hidden="true">{opt.emoji}</span>
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 4. Compact Recent Effect / Wish History Log */}
+            <div className="space-y-1.5 pt-1 border-t border-purple-100">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[10.5px] font-extrabold text-[#5b21b6]">
+                  Nhật ký hiệu ứng vừa xuất hiện ({effectLogs.length})
+                </span>
+                {effectLogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEffectLogs([])}
+                    className="text-[10px] font-bold text-[#6d28d9] hover:underline cursor-pointer"
+                  >
+                    Xoá nhật ký
+                  </button>
+                )}
+              </div>
+              {effectLogs.length === 0 ? (
+                <div className="text-[11px] text-[#6b4d8a] bg-purple-50/60 border border-purple-100 rounded-xl px-2.5 py-2 text-center">
+                  Chưa có hiệu ứng mới ghi nhận trong phiên này.
+                </div>
+              ) : (
+                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-0.5">
+                  {effectLogs.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-xl bg-purple-50/70 border border-purple-100 px-2.5 py-1.5 text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-[#4c1d95]">
+                        <span className="truncate">
+                          {entry.icon} {entry.label}
+                        </span>
+                        <span className="shrink-0 opacity-70 font-mono">{entry.time}</span>
+                      </div>
+                      <p className="text-[11px] text-[#3b1d68] leading-snug line-clamp-2 mt-0.5">
+                        {entry.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Top-Right Close Button */}
@@ -2040,24 +2399,22 @@ export const UserAccountModal: React.FC = () => {
         <X className="w-4 h-4" />
       </button>
 
-      {/* STAGE 1: INTERACTIVE WELCOME ENTRY ANIMATION GATE */}
+      {/* STAGE 1: INTERACTIVE WELCOME ENTRY ANIMATION GATE (Clean: Artwork + Wish Box + GHÉ TIỆM MUA BÁNH) */}
       {stage === 'gate' ? (
         <div className="relative z-20 flex flex-col items-center justify-center min-h-[100dvh] w-full px-4 pt-20 pb-8 text-center">
-          {/* Centerpiece: Freely Switchable Transparent Unlimited-Color Entry Animation */}
+          {/* Centerpiece: Clean Entry Animation + Wish Card */}
           <WelcomeEntryAnimationStage
+            ref={animationStageRef}
             mode={resolvedConcreteMode}
             autoRandomColor={autoRandomColorEnabled}
             autoRandomWish={autoRandomWishEnabled}
-            onToggleAutoRandomWish={() => handleToggleAutoRandomWish()}
             autoColorModes={activeAutoColorModes}
-            onToggleAutoColorMode={handleToggleAutoColorMode}
             autoColorSpeeds={activeAutoColorSpeeds}
             spiritName={activeSpiritName}
-            onChangeSpiritName={handleChangeSpiritName}
             spiritMotion={activeSpiritMotion}
-            onChangeSpiritMotion={handleChangeSpiritMotion}
             customColorHex={hasCustomSealRing ? activeSealRingHex : undefined}
             fontCssFamily={activeSealFont.cssFamily}
+            onRecordEffect={handleRecordEffectLog}
             avatarUrl={avatarUrl}
             frameId={frameId}
             displayName={displayName || 'Kuromi'}
@@ -2074,61 +2431,6 @@ export const UserAccountModal: React.FC = () => {
             fallbackTextHex={activeTitleTextHex}
             onClick={handleKnockSeal}
           />
-
-          {/* Subtle Whisper Badge Showing Active Device Account If Already Logged In */}
-          {activeUserAccount && (
-            <div
-              style={{ fontFamily: activeSealFont.cssFamily }}
-              className="relative z-20 mt-1.5 px-3 py-0.5 rounded-full bg-white/75 border border-purple-200/70 text-[11px] sm:text-xs font-semibold tracking-[0.08em] text-[#5b21b6] backdrop-blur-sm"
-            >
-              {activeUserAccount.displayName}
-              {activeUserAccount.nickname
-                ? ` · @${activeUserAccount.nickname.replace(/^@/, '')}`
-                : ''}
-            </div>
-          )}
-
-          {/* Free 1-Tap Animation Mode Switcher Dock (4 New Transparent Modes + Classic Seal + Random) */}
-          <div className="relative z-20 mt-4 w-full max-w-[430px] px-1">
-            <div
-              className="flex flex-wrap items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-white/72 border border-purple-200/85 backdrop-blur-md shadow-[0_8px_24px_rgba(124,90,178,0.16)]"
-              role="radiogroup"
-              aria-label="Chọn hoạt ảnh ghé tiệm mua bánh"
-            >
-              {WELCOME_ENTRY_MODES.map((item) => {
-                const selected = activeEntrySelection === item.id;
-                return (
-                  <button
-                    key={`gate-mode-${item.id}`}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => handleSelectEntryAnimation(item.id)}
-                    title={item.subtitle}
-                    className={`min-h-[36px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-gradient-to-r from-violet-600 via-purple-600 to-pink-500 text-white shadow-sm scale-[1.02]'
-                        : 'bg-white/80 hover:bg-white text-[#3b1d68] border border-purple-100/90'
-                    }`}
-                  >
-                    {item.assetPath ? (
-                      <img
-                        src={item.assetPath}
-                        alt=""
-                        aria-hidden="true"
-                        className="w-4 h-4 object-contain shrink-0"
-                      />
-                    ) : (
-                      <span className="text-xs leading-none" aria-hidden="true">
-                        {item.accentEmoji}
-                      </span>
-                    )}
-                    <span className="whitespace-nowrap">{item.shortLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       ) : (
         /* STAGE 2: BRIGHT LUMINOUS FROSTED PASTEL GLASS MODAL */
