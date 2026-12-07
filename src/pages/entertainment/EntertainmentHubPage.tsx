@@ -29,6 +29,7 @@ import {
   getMidnightCountdownLabel,
   GGAI_SWEET_WORLD_DISTRICT,
   HAUNTED_STREET_DISTRICT,
+  isFishingFarmQuest,
   isHauntedQuest,
   isNormalDailyQuest,
   isPokemonQuest,
@@ -326,7 +327,7 @@ const NextQuestCountdownBadge: React.FC<{
   resetVersion: number;
   paused?: boolean;
   onSpawn: () => void;
-  variant?: 'normal' | 'special' | 'haunted' | 'pokemon';
+  variant?: 'normal' | 'special' | 'haunted' | 'pokemon' | 'fishing-farm';
 }> = React.memo(({ resetVersion, paused = false, onSpawn, variant = 'normal' }) => {
   const [secLeft, setSecLeft] = useState(AUTO_QUEST_SPAWN_INTERVAL_SEC);
 
@@ -360,7 +361,9 @@ const NextQuestCountdownBadge: React.FC<{
         ? 'Tự động làm mới nhiệm vụ Quỷ Ám mỗi 5 giây (nhấn để làm mới ngay)'
         : variant === 'pokemon'
           ? 'Tự động làm mới nhiệm vụ Pokemon mỗi 5 giây (nhấn để làm mới ngay)'
-          : 'Tự động làm mới nhiệm vụ mỗi 5 giây (nhấn để làm mới ngay)';
+          : variant === 'fishing-farm'
+            ? 'Tự động làm mới nhiệm vụ Câu Cá & Farm mỗi 5 giây (nhấn để làm mới ngay)'
+            : 'Tự động làm mới nhiệm vụ mỗi 5 giây (nhấn để làm mới ngay)';
 
   const containerStyle =
     variant === 'special'
@@ -369,7 +372,9 @@ const NextQuestCountdownBadge: React.FC<{
         ? 'bg-purple-50/95 dark:bg-purple-950/55 border-purple-300/90 dark:border-purple-700/80 hover:border-rose-500'
         : variant === 'pokemon'
           ? 'bg-sky-50/95 dark:bg-sky-950/50 border-sky-300/90 dark:border-sky-700/80 hover:border-amber-500'
-          : 'bg-pink-50/95 dark:bg-pink-950/50 border-pink-300/90 dark:border-pink-700/80 hover:border-rose-400';
+          : variant === 'fishing-farm'
+            ? 'bg-emerald-50/95 dark:bg-emerald-950/50 border-emerald-300/90 dark:border-emerald-700/80 hover:border-teal-500'
+            : 'bg-pink-50/95 dark:bg-pink-950/50 border-pink-300/90 dark:border-pink-700/80 hover:border-rose-400';
 
   const accentTextStyle =
     variant === 'special'
@@ -378,7 +383,9 @@ const NextQuestCountdownBadge: React.FC<{
         ? 'text-purple-700 dark:text-purple-300'
         : variant === 'pokemon'
           ? 'text-sky-600 dark:text-sky-300'
-          : 'text-[var(--tbgm-primary)]';
+          : variant === 'fishing-farm'
+            ? 'text-emerald-600 dark:text-emerald-300'
+            : 'text-[var(--tbgm-primary)]';
 
   const countTextStyle =
     variant === 'special'
@@ -387,7 +394,9 @@ const NextQuestCountdownBadge: React.FC<{
         ? 'text-purple-800 dark:text-purple-200'
         : variant === 'pokemon'
           ? 'text-sky-700 dark:text-sky-200'
-          : 'text-[var(--tbgm-primary)]';
+          : variant === 'fishing-farm'
+            ? 'text-emerald-700 dark:text-emerald-200'
+            : 'text-[var(--tbgm-primary)]';
 
   return (
     <button
@@ -1118,6 +1127,7 @@ export const EntertainmentHubPage: React.FC = () => {
     spawnRandomSpecialQuest,
     spawnRandomHauntedQuest,
     spawnRandomPokemonQuest,
+    spawnRandomFishingFarmQuest,
     checkHourlySpecialQuestSpawn,
     markDailyQuestsSeen,
     setLuckyGiftModalOpen,
@@ -1146,6 +1156,11 @@ export const EntertainmentHubPage: React.FC = () => {
     [entertainment.dailyQuests]
   );
 
+  const fishingFarmDailyQuests = useMemo(
+    () => entertainment.dailyQuests.filter((q) => isFishingFarmQuest(q)),
+    [entertainment.dailyQuests]
+  );
+
   const newNormalQuestCount = useMemo(
     () => normalDailyQuests.filter((q) => q.isNew && !q.claimed).length,
     [normalDailyQuests]
@@ -1164,6 +1179,11 @@ export const EntertainmentHubPage: React.FC = () => {
   const newPokemonQuestCount = useMemo(
     () => pokemonDailyQuests.filter((q) => q.isNew && !q.claimed).length,
     [pokemonDailyQuests]
+  );
+
+  const newFishingFarmQuestCount = useMemo(
+    () => fishingFarmDailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [fishingFarmDailyQuests]
   );
 
   const claimableNormalQuestCount = useMemo(
@@ -1186,14 +1206,26 @@ export const EntertainmentHubPage: React.FC = () => {
     [pokemonDailyQuests]
   );
 
-  const newDailyQuestCount =
-    newNormalQuestCount + newSpecialQuestCount + newHauntedQuestCount + newPokemonQuestCount;
+  const claimableFishingFarmQuestCount = useMemo(
+    () => fishingFarmDailyQuests.filter((q) => !q.claimed && q.progress >= q.target).length,
+    [fishingFarmDailyQuests]
+  );
 
-  const [questTab, setQuestTab] = useState<'normal' | 'special' | 'haunted' | 'pokemon'>('normal');
+  const newDailyQuestCount =
+    newNormalQuestCount +
+    newSpecialQuestCount +
+    newHauntedQuestCount +
+    newPokemonQuestCount +
+    newFishingFarmQuestCount;
+
+  const [questTab, setQuestTab] = useState<
+    'normal' | 'special' | 'haunted' | 'pokemon' | 'fishing-farm'
+  >('normal');
   const [manualQuestResetTick, setManualQuestResetTick] = useState(0);
   const [manualSpecialQuestResetTick, setManualSpecialQuestResetTick] = useState(0);
   const [manualHauntedQuestResetTick, setManualHauntedQuestResetTick] = useState(0);
   const [manualPokemonQuestResetTick, setManualPokemonQuestResetTick] = useState(0);
+  const [manualFishingFarmQuestResetTick, setManualFishingFarmQuestResetTick] = useState(0);
 
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showShops, setShowShops] = useState(false);
@@ -2178,6 +2210,36 @@ export const EntertainmentHubPage: React.FC = () => {
                   </span>
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() => setQuestTab('fishing-farm')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  questTab === 'fishing-farm'
+                    ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-600 text-white shadow-sm'
+                    : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] hover:bg-emerald-50/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <span>🎣🌾 Nhiệm Vụ Câu Cá &amp; Farm</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num leading-none ${
+                    questTab === 'fishing-farm'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-emerald-100/95 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200'
+                  }`}
+                >
+                  {fishingFarmDailyQuests.length}
+                </span>
+                {claimableFishingFarmQuestCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                    🎁 {claimableFishingFarmQuestCount}
+                  </span>
+                )}
+                {newFishingFarmQuestCount > 0 && questTab !== 'fishing-farm' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold leading-none animate-pulse">
+                    {newFishingFarmQuestCount} mới
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -2298,6 +2360,28 @@ export const EntertainmentHubPage: React.FC = () => {
                       <span>Đổi nhiệm vụ Pokemon</span>
                     </button>
                   </div>
+
+                  <div className={questTab === 'fishing-farm' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+                    <NextQuestCountdownBadge
+                      resetVersion={manualFishingFarmQuestResetTick}
+                      paused={questTab !== 'fishing-farm' || isAnyOverlayOpen}
+                      onSpawn={spawnRandomFishingFarmQuest}
+                      variant="fishing-farm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suggestNewDailyQuest(undefined, 'fishing-farm');
+                        setManualFishingFarmQuestResetTick((n) => n + 1);
+                      }}
+                      disabled={!fishingFarmDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-emerald-300 bg-white/90 dark:bg-black/25 hover:border-teal-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                      title="Đổi ngẫu nhiên một nhiệm vụ Câu Cá & Farm khác từ Hồ Câu Cá 40 địa điểm & Trang Trại"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Đổi nhiệm vụ Câu Cá &amp; Farm</span>
+                    </button>
+                  </div>
                 </>
               );
             })()}
@@ -2328,6 +2412,14 @@ export const EntertainmentHubPage: React.FC = () => {
           </div>
         )}
 
+        {questTab === 'fishing-farm' && (
+          <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-cyan-50/95 border border-emerald-300/85 text-xs tbgm-permanent-black font-medium flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>🎣🌾 Nhiệm Vụ Câu Cá &amp; Farm (Tự Động Random Sau 5 Giây):</strong> Thả cần tại 40 địa điểm Hồ Câu Cá (25 cần câu, 35 mồi trái cây &amp; rau củ) và gieo trồng · tưới nước · thu hoạch mùa vụ tại Trang Trại để nhận Dream · Candy · Star.
+            </span>
+          </div>
+        )}
+
         {(() => {
           const activeQuestList =
             questTab === 'special'
@@ -2336,7 +2428,9 @@ export const EntertainmentHubPage: React.FC = () => {
                 ? hauntedDailyQuests
                 : questTab === 'pokemon'
                   ? pokemonDailyQuests
-                  : normalDailyQuests;
+                  : questTab === 'fishing-farm'
+                    ? fishingFarmDailyQuests
+                    : normalDailyQuests;
 
           if (activeQuestList.length === 0) {
             return (
@@ -2348,7 +2442,9 @@ export const EntertainmentHubPage: React.FC = () => {
                       ? 'Hiện chưa có nhiệm vụ Quỷ Ám nào trong danh sách'
                       : questTab === 'pokemon'
                         ? 'Hiện chưa có nhiệm vụ Pokemon nào trong danh sách'
-                        : 'Hiện chưa có nhiệm vụ thường nào trong danh sách'}
+                        : questTab === 'fishing-farm'
+                          ? 'Hiện chưa có nhiệm vụ Câu Cá & Farm nào trong danh sách'
+                          : 'Hiện chưa có nhiệm vụ thường nào trong danh sách'}
                 </div>
                 <button
                   type="button"
@@ -2359,6 +2455,8 @@ export const EntertainmentHubPage: React.FC = () => {
                       spawnRandomHauntedQuest();
                     } else if (questTab === 'pokemon') {
                       spawnRandomPokemonQuest();
+                    } else if (questTab === 'fishing-farm') {
+                      spawnRandomFishingFarmQuest();
                     } else {
                       spawnRandomDailyQuest();
                     }
@@ -2371,7 +2469,9 @@ export const EntertainmentHubPage: React.FC = () => {
                       ? '👻 Gọi Nhiệm Vụ Quỷ Ám Ngay'
                       : questTab === 'pokemon'
                         ? '⚡ Gọi Nhiệm Vụ Pokemon Ngay'
-                        : '✨ Tạo Nhiệm Vụ Thường'}
+                        : questTab === 'fishing-farm'
+                          ? '🎣🌾 Gọi Nhiệm Vụ Câu Cá & Farm Ngay'
+                          : '✨ Tạo Nhiệm Vụ Thường'}
                 </button>
               </div>
             );
@@ -2386,6 +2486,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 const isSpecial = isSpecialEventQuest(q);
                 const isHaunted = isHauntedQuest(q);
                 const isPokemon = isPokemonQuest(q);
+                const isFishingFarm = isFishingFarmQuest(q);
                 const dreamDrops = q.rewardDreamDrops;
                 const dreamTotal = dreamDrops ? sumDreamDrops(dreamDrops) : q.rewardCoins;
                 const candyTotal = q.rewardCandyCount ?? (isSpecial ? 420 : 175);
@@ -2396,7 +2497,9 @@ export const EntertainmentHubPage: React.FC = () => {
                     ? 'haunted'
                     : isPokemon
                       ? 'pokemon'
-                      : 'normal';
+                      : isFishingFarm
+                        ? 'fishing-farm'
+                        : 'normal';
 
                 return (
                   <div
@@ -2410,9 +2513,11 @@ export const EntertainmentHubPage: React.FC = () => {
                             ? 'border-purple-400/80 bg-gradient-to-br from-purple-50/95 via-rose-50/92 to-slate-100/95 dark:from-purple-50/90 dark:via-rose-50/88 dark:to-slate-100/90 tbgm-permanent-black ring-1 ring-purple-400/50 shadow-sm'
                             : isPokemon
                               ? 'border-sky-400/85 bg-gradient-to-br from-sky-50/95 via-amber-50/90 to-indigo-50/95 dark:from-sky-50/90 dark:via-amber-50/88 dark:to-indigo-50/90 tbgm-permanent-black ring-1 ring-sky-300/60 shadow-sm'
-                              : q.isNew && !q.claimed
-                                ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
-                                : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
+                              : isFishingFarm
+                                ? 'border-emerald-400/85 bg-gradient-to-br from-emerald-50/95 via-teal-50/90 to-cyan-50/95 dark:from-emerald-50/90 dark:via-teal-50/88 dark:to-cyan-50/90 tbgm-permanent-black ring-1 ring-emerald-300/60 shadow-sm'
+                                : q.isNew && !q.claimed
+                                  ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
+                                  : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
                     }`}
                   >
                     <div className="min-w-0 space-y-1">
@@ -2445,6 +2550,13 @@ export const EntertainmentHubPage: React.FC = () => {
                         <div className="flex items-center justify-between gap-1.5 flex-wrap">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs bg-gradient-to-r from-amber-500 via-sky-500 to-indigo-600">
                             ⚡ Thế Giới Pokemon
+                          </span>
+                        </div>
+                      )}
+                      {isFishingFarm && (
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-600">
+                            🎣🌾 Câu Cá &amp; Nông Trại
                           </span>
                         </div>
                       )}
@@ -2512,18 +2624,18 @@ export const EntertainmentHubPage: React.FC = () => {
                                   ? 'Random một nhiệm vụ Quỷ Ám khác'
                                   : isPokemon
                                     ? 'Random một nhiệm vụ Pokemon khác'
-                                    : 'Random một nhiệm vụ thường khác từ cơ sở dữ liệu'
+                                    : isFishingFarm
+                                      ? 'Random một nhiệm vụ Câu Cá & Farm khác'
+                                      : 'Random một nhiệm vụ thường khác từ cơ sở dữ liệu'
                             }
                           >
                             <RefreshCw className="w-3 h-3 text-[var(--tbgm-primary)]" />
                             <span>
                               {isSpecial
                                 ? 'Đổi sự kiện khác'
-                                : isHaunted
+                                : isHaunted || isPokemon || isFishingFarm
                                   ? 'Đổi nhiệm vụ khác'
-                                  : isPokemon
-                                    ? 'Đổi nhiệm vụ khác'
-                                    : 'Gợi ý nhiệm vụ mới'}
+                                  : 'Gợi ý nhiệm vụ mới'}
                             </span>
                           </button>
                           <button

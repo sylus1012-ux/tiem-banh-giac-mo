@@ -3032,11 +3032,24 @@ export function isPokemonQuest(
   return false;
 }
 
+export function isFishingFarmQuest(
+  quest: Pick<DailyQuest, 'id' | 'questCategory' | 'locationId' | 'title'>
+): boolean {
+  if (quest.questCategory === 'fishing-farm') return true;
+  if (quest.id?.startsWith('dq-fishing-farm-')) return true;
+  return false;
+}
+
 export function isSpecialEventQuest(quest: Pick<DailyQuest, 'questCategory' | 'title'>): boolean {
   if (quest.questCategory === 'holiday' || quest.questCategory === 'surprise') {
     return true;
   }
-  if (quest.questCategory === 'haunted' || quest.questCategory === 'pokemon' || quest.questCategory === 'normal') {
+  if (
+    quest.questCategory === 'haunted' ||
+    quest.questCategory === 'pokemon' ||
+    quest.questCategory === 'fishing-farm' ||
+    quest.questCategory === 'normal'
+  ) {
     return false;
   }
   const lower = (quest.title || '').toLowerCase();
@@ -3046,7 +3059,12 @@ export function isSpecialEventQuest(quest: Pick<DailyQuest, 'questCategory' | 't
 export function isNormalDailyQuest(
   quest: Pick<DailyQuest, 'id' | 'questCategory' | 'locationId' | 'title'>
 ): boolean {
-  return !isSpecialEventQuest(quest) && !isHauntedQuest(quest) && !isPokemonQuest(quest);
+  return (
+    !isSpecialEventQuest(quest) &&
+    !isHauntedQuest(quest) &&
+    !isPokemonQuest(quest) &&
+    !isFishingFarmQuest(quest)
+  );
 }
 
 const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
@@ -3617,11 +3635,135 @@ const POKEMON_QUEST_TEMPLATES: ThemedDailyQuestTemplate[] = [
   },
 ];
 
+const FISHING_FARM_QUEST_TEMPLATES: ThemedDailyQuestTemplate[] = [
+  {
+    title: '🎣 Câu Cá: Thả cần săn cá Ánh Trăng lấp lánh tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 370,
+  },
+  {
+    title: '🐟 Câu Cá: Dùng mồi trái cây ngọt câu cá Sử Thi tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '👑 Câu Cá: Chinh phục cá Huyền Thoại hoặc cá Vĩ Đại ở 40 địa điểm Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 395,
+  },
+  {
+    title: '🥕 Câu Cá: Phối mồi rau củ & trái cây thả câu 2 lần tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 2,
+    rewardExp: 385,
+  },
+  {
+    title: '🌈 Câu Cá: Đổi màu mặt hồ vô hạn & giật cần thành công tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🐠 Câu Cá: Sưu tầm thêm cá mới vào Balo Ngư Phủ tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🪝 Câu Cá: Thử sức với bộ 25 cần câu phép thuật tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🌊 Câu Cá: Hoàn thành 2 lượt câu cá thư giãn tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 2,
+    rewardExp: 390,
+  },
+  {
+    title: '🍓 Câu Cá: Dùng mồi Dâu Tây Hồng Ngọc dụ cá quý tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🫧 Câu Cá: Khám phá vùng nước sâu & kéo cá lớn tại Hồ Câu Cá',
+    locationId: 'ho-cau-ca',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '🌾 Farm: Gieo hạt dâu tây & lúa mì vàng trên 6 ô đất Trang Trại',
+    locationId: 'trang-trai',
+    target: 1,
+    rewardExp: 370,
+  },
+  {
+    title: '💧 Farm: Tưới nước suối mát chăm sóc mùa vụ tại Trang Trại',
+    locationId: 'trang-trai',
+    target: 1,
+    rewardExp: 365,
+  },
+  {
+    title: '🍓 Farm: Thu hoạch nông sản chín mọng làm nguyên liệu bánh ở Trang Trại',
+    locationId: 'trang-trai',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🪻 Farm: Trồng & thu hoạch Hoa Oải Hương thơm ngát tại Trang Trại',
+    locationId: 'trang-trai',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '🌻 Farm: Bội thu 2 vụ mùa nông sản tươi ngon tại Trang Trại',
+    locationId: 'trang-trai',
+    target: 2,
+    rewardExp: 395,
+  },
+  {
+    title: '🧺 Farm: Kiểm tra đất màu mỡ & thu gom nguyên liệu bếp bánh tại Trang Trại',
+    locationId: 'trang-trai',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🌱 Farm: Chăm bón hạt giống phép thuật nở rộ tại Trang Trại',
+    locationId: 'trang-trai',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🍯 Farm: Thu hoạch nông sản ngọt ngào đổi thưởng Dream & Candy ở Trang Trại',
+    locationId: 'trang-trai',
+    target: 2,
+    rewardExp: 390,
+  },
+  {
+    title: '🍓 Farm & Suối: Hái dâu tây chín & hứng sữa dâu tươi tại Thác Nước Sữa Dâu',
+    locationId: 'thac-nuoc-sua-dau',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🍄 Farm & Rừng: Thu hoạch nấm phát sáng ban đêm tại Rừng Nấm Thần Tiên',
+    locationId: 'rung-nam-than-tien',
+    target: 1,
+    rewardExp: 375,
+  },
+];
+
 const RECENT_HAUNTED_TITLES: string[] = [];
 const RECENT_POKEMON_TITLES: string[] = [];
+const RECENT_FISHING_FARM_TITLES: string[] = [];
 
 function pickThemedQuestFromPool(
-  category: 'haunted' | 'pokemon',
+  category: 'haunted' | 'pokemon' | 'fishing-farm',
   pool: ThemedDailyQuestTemplate[],
   recentHistory: string[],
   currentQuests: DailyQuest[],
@@ -3695,6 +3837,19 @@ export function pickRandomPokemonQuest(
   );
 }
 
+export function pickRandomFishingFarmQuest(
+  currentQuests: DailyQuest[],
+  replacingQuestId?: string
+): DailyQuest {
+  return pickThemedQuestFromPool(
+    'fishing-farm',
+    FISHING_FARM_QUEST_TEMPLATES,
+    RECENT_FISHING_FARM_TITLES,
+    currentQuests,
+    replacingQuestId
+  );
+}
+
 export function createInitialSpecialQuests(
   existingQuests: DailyQuest[] = [],
   count = 3,
@@ -3720,15 +3875,19 @@ export function ensureSpecialEventQuests(
   quests: DailyQuest[],
   minSpecialCount = 3,
   minHauntedCount = 4,
-  minPokemonCount = 4
+  minPokemonCount = 4,
+  minFishingFarmCount = 4
 ): DailyQuest[] {
-  // Normalize legacy festival quests and tagged haunted/pokemon quests cleanly
+  // Normalize legacy festival quests and tagged haunted/pokemon/fishing-farm quests cleanly
   let working = quests.map((q) => {
     if (!q.questCategory && isHauntedQuest(q)) {
       return { ...q, questCategory: 'haunted' as const };
     }
     if (!q.questCategory && isPokemonQuest(q)) {
       return { ...q, questCategory: 'pokemon' as const };
+    }
+    if (!q.questCategory && isFishingFarmQuest(q)) {
+      return { ...q, questCategory: 'fishing-farm' as const };
     }
     if (!q.questCategory && isSpecialEventQuest(q)) {
       return {
@@ -3765,6 +3924,15 @@ export function ensureSpecialEventQuests(
     }
   }
 
+  const existingFishingFarmCount = working.filter((q) => isFishingFarmQuest(q)).length;
+  if (existingFishingFarmCount < minFishingFarmCount) {
+    const missingFishingFarm = minFishingFarmCount - existingFishingFarmCount;
+    for (let i = 0; i < missingFishingFarm; i += 1) {
+      const q = pickRandomFishingFarmQuest(working);
+      working = [...working, { ...q, isNew: false }];
+    }
+  }
+
   return working;
 }
 
@@ -3773,7 +3941,8 @@ export function createFreshDailyQuests(
   count = 5,
   specialCount = 3,
   hauntedCount = 4,
-  pokemonCount = 4
+  pokemonCount = 4,
+  fishingFarmCount = 4
 ): DailyQuest[] {
   const picked: DailyQuest[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -3791,7 +3960,18 @@ export function createFreshDailyQuests(
     const q = pickRandomPokemonQuest([...picked, ...specials, ...hauntedList, ...pokemonList]);
     pokemonList.push({ ...q, isNew: markAsNew });
   }
-  return [...picked, ...specials, ...hauntedList, ...pokemonList];
+  const fishingFarmList: DailyQuest[] = [];
+  for (let i = 0; i < fishingFarmCount; i += 1) {
+    const q = pickRandomFishingFarmQuest([
+      ...picked,
+      ...specials,
+      ...hauntedList,
+      ...pokemonList,
+      ...fishingFarmList,
+    ]);
+    fishingFarmList.push({ ...q, isNew: markAsNew });
+  }
+  return [...picked, ...specials, ...hauntedList, ...pokemonList, ...fishingFarmList];
 }
 
 export function createDefaultEntertainmentState(): EntertainmentState {

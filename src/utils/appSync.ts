@@ -61,6 +61,7 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_private_sweet_mg_v1_de-quoc-keo-cau-vong',
   'tbgm_private_sweet_mg_v1_rung-nam-pha-le',
   'tbgm_garden_weather_journal_v1',
+  'tbgm_sweet_mailbox_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -223,6 +224,8 @@ export function dispatchExternalLocalModulesSynced(keys: string[]): void {
         window.dispatchEvent(new CustomEvent('tbgm-daily-reset-updated'));
       } else if (key === 'tbgm_bakery_announcements_v1') {
         window.dispatchEvent(new CustomEvent('tbgm:announcements-updated'));
+      } else if (key === 'tbgm_sweet_mailbox_v1') {
+        window.dispatchEvent(new CustomEvent('tbgm:sweet-mailbox-updated'));
       }
     }
   });
@@ -669,6 +672,21 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
         savedMoodboards: mergeArrayById(s.savedMoodboards, p.savedMoodboards, 20),
         pets: mergeArrayById(s.pets, p.pets, 30),
         updatedAt: Math.max(tsA, tsB),
+      });
+    }
+
+    if (key === 'tbgm_sweet_mailbox_v1') {
+      const tsA = typeof objA.updatedAt === 'string' ? Date.parse(objA.updatedAt) || 0 : Number(objA.updatedAt) || 0;
+      const tsB = typeof objB.updatedAt === 'string' ? Date.parse(objB.updatedAt) || 0 : Number(objB.updatedAt) || 0;
+      const useRemoteAsPrimary = tsB !== tsA ? tsB > tsA : preferRemote;
+      const p = useRemoteAsPrimary ? objB : objA;
+      const s = useRemoteAsPrimary ? objA : objB;
+      return JSON.stringify({
+        ...s,
+        ...p,
+        ideas: mergeArrayById(s.ideas, p.ideas, 300),
+        charFeedbacks: mergeArrayById(s.charFeedbacks, p.charFeedbacks, 300),
+        updatedAt: new Date(Math.max(tsA, tsB, Date.now())).toISOString(),
       });
     }
 

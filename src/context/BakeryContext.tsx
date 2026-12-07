@@ -73,11 +73,13 @@ import {
   getLocalDateKey,
   getMonthlyRewardsForMonth,
   isCheckInDateUnlocked,
+  isFishingFarmQuest,
   isHauntedQuest,
   isNormalDailyQuest,
   isPokemonQuest,
   isSpecialEventQuest,
   pickRandomDailyQuestFromDb,
+  pickRandomFishingFarmQuest,
   pickRandomHauntedQuest,
   pickRandomPokemonQuest,
   rollDreamDropsBatch,
@@ -357,12 +359,13 @@ interface BakeryContextValue {
   castSparkleMagicBurst: (origin?: { x: number; y: number }, label?: string) => void;
   suggestNewDailyQuest: (
     questId?: string,
-    scope?: 'normal' | 'special' | 'haunted' | 'pokemon'
+    scope?: 'normal' | 'special' | 'haunted' | 'pokemon' | 'fishing-farm'
   ) => boolean;
   spawnRandomDailyQuest: () => boolean;
   spawnRandomSpecialQuest: () => boolean;
   spawnRandomHauntedQuest: () => boolean;
   spawnRandomPokemonQuest: () => boolean;
+  spawnRandomFishingFarmQuest: () => boolean;
   checkHourlySpecialQuestSpawn: (opts?: {
     forceSpawn?: boolean;
     forcedCategory?: 'holiday' | 'surprise';
@@ -8280,7 +8283,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const suggestNewDailyQuest = useCallback(
     (
       questId?: string,
-      scope: 'normal' | 'special' | 'haunted' | 'pokemon' = 'normal'
+      scope: 'normal' | 'special' | 'haunted' | 'pokemon' | 'fishing-farm' = 'normal'
     ): boolean => {
       const curEnt = entertainmentRef.current;
       const todayKey = getLocalDateKey();
@@ -8297,20 +8300,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const exactTarget = questId
         ? curEnt.dailyQuests.find((q) => q.id === questId && !q.claimed)
         : undefined;
-      const effectiveScope: 'normal' | 'special' | 'haunted' | 'pokemon' = exactTarget
+      const effectiveScope: 'normal' | 'special' | 'haunted' | 'pokemon' | 'fishing-farm' = exactTarget
         ? isSpecialEventQuest(exactTarget)
           ? 'special'
           : isHauntedQuest(exactTarget)
             ? 'haunted'
             : isPokemonQuest(exactTarget)
               ? 'pokemon'
-              : 'normal'
+              : isFishingFarmQuest(exactTarget)
+                ? 'fishing-farm'
+                : 'normal'
         : scope;
 
       const scopedPool = curEnt.dailyQuests.filter((q) => {
         if (effectiveScope === 'special') return isSpecialEventQuest(q);
         if (effectiveScope === 'haunted') return isHauntedQuest(q);
         if (effectiveScope === 'pokemon') return isPokemonQuest(q);
+        if (effectiveScope === 'fishing-farm') return isFishingFarmQuest(q);
         return isNormalDailyQuest(q);
       });
       const candidates = scopedPool.filter((q) => !q.claimed && q.progress < q.target);
@@ -8327,7 +8333,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               ? 'Tất cả nhiệm vụ Quỷ Ám hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 👻'
               : effectiveScope === 'pokemon'
                 ? 'Tất cả nhiệm vụ Pokemon hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! ⚡'
-                : 'Tất cả nhiệm vụ thường hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎉';
+                : effectiveScope === 'fishing-farm'
+                  ? 'Tất cả nhiệm vụ Câu Cá & Farm hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎣🌾'
+                  : 'Tất cả nhiệm vụ thường hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎉';
         pushToast(allDoneMsg, 'info');
         return false;
       }
@@ -8342,7 +8350,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? pickRandomHauntedQuest(curEnt.dailyQuests, targetQuest.id)
             : effectiveScope === 'pokemon'
               ? pickRandomPokemonQuest(curEnt.dailyQuests, targetQuest.id)
-              : pickRandomDailyQuestFromDb(curEnt.dailyQuests, targetQuest.id);
+              : effectiveScope === 'fishing-farm'
+                ? pickRandomFishingFarmQuest(curEnt.dailyQuests, targetQuest.id)
+                : pickRandomDailyQuestFromDb(curEnt.dailyQuests, targetQuest.id);
 
       updateEntertainment((prev) => ({
         ...prev,
@@ -8358,7 +8368,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? `Đã đổi nhiệm vụ Quỷ Ám mới: "${nextQuest.title}" 👻`
             : effectiveScope === 'pokemon'
               ? `Đã đổi nhiệm vụ Pokemon mới: "${nextQuest.title}" ⚡`
-              : `Đã gợi ý nhiệm vụ mới: "${nextQuest.title}" ✨`;
+              : effectiveScope === 'fishing-farm'
+                ? `Đã đổi nhiệm vụ Câu Cá & Farm mới: "${nextQuest.title}" 🎣🌾`
+                : `Đã gợi ý nhiệm vụ mới: "${nextQuest.title}" ✨`;
       pushToast(toastMsg, 'sparkle');
       return true;
     },
@@ -8590,6 +8602,79 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ...prev,
         dailyQuestsDate: todayKey,
         dailyQuests: [freshPokemon, ...remaining],
+      };
+    });
+    return true;
+  }, [updateEntertainment]);
+
+  const spawnRandomFishingFarmQuest = useCallback((): boolean => {
+    const MAX_LIVE_FISHING_FARM_QUESTS = 6;
+    const curEnt = entertainmentRef.current;
+    const todayKey = getLocalDateKey();
+    const isNewDay = Boolean(curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey);
+    const baseList = isNewDay
+      ? createFreshDailyQuests()
+      : ensureSpecialEventQuests(curEnt.dailyQuests);
+    const fishingFarmList = baseList.filter((q) => isFishingFarmQuest(q));
+
+    if (fishingFarmList.length < MAX_LIVE_FISHING_FARM_QUESTS) {
+      const freshFishingFarm = pickRandomFishingFarmQuest(fishingFarmList);
+      updateEntertainment((prev) => {
+        const list =
+          prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
+            ? createFreshDailyQuests()
+            : ensureSpecialEventQuests(prev.dailyQuests);
+        const currentFishingFarm = list.filter((q) => isFishingFarmQuest(q));
+        if (currentFishingFarm.length >= MAX_LIVE_FISHING_FARM_QUESTS) return prev;
+        return {
+          ...prev,
+          dailyQuestsDate: todayKey,
+          dailyQuests: [freshFishingFarm, ...list],
+        };
+      });
+      return true;
+    }
+
+    let replaceIndex = -1;
+    for (let i = baseList.length - 1; i >= 0; i -= 1) {
+      const q = baseList[i];
+      if (isFishingFarmQuest(q) && q.claimed) {
+        replaceIndex = i;
+        break;
+      }
+    }
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isFishingFarmQuest(q) && !q.claimed && q.progress === 0) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isFishingFarmQuest(q) && !q.claimed && q.progress < q.target) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    if (replaceIndex < 0) return false;
+
+    const replacingQuest = baseList[replaceIndex];
+    const freshFishingFarm = pickRandomFishingFarmQuest(fishingFarmList, replacingQuest.id);
+    updateEntertainment((prev) => {
+      const list = prev.dailyQuests;
+      const idx = list.findIndex((q) => q.id === replacingQuest.id);
+      if (idx < 0) return prev;
+      if (!list[idx].claimed && list[idx].progress >= list[idx].target) return prev;
+      const remaining = list.filter((q) => q.id !== replacingQuest.id);
+      return {
+        ...prev,
+        dailyQuestsDate: todayKey,
+        dailyQuests: [freshFishingFarm, ...remaining],
       };
     });
     return true;
@@ -9943,6 +10028,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       spawnRandomSpecialQuest,
       spawnRandomHauntedQuest,
       spawnRandomPokemonQuest,
+      spawnRandomFishingFarmQuest,
       checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,
@@ -10081,6 +10167,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       spawnRandomSpecialQuest,
       spawnRandomHauntedQuest,
       spawnRandomPokemonQuest,
+      spawnRandomFishingFarmQuest,
       checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,

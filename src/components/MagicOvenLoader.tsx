@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { useMidnightCursedMode } from '../utils/dreamNightStore';
+import magicBakeryOven2dBg from '../assets/images/magic_bakery_oven_2d_bg_1796644234502.jpg';
 
 /* ============================================================================
    Global Magic Oven Overlay Controller (zero-rerender pub/sub bus)
@@ -482,11 +483,11 @@ export const MagicOvenLoader: React.FC<MagicOvenLoaderProps> = ({
   const activeSubtitle = subtitle || whispers[whisperIdx % whispers.length];
 
   const surfaceClasses = isShadow
-    ? 'bg-[#140b24]/96 border-purple-400/50 text-[#f5f3ff] shadow-[0_24px_64px_-20px_rgba(126,34,206,0.65)]'
-    : 'bg-[#fffaf2]/96 dark:bg-[#1a1528]/96 border-amber-300/80 dark:border-amber-400/35 text-[#3d222c] dark:text-[#fef3e2] shadow-[0_24px_60px_-20px_rgba(180,83,9,0.28)] dark:shadow-[0_24px_64px_-20px_rgba(0,0,0,0.7)]';
+    ? 'bg-[#140b24] border-purple-400/65 text-[#f5f3ff] shadow-[0_24px_64px_-20px_rgba(126,34,206,0.65)]'
+    : 'bg-[#fffaf2] border-amber-300/90 text-[#2b141d] shadow-[0_24px_60px_-20px_rgba(180,83,9,0.32)]';
 
   const cardClasses = [
-    'tbgm-oven-enter relative overflow-hidden rounded-3xl border text-center mx-auto',
+    'tbgm-oven-enter relative overflow-hidden rounded-3xl border-2 text-center mx-auto',
     surfaceClasses,
     isCompact
       ? 'w-full max-w-md px-6 py-6'
@@ -496,22 +497,37 @@ export const MagicOvenLoader: React.FC<MagicOvenLoaderProps> = ({
 
   const cardBody = (
     <div role="status" aria-live="polite" className={cardClasses}>
+      {/* 2D Fairy-Tale Bakery Oven Background Image */}
+      <img
+        src={magicBakeryOven2dBg}
+        alt="Không gian Lò Nướng Phép Thuật 2D"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center"
+      />
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b ${
+        className={`pointer-events-none absolute inset-0 ${
           isShadow
-            ? 'from-purple-500/25 via-cyan-500/10 to-transparent'
-            : 'from-amber-200/35 via-rose-200/15 to-transparent dark:from-amber-500/15 dark:via-rose-500/10 dark:to-transparent'
+            ? 'bg-gradient-to-b from-[#130824]/75 via-[#170b2c]/78 to-[#110620]/88'
+            : 'bg-gradient-to-b from-white/55 via-[#fff8f1]/68 to-[#fff3e6]/82'
         }`}
       />
 
       <div className="relative z-10 flex flex-col items-center">
         <MagicOvenArtwork size={isCompact ? 'sm' : 'md'} isShadow={isShadow} />
 
-        <div className={isCompact ? 'mt-2 space-y-1.5' : 'mt-3 space-y-2'}>
+        <div
+          className={`${
+            isCompact ? 'mt-2 space-y-1.5 px-3.5 py-2.5' : 'mt-3 space-y-2 px-4 py-3'
+          } rounded-2xl border backdrop-blur-[2px] ${
+            isShadow
+              ? 'bg-[#120722]/75 border-purple-400/40'
+              : 'bg-white/82 border-amber-200/90 shadow-xs'
+          }`}
+        >
           <div
-            className={`text-[11px] font-bold uppercase tracking-[0.2em] ${
-              isShadow ? 'text-cyan-300' : 'text-amber-700 dark:text-amber-300'
+            className={`text-[11px] font-extrabold uppercase tracking-[0.2em] ${
+              isShadow ? 'text-cyan-300' : 'text-amber-800'
             }`}
           >
             {resolvedTitle}
@@ -519,15 +535,15 @@ export const MagicOvenLoader: React.FC<MagicOvenLoaderProps> = ({
 
           <h2
             className={`font-display font-bold leading-snug ${
-              isShadow ? 'text-[#f5f3ff]' : 'text-[#3d222c] dark:text-[#fff7ed]'
+              isShadow ? 'text-[#f5f3ff]' : 'text-[#2b141d]'
             } ${isCompact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'}`}
           >
             {message}
           </h2>
 
           <p
-            className={`text-xs sm:text-[13px] font-medium min-h-[1.25rem] ${
-              isShadow ? 'text-purple-200/90' : 'text-[#7c515e] dark:text-[#d8c7dc]'
+            className={`text-xs sm:text-[13px] font-semibold min-h-[1.25rem] ${
+              isShadow ? 'text-purple-200/95' : 'text-[#5e3442]'
             }`}
           >
             {activeSubtitle}
@@ -537,8 +553,10 @@ export const MagicOvenLoader: React.FC<MagicOvenLoaderProps> = ({
         {/* Sleek compositor-only shimmer bar */}
         <div
           aria-hidden="true"
-          className={`mt-5 w-48 sm:w-56 h-2 rounded-full overflow-hidden ${
-            isShadow ? 'bg-purple-950/80' : 'bg-amber-900/10 dark:bg-white/10'
+          className={`mt-4 w-48 sm:w-56 h-2.5 rounded-full overflow-hidden border ${
+            isShadow
+              ? 'bg-purple-950/85 border-purple-400/40'
+              : 'bg-white/85 border-amber-300/80'
           }`}
         >
           <div

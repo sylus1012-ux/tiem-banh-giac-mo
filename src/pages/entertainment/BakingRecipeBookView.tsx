@@ -25,6 +25,7 @@ import { useBakery } from '../../context/BakeryContext';
 import type { EntertainmentState } from '../../types';
 import { LOCAL_MODULES_SYNCED_EVENT } from '../../utils/appSync';
 import { bakeryAudio } from '../../utils/helpers';
+import magicBakeryOven2dBg from '../../assets/images/magic_bakery_oven_2d_bg_1796644234502.jpg';
 import {
   BAKING_RECIPE_BOOK_EVENT,
   BAKING_RECIPE_BOOK_STORAGE_KEY,
@@ -735,24 +736,36 @@ export const BakingRecipeBookView: React.FC<BakingRecipeBookViewProps> = React.m
                 e.stopPropagation();
                 skipOvenReveal();
               }}
-              className="tbgm-mini-oven-pop w-full max-w-sm rounded-3xl bg-[#fffaf2] dark:bg-[#1e1522] border-2 border-amber-400/85 p-6 sm:p-7 text-center shadow-2xl space-y-3 cursor-pointer"
+              className="tbgm-mini-oven-pop relative overflow-hidden w-full max-w-sm rounded-3xl bg-[#fffaf2] border-2 border-amber-400/90 p-6 sm:p-7 text-center shadow-2xl space-y-3 cursor-pointer"
             >
-              <MiniOvenRevealArtwork emoji={openedRecipe.emoji} phase={ovenPhase} />
-              <div className="space-y-1">
-                <div className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-300">
-                  {ovenPhase === 'opening' ? '✨ TING! VỪA RA LÒ NÓNG HỔI ✨' : '🔥 LÒ NƯỚNG SỔ TAY CÔNG THỨC'}
+              <img
+                src={magicBakeryOven2dBg}
+                alt="Không gian Lò Nướng Sổ Tay Công Thức 2D"
+                referrerPolicy="no-referrer"
+                className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/55 via-[#fff8f0]/68 to-[#fff3e4]/82"
+              />
+              <div className="relative z-10 space-y-3">
+                <MiniOvenRevealArtwork emoji={openedRecipe.emoji} phase={ovenPhase} />
+                <div className="rounded-2xl bg-white/85 border border-amber-200/90 px-3.5 py-2.5 space-y-1 shadow-xs">
+                  <div className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-amber-800">
+                    {ovenPhase === 'opening' ? '✨ TING! VỪA RA LÒ NÓNG HỔI ✨' : '🔥 LÒ NƯỚNG SỔ TAY CÔNG THỨC'}
+                  </div>
+                  <h3 className="font-display font-bold text-lg leading-snug text-[#2b141d]">
+                    {openedRecipe.title}
+                  </h3>
+                  <p className="text-xs font-semibold text-[#5e3442]">
+                    {ovenPhase === 'opening'
+                      ? 'Hương bánh thơm lừng đang tỏa ra, mở trang công thức ngay...'
+                      : `Đang hâm nóng công thức ở ${openedRecipe.bakeTemp}...`}
+                  </p>
                 </div>
-                <h3 className="font-display font-bold text-lg leading-snug">
-                  {openedRecipe.title}
-                </h3>
-                <p className="text-xs text-[var(--tbgm-muted)]">
-                  {ovenPhase === 'opening'
-                    ? 'Hương bánh thơm lừng đang tỏa ra, mở trang công thức ngay...'
-                    : `Đang hâm nóng công thức ở ${openedRecipe.bakeTemp}...`}
-                </p>
-              </div>
-              <div className="text-[11px] font-semibold text-amber-700/80 dark:text-amber-300/80 pt-1">
-                (Chạm để mở ngay)
+                <div className="inline-flex items-center px-3 py-1 rounded-full bg-white/85 border border-amber-200/90 text-[11px] font-bold text-amber-800">
+                  (Chạm để mở ngay)
+                </div>
               </div>
             </div>
           ) : (

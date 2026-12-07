@@ -1,6 +1,7 @@
 export type AppRoute =
   | 'home'
   | 'vault'
+  | 'sweet-mailbox'
   | 'editor'
   | 'detail'
   | 'favorites'
@@ -615,7 +616,13 @@ export interface CinemaMovie {
   updatedAt?: number;
 }
 
-export type DailyQuestCategory = 'normal' | 'holiday' | 'surprise' | 'haunted' | 'pokemon';
+export type DailyQuestCategory =
+  | 'normal'
+  | 'holiday'
+  | 'surprise'
+  | 'haunted'
+  | 'pokemon'
+  | 'fishing-farm';
 
 export interface DailyQuest {
   id: string;

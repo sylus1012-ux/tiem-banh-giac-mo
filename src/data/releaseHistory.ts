@@ -6,14 +6,42 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.80';
+export const CURRENT_RELEASE_VERSION = 'v4.32.83';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.83',
+    date: '07/12/2026',
+    title: 'Ra Mắt Hòm Thư Kẹo Ngọt: 2 Mục Đóng Góp Idea & Feedback Char Ngay Dưới Mục Khám Phá Nhân Vật',
+    badge: 'Mới nhất',
+    highlights: [
+      'Thêm tính năng Hòm Thư Kẹo Ngọt (💌) xếp ngay bên dưới mục Khám Phá Nhân Vật ở Trang Chủ và thanh điều hướng Tiệm Bánh Nhân Vật.',
+      'Chia làm 2 mục riêng biệt: (1) 💡 Đóng Góp Idea (gửi ý tưởng Pokemon World, Minigame, Nhân vật & Tính năng mới, lọc chủ đề, sao chép danh sách Idea, ghim & phản hồi của Chủ Tiệm) và (2) 🧁 Feedback Char (chọn nhân vật từ kệ bánh, đánh giá 1–5 sao, góp ý tính cách/lore/kịch bản/trang phục và mở nhanh hồ sơ Char).',
+      'Mỗi bức thư Idea hoặc Feedback Char gửi đi nhận thưởng +450 Xu & +360 EXP, đồng bộ tức thì không mất dữ liệu giữa Web và App.',
+    ],
+  },
+  {
+    version: 'v4.32.82',
+    date: '07/12/2026',
+    title: 'Thêm Ảnh Nền 2D Cổ Tích Cho Thông Báo Hoạt Ảnh Lò Nướng Phép Thuật',
+    highlights: [
+      'Trang bị hình ảnh 2D căn bếp bánh cổ tích pastel (lò nướng hồng ánh kim ấm áp, nàng tiên bánh ngọt và khay bánh mới ra lò) làm nền background cho toàn bộ thông báo hoạt ảnh Lò Nướng Phép Thuật và Lò Nướng Sổ Tay Công Thức.',
+      'Tối ưu khung chữ trong trẻo sắc nét trên nền ảnh 2D cho cả chế độ ban ngày lẫn chế độ Lò Nướng Bóng Đêm 00:00.',
+    ],
+  },
+  {
+    version: 'v4.32.81',
+    date: '07/12/2026',
+    title: 'Thêm Tab Nhiệm Vụ Câu Cá & Farm Tự Động Xoay Vòng Sau 5 Giây',
+    highlights: [
+      'Bổ sung tab Nhiệm Vụ Câu Cá & Farm (🎣🌾) vào bảng Nhiệm Vụ Mỗi Ngày với bộ 20+ nhiệm vụ chuyên biệt cho 40 địa điểm Hồ Câu Cá (25 cần câu, 35 mồi trái cây & rau củ, cá Sử Thi/Huyền Thoại/Vĩ Đại) và Trang Trại 6 ô đất.',
+      'Tích hợp bộ đếm tự động random nhiệm vụ Câu Cá & Farm sau mỗi 5 giây (tự động chỉ chạy khi đang mở tab, mượt 60fps tuyệt đối và bảo vệ các nhiệm vụ đã hoàn thành chờ nhận thưởng).',
+    ],
+  },
   {
     version: 'v4.32.80',
     date: '06/12/2026',
     title: 'Thêm Ảnh Nền 2D Cổ Tích Cho Thẻ Candy Wonderland & Thị Trấn Thú Nhồi Bông Ngoài Sảnh Giải Trí',
-    badge: 'Mới nhất',
     highlights: [
       'Trang bị ảnh nền 2D công viên kẹo ngọt cổ tích (vòng xoay ngựa gỗ pastel, đu quay macaron & cầu vồng kẹo bông) cho thẻ Candy Wonderland (Candy Land) ngoài giao diện sảnh.',
       'Trang bị ảnh nền 2D ngôi làng gấu bông & thỏ bông pastel ấm áp cho thẻ Thị Trấn Thú Nhồi Bông ngoài giao diện sảnh.',

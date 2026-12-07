@@ -165,9 +165,15 @@ const CrystalChickenShopPage = lazyWithRetry(() =>
     default: m.CrystalChickenShopPage,
   }))
 );
+const SweetMailboxPage = lazyWithRetry(() =>
+  import('./components/SweetMailboxSection').then((m) => ({
+    default: () => <m.SweetMailboxSection fullPage />,
+  }))
+);
 
 const CHAR_ROUTES = new Set<AppRoute>([
   'vault',
+  'sweet-mailbox',
   'editor',
   'detail',
   'favorites',
@@ -187,6 +193,9 @@ const getRouteOvenMessage = (route: AppRoute): string => {
   if (CHAR_ROUTES.has(route)) return 'Đang chuẩn bị dữ liệu nhân vật phép thuật...';
   if (route === 'crystal-chicken') {
     return 'Đang làm nóng chảo dầu & lò pizza Pha Lê Xanh...';
+  }
+  if (route === 'sweet-mailbox') {
+    return 'Đang mở Hòm Thư Kẹo Ngọt (Đóng Góp Idea & Feedback Char)...';
   }
   if (route === 'entertainment' || route === 'tea-lounge' || route === 'sweet-garden') {
     return 'Đang hâm nóng góc giải trí ngọt ngào...';
@@ -305,6 +314,8 @@ const AppShell: React.FC = () => {
         return <HomePage />;
       case 'vault':
         return <CharacterVaultPage />;
+      case 'sweet-mailbox':
+        return <SweetMailboxPage />;
       case 'editor':
         return <CharacterEditorPage />;
       case 'detail':
