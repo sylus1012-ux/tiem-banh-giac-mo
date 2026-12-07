@@ -3,6 +3,7 @@ import { Lock, Unlock, Crown, ArrowLeft, Star, Search, Sparkles, Copy } from 'lu
 import { useBakery } from '../../context/BakeryContext';
 import { triggerSweetHarvestEffect } from '../../utils/confetti';
 import type { EntertainmentState } from '../../types';
+import { PrivateSweetMinigamesSection } from './PrivateSweetMinigamesSection';
 
 const LOCK_SCREEN_BG = '/assets/aistudio/28874ad2bb8f8db4e3a1050a77c34105_b5138d79.jpg';
 const UNLOCKED_FEATURES_BG = '/assets/aistudio/49d013e380225cf5a950fea0d6e1f672_f43908f5.jpg';
@@ -1084,11 +1085,11 @@ export const RainbowMushroomForestView: React.FC<{ onBack: () => void }> = ({ on
                     <div className="flex items-center flex-wrap gap-2">
                       <span className="text-2xl">🍄</span>
                       <h1 className="font-display font-extrabold text-lg sm:text-2xl text-black">
-                        Rừng Nấm Pha Lê Cầu Vồng (98 Tính Năng)
+                        Rừng Nấm Pha Lê Cầu Vồng (98 Tính Năng &amp; 50 Minigame Ngọt Ngào)
                       </h1>
                     </div>
                     <p className="text-xs font-bold text-black/85">
-                      Khu vườn độc quyền 98 tính năng chỉ dành riêng cho {ownerName}
+                      Khu vườn độc quyền 98 tính năng &amp; 50 Minigame siêu đáng yêu ngọt ngào chỉ dành riêng cho {ownerName}
                     </p>
                   </div>
                 </div>
@@ -1227,6 +1228,35 @@ export const RainbowMushroomForestView: React.FC<{ onBack: () => void }> = ({ on
                   </button>
                 </div>
               )}
+
+              {/* 50 CUTE SWEET MINIGAMES EXCLUSIVE TO RAINBOW MUSHROOM FOREST */}
+              <PrivateSweetMinigamesSection
+                zoneId="rung-nam-pha-le"
+                zoneTitle="Rừng Nấm Pha Lê Cầu Vồng"
+                zoneBadgeLabel="ĐỘC QUYỀN RỪNG NẤM PHA LÊ · ĐÃ KHÓA BẢO MẬT"
+                onGrantReward={({ label, dream, candy, star, exp }) => {
+                  updateEntertainment((prev: EntertainmentState) => {
+                    const nextDream = { ...(prev.dreamBalances || {}) };
+                    const nextCandy = { ...(prev.candyBalances || {}) };
+                    const nextStar = { ...(prev.starBalances || {}) };
+                    nextDream.A = (nextDream.A || 0) + dream;
+                    nextCandy.A = (nextCandy.A || 0) + candy;
+                    nextStar.A = (nextStar.A || 0) + star;
+                    return {
+                      ...prev,
+                      coins: (prev.coins || 0) + dream,
+                      exp: (prev.exp || 0) + exp,
+                      dreamBalances: nextDream,
+                      candyBalances: nextCandy,
+                      starBalances: nextStar,
+                    };
+                  });
+                  pushToast(
+                    `🍄 ${label}! +${dream} Dream · +${candy} Candy · +${star} Star · +${exp} EXP`,
+                    'sparkle'
+                  );
+                }}
+              />
             </div>
           </div>
         )}

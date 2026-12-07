@@ -615,7 +615,7 @@ export interface CinemaMovie {
   updatedAt?: number;
 }
 
-export type DailyQuestCategory = 'normal' | 'holiday' | 'surprise';
+export type DailyQuestCategory = 'normal' | 'holiday' | 'surprise' | 'haunted' | 'pokemon';
 
 export interface DailyQuest {
   id: string;

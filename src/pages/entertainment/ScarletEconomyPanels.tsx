@@ -44,6 +44,7 @@ import {
   type ScarletRarity,
   type ScarletShopZoneId,
 } from '../../data/scarletEconomyData';
+import { getLocalDateKey } from '../../data/entertainmentData';
 import type { ScarletKingdomState } from '../../utils/scarletKingdomStore';
 import {
   applyEquipmentLoadoutPreset,
@@ -140,7 +141,7 @@ const ScarletRewardCenterPanel: React.FC<{
   const [histType, setHistType] = useState<'ALL' | ScarletRewardType>('ALL');
   const [histRarity, setHistRarity] = useState<'ALL' | ScarletRarity>('ALL');
 
-  const todayKey = new Date().toLocaleDateString('en-CA');
+  const todayKey = getLocalDateKey();
   const alreadyClaimedToday = economy.dailyLogin.lastClaimDateKey === todayKey;
   const cycleLength = economy.dailyLogin.cycleLength;
   const calendarDays = SCARLET_DAILY_LOGIN_30.slice(0, cycleLength);

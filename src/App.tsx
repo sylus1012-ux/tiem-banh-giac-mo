@@ -27,11 +27,20 @@ function lazyWithRetry<T extends React.ComponentType<{}>>(
       }
     }
     try {
-      const lastReload = Number(window.sessionStorage.getItem('tbgm_chunk_reload_at') || 0);
-      if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15000) {
-        window.sessionStorage.setItem('tbgm_chunk_reload_at', String(Date.now()));
-        window.location.reload();
-        return await new Promise<never>(() => {});
+      const inIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+      if (!inIframe) {
+        const lastReload = Number(window.sessionStorage.getItem('tbgm_chunk_reload_at') || 0);
+        if (!Number.isFinite(lastReload) || Date.now() - lastReload > 20000) {
+          window.sessionStorage.setItem('tbgm_chunk_reload_at', String(Date.now()));
+          window.location.reload();
+          return await new Promise<never>(() => {});
+        }
       }
     } catch {
       // Ignore storage restrictions in constrained WebViews
@@ -202,6 +211,7 @@ const AppShell: React.FC = () => {
   const [ambientOverlaysReady, setAmbientOverlaysReady] = useState(false);
 
   useEffect(() => {
+    (window as unknown as { __TBGM_MOUNTED__?: boolean }).__TBGM_MOUNTED__ = true;
     const syncVisibility = () => {
       document.documentElement.classList.toggle('tbgm-tab-hidden', document.hidden);
     };

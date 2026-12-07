@@ -4,25 +4,38 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { initPwaLiveSync } from './utils/pwaUpdate';
 import './index.css';
 
-initPwaLiveSync();
-
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   try {
+    const inIframe = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+    if (inIframe) return;
     const last = Number(window.sessionStorage.getItem('tbgm_preload_reload_at') || 0);
-    if (!Number.isFinite(last) || Date.now() - last > 15000) {
+    if (!Number.isFinite(last) || Date.now() - last > 20000) {
       window.sessionStorage.setItem('tbgm_preload_reload_at', String(Date.now()));
       window.location.reload();
     }
   } catch {
-    window.location.reload();
+    // Ignore storage restrictions
   }
 });
-
-(window as unknown as { __TBGM_MOUNTED__?: boolean }).__TBGM_MOUNTED__ = true;
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
   </ErrorBoundary>
 );
+
+// Defer PWA sync slightly so initial React mount is never blocked or interrupted
+window.setTimeout(() => {
+  try {
+    initPwaLiveSync();
+  } catch {
+    // Ignore restricted WebView contexts
+  }
+}, 80);

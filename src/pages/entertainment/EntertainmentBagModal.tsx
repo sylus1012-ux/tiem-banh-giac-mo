@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Award, Backpack, Sparkles, Trash2, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import { MILK_TEA_DRINKS_BY_ID } from '../../data/milkTeaData';
@@ -33,15 +34,16 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
     pushToast(`🗑️ Đã xoá vĩnh viễn "${itemName}" khỏi Túi Đồ!`, 'info');
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-      onClick={onClose}
-    >
+  const modalNode = (
+    <div className="entertainment-feature-scope">
       <div
-        className="w-full max-w-2xl max-h-[84vh] overflow-y-auto rounded-3xl bakery-card p-6 border-2 border-rose-200 dark:border-rose-800 space-y-5"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50"
+        onClick={onClose}
       >
+        <div
+          className="w-full max-w-2xl max-h-[86dvh] overflow-y-auto rounded-3xl bakery-card p-5 sm:p-6 border-2 border-rose-200 dark:border-rose-800 space-y-5"
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="flex items-center justify-between pb-3 border-b border-[var(--tbgm-border)]">
           <h2 className="font-display font-bold text-xl flex items-center gap-2">
             <Backpack className="w-5 h-5 text-[var(--tbgm-primary)]" />
@@ -198,6 +200,11 @@ export const EntertainmentBagModal: React.FC<EntertainmentBagModalProps> = ({
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

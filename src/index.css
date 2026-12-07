@@ -92,7 +92,7 @@ h4,
   background-position: center;
   border: 1px solid var(--tbgm-border);
   box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.10);
-  contain: layout style;
+  contain: style;
 }
 
 .dark .bakery-card {
@@ -164,7 +164,7 @@ h4,
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   border-color: rgba(245, 158, 11, 0.42) !important;
   box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.56) !important;
-  contain: layout style;
+  contain: style;
 }
 
 .horror-corner-scope input,
@@ -405,7 +405,7 @@ h4,
   opacity: 1 !important;
 }
 
-/* Nhật Ký Kẹo Ngọt — Ảnh số 1 (Sweet Spot MAX HD) cho giao diện chính bên ngoài & độ nét tối đa cho toàn bộ mục bên trong */
+/* Nhật Ký Kẹo Ngọt, Candy Wonderland & Thị Trấn Thú Nhồi Bông — Ảnh nền 2D bên ngoài sảnh với chữ đen sắc nét */
 .tbgm-sweet-diary-card,
 .dark .tbgm-sweet-diary-card {
   position: relative;
@@ -413,6 +413,19 @@ h4,
   background-color: #fff6f9;
   background-image: linear-gradient(rgba(255, 250, 252, 0.08), rgba(255, 245, 250, 0.14)),
     url('/assets/backgrounds/diary-outer-sweet-spot-hd.webp');
+  background-size: cover;
+  background-position: center;
+  image-rendering: -webkit-optimize-contrast;
+  color: #000000 !important;
+}
+
+.tbgm-candy-wonderland-card,
+.dark .tbgm-candy-wonderland-card,
+.tbgm-plushie-town-card,
+.dark .tbgm-plushie-town-card {
+  position: relative;
+  overflow: hidden;
+  background-color: #fff7fb;
   background-size: cover;
   background-position: center;
   image-rendering: -webkit-optimize-contrast;
@@ -431,6 +444,14 @@ h4,
 .dark .tbgm-sweet-diary-card,
 .tbgm-sweet-diary-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *),
 .dark .tbgm-sweet-diary-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *),
+.tbgm-candy-wonderland-card,
+.dark .tbgm-candy-wonderland-card,
+.tbgm-candy-wonderland-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.dark .tbgm-candy-wonderland-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.tbgm-plushie-town-card,
+.dark .tbgm-plushie-town-card,
+.tbgm-plushie-town-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
+.dark .tbgm-plushie-town-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *),
 .tbgm-sweet-diary-inner-card,
 .dark .tbgm-sweet-diary-inner-card,
 .tbgm-sweet-diary-inner-card *:not(.bakery-btn-primary):not(.bakery-btn-primary *):not(.tbgm-permanent-white):not(.tbgm-permanent-white *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *):not([class*="bg-purple-600"]):not([class*="bg-purple-600"] *):not([class*="bg-pink-600"]):not([class*="bg-pink-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-[var(--tbgm-primary)]"]):not([class*="bg-[var(--tbgm-primary)]"] *),
@@ -439,6 +460,18 @@ h4,
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.96);
 }
 
+.tbgm-rainbow-empire-card .bakery-btn-primary,
+.tbgm-rainbow-empire-card .bakery-btn-primary *,
+.dark .tbgm-rainbow-empire-card .bakery-btn-primary,
+.dark .tbgm-rainbow-empire-card .bakery-btn-primary *,
+.tbgm-candy-wonderland-card .bakery-btn-primary,
+.tbgm-candy-wonderland-card .bakery-btn-primary *,
+.dark .tbgm-candy-wonderland-card .bakery-btn-primary,
+.dark .tbgm-candy-wonderland-card .bakery-btn-primary *,
+.tbgm-plushie-town-card .bakery-btn-primary,
+.tbgm-plushie-town-card .bakery-btn-primary *,
+.dark .tbgm-plushie-town-card .bakery-btn-primary,
+.dark .tbgm-plushie-town-card .bakery-btn-primary *,
 .tbgm-sweet-diary-card .bakery-btn-primary,
 .tbgm-sweet-diary-card .bakery-btn-primary *,
 .dark .tbgm-sweet-diary-card .bakery-btn-primary,
@@ -792,9 +825,9 @@ h4,
   backdrop-filter: none !important;
 }
 
-/* Isolate full-screen overlays & modals so animations inside never trigger whole-page reflows */
+/* Isolate full-screen overlays & modals style without trapping nested fixed layers */
 .fixed.inset-0 {
-  contain: layout style;
+  contain: style;
 }
 
 /* Cap extreme GPU blur passes on mobile touch GPUs (Samsung Browser / PWA) for permanent 60fps smoothness */
@@ -836,11 +869,11 @@ html.tbgm-is-scrolling .tbgm-carousel-waltz {
   animation-play-state: paused !important;
 }
 
-/* Layout containment on structural landmarks to prevent cross-region reflow storms */
+/* Keep style containment on landmarks without trapping fixed modals inside main/aside/header */
 header,
 aside,
 main {
-  contain: layout style;
+  contain: style;
 }
 
 /* Buttery touch momentum scrolling & prevent outer viewport rubber-banding inside scrollable sheets */

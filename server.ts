@@ -86,14 +86,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.71',
+            : 'v4.32.73',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.71', releases: [] };
+  return { currentVersion: 'v4.32.73', releases: [] };
 }
 
 function applyNoStoreHeaders(req: express.Request, res: express.Response) {
@@ -162,7 +162,7 @@ app.get(['/sw.js', '/dev-sw.js', '/registerSW.js'], (req, res) => {
 
   if (req.path === '/registerSW.js') {
     res.send(`// Tiệm Bánh Giấc Mơ Live SW Register (${liveVer})
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && window.self === window.top) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then((reg) => {
       reg.update().catch(() => {});
@@ -173,7 +173,7 @@ if ('serviceWorker' in navigator) {
     return;
   }
 
-  res.send(`// Tiệm Bánh Giấc Mơ Ultra-Smooth Auto-Updating SW — Version: ${liveVer}
+  res.send(`// Tiệm Bánh Giấc Mơ Safe Network-First SW — Version: ${liveVer}
 const LIVE_VERSION = ${JSON.stringify(liveVer)};
 const RELEASE_VERSION = ${JSON.stringify(releaseVer)};
 const IMMUTABLE_CACHE = 'tbgm-immutable-' + LIVE_VERSION;
@@ -199,7 +199,7 @@ async function cacheFirst(req, cacheName, maxEntries) {
     const cached = await cache.match(req);
     if (cached) return cached;
     const response = await fetch(req);
-    if (response && response.ok && response.type === 'basic') {
+    if (response && response.ok && response.type === 'basic' && !response.redirected) {
       cache.put(req, response.clone()).catch(() => {});
       if (maxEntries) void trimCache(cacheName, maxEntries);
     }
@@ -223,30 +223,24 @@ self.addEventListener('fetch', (event) => {
   try {
     const req = event.request;
     if (!req || req.method !== 'GET') return;
+    if (req.mode === 'navigate') return;
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
     if (
-      req.mode === 'navigate' ||
       url.pathname === '/' ||
       url.pathname === '/index.html' ||
       url.pathname === '/sw.js' ||
+      url.pathname === '/dev-sw.js' ||
       url.pathname === '/registerSW.js' ||
       url.pathname === '/manifest.webmanifest' ||
       url.pathname === '/manifest.json' ||
       url.pathname === '/api/app-version' ||
       url.pathname === '/version.json' ||
-      url.pathname === '/build-version.json'
+      url.pathname === '/build-version.json' ||
+      url.pathname.startsWith('/api/')
     ) {
-      event.respondWith(
-        fetch(req.url, {
-          cache: 'no-store',
-          credentials: 'same-origin',
-          redirect: 'follow',
-        }).catch(() => fetch(req))
-      );
       return;
     }
-    if (url.pathname.startsWith('/api/')) return;
     if (IMMUTABLE_ASSET_RE.test(url.pathname)) {
       event.respondWith(cacheFirst(req, IMMUTABLE_CACHE, 0));
       return;
@@ -272,14 +266,6 @@ self.addEventListener('activate', (event) => {
       } catch (e) {}
       try {
         await self.clients.claim();
-      } catch (e) {}
-      try {
-        const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        for (const client of windowClients) {
-          try {
-            client.postMessage({ type: 'TBGM_FORCE_RELOAD', version: RELEASE_VERSION, buildVersion: LIVE_VERSION, liveVersion: LIVE_VERSION });
-          } catch (e) {}
-        }
       } catch (e) {}
     })()
   );
@@ -4110,7 +4096,10 @@ const ALLOWED_LOCAL_MODULE_KEYS = new Set([
   'tbgm_horror_badge_vault_v1',
   'tbgm_ggai_sweet_world_v1',
   'tbgm_scarlet_kingdom_v1',
+  'tbgm_scarlet_economy_v1',
   'tbgm_char_hover_fx_mode_v1',
+  'tbgm_bakery_recipe_book_v1',
+  'tbgm_starlight_kitchen_v1',
 ]);
 
 interface OwnerFullSyncStore {
@@ -4452,8 +4441,11 @@ function mergeOwnerEntertainmentServer(
     guestCurrenciesZeroedV2: false,
     exp: Math.floor(exp),
     level: Math.floor(level),
-    checkInStreak: Math.floor(checkInStreak),
+    checkInStreak: Math.floor(Math.max(checkInStreak, countAllCheckedDays(checkedDaysByMonth))),
     checkedDaysByMonth,
+    ...(typeof primary.checkInMonth === 'string' && checkedDaysByMonth[primary.checkInMonth]
+      ? { checkedDays: checkedDaysByMonth[primary.checkInMonth] }
+      : {}),
     ownedAvatarFrames: mergeUnionStrings(
       existingEnt.ownedAvatarFrames,
       incomingEnt.ownedAvatarFrames,
@@ -4998,6 +4990,15 @@ async function startServer() {
       })
     );
     app.get('*', (req, res) => {
+      const reqPath = req.path || '';
+      if (
+        reqPath.startsWith('/assets/') ||
+        reqPath.startsWith('/src/') ||
+        /\.(?:js|mjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|json|webmanifest)$/i.test(reqPath)
+      ) {
+        res.status(404).type('text/plain').send('Not Found');
+        return;
+      }
       if (fs.existsSync(distIndexPath)) {
         applyNoStoreHeaders(req, res);
         res.sendFile(distIndexPath, { etag: false, lastModified: false });

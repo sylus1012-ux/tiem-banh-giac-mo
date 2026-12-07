@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MagicOvenLoader } from '../../components/MagicOvenLoader';
 import {
   Backpack,
@@ -22,13 +23,19 @@ import { useBakery } from '../../context/BakeryContext';
 import type { CandyTier, KonpeitoTier, StarTier } from '../../types';
 import {
   ENTERTAINMENT_LOCATIONS,
+  getCheckInMonthKey,
   getDaysInMonth,
   getLocalDateKey,
   getMidnightCountdownLabel,
   GGAI_SWEET_WORLD_DISTRICT,
   HAUNTED_STREET_DISTRICT,
+  isHauntedQuest,
+  isNormalDailyQuest,
+  isPokemonQuest,
+  isPrivateSweetDiaryLocation,
   isSpecialEventQuest,
   LOVE_DREAM_SYSTEM_DISTRICT,
+  PRIVATE_SWEET_DIARY_ORDERED_IDS,
   RAINBOW_CANDY_EMPIRE_DISTRICT,
   RAINBOW_MUSHROOM_DISTRICT,
   SPECIAL_QUEST_INTERVAL_MS,
@@ -53,6 +60,8 @@ import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { LOCAL_MODULES_SYNCED_EVENT } from '../../utils/appSync';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
 import hauntedCircusStageImg from '../../assets/images/haunted_circus_stage_1795933752478.jpg';
+import candyWonderlandPark2dImg from '../../assets/images/candy_wonderland_park_2d_1796627189076.jpg';
+import plushieTownTeddy2dImg from '../../assets/images/plushie_town_teddy_2d_1796627190317.jpg';
 import {
   CANDY_TIER_META,
   CANDY_TIERS,
@@ -78,64 +87,154 @@ import {
 } from '../../components/KonpeitoIcon';
 import { bakeryAudio } from '../../utils/helpers';
 
-const MonthlyCheckInModal = lazy(() =>
+function lazyHubWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await importer();
+      } catch {
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        }
+      }
+    }
+    const Fallback: React.FC<{ onBack?: () => void }> = ({ onBack }) => (
+      <div className="bakery-card rounded-3xl p-8 text-center max-w-md mx-auto my-8 space-y-3">
+        <div className="text-4xl">🧁</div>
+        <p className="text-sm font-bold text-[var(--tbgm-text)]">
+          Kết nối mạng vừa chập chờn khi mở khu giải trí. Anh bấm tải lại bên dưới nhé!
+        </p>
+        <div className="flex items-center justify-center gap-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="h-10 px-5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] cursor-pointer"
+            >
+              Về Góc Giải Trí
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="h-10 px-6 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+          >
+            Tải lại ngay
+          </button>
+        </div>
+      </div>
+    );
+    return { default: Fallback as unknown as T };
+  });
+}
+
+class SubViewErrorBoundary extends React.Component<
+  { children: React.ReactNode; onBack: () => void },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode; onBack: () => void }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bakery-card rounded-3xl p-8 text-center max-w-md mx-auto my-8 space-y-3">
+          <div className="text-4xl">✨</div>
+          <p className="text-sm font-bold text-[var(--tbgm-text)]">
+            Khu vực này vừa gặp gián đoạn khi hiển thị trên trình duyệt.
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onBack();
+              }}
+              className="h-10 px-5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] cursor-pointer"
+            >
+              Quay lại Góc Giải Trí
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="h-10 px-6 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
+            >
+              Tải lại trang
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const MonthlyCheckInModal = lazyHubWithRetry(() =>
   import('./MonthlyCheckInModal').then((m) => ({ default: m.MonthlyCheckInModal }))
 );
-const ShopsView = lazy(() =>
+const ShopsView = lazyHubWithRetry(() =>
   import('./ShopsView').then((m) => ({ default: m.ShopsView }))
 );
-const PokemonWorldHubView = lazy(() =>
+const PokemonWorldHubView = lazyHubWithRetry(() =>
   import('./PokemonWorldHubView').then((m) => ({ default: m.PokemonWorldHubView }))
 );
-const ActivityLocationView = lazy(() =>
+const ActivityLocationView = lazyHubWithRetry(() =>
   import('./ActivityLocationView').then((m) => ({ default: m.ActivityLocationView }))
 );
-const SweetCornerFeatureShell = lazy(() =>
+const SweetCornerFeatureShell = lazyHubWithRetry(() =>
   import('./SweetCornerFeatureShell').then((m) => ({ default: m.SweetCornerFeatureShell }))
 );
-const MilkTeaShopView = lazy(() =>
+const MilkTeaShopView = lazyHubWithRetry(() =>
   import('./MilkTeaShopView').then((m) => ({ default: m.MilkTeaShopView }))
 );
-const MagicItemShopView = lazy(() =>
+const MagicItemShopView = lazyHubWithRetry(() =>
   import('./MagicItemShopView').then((m) => ({ default: m.MagicItemShopView }))
 );
-const BoardGameCafeView = lazy(() =>
+const BoardGameCafeView = lazyHubWithRetry(() =>
   import('./BoardGameCafeView').then((m) => ({ default: m.BoardGameCafeView }))
 );
-const LevelRoadmapModal = lazy(() =>
+const LevelRoadmapModal = lazyHubWithRetry(() =>
   import('./LevelRoadmapModal').then((m) => ({ default: m.LevelRoadmapModal }))
 );
-const GiftBoxModal = lazy(() =>
+const GiftBoxModal = lazyHubWithRetry(() =>
   import('./GiftBoxModal').then((m) => ({ default: m.GiftBoxModal }))
 );
-const EntertainmentBagModal = lazy(() =>
+const EntertainmentBagModal = lazyHubWithRetry(() =>
   import('./EntertainmentBagModal').then((m) => ({ default: m.EntertainmentBagModal }))
 );
-const KonpeitoVaultPanel = lazy(() =>
+const KonpeitoVaultPanel = lazyHubWithRetry(() =>
   import('../../components/KonpeitoVaultPanel').then((m) => ({ default: m.KonpeitoVaultPanel }))
 );
-const EntertainmentSearchDirectoryModal = lazy(() =>
+const EntertainmentSearchDirectoryModal = lazyHubWithRetry(() =>
   import('./EntertainmentSearchDirectoryModal').then((m) => ({ default: m.EntertainmentSearchDirectoryModal }))
 );
-const RainbowMushroomForestView = lazy(() =>
+const RainbowMushroomForestView = lazyHubWithRetry(() =>
   import('./RainbowMushroomForestView').then((m) => ({ default: m.RainbowMushroomForestView }))
 );
-const RainbowCandyEmpireView = lazy(() =>
+const RainbowCandyEmpireView = lazyHubWithRetry(() =>
   import('./RainbowCandyEmpireView').then((m) => ({ default: m.RainbowCandyEmpireView }))
 );
-const AikatsuWorldView = lazy(() =>
+const AikatsuWorldView = lazyHubWithRetry(() =>
   import('./AikatsuWorldView').then((m) => ({ default: m.AikatsuWorldView }))
 );
-const GgaiSweetWorldView = lazy(() =>
+const GgaiSweetWorldView = lazyHubWithRetry(() =>
   import('./GgaiSweetWorldView').then((m) => ({ default: m.GgaiSweetWorldView }))
 );
-const ScarletKingdomView = lazy(() =>
+const ScarletKingdomView = lazyHubWithRetry(() =>
   import('./ScarletKingdomView').then((m) => ({ default: m.ScarletKingdomView }))
 );
-const BakingRecipeBookView = lazy(() =>
+const BakingRecipeBookView = lazyHubWithRetry(() =>
   import('./BakingRecipeBookView').then((m) => ({ default: m.BakingRecipeBookView }))
 );
-const StarlightKingdomView = lazy(() =>
+const StarlightKingdomView = lazyHubWithRetry(() =>
   import('./StarlightKingdomView').then((m) => ({ default: m.StarlightKingdomView }))
 );
 
@@ -147,6 +246,22 @@ const SubViewFallback: React.FC = () => (
     />
   </div>
 );
+
+const ModalSuspenseFallback: React.FC<{ label?: string }> = ({ label }) => {
+  const node = (
+    <div className="entertainment-feature-scope">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55">
+        <div className="w-full max-w-sm rounded-3xl bakery-card p-6 border-2 border-rose-200 dark:border-rose-800 shadow-2xl">
+          <MagicOvenLoader
+            variant="compact"
+            message={label || 'Đang mở cửa sổ...'}
+          />
+        </div>
+      </div>
+    </div>
+  );
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
+};
 
 type QuickBuffTarget =
   | { kind: 'dream'; tier: KonpeitoTier }
@@ -211,7 +326,7 @@ const NextQuestCountdownBadge: React.FC<{
   resetVersion: number;
   paused?: boolean;
   onSpawn: () => void;
-  variant?: 'normal' | 'special';
+  variant?: 'normal' | 'special' | 'haunted' | 'pokemon';
 }> = React.memo(({ resetVersion, paused = false, onSpawn, variant = 'normal' }) => {
   const [secLeft, setSecLeft] = useState(AUTO_QUEST_SPAWN_INTERVAL_SEC);
 
@@ -220,7 +335,12 @@ const NextQuestCountdownBadge: React.FC<{
     if (paused) return;
     let current = AUTO_QUEST_SPAWN_INTERVAL_SEC;
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
+      if (
+        document.visibilityState !== 'visible' ||
+        document.documentElement.classList.contains('tbgm-is-scrolling')
+      ) {
+        return;
+      }
       if (current <= 1) {
         current = AUTO_QUEST_SPAWN_INTERVAL_SEC;
         setSecLeft(AUTO_QUEST_SPAWN_INTERVAL_SEC);
@@ -233,7 +353,41 @@ const NextQuestCountdownBadge: React.FC<{
     return () => window.clearInterval(intervalId);
   }, [resetVersion, paused, onSpawn]);
 
-  const isSpecial = variant === 'special';
+  const badgeTitle =
+    variant === 'special'
+      ? 'Tự động làm mới nhiệm vụ lễ hội / sự kiện mỗi 5 giây (nhấn để làm mới ngay)'
+      : variant === 'haunted'
+        ? 'Tự động làm mới nhiệm vụ Quỷ Ám mỗi 5 giây (nhấn để làm mới ngay)'
+        : variant === 'pokemon'
+          ? 'Tự động làm mới nhiệm vụ Pokemon mỗi 5 giây (nhấn để làm mới ngay)'
+          : 'Tự động làm mới nhiệm vụ mỗi 5 giây (nhấn để làm mới ngay)';
+
+  const containerStyle =
+    variant === 'special'
+      ? 'bg-amber-50/95 dark:bg-amber-950/50 border-amber-300/90 dark:border-amber-700/80 hover:border-amber-500'
+      : variant === 'haunted'
+        ? 'bg-purple-50/95 dark:bg-purple-950/55 border-purple-300/90 dark:border-purple-700/80 hover:border-rose-500'
+        : variant === 'pokemon'
+          ? 'bg-sky-50/95 dark:bg-sky-950/50 border-sky-300/90 dark:border-sky-700/80 hover:border-amber-500'
+          : 'bg-pink-50/95 dark:bg-pink-950/50 border-pink-300/90 dark:border-pink-700/80 hover:border-rose-400';
+
+  const accentTextStyle =
+    variant === 'special'
+      ? 'text-amber-600 dark:text-amber-400'
+      : variant === 'haunted'
+        ? 'text-purple-700 dark:text-purple-300'
+        : variant === 'pokemon'
+          ? 'text-sky-600 dark:text-sky-300'
+          : 'text-[var(--tbgm-primary)]';
+
+  const countTextStyle =
+    variant === 'special'
+      ? 'text-amber-700 dark:text-amber-300'
+      : variant === 'haunted'
+        ? 'text-purple-800 dark:text-purple-200'
+        : variant === 'pokemon'
+          ? 'text-sky-700 dark:text-sky-200'
+          : 'text-[var(--tbgm-primary)]';
 
   return (
     <button
@@ -242,30 +396,16 @@ const NextQuestCountdownBadge: React.FC<{
         setSecLeft(AUTO_QUEST_SPAWN_INTERVAL_SEC);
         onSpawn();
       }}
-      title={
-        isSpecial
-          ? 'Tự động làm mới nhiệm vụ lễ hội / sự kiện mỗi 5 giây (nhấn để làm mới ngay)'
-          : 'Tự động làm mới nhiệm vụ mỗi 5 giây (nhấn để làm mới ngay)'
-      }
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors shadow-2xs ${
-        isSpecial
-          ? 'bg-amber-50/95 dark:bg-amber-950/50 border-amber-300/90 dark:border-amber-700/80 hover:border-amber-500'
-          : 'bg-pink-50/95 dark:bg-pink-950/50 border-pink-300/90 dark:border-pink-700/80 hover:border-rose-400'
-      }`}
+      title={badgeTitle}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors shadow-2xs ${containerStyle}`}
     >
       <RefreshCw
-        className={`w-3.5 h-3.5 shrink-0 animate-spin ${
-          isSpecial ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--tbgm-primary)]'
-        }`}
+        className={`w-3.5 h-3.5 shrink-0 animate-spin ${accentTextStyle}`}
         style={{ animationDuration: '5s' }}
       />
       <span>
-        Làm mới nhiệm vụ sau{' '}
-        <strong
-          className={`font-mono-num ${
-            isSpecial ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--tbgm-primary)]'
-          }`}
-        >
+        Random sau{' '}
+        <strong className={`font-mono-num ${countTextStyle}`}>
           {secLeft}s
         </strong>
       </span>
@@ -473,13 +613,13 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
               {isSweetDiaryFolder && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-extrabold tbgm-permanent-black shadow-2xs">
                   <Lock className="w-3.5 h-3.5 text-purple-700" />
-                  <span>THƯ MỤC TÍNH NĂNG RIÊNG · CHỈ MÌNH CHỦ TIỆM THẤY</span>
+                  <span>THƯ MỤC RIÊNG ĐÃ KHÓA (5 GÓC) · NHẬT KÝ · ĐẾ QUỐC · CANDY LAND · THÚ NHỒI BÔNG · RỪNG NẤM (CHỈ CHỦ TIỆM)</span>
                 </span>
               )}
               {isRainbowMushroomFolder && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-950/90 border border-red-400/70 text-[11px] font-extrabold tbgm-permanent-white text-white shadow-sm">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
-                  <span>GÓC NHỎ RIÊNG CỦA YUUMI · 24 TÍNH NĂNG ĐỘC QUYỀN</span>
+                  <span>GÓC NHỎ RIÊNG CỦA YUUMI · 98 TÍNH NĂNG &amp; 50 MINIGAME ĐỘC QUYỀN</span>
                 </span>
               )}
             </div>
@@ -519,42 +659,159 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                     district === FESTIVAL_CORNER_DISTRICT);
 
                 if (isSweetDiaryFolder) {
+                  const isEmpireInsideDiary = loc.id === 'de-quoc-keo-cau-vong';
+                  const isCandyLandInsideDiary = loc.id === 'ggai-sweet-world';
+                  const isPlushieTownInsideDiary = loc.id === 'thi-tran-thu-nhoi-bong';
+                  const isMushroomInsideDiary = loc.id === 'rung-nam-pha-le';
+
+                  const cardClassName = isMushroomInsideDiary
+                    ? 'tbgm-rainbow-mushroom-single-card border-red-500/75 tbgm-permanent-white text-white shadow-xl'
+                    : isEmpireInsideDiary
+                      ? 'tbgm-rainbow-empire-card border-pink-400/90 text-black'
+                      : isCandyLandInsideDiary
+                        ? 'tbgm-candy-wonderland-card border-pink-400/90 text-black'
+                        : isPlushieTownInsideDiary
+                          ? 'tbgm-plushie-town-card border-amber-400/90 text-black'
+                          : 'tbgm-sweet-diary-card border-purple-300/90';
+
+                  const cardStyle = isMushroomInsideDiary || isEmpireInsideDiary
+                    ? undefined
+                    : isCandyLandInsideDiary
+                      ? {
+                          backgroundImage: `linear-gradient(rgba(255, 250, 253, 0.22), rgba(255, 246, 252, 0.32)), url("${candyWonderlandPark2dImg}")`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }
+                      : isPlushieTownInsideDiary
+                        ? {
+                            backgroundImage: `linear-gradient(rgba(255, 252, 246, 0.22), rgba(255, 246, 238, 0.32)), url("${plushieTownTeddy2dImg}")`,
+                            backgroundSize: 'cover',
+                            backgroundPosition: 'center',
+                          }
+                        : sweetDiaryOuterStyle;
+
+                  const actionLabel = isEmpireInsideDiary
+                    ? 'Mở Đế Quốc Cầu Vồng 🔒'
+                    : isCandyLandInsideDiary
+                      ? 'Mở Candy Land 🔒'
+                      : isPlushieTownInsideDiary
+                        ? 'Mở Thị Trấn Thú Nhồi Bông 🔒'
+                        : isMushroomInsideDiary
+                          ? 'Mở Rừng Nấm Pha Lê 🔒'
+                          : 'Mở Sổ Nhật Ký Kẹo Ngọt 🔒';
+
                   return (
                     <button
                       key={loc.id}
                       type="button"
                       onClick={() => onSelectLocation(loc.id)}
-                      className="tbgm-sweet-dust-card tbgm-sweet-diary-card rounded-3xl p-5 sm:p-6 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-5 border-2 border-purple-300/90 shadow-md"
-                      style={sweetDiaryOuterStyle}
+                      className={`tbgm-sweet-dust-card rounded-3xl p-5 sm:p-6 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-5 border-2 shadow-md ${cardClassName}`}
+                      style={cardStyle}
                     >
-                      <SweetFairyDust />
+                      {!isMushroomInsideDiary && <SweetFairyDust />}
                       <div className="relative z-10 flex items-start sm:items-center gap-4 min-w-0">
                         <div
-                          className="w-16 h-16 rounded-3xl flex items-center justify-center text-3xl shrink-0 border-2 border-white shadow-md"
-                          style={{ backgroundColor: loc.accentColor }}
+                          className={`w-16 h-16 rounded-3xl flex items-center justify-center text-3xl shrink-0 border-2 shadow-md ${
+                            isMushroomInsideDiary
+                              ? 'bg-red-950/75 border-red-400/55'
+                              : 'border-white'
+                          }`}
+                          style={isMushroomInsideDiary ? undefined : { backgroundColor: loc.accentColor }}
                         >
                           {loc.emoji}
                         </div>
                         <div className="min-w-0 space-y-1.5">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-2.5 py-0.5 rounded-full bg-purple-100 border border-purple-300 text-[10px] font-extrabold tbgm-permanent-black">
-                              📖 SỔ TAY PHÉP THUẬT 3D
-                            </span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-[10px] font-extrabold tbgm-permanent-black">
-                              💜 KỶ NIỆM &amp; LỜI THOẠI CHATBOT
-                            </span>
+                            {isEmpireInsideDiary ? (
+                              <>
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-extrabold tbgm-permanent-black inline-flex items-center gap-1">
+                                  <Lock className="w-3 h-3 text-rose-700" />
+                                  <span>ĐÃ KHÓA HOÀN TOÀN · CHỈ CHỦ TIỆM</span>
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-pink-100 border border-pink-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  🗺️ 15 MAP NHỎ ĐẾ QUỐC
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  🍬 50 MINIGAME NGỌT NGÀO &amp; 21 GÓC
+                                </span>
+                              </>
+                            ) : isCandyLandInsideDiary ? (
+                              <>
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-extrabold tbgm-permanent-black inline-flex items-center gap-1">
+                                  <Lock className="w-3 h-3 text-rose-700" />
+                                  <span>ĐÃ KHÓA HOÀN TOÀN · CHỈ CHỦ TIỆM</span>
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-pink-100 border border-pink-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  🌸 CANDY LAND · 9 KHU CÔNG VIÊN
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-sky-100 border border-sky-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  🎠 45 MINIGAME &amp; SWEET SHOP 9 GIAN
+                                </span>
+                              </>
+                            ) : isPlushieTownInsideDiary ? (
+                              <>
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-extrabold tbgm-permanent-black inline-flex items-center gap-1">
+                                  <Lock className="w-3 h-3 text-rose-700" />
+                                  <span>ĐÃ KHÓA HOÀN TOÀN · CHỈ CHỦ TIỆM</span>
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-orange-100 border border-orange-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  🧸 16 ĐỊA ĐIỂM &amp; 150 CƯ DÂN GẤU BÔNG
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  📒 NHẬT KÝ KẸO BÔNG
+                                </span>
+                              </>
+                            ) : isMushroomInsideDiary ? (
+                              <>
+                                <span className="px-2.5 py-0.5 rounded-full bg-red-950/90 border border-red-400/70 text-[10px] font-extrabold tbgm-permanent-white text-white inline-flex items-center gap-1">
+                                  <Lock className="w-3 h-3 shrink-0" />
+                                  <span>ĐÃ KHÓA HOÀN TOÀN · GÓC RIÊNG YUUMI</span>
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-950/90 border border-rose-400/70 text-[10px] font-extrabold tbgm-permanent-white text-white">
+                                  🍄 98 TÍNH NĂNG PHÉP THUẬT
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-pink-950/90 border border-pink-400/70 text-[10px] font-extrabold tbgm-permanent-white text-white">
+                                  ✨ 50 MINIGAME SIÊU ĐÁNG YÊU
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-extrabold tbgm-permanent-black inline-flex items-center gap-1">
+                                  <Lock className="w-3 h-3 text-purple-700" />
+                                  <span>MỤC ĐẦU TIÊN · KHÓA RIÊNG CHỦ TIỆM</span>
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-purple-100 border border-purple-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  📖 SỔ TAY PHÉP THUẬT 3D
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-[10px] font-extrabold tbgm-permanent-black">
+                                  💜 KỶ NIỆM CHAR &amp; 50 MINIGAME NGỌT NGÀO
+                                </span>
+                              </>
+                            )}
                           </div>
-                          <h3 className="font-display font-bold text-lg sm:text-xl">
+                          <h3
+                            className={`font-display font-bold text-lg sm:text-xl ${
+                              isMushroomInsideDiary ? 'text-white' : ''
+                            }`}
+                          >
                             {loc.name}
                           </h3>
-                          <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed max-w-2xl">
+                          <p
+                            className={`text-xs sm:text-sm leading-relaxed max-w-2xl ${
+                              isMushroomInsideDiary ? 'text-white/90' : 'text-[var(--tbgm-muted)]'
+                            }`}
+                          >
                             {loc.tagline}
                           </p>
                           <div className="flex flex-wrap items-center gap-1.5 pt-1">
                             {loc.activities.map((act) => (
                               <span
                                 key={act}
-                                className="px-2.5 py-1 rounded-xl bg-white/85 dark:bg-black/30 border border-[var(--tbgm-border)] text-[11px] font-bold"
+                                className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
+                                  isMushroomInsideDiary
+                                    ? 'bg-black/45 border-red-400/50 text-white'
+                                    : 'bg-white/85 border-pink-200/90 text-black'
+                                }`}
                               >
                                 ✦ {act}
                               </span>
@@ -564,7 +821,11 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                       </div>
 
                       <div className="relative z-10 flex flex-row md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[var(--tbgm-border)]">
-                        <div className="flex flex-col items-start md:items-end gap-0.5 text-[11px] font-mono-num font-bold tbgm-permanent-black">
+                        <div
+                          className={`flex flex-col items-start md:items-end gap-0.5 text-[11px] font-mono-num font-bold ${
+                            isMushroomInsideDiary ? 'text-white' : 'tbgm-permanent-black'
+                          }`}
+                        >
                           <span className="inline-flex items-center gap-1">
                             <span>+350~500 Dream</span>
                             <KonpeitoIcon size="xs" />
@@ -577,12 +838,18 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             <span>+150~200 Star</span>
                             <StarIcon size="xs" />
                           </span>
-                          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                          <span
+                            className={`inline-flex items-center gap-1 ${
+                              isMushroomInsideDiary
+                                ? 'text-amber-200'
+                                : 'text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
                             <span>⚡ +350~400 EXP</span>
                           </span>
                         </div>
-                        <span className="h-10 px-5 rounded-full bakery-btn-primary text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap">
-                          <span>Mở Sổ Nhật Ký Kẹo Ngọt</span>
+                        <span className="h-10 px-5 rounded-full bakery-btn-primary tbgm-permanent-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap">
+                          <span>{actionLabel}</span>
                           <ChevronRight className="w-4 h-4" />
                         </span>
                       </div>
@@ -602,12 +869,19 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
-                        : isGgaiSweetWorldCard
+                        : isGgaiSweetWorldCard || loc.id === 'ggai-sweet-world'
                           ? {
-                              background:
-                                'linear-gradient(135deg, #FFE6F2 0%, #FFF7EC 38%, #E6F4FE 72%, #F3E8FF 100%)',
+                              backgroundImage: `linear-gradient(rgba(255, 250, 253, 0.22), rgba(255, 246, 252, 0.32)), url("${candyWonderlandPark2dImg}")`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
                             }
-                          : undefined
+                          : loc.id === 'thi-tran-thu-nhoi-bong'
+                            ? {
+                                backgroundImage: `linear-gradient(rgba(255, 252, 246, 0.22), rgba(255, 246, 238, 0.32)), url("${plushieTownTeddy2dImg}")`,
+                                backgroundSize: 'cover',
+                                backgroundPosition: 'center',
+                              }
+                            : undefined
                     }
                     className={`tbgm-perf-grid-card rounded-3xl p-5 text-left hover:-translate-y-1 transition-transform duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
                       isHalloweenCard
@@ -618,15 +892,17 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                             ? 'tbgm-scarlet-outer-card-bg border-2 border-rose-500/75 tbgm-permanent-white text-white shadow-xl'
                             : isCircusCard
                               ? 'border-2 border-amber-400/65 tbgm-permanent-white text-white shadow-lg'
-                              : isGgaiSweetWorldCard
-                                ? 'border-2 border-pink-300/90 tbgm-permanent-black text-black shadow-md'
-                                : isRainbowCandyEmpireCard
-                                  ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
-                                  : isLoveDreamCard
-                                    ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
-                                    : isRainbowMushroomCard
-                                      ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
-                                      : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
+                              : isGgaiSweetWorldCard || loc.id === 'ggai-sweet-world'
+                                ? 'tbgm-candy-wonderland-card border-2 border-pink-400/90 text-black shadow-md'
+                                : loc.id === 'thi-tran-thu-nhoi-bong'
+                                  ? 'tbgm-plushie-town-card border-2 border-amber-400/90 text-black shadow-md'
+                                  : isRainbowCandyEmpireCard
+                                    ? 'tbgm-rainbow-empire-card border-2 border-pink-300/85 text-black shadow-md'
+                                    : isLoveDreamCard
+                                      ? 'tbgm-love-dream-card border-2 border-purple-300/85 text-black shadow-md'
+                                      : isRainbowMushroomCard
+                                        ? 'tbgm-rainbow-mushroom-single-card border-2 border-red-500/75 tbgm-permanent-white text-white shadow-xl'
+                                        : `bakery-card ${isCandyLand ? 'tbgm-sweet-dust-card' : ''}`
                     }`}
                   >
                     {isCandyLand && <SweetFairyDust compact />}
@@ -840,6 +1116,8 @@ export const EntertainmentHubPage: React.FC = () => {
     suggestNewDailyQuest,
     spawnRandomDailyQuest,
     spawnRandomSpecialQuest,
+    spawnRandomHauntedQuest,
+    spawnRandomPokemonQuest,
     checkHourlySpecialQuestSpawn,
     markDailyQuestsSeen,
     setLuckyGiftModalOpen,
@@ -849,12 +1127,22 @@ export const EntertainmentHubPage: React.FC = () => {
   } = useBakery();
 
   const normalDailyQuests = useMemo(
-    () => entertainment.dailyQuests.filter((q) => !isSpecialEventQuest(q)),
+    () => entertainment.dailyQuests.filter((q) => isNormalDailyQuest(q)),
     [entertainment.dailyQuests]
   );
 
   const specialDailyQuests = useMemo(
     () => entertainment.dailyQuests.filter((q) => isSpecialEventQuest(q)),
+    [entertainment.dailyQuests]
+  );
+
+  const hauntedDailyQuests = useMemo(
+    () => entertainment.dailyQuests.filter((q) => isHauntedQuest(q)),
+    [entertainment.dailyQuests]
+  );
+
+  const pokemonDailyQuests = useMemo(
+    () => entertainment.dailyQuests.filter((q) => isPokemonQuest(q)),
     [entertainment.dailyQuests]
   );
 
@@ -868,6 +1156,16 @@ export const EntertainmentHubPage: React.FC = () => {
     [specialDailyQuests]
   );
 
+  const newHauntedQuestCount = useMemo(
+    () => hauntedDailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [hauntedDailyQuests]
+  );
+
+  const newPokemonQuestCount = useMemo(
+    () => pokemonDailyQuests.filter((q) => q.isNew && !q.claimed).length,
+    [pokemonDailyQuests]
+  );
+
   const claimableNormalQuestCount = useMemo(
     () => normalDailyQuests.filter((q) => !q.claimed && q.progress >= q.target).length,
     [normalDailyQuests]
@@ -878,11 +1176,24 @@ export const EntertainmentHubPage: React.FC = () => {
     [specialDailyQuests]
   );
 
-  const newDailyQuestCount = newNormalQuestCount + newSpecialQuestCount;
+  const claimableHauntedQuestCount = useMemo(
+    () => hauntedDailyQuests.filter((q) => !q.claimed && q.progress >= q.target).length,
+    [hauntedDailyQuests]
+  );
 
-  const [questTab, setQuestTab] = useState<'normal' | 'special'>('normal');
+  const claimablePokemonQuestCount = useMemo(
+    () => pokemonDailyQuests.filter((q) => !q.claimed && q.progress >= q.target).length,
+    [pokemonDailyQuests]
+  );
+
+  const newDailyQuestCount =
+    newNormalQuestCount + newSpecialQuestCount + newHauntedQuestCount + newPokemonQuestCount;
+
+  const [questTab, setQuestTab] = useState<'normal' | 'special' | 'haunted' | 'pokemon'>('normal');
   const [manualQuestResetTick, setManualQuestResetTick] = useState(0);
   const [manualSpecialQuestResetTick, setManualSpecialQuestResetTick] = useState(0);
+  const [manualHauntedQuestResetTick, setManualHauntedQuestResetTick] = useState(0);
+  const [manualPokemonQuestResetTick, setManualPokemonQuestResetTick] = useState(0);
 
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showShops, setShowShops] = useState(false);
@@ -1004,8 +1315,11 @@ export const EntertainmentHubPage: React.FC = () => {
     }
     return count;
   }, [entertainment.claimedLevelRewards, levelProgress.currentLevel]);
-  const todayDateSnapshot = useMemo(() => new Date(), [entertainment.dailyQuestsDate, entertainment.checkInMonth]);
   const [dailyHubTodayKey, setDailyHubTodayKey] = useState<string>(() => getLocalDateKey(new Date()));
+  const todayDateSnapshot = useMemo(
+    () => new Date(),
+    [dailyHubTodayKey, entertainment.dailyQuestsDate, entertainment.checkInMonth]
+  );
   const [dailyCountsSnapshot, setDailyCountsSnapshot] = useState<Record<string, number>>(() =>
     getDailyResetCountsSnapshot()
   );
@@ -1042,6 +1356,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
   const groupedByDistrict = useMemo(() => {
     const DISTRICT_ORDER = [
+      SWEET_DIARY_DISTRICT,
       STARLIGHT_KINGDOM_DISTRICT,
       SWEET_CORNER_DISTRICT,
       GGAI_SWEET_WORLD_DISTRICT,
@@ -1058,25 +1373,37 @@ export const EntertainmentHubPage: React.FC = () => {
       LOVE_DREAM_SYSTEM_DISTRICT,
       HAUNTED_STREET_DISTRICT,
       RAINBOW_MUSHROOM_DISTRICT,
-      SWEET_DIARY_DISTRICT,
     ];
     const groups = new Map<string, typeof ENTERTAINMENT_LOCATIONS>();
     DISTRICT_ORDER.forEach((d) => groups.set(d, []));
     ENTERTAINMENT_LOCATIONS.forEach((loc) => {
-      if (!isAdmin && (loc.id === 'nhat-ky-chu-tiem' || loc.id === 'rung-nam-pha-le')) return;
+      if (!isAdmin && isPrivateSweetDiaryLocation(loc)) {
+        return;
+      }
       const arr = groups.get(loc.district) || [];
       arr.push(loc);
       groups.set(loc.district, arr);
     });
+    const diaryItems = groups.get(SWEET_DIARY_DISTRICT);
+    if (diaryItems && diaryItems.length > 1) {
+      const orderIndex = new Map<string, number>(
+        PRIVATE_SWEET_DIARY_ORDERED_IDS.map((id, idx) => [id, idx])
+      );
+      diaryItems.sort(
+        (a, b) => (orderIndex.get(a.id) ?? 999) - (orderIndex.get(b.id) ?? 999)
+      );
+    }
     return Array.from(groups.entries()).filter(([, list]) => list.length > 0);
   }, [isAdmin]);
 
   // Sub-views (lazy-loaded on demand so Góc Giải Trí opens instantly)
   if (showShops) {
     return (
-      <Suspense fallback={<SubViewFallback />}>
-        <ShopsView initialShop={shopsInitialTab} onBack={() => setShowShops(false)} />
-      </Suspense>
+      <SubViewErrorBoundary onBack={() => setShowShops(false)}>
+        <Suspense fallback={<SubViewFallback />}>
+          <ShopsView initialShop={shopsInitialTab} onBack={() => setShowShops(false)} />
+        </Suspense>
+      </SubViewErrorBoundary>
     );
   }
 
@@ -1091,17 +1418,19 @@ export const EntertainmentHubPage: React.FC = () => {
 
     if (isPokemonPortalRoute) {
       return (
-        <Suspense fallback={<SubViewFallback />}>
-          <PokemonWorldHubView
-            initialLocationId={activeEntertainmentLocation}
-            onBack={() => setActiveEntertainmentLocation(null)}
-          />
-        </Suspense>
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <PokemonWorldHubView
+              initialLocationId={activeEntertainmentLocation}
+              onBack={() => setActiveEntertainmentLocation(null)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
       );
     }
 
     const loc = ENTERTAINMENT_LOCATIONS.find((l) => l.id === activeEntertainmentLocation);
-    if (loc && (isAdmin || (loc.id !== 'nhat-ky-chu-tiem' && loc.id !== 'rung-nam-pha-le'))) {
+    if (loc && (isAdmin || !isPrivateSweetDiaryLocation(loc))) {
       let content: React.ReactNode;
       if (loc.mode === 'rainbow-candy-empire' || loc.id === 'de-quoc-keo-cau-vong') {
         content = (
@@ -1200,7 +1529,11 @@ export const EntertainmentHubPage: React.FC = () => {
           />
         );
       }
-      return <Suspense fallback={<SubViewFallback />}>{content}</Suspense>;
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>{content}</Suspense>
+        </SubViewErrorBoundary>
+      );
     }
   }
 
@@ -1258,7 +1591,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 🍰 Góc Giải Trí — Tiệm Bánh Giấc Mơ
               </h1>
               <p className="text-sm text-[var(--tbgm-muted)] mt-1.5 max-w-2xl leading-relaxed">
-                Thế giới phép thuật giải trí với 345 địa điểm &amp; hoạt động ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
+                Thế giới phép thuật giải trí với hơn 700 minigame ngọt ngào sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
               </p>
             </div>
           </div>
@@ -1266,20 +1599,37 @@ export const EntertainmentHubPage: React.FC = () => {
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0">
             {(() => {
               const nowDate = todayDateSnapshot;
+              const hubMonthKey = getCheckInMonthKey(
+                nowDate.getFullYear(),
+                nowDate.getMonth() + 1
+              );
               const totalMonthDays = getDaysInMonth(
                 nowDate.getFullYear(),
                 nowDate.getMonth() + 1
               );
-              const todayChecked = entertainment.checkedDays.includes(nowDate.getDate());
+              const currentMonthCheckedDays =
+                entertainment.checkedDaysByMonth?.[hubMonthKey] ||
+                (entertainment.checkInMonth === hubMonthKey ? entertainment.checkedDays : []);
+              const todayChecked = currentMonthCheckedDays.includes(nowDate.getDate());
               return (
                 <button
                   type="button"
                   onClick={() => setShowCheckIn(true)}
-                  className="h-11 px-3 sm:px-5 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                  className="h-11 px-2.5 sm:px-5 rounded-full text-[11px] sm:text-sm font-bold bakery-btn-primary inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer min-w-0"
                 >
                   <CalendarHeart className="w-4 h-4 shrink-0" />
                   <span className="truncate">
-                    Điểm Danh ({entertainment.checkedDays.length}/{totalMonthDays})
+                    {!todayChecked ? (
+                      <>
+                        <span>Điểm Danh</span>
+                        <span className="hidden sm:inline">
+                          {' '}
+                          ({currentMonthCheckedDays.length}/{totalMonthDays})
+                        </span>
+                      </>
+                    ) : (
+                      `Điểm Danh (${currentMonthCheckedDays.length}/${totalMonthDays})`
+                    )}
                   </span>
                   {!todayChecked && (
                     <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/25 text-[9px] sm:text-[10px] font-bold leading-none shrink-0">
@@ -1361,9 +1711,9 @@ export const EntertainmentHubPage: React.FC = () => {
               type="button"
               onClick={() => setShowDirectoryModal(true)}
               className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bakery-btn-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap shadow-sm"
-              title="Tra cứu tổng hợp 345 địa điểm, tính năng & ý tưởng giải trí"
+              title="Tra cứu tổng hợp hơn 700 minigame ngọt ngào sắc màu, địa điểm & ý tưởng giải trí"
             >
-              <span>🧭 Tra Cứu 345 Tính Năng</span>
+              <span>🧭 Tra Cứu 700+ Minigame</span>
             </button>
             <button
               type="button"
@@ -1383,7 +1733,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
         {/* Strict Rule Notice */}
         <div className="p-3.5 rounded-2xl bg-white/85 border border-[var(--tbgm-border)] text-xs tbgm-permanent-black leading-relaxed font-medium">
-          <strong>⚠️ Quy định chung:</strong> Tất cả 345 địa điểm, tính năng và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
+          <strong>⚠️ Quy định chung:</strong> Tất cả hơn 700 minigame ngọt ngào sắc màu, địa điểm và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
         </div>
 
         {/* Vertical Stats Column: Level/EXP, Pokédex, Linh Thú */}
@@ -1706,7 +2056,7 @@ export const EntertainmentHubPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 2-TAB SWITCHER (LƯỚT NGANG): KHO NHIỆM VỤ THƯỜNG vs NHIỆM VỤ ĐẶC BIỆT */}
+        {/* 4-TAB SWITCHER (LƯỚT NGANG): THƯỜNG · ĐẶC BIỆT · QUỶ ÁM · POKEMON */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
           <div className="w-full sm:w-auto max-w-full overflow-x-auto pb-1 -mb-1 scrollbar-thin">
             <div className="inline-flex flex-nowrap items-center gap-1.5 p-1 rounded-2xl bg-white/75 dark:bg-black/25 border border-[var(--tbgm-border)] min-w-max">
@@ -1768,71 +2118,189 @@ export const EntertainmentHubPage: React.FC = () => {
                   </span>
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() => setQuestTab('haunted')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  questTab === 'haunted'
+                    ? 'bg-gradient-to-r from-purple-700 via-rose-700 to-slate-900 text-white shadow-sm'
+                    : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] hover:bg-purple-50/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <span>👻 Nhiệm Vụ Quỷ Ám</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num leading-none ${
+                    questTab === 'haunted'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-purple-100/95 text-purple-800 dark:bg-purple-950/70 dark:text-purple-200'
+                  }`}
+                >
+                  {hauntedDailyQuests.length}
+                </span>
+                {claimableHauntedQuestCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                    🎁 {claimableHauntedQuestCount}
+                  </span>
+                )}
+                {newHauntedQuestCount > 0 && questTab !== 'haunted' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-purple-600 text-white text-[10px] font-bold leading-none animate-pulse">
+                    {newHauntedQuestCount} mới
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuestTab('pokemon')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  questTab === 'pokemon'
+                    ? 'bg-gradient-to-r from-amber-500 via-sky-500 to-indigo-600 text-white shadow-sm'
+                    : 'text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] hover:bg-sky-50/70 dark:hover:bg-white/10'
+                }`}
+              >
+                <span>⚡ Nhiệm Vụ Pokemon</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num leading-none ${
+                    questTab === 'pokemon'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-sky-100/95 text-sky-800 dark:bg-sky-950/70 dark:text-sky-200'
+                  }`}
+                >
+                  {pokemonDailyQuests.length}
+                </span>
+                {claimablePokemonQuestCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                    🎁 {claimablePokemonQuestCount}
+                  </span>
+                )}
+                {newPokemonQuestCount > 0 && questTab !== 'pokemon' && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-sky-600 text-white text-[10px] font-bold leading-none animate-pulse">
+                    {newPokemonQuestCount} mới
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className={questTab === 'normal' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
-              <NextQuestCountdownBadge
-                resetVersion={manualQuestResetTick}
-                paused={false}
-                onSpawn={spawnRandomDailyQuest}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  suggestNewDailyQuest(undefined, 'normal');
-                  setManualQuestResetTick((n) => n + 1);
-                }}
-                disabled={!normalDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
-                title="Random ngẫu nhiên một nhiệm vụ thường khác từ kho cơ sở dữ liệu"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
-                <span>Gợi ý nhiệm vụ mới</span>
-              </button>
-            </div>
+            {(() => {
+              const isAnyOverlayOpen = Boolean(
+                showCheckIn ||
+                  showBag ||
+                  bagGiftBoxId !== null ||
+                  showLevelRoadmap ||
+                  showDirectoryModal ||
+                  buffTarget !== null
+              );
+              return (
+                <>
+                  <div className={questTab === 'normal' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+                    <NextQuestCountdownBadge
+                      resetVersion={manualQuestResetTick}
+                      paused={questTab !== 'normal' || isAnyOverlayOpen}
+                      onSpawn={spawnRandomDailyQuest}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suggestNewDailyQuest(undefined, 'normal');
+                        setManualQuestResetTick((n) => n + 1);
+                      }}
+                      disabled={!normalDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                      title="Random ngẫu nhiên một nhiệm vụ thường khác từ kho cơ sở dữ liệu"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+                      <span>Gợi ý nhiệm vụ mới</span>
+                    </button>
+                  </div>
 
-            <div className={questTab === 'special' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
-              <NextQuestCountdownBadge
-                resetVersion={manualSpecialQuestResetTick}
-                paused={false}
-                onSpawn={spawnRandomSpecialQuest}
-                variant="special"
-              />
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/95 dark:bg-indigo-950/50 border border-indigo-200/90 dark:border-indigo-700/70 text-[11px] font-bold text-[var(--tbgm-text)]">
-                <span>🎊 Lễ / Bất Ngờ (5p):</span>
-                <HourlySpecialCountdownLabel lastCheckAt={entertainment.lastSpecialQuestCheckAt} />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  suggestNewDailyQuest(undefined, 'special');
-                  setManualSpecialQuestResetTick((n) => n + 1);
-                }}
-                disabled={!specialDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-300 bg-white/90 dark:bg-black/25 hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
-                title="Đổi ngẫu nhiên một nhiệm vụ lễ hội hoặc sự kiện khác"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
-                <span>Đổi nhiệm vụ lễ hội</span>
-              </button>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    checkHourlySpecialQuestSpawn({ forceSpawn: true });
-                    setManualSpecialQuestResetTick((n) => n + 1);
-                    setQuestTab('special');
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50/95 dark:bg-amber-950/45 hover:border-amber-500 text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
-                  title="Chủ Tiệm: Gọi thêm 1 Nhiệm vụ Lễ Hội / Sự Kiện Bất Ngờ ngay"
-                >
-                  <Crown className="w-3 h-3 text-amber-600" />
-                  <span>Gọi thêm sự kiện</span>
-                </button>
-              )}
-            </div>
+                  <div className={questTab === 'special' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+                    <NextQuestCountdownBadge
+                      resetVersion={manualSpecialQuestResetTick}
+                      paused={questTab !== 'special' || isAnyOverlayOpen}
+                      onSpawn={spawnRandomSpecialQuest}
+                      variant="special"
+                    />
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/95 dark:bg-indigo-950/50 border border-indigo-200/90 dark:border-indigo-700/70 text-[11px] font-bold text-[var(--tbgm-text)]">
+                      <span>🎊 Lễ / Bất Ngờ (5p):</span>
+                      <HourlySpecialCountdownLabel lastCheckAt={entertainment.lastSpecialQuestCheckAt} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suggestNewDailyQuest(undefined, 'special');
+                        setManualSpecialQuestResetTick((n) => n + 1);
+                      }}
+                      disabled={!specialDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-300 bg-white/90 dark:bg-black/25 hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                      title="Đổi ngẫu nhiên một nhiệm vụ lễ hội hoặc sự kiện khác"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Đổi nhiệm vụ lễ hội</span>
+                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          checkHourlySpecialQuestSpawn({ forceSpawn: true });
+                          setManualSpecialQuestResetTick((n) => n + 1);
+                          setQuestTab('special');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50/95 dark:bg-amber-950/45 hover:border-amber-500 text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                        title="Chủ Tiệm: Gọi thêm 1 Nhiệm vụ Lễ Hội / Sự Kiện Bất Ngờ ngay"
+                      >
+                        <Crown className="w-3 h-3 text-amber-600" />
+                        <span>Gọi thêm sự kiện</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className={questTab === 'haunted' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+                    <NextQuestCountdownBadge
+                      resetVersion={manualHauntedQuestResetTick}
+                      paused={questTab !== 'haunted' || isAnyOverlayOpen}
+                      onSpawn={spawnRandomHauntedQuest}
+                      variant="haunted"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suggestNewDailyQuest(undefined, 'haunted');
+                        setManualHauntedQuestResetTick((n) => n + 1);
+                      }}
+                      disabled={!hauntedDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-purple-300 bg-white/90 dark:bg-black/25 hover:border-rose-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                      title="Đổi ngẫu nhiên một nhiệm vụ Quỷ Ám khác từ Phố Kinh Dị & Scarlet Kingdom"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                      <span>Đổi nhiệm vụ quỷ ám</span>
+                    </button>
+                  </div>
+
+                  <div className={questTab === 'pokemon' ? 'inline-flex items-center gap-2 flex-wrap' : 'hidden'}>
+                    <NextQuestCountdownBadge
+                      resetVersion={manualPokemonQuestResetTick}
+                      paused={questTab !== 'pokemon' || isAnyOverlayOpen}
+                      onSpawn={spawnRandomPokemonQuest}
+                      variant="pokemon"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suggestNewDailyQuest(undefined, 'pokemon');
+                        setManualPokemonQuestResetTick((n) => n + 1);
+                      }}
+                      disabled={!pokemonDailyQuests.some((q) => !q.claimed && q.progress < q.target)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-sky-300 bg-white/90 dark:bg-black/25 hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-bold text-[var(--tbgm-text)] cursor-pointer transition-colors"
+                      title="Đổi ngẫu nhiên một nhiệm vụ Pokemon khác từ 18 vùng hoang dã & Đảo Pokemon"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                      <span>Đổi nhiệm vụ Pokemon</span>
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
 
@@ -1844,154 +2312,239 @@ export const EntertainmentHubPage: React.FC = () => {
           </div>
         )}
 
-        {(questTab === 'special' ? specialDailyQuests : normalDailyQuests).length === 0 ? (
-          <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20 text-center space-y-2.5">
-            <div className="text-sm font-bold text-[var(--tbgm-text)]">
-              {questTab === 'special'
-                ? 'Hiện chưa có nhiệm vụ Lễ Hội / Sự Kiện nào trong danh sách'
-                : 'Hiện chưa có nhiệm vụ thường nào trong danh sách'}
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                questTab === 'special'
-                  ? checkHourlySpecialQuestSpawn({ forceSpawn: true })
-                  : spawnRandomDailyQuest()
-              }
-              className="px-4 py-2 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
-            >
-              {questTab === 'special' ? '🎊 Gọi Nhiệm Vụ Lễ Hội Ngay' : '✨ Tạo Nhiệm Vụ Thường'}
-            </button>
+        {questTab === 'haunted' && (
+          <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-purple-950/95 via-rose-950/92 to-slate-950/95 border border-purple-500/70 text-xs tbgm-permanent-white text-white font-medium flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <span>
+              <strong>👻 Nhiệm Vụ Quỷ Ám (Tự Động Random Sau 5 Giây):</strong> Khám phá Phố Kinh Dị — Rạp Xiếc Quỷ Ám, Góc Kinh Dị &amp; Trinh Thám, Đêm Halloween Ma Quái và Scarlet Kingdom để hoàn thành thử thách &amp; nhận Dream · Candy · Star.
+            </span>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {(questTab === 'special' ? specialDailyQuests : normalDailyQuests).map((q) => {
-              const done = q.progress >= q.target;
-              const isHoliday = q.questCategory === 'holiday';
-              const isSurprise = q.questCategory === 'surprise';
-              const isSpecial = isSpecialEventQuest(q);
-              const dreamDrops = q.rewardDreamDrops;
-              const dreamTotal = dreamDrops ? sumDreamDrops(dreamDrops) : q.rewardCoins;
-              const candyTotal = q.rewardCandyCount ?? (isSpecial ? 420 : 175);
-              const starTotal = q.rewardStarCount ?? (isSpecial ? 420 : 175);
-              return (
-                <div
-                  key={q.id}
-                  className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
-                    isHoliday || (isSpecial && !isSurprise)
-                      ? 'border-amber-400/90 bg-gradient-to-br from-amber-50/95 via-rose-50/92 to-orange-50/95 dark:from-amber-50/90 dark:via-rose-50/88 dark:to-orange-50/90 tbgm-permanent-black ring-1 ring-amber-300/70 shadow-sm'
-                      : isSurprise
-                        ? 'border-indigo-400/90 bg-gradient-to-br from-sky-50/95 via-indigo-50/92 to-purple-100/92 dark:from-sky-50/90 dark:via-indigo-50/88 dark:to-purple-100/90 tbgm-permanent-black ring-1 ring-purple-300/70 shadow-sm'
-                        : q.isNew && !q.claimed
-                          ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
-                          : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
-                  }`}
+        )}
+
+        {questTab === 'pokemon' && (
+          <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-50/95 via-amber-50/90 to-indigo-50/95 border border-sky-300/85 text-xs tbgm-permanent-black font-medium flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>⚡ Nhiệm Vụ Pokemon (Tự Động Random Sau 5 Giây):</strong> Chinh phục 18 vùng hoang dã Pokemon, săn bắt bằng Kho Pokeball &amp; ghi chép vào Sổ Tay Pokemon để hoàn thành nhiệm vụ tự động xoay vòng mỗi 5 giây.
+            </span>
+          </div>
+        )}
+
+        {(() => {
+          const activeQuestList =
+            questTab === 'special'
+              ? specialDailyQuests
+              : questTab === 'haunted'
+                ? hauntedDailyQuests
+                : questTab === 'pokemon'
+                  ? pokemonDailyQuests
+                  : normalDailyQuests;
+
+          if (activeQuestList.length === 0) {
+            return (
+              <div className="p-6 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20 text-center space-y-2.5">
+                <div className="text-sm font-bold text-[var(--tbgm-text)]">
+                  {questTab === 'special'
+                    ? 'Hiện chưa có nhiệm vụ Lễ Hội / Sự Kiện nào trong danh sách'
+                    : questTab === 'haunted'
+                      ? 'Hiện chưa có nhiệm vụ Quỷ Ám nào trong danh sách'
+                      : questTab === 'pokemon'
+                        ? 'Hiện chưa có nhiệm vụ Pokemon nào trong danh sách'
+                        : 'Hiện chưa có nhiệm vụ thường nào trong danh sách'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (questTab === 'special') {
+                      checkHourlySpecialQuestSpawn({ forceSpawn: true });
+                    } else if (questTab === 'haunted') {
+                      spawnRandomHauntedQuest();
+                    } else if (questTab === 'pokemon') {
+                      spawnRandomPokemonQuest();
+                    } else {
+                      spawnRandomDailyQuest();
+                    }
+                  }}
+                  className="px-4 py-2 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer"
                 >
-                  <div className="min-w-0 space-y-1">
-                    {isSpecial && (
-                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs ${
-                            isSurprise
-                              ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500'
-                              : 'bg-gradient-to-r from-amber-500 to-rose-500'
-                          }`}
-                        >
-                          {isSurprise ? '🪄 Sự Kiện Bất Ngờ · Hiếm' : '🎊 Lễ Hội · Quà Đặc Biệt'}
-                        </span>
-                        {q.specialEventName && (
-                          <span className="text-[10px] font-bold text-indigo-900/80 truncate">
-                            {q.specialEventName}
+                  {questTab === 'special'
+                    ? '🎊 Gọi Nhiệm Vụ Lễ Hội Ngay'
+                    : questTab === 'haunted'
+                      ? '👻 Gọi Nhiệm Vụ Quỷ Ám Ngay'
+                      : questTab === 'pokemon'
+                        ? '⚡ Gọi Nhiệm Vụ Pokemon Ngay'
+                        : '✨ Tạo Nhiệm Vụ Thường'}
+                </button>
+              </div>
+            );
+          }
+
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {activeQuestList.map((q) => {
+                const done = q.progress >= q.target;
+                const isHoliday = q.questCategory === 'holiday';
+                const isSurprise = q.questCategory === 'surprise';
+                const isSpecial = isSpecialEventQuest(q);
+                const isHaunted = isHauntedQuest(q);
+                const isPokemon = isPokemonQuest(q);
+                const dreamDrops = q.rewardDreamDrops;
+                const dreamTotal = dreamDrops ? sumDreamDrops(dreamDrops) : q.rewardCoins;
+                const candyTotal = q.rewardCandyCount ?? (isSpecial ? 420 : 175);
+                const starTotal = q.rewardStarCount ?? (isSpecial ? 420 : 175);
+                const questSuggestScope = isSpecial
+                  ? 'special'
+                  : isHaunted
+                    ? 'haunted'
+                    : isPokemon
+                      ? 'pokemon'
+                      : 'normal';
+
+                return (
+                  <div
+                    key={q.id}
+                    className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
+                      isHoliday || (isSpecial && !isSurprise)
+                        ? 'border-amber-400/90 bg-gradient-to-br from-amber-50/95 via-rose-50/92 to-orange-50/95 dark:from-amber-50/90 dark:via-rose-50/88 dark:to-orange-50/90 tbgm-permanent-black ring-1 ring-amber-300/70 shadow-sm'
+                        : isSurprise
+                          ? 'border-indigo-400/90 bg-gradient-to-br from-sky-50/95 via-indigo-50/92 to-purple-100/92 dark:from-sky-50/90 dark:via-indigo-50/88 dark:to-purple-100/90 tbgm-permanent-black ring-1 ring-purple-300/70 shadow-sm'
+                          : isHaunted
+                            ? 'border-purple-400/80 bg-gradient-to-br from-purple-50/95 via-rose-50/92 to-slate-100/95 dark:from-purple-50/90 dark:via-rose-50/88 dark:to-slate-100/90 tbgm-permanent-black ring-1 ring-purple-400/50 shadow-sm'
+                            : isPokemon
+                              ? 'border-sky-400/85 bg-gradient-to-br from-sky-50/95 via-amber-50/90 to-indigo-50/95 dark:from-sky-50/90 dark:via-amber-50/88 dark:to-indigo-50/90 tbgm-permanent-black ring-1 ring-sky-300/60 shadow-sm'
+                              : q.isNew && !q.claimed
+                                ? 'bg-white/75 dark:bg-black/20 border-rose-400/80 ring-1 ring-rose-300/60 dark:ring-rose-700/50'
+                                : 'bg-white/75 dark:bg-black/20 border-[var(--tbgm-border)]'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      {isSpecial && (
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs ${
+                              isSurprise
+                                ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500'
+                                : 'bg-gradient-to-r from-amber-500 to-rose-500'
+                            }`}
+                          >
+                            {isSurprise ? '🪄 Sự Kiện Bất Ngờ · Hiếm' : '🎊 Lễ Hội · Quà Đặc Biệt'}
+                          </span>
+                          {q.specialEventName && (
+                            <span className="text-[10px] font-bold text-indigo-900/80 truncate">
+                              {q.specialEventName}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {isHaunted && (
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs bg-gradient-to-r from-purple-700 via-rose-700 to-slate-900">
+                            👻 Quỷ Ám · Kinh Dị
+                          </span>
+                        </div>
+                      )}
+                      {isPokemon && (
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-xs bg-gradient-to-r from-amber-500 via-sky-500 to-indigo-600">
+                            ⚡ Thế Giới Pokemon
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-xs font-bold leading-snug">{q.title}</div>
+                        {q.isNew && !q.claimed && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0">
+                            Mới
                           </span>
                         )}
                       </div>
-                    )}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="text-xs font-bold leading-snug">{q.title}</div>
-                      {q.isNew && !q.claimed && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-bold leading-none shrink-0">
-                          Mới
+                      <div className="text-[11px] font-mono-num text-[var(--tbgm-muted)]">
+                        Tiến độ: {q.progress}/{q.target}
+                      </div>
+                      <div className="text-[11px] font-mono-num flex items-center gap-3 flex-wrap">
+                        <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
+                          <KonpeitoIcon size="xs" tier="A" />
+                          <span>+{dreamTotal} Dream</span>
                         </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] font-mono-num text-[var(--tbgm-muted)]">
-                      Tiến độ: {q.progress}/{q.target}
-                    </div>
-                    <div className="text-[11px] font-mono-num flex items-center gap-3 flex-wrap">
-                      <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
-                        <KonpeitoIcon size="xs" tier="A" />
-                        <span>+{dreamTotal} Dream</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
-                        <CandyIcon size="xs" />
-                        <span>+{candyTotal} Candy</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
-                        <StarIcon size="xs" />
-                        <span>+{starTotal} Star</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300">
-                        <span>⚡ +350~400 EXP</span>
-                      </span>
-                    </div>
-                    {q.specialBonusItem && (
-                      <div className="pt-0.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 border border-amber-300/90 text-[10px] font-extrabold text-amber-950">
-                          <span>{q.specialBonusItem.emoji}</span>
-                          <span>+1 {q.specialBonusItem.name}</span>
-                          <span className="opacity-75">({q.specialBonusItem.rarity})</span>
+                        <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
+                          <CandyIcon size="xs" />
+                          <span>+{candyTotal} Candy</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-bold text-[var(--tbgm-text)]">
+                          <StarIcon size="xs" />
+                          <span>+{starTotal} Star</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300">
+                          <span>⚡ +350~400 EXP</span>
                         </span>
                       </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-end gap-2 flex-wrap">
-                    {q.claimed ? (
-                      <span className="text-xs font-bold tbgm-permanent-black inline-flex items-center gap-1 shrink-0">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Đã nhận
-                      </span>
-                    ) : done ? (
-                      <button
-                        type="button"
-                        onClick={() => claimDailyQuest(q.id)}
-                        className="px-3 py-1.5 rounded-full text-xs font-bold bakery-btn-primary shrink-0 cursor-pointer"
-                      >
-                        Nhận quà
-                      </button>
-                    ) : (
-                      <>
+                      {q.specialBonusItem && (
+                        <div className="pt-0.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/90 border border-amber-300/90 text-[10px] font-extrabold text-amber-950">
+                            <span>{q.specialBonusItem.emoji}</span>
+                            <span>+1 {q.specialBonusItem.name}</span>
+                            <span className="opacity-75">({q.specialBonusItem.rarity})</span>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-end gap-2 flex-wrap">
+                      {q.claimed ? (
+                        <span className="text-xs font-bold tbgm-permanent-black inline-flex items-center gap-1 shrink-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Đã nhận
+                        </span>
+                      ) : done ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            suggestNewDailyQuest(q.id, isSpecial ? 'special' : 'normal')
-                          }
-                          className="px-2.5 py-1.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 hover:border-rose-400 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
-                          title={
-                            isSpecial
-                              ? 'Đổi sang một nhiệm vụ lễ hội hoặc sự kiện khác'
-                              : 'Random một nhiệm vụ thường khác từ cơ sở dữ liệu'
-                          }
+                          onClick={() => claimDailyQuest(q.id)}
+                          className="px-3 py-1.5 rounded-full text-xs font-bold bakery-btn-primary shrink-0 cursor-pointer"
                         >
-                          <RefreshCw className="w-3 h-3 text-[var(--tbgm-primary)]" />
-                          <span>{isSpecial ? 'Đổi sự kiện khác' : 'Gợi ý nhiệm vụ mới'}</span>
+                          Nhận quà
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (q.isNew) markDailyQuestsSeen(q.id);
-                            setActiveEntertainmentLocation(q.locationId);
-                          }}
-                          className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 shrink-0 cursor-pointer"
-                        >
-                          Đi làm
-                        </button>
-                      </>
-                    )}
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => suggestNewDailyQuest(q.id, questSuggestScope)}
+                            className="px-2.5 py-1.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 hover:border-rose-400 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-text)] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                            title={
+                              isSpecial
+                                ? 'Đổi sang một nhiệm vụ lễ hội hoặc sự kiện khác'
+                                : isHaunted
+                                  ? 'Random một nhiệm vụ Quỷ Ám khác'
+                                  : isPokemon
+                                    ? 'Random một nhiệm vụ Pokemon khác'
+                                    : 'Random một nhiệm vụ thường khác từ cơ sở dữ liệu'
+                            }
+                          >
+                            <RefreshCw className="w-3 h-3 text-[var(--tbgm-primary)]" />
+                            <span>
+                              {isSpecial
+                                ? 'Đổi sự kiện khác'
+                                : isHaunted
+                                  ? 'Đổi nhiệm vụ khác'
+                                  : isPokemon
+                                    ? 'Đổi nhiệm vụ khác'
+                                    : 'Gợi ý nhiệm vụ mới'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (q.isNew) markDailyQuestsSeen(q.id);
+                              setActiveEntertainmentLocation(q.locationId);
+                            }}
+                            className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 shrink-0 cursor-pointer"
+                          >
+                            Đi làm
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          );
+        })()}
       </section>
 
 
@@ -2023,31 +2576,37 @@ export const EntertainmentHubPage: React.FC = () => {
 
       {/* MONTHLY CHECK-IN MODAL */}
       {showCheckIn && (
-        <Suspense fallback={null}>
-          <MonthlyCheckInModal open={showCheckIn} onClose={() => setShowCheckIn(false)} />
-        </Suspense>
+        <SubViewErrorBoundary onBack={() => setShowCheckIn(false)}>
+          <Suspense fallback={<ModalSuspenseFallback label="Đang mở lịch Điểm Danh..." />}>
+            <MonthlyCheckInModal open={showCheckIn} onClose={() => setShowCheckIn(false)} />
+          </Suspense>
+        </SubViewErrorBoundary>
       )}
 
       {/* INVENTORY & BADGES MODAL (LAZY-LOADED) */}
       {showBag && (
-        <Suspense fallback={null}>
-          <EntertainmentBagModal
-            open={showBag}
-            onClose={() => setShowBag(false)}
-            unopenedGiftBoxCount={unopenedGiftBoxCount}
-            onOpenGiftBox={(boxId) => setBagGiftBoxId(boxId)}
-          />
-        </Suspense>
+        <SubViewErrorBoundary onBack={() => setShowBag(false)}>
+          <Suspense fallback={<ModalSuspenseFallback label="Đang mở Túi Đồ..." />}>
+            <EntertainmentBagModal
+              open={showBag}
+              onClose={() => setShowBag(false)}
+              unopenedGiftBoxCount={unopenedGiftBoxCount}
+              onOpenGiftBox={(boxId) => setBagGiftBoxId(boxId)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
       )}
 
       {bagGiftBoxId !== null && (
-        <Suspense fallback={null}>
-          <GiftBoxModal
-            open={bagGiftBoxId !== null}
-            onClose={() => setBagGiftBoxId(null)}
-            initialBoxId={bagGiftBoxId}
-          />
-        </Suspense>
+        <SubViewErrorBoundary onBack={() => setBagGiftBoxId(null)}>
+          <Suspense fallback={<ModalSuspenseFallback label="Đang mở Hộp Quà..." />}>
+            <GiftBoxModal
+              open={bagGiftBoxId !== null}
+              onClose={() => setBagGiftBoxId(null)}
+              initialBoxId={bagGiftBoxId}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
       )}
 
       {/* OWNER-ONLY QUICK BUFF MODAL WHEN CLICKING ANY RANK TILE */}

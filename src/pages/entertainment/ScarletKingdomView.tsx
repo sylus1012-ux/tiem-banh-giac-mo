@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import type { EntertainmentState } from '../../types';
+import { getLocalDateKey } from '../../data/entertainmentData';
 import { useBakery } from '../../context/BakeryContext';
 import {
   MECHANIC_LABELS,
@@ -141,14 +142,33 @@ export const ScarletKingdomView: React.FC<ScarletKingdomViewProps> = React.memo(
 
   const grantBakeryReward = useCallback(
     (coinsGain: number, expGain: number) => {
+      const todayKey = getLocalDateKey();
       updateEntertainment((prev: EntertainmentState) => {
         const nextDream = { ...(prev.dreamBalances || {}) };
         nextDream.A = (nextDream.A || 0) + coinsGain;
+        const nextQuests = Array.isArray(prev.dailyQuests)
+          ? prev.dailyQuests.map((q) => {
+              if (q.locationId === 'scarlet-kingdom' && !q.claimed) {
+                return {
+                  ...q,
+                  progress: Math.min(q.target, q.progress + 1),
+                  isNew: false,
+                };
+              }
+              return q;
+            })
+          : prev.dailyQuests;
         return {
           ...prev,
           coins: (prev.coins || 0) + coinsGain,
           exp: (prev.exp || 0) + expGain,
           dreamBalances: nextDream,
+          dailyQuests: nextQuests,
+          dailyQuestsDate: todayKey,
+          activityStats: {
+            ...(prev.activityStats || {}),
+            'scarlet-kingdom': ((prev.activityStats || {})['scarlet-kingdom'] || 0) + 1,
+          },
         };
       });
     },

@@ -1,4 +1,4 @@
-// Tiệm Bánh Giấc Mơ — Ultra-Smooth Auto-Updating Service Worker (Vercel & PWA Ready)
+// Tiệm Bánh Giấc Mơ — Safe Network-First Service Worker (PWA & Standalone Ready)
 // Build markers below are stamped on every Vite build so browsers immediately detect new deploys.
 const TBGM_SW_RELEASE_VERSION = '__TBGM_SW_RELEASE_VERSION__';
 const TBGM_SW_BUILD_VERSION = '__TBGM_SW_BUILD_VERSION__';
@@ -30,7 +30,7 @@ async function cacheFirst(req, cacheName, maxEntries) {
     const cached = await cache.match(req);
     if (cached) return cached;
     const response = await fetch(req);
-    if (response && response.ok && response.type === 'basic') {
+    if (response && response.ok && response.type === 'basic' && !response.redirected) {
       cache.put(req, response.clone()).catch(() => {});
       if (maxEntries) {
         void trimCache(cacheName, maxEntries);
@@ -43,7 +43,6 @@ async function cacheFirst(req, cacheName, maxEntries) {
 }
 
 self.addEventListener('install', () => {
-  // Immediately activate the newly deployed Service Worker without waiting for old tabs to close
   self.skipWaiting();
 });
 
@@ -57,36 +56,31 @@ self.addEventListener('fetch', (event) => {
   try {
     const req = event.request;
     if (!req || req.method !== 'GET') return;
+
+    // CRITICAL: Never intercept navigation requests (`req.mode === 'navigate'`).
+    // Auth proxies (such as Cloud Run / AI Studio preview __cookie_check redirects)
+    // reject `event.respondWith()` with a Fetch spec TypeError if a redirected
+    // response is returned for a navigate request, causing a blank white/gray screen.
+    if (req.mode === 'navigate') return;
+
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
 
-    // Never serve stale HTML, Service Worker, Manifest, or version files from HTTP cache
-    const isFreshnessCritical =
-      req.mode === 'navigate' ||
+    // Always let HTML shell, SW scripts, manifest, and API/version endpoints go straight to network
+    if (
       url.pathname === '/' ||
       url.pathname === '/index.html' ||
       url.pathname === '/sw.js' ||
+      url.pathname === '/dev-sw.js' ||
       url.pathname === '/registerSW.js' ||
       url.pathname === '/manifest.webmanifest' ||
       url.pathname === '/manifest.json' ||
-      url.pathname === '/api/app-version' ||
       url.pathname === '/version.json' ||
-      url.pathname === '/build-version.json';
-
-    if (isFreshnessCritical) {
-      // NOTE: Must pass req.url (not req directly) because Fetch spec forbids
-      // constructing new Request(req, { cache: 'no-store' }) when req.mode === 'navigate'.
-      event.respondWith(
-        fetch(req.url, {
-          cache: 'no-store',
-          credentials: 'same-origin',
-          redirect: 'follow',
-        }).catch(() => fetch(req))
-      );
+      url.pathname === '/build-version.json' ||
+      url.pathname.startsWith('/api/')
+    ) {
       return;
     }
-
-    if (url.pathname.startsWith('/api/')) return;
 
     // Cache-First for content-hashed Vite JS/CSS/font bundles (auto-purged on every new build)
     if (IMMUTABLE_ASSET_RE.test(url.pathname)) {
@@ -107,33 +101,16 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       try {
-        // Purge stale build caches while keeping current immutable build & static media cache warm;
-        // localStorage and IndexedDB user data are NEVER touched.
         const keys = await caches.keys();
         await Promise.all(
           keys
             .filter((key) => key !== IMMUTABLE_CACHE && key !== MEDIA_CACHE)
             .map((key) => caches.delete(key).catch(() => false))
         );
-      } catch (e) {}
+      } catch {}
       try {
         await self.clients.claim();
-      } catch (e) {}
-      try {
-        const windowClients = await self.clients.matchAll({
-          type: 'window',
-          includeUncontrolled: true,
-        });
-        for (const client of windowClients) {
-          try {
-            client.postMessage({
-              type: 'TBGM_FORCE_RELOAD',
-              version: TBGM_SW_RELEASE_VERSION,
-              buildVersion: TBGM_SW_BUILD_VERSION,
-            });
-          } catch (e) {}
-        }
-      } catch (e) {}
+      } catch {}
     })()
   );
 });

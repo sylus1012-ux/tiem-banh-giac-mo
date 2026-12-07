@@ -439,9 +439,9 @@ export function rollFeatureGrindExp(requestedExp?: number): number {
 export const EXP_EARNING_GUIDE: Array<{ icon: string; title: string; expText: string; detail: string }> = [
   {
     icon: '🎡',
-    title: 'Toàn Bộ 345 Tính Năng Góc Giải Trí & Toàn Web',
+    title: 'Hơn 700 Minigame Ngọt Ngào Sắc Màu & Góc Giải Trí',
     expText: '+350 ~ +400 EXP / lượt',
-    detail: 'Cày cấp không giới hạn tại toàn bộ 345 tính năng (200 địa điểm & góc tương tác gồm 21 góc Đế Quốc Kẹo Cầu Vồng & 98 tính năng Rừng Nấm Pha Lê, 144 ý tưởng mở rộng, 12 minigame & 23 khu tiện ích)...',
+    detail: 'Cày cấp không giới hạn tại toàn bộ hơn 700 minigame ngọt ngào sắc màu và 100+ cổng địa điểm giải trí (456 minigame Starlight Kingdom, 120 minigame Scarlet Kingdom, 29 góc Xứ Sở Kẹo Que, 18 điểm Phố Ẩm Thực, 17 khu Minigame May Mắn & Trí Tuệ, 13 Góc Cửa Tiệm...) — mỗi lượt hoàn thành nhận ngẫu nhiên +350 đến +400 EXP.',
   },
   {
     icon: '⚡',

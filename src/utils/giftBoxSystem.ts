@@ -9,6 +9,7 @@ import type {
 import {
   DREAM_QUEST_TIERS,
   SHOP_PRODUCTS,
+  type MonthlyRewardItem,
 } from '../data/entertainmentData';
 import {
   rollRandomCandyRewards,
@@ -40,6 +41,53 @@ export interface GiftBoxProfile {
 }
 
 export const CHECKIN_DAILY_BOX_ID = 'checkin-item-daily';
+export const CHECKIN_CROWN_BOX_ID = 'checkin-item-crown';
+
+export type CheckInRewardBoxMeta = Pick<
+  InventoryItem,
+  'id' | 'name' | 'emoji' | 'rarity' | 'description'
+>;
+
+export function getCheckInRewardBoxMeta(
+  reward: Pick<MonthlyRewardItem, 'day' | 'emoji' | 'bonusItem'>,
+  daysInMonth: number
+): CheckInRewardBoxMeta {
+  if (reward.bonusItem) {
+    const isEndCrown =
+      reward.day === daysInMonth || /vương miện/i.test(reward.bonusItem);
+    return {
+      id: isEndCrown ? CHECKIN_CROWN_BOX_ID : `checkin-item-${reward.day}`,
+      name: reward.bonusItem,
+      emoji: reward.emoji,
+      rarity: isEndCrown ? 'Huyền Thoại' : 'Sử Thi',
+      description: `Hộp quà điểm danh mốc ngày ${reward.day} trong tháng — bấm mở xem & nhận quà ngẫu nhiên!`,
+    };
+  }
+  return {
+    id: CHECKIN_DAILY_BOX_ID,
+    name: 'Hộp Quà Điểm Danh',
+    emoji: '🎁',
+    rarity: 'Hiếm',
+    description: 'Hộp quà nhận được khi điểm danh hằng ngày — bấm mở xem & nhận quà ngẫu nhiên!',
+  };
+}
+
+export function findMatchingCheckInBoxInInventory(
+  inventory: InventoryItem[],
+  meta: Pick<InventoryItem, 'id' | 'name'>
+): InventoryItem | undefined {
+  const exact = inventory.find(
+    (it) => it && it.quantity > 0 && it.id === meta.id && (!meta.name || it.name === meta.name)
+  );
+  if (exact) return exact;
+  return inventory.find(
+    (it) =>
+      it &&
+      it.quantity > 0 &&
+      it.id.startsWith('checkin-item-') &&
+      it.name.trim().toLowerCase() === meta.name.trim().toLowerCase()
+  );
+}
 
 export function isCheckInGiftBox(
   item: Pick<InventoryItem, 'id' | 'name'>

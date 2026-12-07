@@ -2030,7 +2030,13 @@ export function pushOwnerCloudSync(params: {
     const dreamTotal = sumMap(ent.dreamBalances);
     const candyTotal = sumMap(ent.candyBalances);
     const starTotal = sumMap(ent.starBalances);
-    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${dreamTotal}:${candyTotal}:${starTotal}|${ent.exp}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}:${tagsVaultLen}|${tagsSig}|${delTagsSig}|${params.tagsUpdatedAt || 0}|${params.collections?.length || 0}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
+    const checkedByMonthSig = ent.checkedDaysByMonth
+      ? Object.entries(ent.checkedDaysByMonth)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => `${k}:${Array.isArray(v) ? v.length : 0}`)
+          .join(',')
+      : '';
+    const ownerSig = `${params.clientUpdatedAt}|${ent.coins}|${dreamTotal}:${candyTotal}:${starTotal}|${ent.exp}|${ent.checkInStreak || 0}:${checkedByMonthSig}|${ent.inventory?.length || 0}:${ent.inventoryUpdatedAt || 0}|${ent.prompts?.length || 0}|${ent.customCharacterImages?.length || 0}|${Object.keys(params.localModules || {}).length}:${tagsVaultLen}|${tagsSig}|${delTagsSig}|${params.tagsUpdatedAt || 0}|${params.collections?.length || 0}|${params.profile.displayName || ''}:${(params.profile.avatar || '').length}`;
     if (!params.force && ownerSig === lastPushedOwnerSyncSig) {
       return { ok: true };
     }

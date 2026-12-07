@@ -2,12 +2,14 @@ import { broadcastSyncSignal } from './appSync';
 import { getLocalDateKey } from './dateKey';
 import {
   computeStarlightGrade,
+  CURRENCIES_BY_ID,
   DIFFICULTIES_BY_ID,
   DIVISIONS_BY_ID,
   getPlayerRankByExp,
   getShopLevelByExp,
   REWARD_BOXES_BY_ID,
   SHOP_ITEMS_BY_ID,
+  STARLIGHT_456_MINIGAMES,
   STARLIGHT_65_ACHIEVEMENTS,
   STARLIGHT_8_EVENTS,
   STARLIGHT_8_TOP_REWARDS,
@@ -21,7 +23,9 @@ import {
   type StarlightComboId,
   type StarlightCurrencyId,
   type StarlightDifficulty,
+  type StarlightDivisionId,
   type StarlightGrade,
+  type StarlightMinigameDef,
   type StarlightRarity,
   type StarlightSpecialtyId,
 } from '../data/starlightKingdomData';
@@ -159,6 +163,16 @@ export interface AchievementHistoryEntry {
   rewardSummary: string;
 }
 
+export interface UnlockHistoryEntry {
+  id: string;
+  gameId: string;
+  codeStr: string;
+  nameVi: string;
+  method: 'milestone' | 'currency';
+  costSummary?: string;
+  timestamp: number;
+}
+
 export interface StarlightKingdomState {
   version: number;
   currencies: Record<StarlightCurrencyId, number>;
@@ -173,6 +187,10 @@ export interface StarlightKingdomState {
   weeklyResetKey: string;
   monthlyResetKey: string;
   gameRecords: Record<string, MinigameRecord>;
+  unlockedGameIds: string[];
+  logbookPinnedGameIds: string[];
+  logbookNotes: Record<string, string>;
+  unlockHistory: UnlockHistoryEntry[];
   inventory: Record<string, number>;
   boxes: Record<string, number>;
   quests: StarlightQuest[];
@@ -422,6 +440,10 @@ export function createDefaultStarlightState(): StarlightKingdomState {
     weeklyResetKey: weekKey,
     monthlyResetKey: monthKey,
     gameRecords: {},
+    unlockedGameIds: STARLIGHT_456_MINIGAMES.filter((g) => g.defaultUnlocked).map((g) => g.id),
+    logbookPinnedGameIds: [],
+    logbookNotes: {},
+    unlockHistory: [],
     inventory: {
       'item-himalayan-salt': 2,
       'item-danish-butter': 2,
@@ -461,7 +483,7 @@ export function createDefaultStarlightState(): StarlightKingdomState {
       {
         id: 'notif-welcome',
         timestamp: Date.now(),
-        message: 'Chào mừng tới Siêu Cửa Hàng 23 Khu Starlight Kingdom! Đã tặng sẵn 4 rương khởi đầu trong kho.',
+        message: 'Chào mừng tới Starlight Kingdom 456 Minigame! Đã tặng sẵn 4 rương khởi đầu & mở 60 minigame đầu tiên.',
         read: false,
       },
     ],
@@ -470,16 +492,40 @@ export function createDefaultStarlightState(): StarlightKingdomState {
   };
 }
 
+const DEFAULT_UNLOCKED_ID_SET = new Set(
+  STARLIGHT_456_MINIGAMES.filter((g) => g.defaultUnlocked).map((g) => g.id)
+);
+
 function normalizeAndRefreshResets(raw: Partial<StarlightKingdomState> | null): StarlightKingdomState {
   const base = createDefaultStarlightState();
   if (!raw || typeof raw !== 'object') return base;
+
+  const gameRecords = raw.gameRecords || {};
+  const unlockedSet = new Set<string>([
+    ...DEFAULT_UNLOCKED_ID_SET,
+    ...(Array.isArray(raw.unlockedGameIds) ? raw.unlockedGameIds : []),
+    ...Object.keys(gameRecords),
+  ]);
+
+  const rawNotes: Record<string, string> = {};
+  if (raw.logbookNotes && typeof raw.logbookNotes === 'object') {
+    Object.entries(raw.logbookNotes).forEach(([k, v]) => {
+      if (typeof v === 'string' && v.trim()) {
+        rawNotes[k] = v;
+      }
+    });
+  }
 
   const state: StarlightKingdomState = {
     ...base,
     ...raw,
     currencies: { ...base.currencies, ...(raw.currencies || {}) },
     specialtyExp: { ...base.specialtyExp, ...(raw.specialtyExp || {}) },
-    gameRecords: raw.gameRecords || {},
+    gameRecords,
+    unlockedGameIds: Array.from(unlockedSet),
+    logbookPinnedGameIds: Array.isArray(raw.logbookPinnedGameIds) ? raw.logbookPinnedGameIds : [],
+    logbookNotes: rawNotes,
+    unlockHistory: Array.isArray(raw.unlockHistory) ? raw.unlockHistory : [],
     inventory: raw.inventory || base.inventory,
     boxes: raw.boxes || base.boxes,
     quests: Array.isArray(raw.quests) && raw.quests.length > 0 ? raw.quests : base.quests,
@@ -829,6 +875,59 @@ export function recordMinigameCompletion(
     currencies: currenciesEarned,
   };
 
+  const nextRecords = { ...prev.gameRecords, [gameId]: nextRec };
+  const divPlayCounts: Record<StarlightDivisionId, number> = {
+    cooking: 0,
+    baking: 0,
+    drinks: 0,
+    restaurant: 0,
+    competition: 0,
+    creative: 0,
+  };
+  Object.entries(nextRecords).forEach(([id, r]) => {
+    const def = STARLIGHT_GAMES_BY_ID.get(id);
+    if (def && r.plays > 0) {
+      divPlayCounts[def.division] += r.plays;
+    }
+  });
+
+  const unlockedSet = new Set(prev.unlockedGameIds);
+  unlockedSet.add(gameId);
+  const newUnlockEntries: UnlockHistoryEntry[] = [];
+  const divPlaysForThisGame = divPlayCounts[game.division];
+  STARLIGHT_456_MINIGAMES.forEach((g) => {
+    if (
+      g.division === game.division &&
+      !unlockedSet.has(g.id) &&
+      divPlaysForThisGame >= g.requiredDivisionPlays
+    ) {
+      unlockedSet.add(g.id);
+      newUnlockEntries.push({
+        id: makeUid('ULK'),
+        gameId: g.id,
+        codeStr: g.codeStr,
+        nameVi: g.nameVi,
+        method: 'milestone',
+        timestamp: now,
+      });
+    }
+  });
+
+  const unlockNotif: ShopNotificationEntry[] =
+    newUnlockEntries.length > 0
+      ? [
+          {
+            id: makeUid('NTF'),
+            timestamp: now,
+            message: `Mở khóa ${newUnlockEntries.length} minigame mới khu ${div.nameVi}: ${newUnlockEntries
+              .slice(0, 3)
+              .map((u) => `#${u.codeStr}`)
+              .join(', ')}${newUnlockEntries.length > 3 ? '...' : ''}!`,
+            read: false,
+          },
+        ]
+      : [];
+
   const nextState: StarlightKingdomState = {
     ...prev,
     currencies: nextCurrencies,
@@ -838,7 +937,10 @@ export function recordMinigameCompletion(
     currentStreak: nextStreak,
     maxComboStreak: Math.max(prev.maxComboStreak, nextStreak),
     lastActiveDateKey: getLocalDateKey(),
-    gameRecords: { ...prev.gameRecords, [gameId]: nextRec },
+    gameRecords: nextRecords,
+    unlockedGameIds: Array.from(unlockedSet),
+    unlockHistory: [...newUnlockEntries, ...prev.unlockHistory].slice(0, 150),
+    shopNotifications: [...unlockNotif, ...prev.shopNotifications].slice(0, 60),
     boxes: nextBoxes,
     quests: nextQuests,
     rewardHistory: [rewardEntry, ...prev.rewardHistory].slice(0, 120),
@@ -1614,3 +1716,218 @@ export function participateSeasonalEvent(
   saveStarlightState(nextState);
   return { ok: true, message: `Hoàn thành ${evt.nameVi}: +${evt.rewardGold} Vàng, +${evt.rewardDiamonds} Kim Cương & 1 Rương!`, nextState };
 }
+
+// =========================
+// UNLOCK & LOGBOOK SYSTEM
+// =========================
+export function getDivisionPlayCounts(
+  state?: Partial<StarlightKingdomState> | null
+): Record<StarlightDivisionId, number> {
+  const counts: Record<StarlightDivisionId, number> = {
+    cooking: 0,
+    baking: 0,
+    drinks: 0,
+    restaurant: 0,
+    competition: 0,
+    creative: 0,
+  };
+  const records = state?.gameRecords || {};
+  Object.entries(records).forEach(([id, rec]) => {
+    const def = STARLIGHT_GAMES_BY_ID.get(id);
+    if (def && rec && rec.plays > 0) {
+      counts[def.division] += rec.plays;
+    }
+  });
+  return counts;
+}
+
+export function isMinigameUnlocked(
+  state: Partial<StarlightKingdomState> | null | undefined,
+  game: StarlightMinigameDef,
+  divCounts?: Record<StarlightDivisionId, number>
+): boolean {
+  if (game.defaultUnlocked) return true;
+  if (Array.isArray(state?.unlockedGameIds) && state.unlockedGameIds.includes(game.id)) return true;
+  if ((state?.gameRecords?.[game.id]?.plays || 0) > 0) return true;
+  const counts = divCounts || getDivisionPlayCounts(state);
+  return (counts[game.division] || 0) >= game.requiredDivisionPlays;
+}
+
+export function unlockMinigameEarly(
+  gameId: string
+): { ok: boolean; message: string; nextState: StarlightKingdomState } {
+  const prev = readStarlightState();
+  const game = STARLIGHT_GAMES_BY_ID.get(gameId);
+  if (!game) {
+    return { ok: false, message: 'Không tìm thấy minigame.', nextState: prev };
+  }
+  if (isMinigameUnlocked(prev, game)) {
+    return { ok: false, message: `#${game.codeStr} ${game.nameVi} đã được mở khóa rồi.`, nextState: prev };
+  }
+
+  const currencyId = game.unlockCost.currency;
+  const cost = game.unlockCost.amount;
+  const currentBal = prev.currencies?.[currencyId] || 0;
+  const curMeta = CURRENCIES_BY_ID.get(currencyId);
+
+  if (currentBal < cost) {
+    return {
+      ok: false,
+      message: `Cần ${cost.toLocaleString('vi-VN')} ${curMeta?.nameVi || currencyId} (hiện có ${currentBal.toLocaleString('vi-VN')}) hoặc chơi đủ ${game.requiredDivisionPlays} ván ở khu ${DIVISIONS_BY_ID.get(game.division)?.nameVi}.`,
+      nextState: prev,
+    };
+  }
+
+  const now = Date.now();
+  const costLabel = `${curMeta?.emoji || ''} ${cost.toLocaleString('vi-VN')} ${curMeta?.shortLabel || currencyId}`.trim();
+  const prevUnlocked = Array.isArray(prev.unlockedGameIds) ? prev.unlockedGameIds : [];
+  const prevUnlockHistory = Array.isArray(prev.unlockHistory) ? prev.unlockHistory : [];
+  const prevNotifs = Array.isArray(prev.shopNotifications) ? prev.shopNotifications : [];
+  const nextState: StarlightKingdomState = {
+    ...prev,
+    currencies: {
+      ...prev.currencies,
+      [currencyId]: currentBal - cost,
+    },
+    unlockedGameIds: [...new Set([...prevUnlocked, game.id])],
+    unlockHistory: [
+      {
+        id: makeUid('ULK'),
+        gameId: game.id,
+        codeStr: game.codeStr,
+        nameVi: game.nameVi,
+        method: 'currency' as const,
+        costSummary: costLabel,
+        timestamp: now,
+      },
+      ...prevUnlockHistory,
+    ].slice(0, 150),
+    shopNotifications: [
+      {
+        id: makeUid('NTF'),
+        timestamp: now,
+        message: `Đã mở khóa #${game.codeStr} ${game.nameVi} (${costLabel}).`,
+        read: false,
+      },
+      ...prevNotifs,
+    ].slice(0, 60),
+  };
+
+  saveStarlightState(nextState);
+  return {
+    ok: true,
+    message: `Đã mở khóa #${game.codeStr} ${game.nameVi}!`,
+    nextState,
+  };
+}
+
+export function unlockBatchLockedGames(
+  division: StarlightDivisionId | 'all',
+  maxCount = 5
+): { ok: boolean; count: number; message: string; nextState: StarlightKingdomState } {
+  const prev = readStarlightState();
+  const divCounts = getDivisionPlayCounts(prev);
+  const candidates = STARLIGHT_456_MINIGAMES.filter(
+    (g) =>
+      (division === 'all' || g.division === division) &&
+      !isMinigameUnlocked(prev, g, divCounts)
+  );
+
+  if (candidates.length === 0) {
+    return { ok: false, count: 0, message: 'Không còn minigame nào bị khóa trong khu vực đã chọn.', nextState: prev };
+  }
+
+  const nextCurrencies = { ...prev.currencies };
+  const unlockedNow: StarlightMinigameDef[] = [];
+  const entries: UnlockHistoryEntry[] = [];
+  const now = Date.now();
+
+  for (const game of candidates) {
+    if (unlockedNow.length >= maxCount) break;
+    const cid = game.unlockCost.currency;
+    const cost = game.unlockCost.amount;
+    if ((nextCurrencies[cid] || 0) >= cost) {
+      nextCurrencies[cid] -= cost;
+      unlockedNow.push(game);
+      const curMeta = CURRENCIES_BY_ID.get(cid);
+      entries.push({
+        id: makeUid('ULK'),
+        gameId: game.id,
+        codeStr: game.codeStr,
+        nameVi: game.nameVi,
+        method: 'currency',
+        costSummary: `${curMeta?.emoji || ''} ${cost.toLocaleString('vi-VN')} ${curMeta?.shortLabel || cid}`.trim(),
+        timestamp: now,
+      });
+    }
+  }
+
+  if (unlockedNow.length === 0) {
+    return {
+      ok: false,
+      count: 0,
+      message: 'Số dư hiện tại chưa đủ để mở khóa thêm game nào trong danh sách.',
+      nextState: prev,
+    };
+  }
+
+  const prevUnlocked = Array.isArray(prev.unlockedGameIds) ? prev.unlockedGameIds : [];
+  const prevUnlockHistory = Array.isArray(prev.unlockHistory) ? prev.unlockHistory : [];
+  const prevNotifs = Array.isArray(prev.shopNotifications) ? prev.shopNotifications : [];
+  const nextState: StarlightKingdomState = {
+    ...prev,
+    currencies: nextCurrencies,
+    unlockedGameIds: [...new Set([...prevUnlocked, ...unlockedNow.map((g) => g.id)])],
+    unlockHistory: [...entries, ...prevUnlockHistory].slice(0, 150),
+    shopNotifications: [
+      {
+        id: makeUid('NTF'),
+        timestamp: now,
+        message: `Mở khóa nhanh ${unlockedNow.length} minigame: ${unlockedNow.map((g) => `#${g.codeStr}`).join(', ')}.`,
+        read: false,
+      },
+      ...prevNotifs,
+    ].slice(0, 60),
+  };
+
+  saveStarlightState(nextState);
+  return {
+    ok: true,
+    count: unlockedNow.length,
+    message: `Đã mở khóa nhanh ${unlockedNow.length} minigame (${unlockedNow.map((g) => `#${g.codeStr}`).join(', ')})!`,
+    nextState,
+  };
+}
+
+export function toggleLogbookPin(gameId: string): StarlightKingdomState {
+  const prev = readStarlightState();
+  const prevPinned = Array.isArray(prev.logbookPinnedGameIds) ? prev.logbookPinnedGameIds : [];
+  const exists = prevPinned.includes(gameId);
+  const nextPinned = exists
+    ? prevPinned.filter((id) => id !== gameId)
+    : [gameId, ...prevPinned].slice(0, 80);
+  const nextState: StarlightKingdomState = {
+    ...prev,
+    logbookPinnedGameIds: nextPinned,
+  };
+  saveStarlightState(nextState);
+  return nextState;
+}
+
+export function saveLogbookNote(gameId: string, note: string): StarlightKingdomState {
+  const prev = readStarlightState();
+  const nextNotes = { ...(prev.logbookNotes || {}) };
+  const trimmed = note.trim();
+  if (trimmed) {
+    nextNotes[gameId] = trimmed;
+  } else {
+    delete nextNotes[gameId];
+  }
+  const nextState: StarlightKingdomState = {
+    ...prev,
+    logbookNotes: nextNotes,
+  };
+  saveStarlightState(nextState);
+  return nextState;
+}
+

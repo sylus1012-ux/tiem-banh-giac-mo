@@ -73,8 +73,13 @@ import {
   getLocalDateKey,
   getMonthlyRewardsForMonth,
   isCheckInDateUnlocked,
+  isHauntedQuest,
+  isNormalDailyQuest,
+  isPokemonQuest,
   isSpecialEventQuest,
   pickRandomDailyQuestFromDb,
+  pickRandomHauntedQuest,
+  pickRandomPokemonQuest,
   rollDreamDropsBatch,
   rollQuestCandyCount,
   rollQuestStarCount,
@@ -157,6 +162,8 @@ import {
 } from '../data/spiritCatalog';
 import {
   CHECKIN_DAILY_BOX_ID,
+  findMatchingCheckInBoxInInventory,
+  getCheckInRewardBoxMeta,
   isOpenableGiftBox,
   rollGiftBoxOpening,
 } from '../utils/giftBoxSystem';
@@ -348,9 +355,14 @@ interface BakeryContextValue {
   claimDailyLuckyGift: (boxIndex?: number) => LuckyGiftDropResult | null;
   toggleSparkleMagic: (next?: boolean) => void;
   castSparkleMagicBurst: (origin?: { x: number; y: number }, label?: string) => void;
-  suggestNewDailyQuest: (questId?: string, scope?: 'normal' | 'special') => boolean;
+  suggestNewDailyQuest: (
+    questId?: string,
+    scope?: 'normal' | 'special' | 'haunted' | 'pokemon'
+  ) => boolean;
   spawnRandomDailyQuest: () => boolean;
   spawnRandomSpecialQuest: () => boolean;
+  spawnRandomHauntedQuest: () => boolean;
+  spawnRandomPokemonQuest: () => boolean;
   checkHourlySpecialQuestSpawn: (opts?: {
     forceSpawn?: boolean;
     forcedCategory?: 'holiday' | 'surprise';
@@ -704,6 +716,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const entSaveTimerRef = useRef<number | null>(null);
   const permanentProgressSyncTimerRef = useRef<number | null>(null);
   const pendingPermanentProgressRef = useRef<{ explicitEquip: boolean; syncServer: boolean } | null>(null);
+  const pendingPermanentSyncTriggerRef = useRef<{ explicitEquip: boolean } | null>(null);
+  const pendingMemoryBadgeToastsRef = useRef<MemoryBadgeDef[]>([]);
+  const pendingCheckInKeysRef = useRef<Set<string>>(new Set());
+  const pendingFullCheckInLockUntilRef = useRef<number>(0);
   const settingsSaveTimerRef = useRef<number | null>(null);
   const ownerFullSyncInitializedRef = useRef(false);
   const ownerFullSyncInFlightRef = useRef(false);
@@ -4269,7 +4285,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const hadTarotDrawsBefore = Boolean(
         prev.tarotDate && prev.tarotDate !== todayKey && (prev.tarotDrawsToday?.length || 0) > 0
       );
-      const prevByMonth = prev.checkedDaysByMonth || (prev.checkInMonth ? { [prev.checkInMonth]: prev.checkedDays || [] } : {});
+      const prevByMonth: Record<string, number[]> = { ...(prev.checkedDaysByMonth || {}) };
+      if (prev.checkInMonth && Array.isArray(prev.checkedDays) && prev.checkedDays.length > 0) {
+        prevByMonth[prev.checkInMonth] = Array.from(
+          new Set([...(prevByMonth[prev.checkInMonth] || []), ...prev.checkedDays])
+        ).sort((a, b) => a - b);
+      }
       const nextCurrentDays = prevByMonth[currentMonthKey] || [];
 
       const next: EntertainmentState = {
@@ -6632,54 +6653,150 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // ============================================================================
   const updateEntertainment = useCallback(
     (updater: (prev: EntertainmentState) => EntertainmentState) => {
-      let unlockedBadgesToastQueue: MemoryBadgeDef[] = [];
-      let permanentDelta: { next: EntertainmentState; explicitEquip: boolean; syncServer: boolean } | null = null;
       setEntertainment((prev) => {
         const updatedRaw = updater(prev);
+        if (updatedRaw === prev) return prev;
+
+        // Ultra-fast O(1) path for passive 5-second quest rotation (only dailyQuests / dailyQuestsDate changed)
+        const isQuestRotationOnly =
+          updatedRaw.exp === prev.exp &&
+          updatedRaw.inventory === prev.inventory &&
+          updatedRaw.checkedDaysByMonth === prev.checkedDaysByMonth &&
+          updatedRaw.checkedDays === prev.checkedDays &&
+          updatedRaw.ownedAvatarFrames === prev.ownedAvatarFrames &&
+          updatedRaw.equippedAvatarFrameId === prev.equippedAvatarFrameId &&
+          updatedRaw.ownedPokemonIds === prev.ownedPokemonIds &&
+          updatedRaw.spirits === prev.spirits &&
+          updatedRaw.coins === prev.coins &&
+          updatedRaw.dreamBalances === prev.dreamBalances &&
+          updatedRaw.candyBalances === prev.candyBalances &&
+          updatedRaw.starBalances === prev.starBalances &&
+          updatedRaw.claimedLevelRewards === prev.claimedLevelRewards &&
+          updatedRaw.farmPlots === prev.farmPlots &&
+          updatedRaw.dailyQuests !== prev.dailyQuests;
+
+        if (isQuestRotationOnly) {
+          entertainmentRef.current = updatedRaw;
+          if (entSaveTimerRef.current) {
+            window.clearTimeout(entSaveTimerRef.current);
+          }
+          entSaveTimerRef.current = window.setTimeout(() => {
+            entSaveTimerRef.current = null;
+            const latest = entertainmentRef.current;
+            if (pendingPermanentProgressRef.current) {
+              writePermanentProgressVault(latest, {
+                explicitEquip: pendingPermanentProgressRef.current.explicitEquip,
+              });
+            }
+            void dbService
+              .saveEntertainment(latest)
+              .then(() => broadcastSyncSignal('entertainment'));
+          }, 2800);
+          return updatedRaw;
+        }
+
         const evaluated = evaluateMemoryBadges(updatedRaw);
         if (evaluated.newlyUnlocked.length > 0) {
-          unlockedBadgesToastQueue = evaluated.newlyUnlocked;
+          pendingMemoryBadgeToastsRef.current.push(...evaluated.newlyUnlocked);
         }
-        // Protect permanent ownedAvatarFrames & checkedDaysByMonth monotonically against accidental shrink
-        const safeOwnedFrames = Array.from(
-          new Set([
-            ...(prev.ownedAvatarFrames || []),
-            ...(updatedRaw.ownedAvatarFrames || []),
-          ])
-        );
-        const prevCheckedByMonth =
-          prev.checkedDaysByMonth ||
-          (prev.checkInMonth ? { [prev.checkInMonth]: prev.checkedDays || [] } : {});
-        const updatedCheckedByMonth =
-          updatedRaw.checkedDaysByMonth ||
-          (updatedRaw.checkInMonth
-            ? { [updatedRaw.checkInMonth]: updatedRaw.checkedDays || [] }
-            : {});
-        const mergedCheckedByMonth: Record<string, number[]> = {};
-        const allCheckedKeys = new Set([
-          ...Object.keys(prevCheckedByMonth),
-          ...Object.keys(updatedCheckedByMonth),
-        ]);
-        for (const mKey of allCheckedKeys) {
-          mergedCheckedByMonth[mKey] = Array.from(
-            new Set([
-              ...(prevCheckedByMonth[mKey] || []),
-              ...(updatedCheckedByMonth[mKey] || []),
-            ])
-          ).sort((a, b) => a - b);
+
+        // Fast reference check for ownedAvatarFrames
+        const safeOwnedFrames =
+          updatedRaw.ownedAvatarFrames === prev.ownedAvatarFrames && prev.ownedAvatarFrames
+            ? prev.ownedAvatarFrames
+            : Array.from(
+                new Set([
+                  ...(prev.ownedAvatarFrames || []),
+                  ...(updatedRaw.ownedAvatarFrames || []),
+                ])
+              );
+
+        // Fast reference check for check-in calendar
+        const checkInRefsIdentical =
+          updatedRaw.checkedDaysByMonth === prev.checkedDaysByMonth &&
+          updatedRaw.checkedDays === prev.checkedDays &&
+          updatedRaw.checkInMonth === prev.checkInMonth &&
+          updatedRaw.checkInStreak === prev.checkInStreak &&
+          prev.checkedDaysByMonth !== undefined;
+
+        let activeMonthKey = updatedRaw.checkInMonth || prev.checkInMonth || '';
+        let safeCurrentCheckedDays = updatedRaw.checkedDays || [];
+        let mergedCheckedByMonth: Record<string, number[]> = prev.checkedDaysByMonth || {};
+        let safeCheckInStreak = Math.max(prev.checkInStreak || 0, updatedRaw.checkInStreak || 0);
+        let checkInChanged = false;
+
+        if (checkInRefsIdentical) {
+          if (!activeMonthKey) {
+            const nowForMonth = new Date();
+            activeMonthKey = getCheckInMonthKey(
+              nowForMonth.getFullYear(),
+              nowForMonth.getMonth() + 1
+            );
+          }
+          safeCurrentCheckedDays =
+            mergedCheckedByMonth[activeMonthKey] || updatedRaw.checkedDays || [];
+        } else {
+          const prevCheckedByMonth: Record<string, number[]> = {
+            ...(prev.checkedDaysByMonth || {}),
+          };
+          if (
+            prev.checkInMonth &&
+            Array.isArray(prev.checkedDays) &&
+            prev.checkedDays.length > 0
+          ) {
+            prevCheckedByMonth[prev.checkInMonth] = Array.from(
+              new Set([...(prevCheckedByMonth[prev.checkInMonth] || []), ...prev.checkedDays])
+            ).sort((a, b) => a - b);
+          }
+          const updatedCheckedByMonth: Record<string, number[]> = {
+            ...(updatedRaw.checkedDaysByMonth || {}),
+          };
+          if (
+            updatedRaw.checkInMonth &&
+            Array.isArray(updatedRaw.checkedDays) &&
+            updatedRaw.checkedDays.length > 0
+          ) {
+            updatedCheckedByMonth[updatedRaw.checkInMonth] = Array.from(
+              new Set([
+                ...(updatedCheckedByMonth[updatedRaw.checkInMonth] || []),
+                ...updatedRaw.checkedDays,
+              ])
+            ).sort((a, b) => a - b);
+          }
+          mergedCheckedByMonth = {};
+          const allCheckedKeys = new Set([
+            ...Object.keys(prevCheckedByMonth),
+            ...Object.keys(updatedCheckedByMonth),
+          ]);
+          for (const mKey of allCheckedKeys) {
+            mergedCheckedByMonth[mKey] = Array.from(
+              new Set([
+                ...(prevCheckedByMonth[mKey] || []),
+                ...(updatedCheckedByMonth[mKey] || []),
+              ])
+            ).sort((a, b) => a - b);
+          }
+          const totalCheckedCount = Object.values(mergedCheckedByMonth).reduce(
+            (sum, arr) => sum + arr.length,
+            0
+          );
+          safeCheckInStreak = Math.max(
+            totalCheckedCount,
+            prev.checkInStreak || 0,
+            updatedRaw.checkInStreak || 0
+          );
+          const nowForMonth = new Date();
+          const realMonthKey = getCheckInMonthKey(
+            nowForMonth.getFullYear(),
+            nowForMonth.getMonth() + 1
+          );
+          activeMonthKey = updatedRaw.checkInMonth || prev.checkInMonth || realMonthKey;
+          safeCurrentCheckedDays =
+            mergedCheckedByMonth[activeMonthKey] || updatedRaw.checkedDays || [];
+          checkInChanged =
+            prev.checkInStreak !== safeCheckInStreak ||
+            JSON.stringify(prevCheckedByMonth) !== JSON.stringify(mergedCheckedByMonth);
         }
-        const totalCheckedCount = Object.values(mergedCheckedByMonth).reduce(
-          (sum, arr) => sum + arr.length,
-          0
-        );
-        const safeCheckInStreak = Math.max(
-          totalCheckedCount,
-          prev.checkInStreak || 0,
-          updatedRaw.checkInStreak || 0
-        );
-        const activeMonthKey = updatedRaw.checkInMonth || prev.checkInMonth;
-        const safeCurrentCheckedDays =
-          mergedCheckedByMonth[activeMonthKey] || updatedRaw.checkedDays || [];
 
         // Protect EXP & Level monotonically so EXP grinding never rolls back and every EXP gain is at least 350-400 EXP
         const prevExpVal = Math.max(43350, prev.exp || 0);
@@ -6689,29 +6806,40 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? prevExpVal + rollFeatureGrindExp(rawUpdatedExp - prevExpVal)
             : rawUpdatedExp;
         const safeExp = Math.max(prevExpVal, normalizedUpdatedExp);
-        const safeLevel = getLevelFromExp(safeExp);
-        const safeClaimedLevelRewards = Array.from(
-          new Set([
-            ...(prev.claimedLevelRewards || []),
-            ...(updatedRaw.claimedLevelRewards || []),
-          ])
-        )
-          .filter((lvl) => Number.isInteger(lvl) && lvl >= 1 && lvl <= safeLevel)
-          .sort((a, b) => a - b);
+        const safeLevel =
+          safeExp === prev.exp && prev.level ? prev.level : getLevelFromExp(safeExp);
 
-        const prevCleanInventory = (prev.inventory || []).filter(
-          (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
-        );
-        const cleanNextInventory = (updatedRaw.inventory || []).filter(
-          (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
-        );
-        const inventoryChanged =
-          prevCleanInventory.length !== cleanNextInventory.length ||
-          prevCleanInventory.some(
-            (item, idx) =>
-              item.id !== cleanNextInventory[idx].id ||
-              item.quantity !== cleanNextInventory[idx].quantity
+        const safeClaimedLevelRewards =
+          updatedRaw.claimedLevelRewards === prev.claimedLevelRewards &&
+          prev.claimedLevelRewards &&
+          safeLevel === prev.level
+            ? prev.claimedLevelRewards
+            : Array.from(
+                new Set([
+                  ...(prev.claimedLevelRewards || []),
+                  ...(updatedRaw.claimedLevelRewards || []),
+                ])
+              )
+                .filter((lvl) => Number.isInteger(lvl) && lvl >= 1 && lvl <= safeLevel)
+                .sort((a, b) => a - b);
+
+        let cleanNextInventory = prev.inventory || [];
+        let inventoryChanged = false;
+        if (updatedRaw.inventory !== prev.inventory) {
+          const prevCleanInventory = (prev.inventory || []).filter(
+            (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
           );
+          cleanNextInventory = (updatedRaw.inventory || []).filter(
+            (i) => i && typeof i.id === 'string' && (i.quantity || 0) > 0
+          );
+          inventoryChanged =
+            prevCleanInventory.length !== cleanNextInventory.length ||
+            prevCleanInventory.some(
+              (item, idx) =>
+                item.id !== cleanNextInventory[idx].id ||
+                item.quantity !== cleanNextInventory[idx].quantity
+            );
+        }
         const nextInventoryUpdatedAt = inventoryChanged
           ? Math.max(Date.now(), (prev.inventoryUpdatedAt || 0) + 1)
           : Math.max(prev.inventoryUpdatedAt || 0, updatedRaw.inventoryUpdatedAt || 0);
@@ -6726,6 +6854,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 level: safeLevel,
                 claimedLevelRewards: safeClaimedLevelRewards,
                 ownedAvatarFrames: safeOwnedFrames,
+                checkInMonth: activeMonthKey,
                 checkedDays: safeCurrentCheckedDays,
                 checkedDaysByMonth: mergedCheckedByMonth,
                 checkInStreak: safeCheckInStreak,
@@ -6740,6 +6869,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 level: safeLevel,
                 claimedLevelRewards: safeClaimedLevelRewards,
                 ownedAvatarFrames: safeOwnedFrames,
+                checkInMonth: activeMonthKey,
                 checkedDays: safeCurrentCheckedDays,
                 checkedDaysByMonth: mergedCheckedByMonth,
                 checkInStreak: safeCheckInStreak,
@@ -6748,13 +6878,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               };
 
         const framesChanged =
+          prev.ownedAvatarFrames !== next.ownedAvatarFrames &&
           (prev.ownedAvatarFrames || []).join('|') !==
-          (next.ownedAvatarFrames || []).join('|');
+            (next.ownedAvatarFrames || []).join('|');
         const equipChanged =
           (prev.equippedAvatarFrameId || null) !== (next.equippedAvatarFrameId || null);
-        const checkInChanged =
-          prev.checkInStreak !== next.checkInStreak ||
-          JSON.stringify(prevCheckedByMonth) !== JSON.stringify(mergedCheckedByMonth);
         const expChanged =
           (prev.exp || 0) !== next.exp ||
           (prev.claimedLevelRewards || []).length !== (next.claimedLevelRewards || []).length;
@@ -6765,14 +6893,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         const isPermanentChange = framesChanged || equipChanged || checkInChanged || expChanged;
         if (isPermanentChange) {
-          permanentDelta = {
-            next,
-            explicitEquip: equipChanged,
-            syncServer: true,
-          };
           pendingPermanentProgressRef.current = {
             explicitEquip: Boolean(pendingPermanentProgressRef.current?.explicitEquip || equipChanged),
             syncServer: true,
+          };
+          pendingPermanentSyncTriggerRef.current = {
+            explicitEquip: Boolean(
+              pendingPermanentSyncTriggerRef.current?.explicitEquip || equipChanged
+            ),
           };
         }
 
@@ -6781,7 +6909,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (entSaveTimerRef.current) {
           window.clearTimeout(entSaveTimerRef.current);
         }
-        const localDebounceMs = isPermanentChange || inventoryChanged ? 320 : 500;
+        const localDebounceMs = isPermanentChange || inventoryChanged ? 220 : 500;
         entSaveTimerRef.current = window.setTimeout(() => {
           entSaveTimerRef.current = null;
           const latest = entertainmentRef.current;
@@ -6806,45 +6934,55 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         return next;
       });
-      if (permanentDelta) {
-        if (permanentProgressSyncTimerRef.current !== null) {
-          window.clearTimeout(permanentProgressSyncTimerRef.current);
-        }
-        permanentProgressSyncTimerRef.current = window.setTimeout(() => {
-          permanentProgressSyncTimerRef.current = null;
-          const pendingPerm = pendingPermanentProgressRef.current;
-          pendingPermanentProgressRef.current = null;
-          if (pendingPerm?.syncServer) {
-            void syncPermanentProgressToServer(entertainmentRef.current, {
-              explicitEquip: pendingPerm.explicitEquip,
-              useKeepalive: true,
-            });
-          }
-        }, 1200);
-      }
-      if (unlockedBadgesToastQueue.length > 0) {
-        const badgeList = unlockedBadgesToastQueue;
-        window.setTimeout(() => {
-          if (badgeList.length === 1) {
-            const b = badgeList[0];
-            pushToast(
-              `🏅 Mở khóa Huy hiệu Kỷ niệm mới: ${b.emoji} ${b.title}!`,
-              'sparkle'
-            );
-          } else {
-            pushToast(
-              `🏅 Tự động trao ${badgeList.length} Huy hiệu Kỷ niệm mới (${badgeList
-                .slice(0, 2)
-                .map((b) => `${b.emoji} ${b.title}`)
-                .join(', ')}${badgeList.length > 2 ? '...' : ''})!`,
-              'sparkle'
-            );
-          }
-        }, 80);
-      }
     },
-    [pushToast, pushOwnerFullSync, syncPermanentProgressToServer]
+    [pushOwnerFullSync]
   );
+
+  // Flush post-commit permanent progress sync & newly unlocked memory badge toasts safely after React commits state
+  useEffect(() => {
+    const syncTrigger = pendingPermanentSyncTriggerRef.current;
+    if (syncTrigger) {
+      pendingPermanentSyncTriggerRef.current = null;
+      writePermanentProgressVault(entertainment, {
+        explicitEquip: syncTrigger.explicitEquip,
+      });
+      if (permanentProgressSyncTimerRef.current !== null) {
+        window.clearTimeout(permanentProgressSyncTimerRef.current);
+      }
+      permanentProgressSyncTimerRef.current = window.setTimeout(() => {
+        permanentProgressSyncTimerRef.current = null;
+        const pendingPerm = pendingPermanentProgressRef.current;
+        pendingPermanentProgressRef.current = null;
+        if (pendingPerm?.syncServer) {
+          void syncPermanentProgressToServer(entertainmentRef.current, {
+            explicitEquip: pendingPerm.explicitEquip,
+            useKeepalive: true,
+          });
+        }
+      }, 900);
+    }
+
+    if (pendingMemoryBadgeToastsRef.current.length > 0) {
+      const badgeList = pendingMemoryBadgeToastsRef.current.splice(0);
+      window.setTimeout(() => {
+        if (badgeList.length === 1) {
+          const b = badgeList[0];
+          pushToast(
+            `🏅 Mở khóa Huy hiệu Kỷ niệm mới: ${b.emoji} ${b.title}!`,
+            'sparkle'
+          );
+        } else if (badgeList.length > 1) {
+          pushToast(
+            `🏅 Tự động trao ${badgeList.length} Huy hiệu Kỷ niệm mới (${badgeList
+              .slice(0, 2)
+              .map((b) => `${b.emoji} ${b.title}`)
+              .join(', ')}${badgeList.length > 2 ? '...' : ''})!`,
+            'sparkle'
+          );
+        }
+      }, 80);
+    }
+  }, [entertainment, pushToast, syncPermanentProgressToServer]);
 
   const savePromptItem = useCallback(
     (prompt: PromptItem): boolean => {
@@ -7073,9 +7211,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const nextQuests = baseQuests.map((q) => {
           if (
             q.locationId === locationId ||
-            ((q.locationId === 'bach-khoa-pokemon' || q.locationId === 'pokemon-world') &&
+            ((q.locationId === 'bach-khoa-pokemon' ||
+              q.locationId === 'pokemon-world' ||
+              q.locationId === 'kho-pokeball-pokemon' ||
+              q.locationId === 'so-tay-pokemon') &&
               (locationId === 'bach-khoa-pokemon' ||
                 locationId === 'pokemon-world' ||
+                locationId === 'kho-pokeball-pokemon' ||
+                locationId === 'so-tay-pokemon' ||
                 locationId.startsWith('hoang-da-'))) ||
             (q.id === 'dq-2' &&
               ['rung-nam-than-tien', 'khu-rung-keo-deo', 'thac-nuoc-sua-dau', 'ho-uoc-nguyen'].includes(
@@ -7190,10 +7333,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
 
+      const lockKey = `${safeMonthKey}-${day}`;
+      if (pendingCheckInKeysRef.current.has(lockKey)) {
+        return false;
+      }
+
       const curEnt = entertainmentRef.current;
-      const curMonthDays =
-        curEnt.checkedDaysByMonth?.[safeMonthKey] ||
-        (curEnt.checkInMonth === safeMonthKey ? curEnt.checkedDays : []);
+      const curMonthDays = Array.from(
+        new Set([
+          ...(curEnt.checkedDaysByMonth?.[safeMonthKey] || []),
+          ...(curEnt.checkInMonth === safeMonthKey ? curEnt.checkedDays || [] : []),
+        ])
+      );
 
       if (curMonthDays.includes(day)) {
         pushToast(
@@ -7203,8 +7354,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
 
+      pendingCheckInKeysRef.current.add(lockKey);
+      window.setTimeout(() => {
+        pendingCheckInKeysRef.current.delete(lockKey);
+      }, 1500);
+
       const monthRewards = getMonthlyRewardsForMonth(targetYear, targetMonth);
       const reward = monthRewards[day - 1] || monthRewards[0];
+      const boxMeta = getCheckInRewardBoxMeta(reward, monthRewards.length);
       const dreamRoll = rollRandomDreamRewards();
       const candyTotal = rollQuestCandyCount();
       const candyReward = rollRandomCandyRewards(candyTotal);
@@ -7212,52 +7369,44 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const starReward = rollRandomStarRewards(starTotal);
 
       updateEntertainment((prev) => {
-        const baseByMonth =
-          prev.checkedDaysByMonth ||
-          (prev.checkInMonth ? { [prev.checkInMonth]: prev.checkedDays || [] } : {});
+        const baseByMonth: Record<string, number[]> = { ...(prev.checkedDaysByMonth || {}) };
+        if (prev.checkInMonth && Array.isArray(prev.checkedDays) && prev.checkedDays.length > 0) {
+          baseByMonth[prev.checkInMonth] = Array.from(
+            new Set([...(baseByMonth[prev.checkInMonth] || []), ...prev.checkedDays])
+          ).sort((a, b) => a - b);
+        }
         const prevMonthDays = baseByMonth[safeMonthKey] || [];
+        if (prevMonthDays.includes(day)) {
+          return prev;
+        }
         const nextMonthDays = Array.from(new Set([...prevMonthDays, day])).sort((a, b) => a - b);
         const nextCheckedDaysByMonth: Record<string, number[]> = {
           ...baseByMonth,
           [safeMonthKey]: nextMonthDays,
         };
         const nextCurrentDays = nextCheckedDaysByMonth[currentMonthKey] || [];
-        const totalYearChecked = Object.entries(nextCheckedDaysByMonth).reduce(
-          (sum, [k, arr]) => (k.startsWith(`${curYear}-`) ? sum + arr.length : sum),
+        const totalAllChecked = Object.values(nextCheckedDaysByMonth).reduce(
+          (sum, arr) => sum + arr.length,
           0
         );
 
         const nextInv = [...prev.inventory];
-        if (reward.bonusItem) {
-          const itemId = `checkin-item-${day}`;
-          const idx = nextInv.findIndex((i) => i.id === itemId);
-          if (idx >= 0) nextInv[idx] = { ...nextInv[idx], quantity: nextInv[idx].quantity + 1 };
-          else {
-            nextInv.unshift({
-              id: itemId,
-              name: reward.bonusItem,
-              emoji: reward.emoji,
-              category: 'magic',
-              quantity: 1,
-              description: `Hộp quà điểm danh mốc ngày ${day} trong tháng — bấm mở xem & nhận quà ngẫu nhiên!`,
-              rarity: day === monthRewards.length ? 'Huyền Thoại' : 'Sử Thi',
-            });
-          }
-        } else {
-          const idx = nextInv.findIndex((i) => i.id === CHECKIN_DAILY_BOX_ID);
+        const existingBox = findMatchingCheckInBoxInInventory(nextInv, boxMeta);
+        if (existingBox) {
+          const idx = nextInv.findIndex((i) => i.id === existingBox.id);
           if (idx >= 0) {
             nextInv[idx] = { ...nextInv[idx], quantity: nextInv[idx].quantity + 1 };
-          } else {
-            nextInv.unshift({
-              id: CHECKIN_DAILY_BOX_ID,
-              name: 'Hộp Quà Điểm Danh',
-              emoji: '🎁',
-              category: 'magic',
-              quantity: 1,
-              description: 'Hộp quà nhận được khi điểm danh hằng ngày — bấm mở xem & nhận quà ngẫu nhiên!',
-              rarity: 'Hiếm',
-            });
           }
+        } else {
+          nextInv.unshift({
+            id: boxMeta.id,
+            name: boxMeta.name,
+            emoji: boxMeta.emoji,
+            category: 'magic',
+            quantity: 1,
+            description: boxMeta.description,
+            rarity: boxMeta.rarity,
+          });
         }
         const nextDreamBalances = mergeDreamDrops(
           prev.dreamBalances,
@@ -7289,15 +7438,14 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           checkInMonth: currentMonthKey,
           checkedDays: nextCurrentDays,
           checkedDaysByMonth: nextCheckedDaysByMonth,
-          checkInStreak: totalYearChecked,
+          checkInStreak: Math.max(totalAllChecked, prev.checkInStreak || 0),
           inventory: nextInv,
         };
       });
 
       bakeryAudio.playChime(1174.66);
-      const grantedBoxName = reward.bonusItem || 'Hộp Quà Điểm Danh';
       pushToast(
-        `Điểm danh ${String(day).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} thành công! +${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ · +350~400 EXP & 1 × ${grantedBoxName} 🎁`,
+        `Điểm danh ${String(day).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} thành công! +${dreamRoll.totalCount} Dream 🍬 · +${candyTotal} Candy · +${starTotal} Star ⭐ · +350~400 EXP & 1 × ${boxMeta.name} 🎁`,
         'sparkle'
       );
       return true;
@@ -7306,15 +7454,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const claimAllUnlockedCheckIns = useCallback((): number => {
-    const now = new Date();
+    const nowMs = Date.now();
+    if (nowMs < pendingFullCheckInLockUntilRef.current) {
+      return 0;
+    }
+
+    const now = new Date(nowMs);
     const curYear = now.getFullYear();
     const curMonth = now.getMonth() + 1;
     const currentMonthKey = getCheckInMonthKey(curYear, curMonth);
     const curEnt = entertainmentRef.current;
 
-    const baseByMonth =
-      curEnt.checkedDaysByMonth ||
-      (curEnt.checkInMonth ? { [curEnt.checkInMonth]: curEnt.checkedDays || [] } : {});
+    const baseByMonth: Record<string, number[]> = { ...(curEnt.checkedDaysByMonth || {}) };
+    if (curEnt.checkInMonth && Array.isArray(curEnt.checkedDays) && curEnt.checkedDays.length > 0) {
+      baseByMonth[curEnt.checkInMonth] = Array.from(
+        new Set([...(baseByMonth[curEnt.checkInMonth] || []), ...curEnt.checkedDays])
+      ).sort((a, b) => a - b);
+    }
 
     type PendingCheckInEntry = {
       month: number;
@@ -7348,6 +7504,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return 0;
     }
 
+    pendingFullCheckInLockUntilRef.current = nowMs + 1500;
+
     let totalDream = 0;
     let totalCandy = 0;
     let totalStar = 0;
@@ -7368,9 +7526,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     updateEntertainment((prev) => {
-      const prevMap =
-        prev.checkedDaysByMonth ||
-        (prev.checkInMonth ? { [prev.checkInMonth]: prev.checkedDays || [] } : {});
+      const prevMap: Record<string, number[]> = { ...(prev.checkedDaysByMonth || {}) };
+      if (prev.checkInMonth && Array.isArray(prev.checkedDays) && prev.checkedDays.length > 0) {
+        prevMap[prev.checkInMonth] = Array.from(
+          new Set([...(prevMap[prev.checkInMonth] || []), ...prev.checkedDays])
+        ).sort((a, b) => a - b);
+      }
       const nextCheckedDaysByMonth: Record<string, number[]> = { ...prevMap };
       const addBoxMap = new Map<string, InventoryItem>();
 
@@ -7381,31 +7542,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         actuallyClaimed += 1;
         nextCheckedDaysByMonth[entry.monthKey] = [...existingArr, entry.day];
 
-        const boxId = entry.reward.bonusItem
-          ? `checkin-item-${entry.day}`
-          : CHECKIN_DAILY_BOX_ID;
-        const prevBox = addBoxMap.get(boxId);
+        const boxMeta = getCheckInRewardBoxMeta(entry.reward, entry.daysInMonth);
+        const prevBox = addBoxMap.get(boxMeta.id);
         if (prevBox) {
           prevBox.quantity += 1;
-        } else if (entry.reward.bonusItem) {
-          addBoxMap.set(boxId, {
-            id: boxId,
-            name: entry.reward.bonusItem,
-            emoji: entry.reward.emoji,
-            category: 'magic',
-            quantity: 1,
-            description: `Hộp quà điểm danh mốc ngày ${entry.day} trong tháng — bấm mở xem & nhận quà ngẫu nhiên!`,
-            rarity: entry.day === entry.daysInMonth ? 'Huyền Thoại' : 'Sử Thi',
-          });
         } else {
-          addBoxMap.set(boxId, {
-            id: CHECKIN_DAILY_BOX_ID,
-            name: 'Hộp Quà Điểm Danh',
-            emoji: '🎁',
+          addBoxMap.set(boxMeta.id, {
+            id: boxMeta.id,
+            name: boxMeta.name,
+            emoji: boxMeta.emoji,
             category: 'magic',
             quantity: 1,
-            description: 'Hộp quà nhận được khi điểm danh hằng ngày — bấm mở xem & nhận quà ngẫu nhiên!',
-            rarity: 'Hiếm',
+            description: boxMeta.description,
+            rarity: boxMeta.rarity,
           });
         }
       }
@@ -7419,19 +7568,22 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       const nextCurrentDays = nextCheckedDaysByMonth[currentMonthKey] || [];
-      const totalYearChecked = Object.entries(nextCheckedDaysByMonth).reduce(
-        (sum, [k, arr]) => (k.startsWith(`${curYear}-`) ? sum + arr.length : sum),
+      const totalAllChecked = Object.values(nextCheckedDaysByMonth).reduce(
+        (sum, arr) => sum + arr.length,
         0
       );
 
       const nextInv = [...prev.inventory];
       for (const boxEntry of addBoxMap.values()) {
-        const idx = nextInv.findIndex((i) => i.id === boxEntry.id);
-        if (idx >= 0) {
-          nextInv[idx] = {
-            ...nextInv[idx],
-            quantity: nextInv[idx].quantity + boxEntry.quantity,
-          };
+        const matched = findMatchingCheckInBoxInInventory(nextInv, boxEntry);
+        if (matched) {
+          const idx = nextInv.findIndex((i) => i.id === matched.id);
+          if (idx >= 0) {
+            nextInv[idx] = {
+              ...nextInv[idx],
+              quantity: nextInv[idx].quantity + boxEntry.quantity,
+            };
+          }
         } else {
           nextInv.unshift(boxEntry);
         }
@@ -7466,7 +7618,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         checkInMonth: currentMonthKey,
         checkedDays: nextCurrentDays,
         checkedDaysByMonth: nextCheckedDaysByMonth,
-        checkInStreak: totalYearChecked,
+        checkInStreak: Math.max(totalAllChecked, prev.checkInStreak || 0),
         inventory: nextInv,
       };
     });
@@ -8126,7 +8278,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [updateEntertainment, pushToast]);
 
   const suggestNewDailyQuest = useCallback(
-    (questId?: string, scope: 'normal' | 'special' = 'normal'): boolean => {
+    (
+      questId?: string,
+      scope: 'normal' | 'special' | 'haunted' | 'pokemon' = 'normal'
+    ): boolean => {
       const curEnt = entertainmentRef.current;
       const todayKey = getLocalDateKey();
       if (curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey) {
@@ -8142,15 +8297,22 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const exactTarget = questId
         ? curEnt.dailyQuests.find((q) => q.id === questId && !q.claimed)
         : undefined;
-      const effectiveScope: 'normal' | 'special' = exactTarget
+      const effectiveScope: 'normal' | 'special' | 'haunted' | 'pokemon' = exactTarget
         ? isSpecialEventQuest(exactTarget)
           ? 'special'
-          : 'normal'
+          : isHauntedQuest(exactTarget)
+            ? 'haunted'
+            : isPokemonQuest(exactTarget)
+              ? 'pokemon'
+              : 'normal'
         : scope;
 
-      const scopedPool = curEnt.dailyQuests.filter((q) =>
-        effectiveScope === 'special' ? isSpecialEventQuest(q) : !isSpecialEventQuest(q)
-      );
+      const scopedPool = curEnt.dailyQuests.filter((q) => {
+        if (effectiveScope === 'special') return isSpecialEventQuest(q);
+        if (effectiveScope === 'haunted') return isHauntedQuest(q);
+        if (effectiveScope === 'pokemon') return isPokemonQuest(q);
+        return isNormalDailyQuest(q);
+      });
       const candidates = scopedPool.filter((q) => !q.claimed && q.progress < q.target);
       const targetQuest =
         exactTarget ||
@@ -8158,12 +8320,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         scopedPool.find((q) => !q.claimed);
 
       if (!targetQuest) {
-        pushToast(
+        const allDoneMsg =
           effectiveScope === 'special'
             ? 'Tất cả nhiệm vụ lễ hội & sự kiện hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎊'
-            : 'Tất cả nhiệm vụ thường hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎉',
-          'info'
-        );
+            : effectiveScope === 'haunted'
+              ? 'Tất cả nhiệm vụ Quỷ Ám hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 👻'
+              : effectiveScope === 'pokemon'
+                ? 'Tất cả nhiệm vụ Pokemon hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! ⚡'
+                : 'Tất cả nhiệm vụ thường hôm nay đều đã hoàn thành hoặc đã nhận quà rồi! 🎉';
+        pushToast(allDoneMsg, 'info');
         return false;
       }
 
@@ -8173,7 +8338,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               persistentToday: !targetQuest.expiresAt,
               markAsNew: true,
             })
-          : pickRandomDailyQuestFromDb(curEnt.dailyQuests, targetQuest.id);
+          : effectiveScope === 'haunted'
+            ? pickRandomHauntedQuest(curEnt.dailyQuests, targetQuest.id)
+            : effectiveScope === 'pokemon'
+              ? pickRandomPokemonQuest(curEnt.dailyQuests, targetQuest.id)
+              : pickRandomDailyQuestFromDb(curEnt.dailyQuests, targetQuest.id);
 
       updateEntertainment((prev) => ({
         ...prev,
@@ -8182,12 +8351,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }));
 
       bakeryAudio.playChime(effectiveScope === 'special' ? 1046.5 : 880);
-      pushToast(
+      const toastMsg =
         effectiveScope === 'special'
           ? `Đã gợi ý nhiệm vụ đặc biệt mới: "${nextQuest.title}" 🎊`
-          : `Đã gợi ý nhiệm vụ mới: "${nextQuest.title}" ✨`,
-        'sparkle'
-      );
+          : effectiveScope === 'haunted'
+            ? `Đã đổi nhiệm vụ Quỷ Ám mới: "${nextQuest.title}" 👻`
+            : effectiveScope === 'pokemon'
+              ? `Đã đổi nhiệm vụ Pokemon mới: "${nextQuest.title}" ⚡`
+              : `Đã gợi ý nhiệm vụ mới: "${nextQuest.title}" ✨`;
+      pushToast(toastMsg, 'sparkle');
       return true;
     },
     [updateEntertainment, pushToast]
@@ -8195,7 +8367,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Live 5-second random mission spawner: strictly operates on normal quests (up to 9),
   // rotating claimed or untouched (progress === 0) normal missions without ever touching
-  // completed-unclaimed rewards or special festival/event quests.
+  // completed-unclaimed rewards or special/haunted/pokemon quests.
   const spawnRandomDailyQuest = useCallback((): boolean => {
     const MAX_LIVE_NORMAL_QUESTS = 9;
     const curEnt = entertainmentRef.current;
@@ -8204,7 +8376,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const baseList = isNewDay
       ? createFreshDailyQuests()
       : ensureSpecialEventQuests(curEnt.dailyQuests);
-    const normalList = baseList.filter((q) => !isSpecialEventQuest(q));
+    const normalList = baseList.filter((q) => isNormalDailyQuest(q));
 
     if (normalList.length < MAX_LIVE_NORMAL_QUESTS) {
       const freshQuest = pickRandomDailyQuestFromDb(normalList);
@@ -8213,7 +8385,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
             ? createFreshDailyQuests()
             : ensureSpecialEventQuests(prev.dailyQuests);
-        const currentNormals = list.filter((q) => !isSpecialEventQuest(q));
+        const currentNormals = list.filter((q) => isNormalDailyQuest(q));
         if (currentNormals.length >= MAX_LIVE_NORMAL_QUESTS) return prev;
         return {
           ...prev,
@@ -8228,7 +8400,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     let replaceIndex = -1;
     for (let i = baseList.length - 1; i >= 0; i -= 1) {
       const q = baseList[i];
-      if (!isSpecialEventQuest(q) && q.claimed) {
+      if (isNormalDailyQuest(q) && q.claimed) {
         replaceIndex = i;
         break;
       }
@@ -8237,17 +8409,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (replaceIndex < 0) {
       for (let i = baseList.length - 1; i >= 0; i -= 1) {
         const q = baseList[i];
-        if (!isSpecialEventQuest(q) && !q.claimed && q.progress === 0) {
+        if (isNormalDailyQuest(q) && !q.claimed && q.progress === 0) {
           replaceIndex = i;
           break;
         }
       }
     }
-    // Fallback: replace the oldest uncompleted normal quest (protect completed-unclaimed & special)
+    // Fallback: replace the oldest uncompleted normal quest (protect completed-unclaimed & other tabs)
     if (replaceIndex < 0) {
       for (let i = baseList.length - 1; i >= 0; i -= 1) {
         const q = baseList[i];
-        if (!isSpecialEventQuest(q) && !q.claimed && q.progress < q.target) {
+        if (isNormalDailyQuest(q) && !q.claimed && q.progress < q.target) {
           replaceIndex = i;
           break;
         }
@@ -8272,6 +8444,152 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ...prev,
         dailyQuestsDate: todayKey,
         dailyQuests: [freshQuest, ...remaining],
+      };
+    });
+    return true;
+  }, [updateEntertainment]);
+
+  const spawnRandomHauntedQuest = useCallback((): boolean => {
+    const MAX_LIVE_HAUNTED_QUESTS = 6;
+    const curEnt = entertainmentRef.current;
+    const todayKey = getLocalDateKey();
+    const isNewDay = Boolean(curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey);
+    const baseList = isNewDay
+      ? createFreshDailyQuests()
+      : ensureSpecialEventQuests(curEnt.dailyQuests);
+    const hauntedList = baseList.filter((q) => isHauntedQuest(q));
+
+    if (hauntedList.length < MAX_LIVE_HAUNTED_QUESTS) {
+      const freshHaunted = pickRandomHauntedQuest(hauntedList);
+      updateEntertainment((prev) => {
+        const list =
+          prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
+            ? createFreshDailyQuests()
+            : ensureSpecialEventQuests(prev.dailyQuests);
+        const currentHaunted = list.filter((q) => isHauntedQuest(q));
+        if (currentHaunted.length >= MAX_LIVE_HAUNTED_QUESTS) return prev;
+        return {
+          ...prev,
+          dailyQuestsDate: todayKey,
+          dailyQuests: [freshHaunted, ...list],
+        };
+      });
+      return true;
+    }
+
+    let replaceIndex = -1;
+    for (let i = baseList.length - 1; i >= 0; i -= 1) {
+      const q = baseList[i];
+      if (isHauntedQuest(q) && q.claimed) {
+        replaceIndex = i;
+        break;
+      }
+    }
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isHauntedQuest(q) && !q.claimed && q.progress === 0) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isHauntedQuest(q) && !q.claimed && q.progress < q.target) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    if (replaceIndex < 0) return false;
+
+    const replacingQuest = baseList[replaceIndex];
+    const freshHaunted = pickRandomHauntedQuest(hauntedList, replacingQuest.id);
+    updateEntertainment((prev) => {
+      const list = prev.dailyQuests;
+      const idx = list.findIndex((q) => q.id === replacingQuest.id);
+      if (idx < 0) return prev;
+      if (!list[idx].claimed && list[idx].progress >= list[idx].target) return prev;
+      const remaining = list.filter((q) => q.id !== replacingQuest.id);
+      return {
+        ...prev,
+        dailyQuestsDate: todayKey,
+        dailyQuests: [freshHaunted, ...remaining],
+      };
+    });
+    return true;
+  }, [updateEntertainment]);
+
+  const spawnRandomPokemonQuest = useCallback((): boolean => {
+    const MAX_LIVE_POKEMON_QUESTS = 6;
+    const curEnt = entertainmentRef.current;
+    const todayKey = getLocalDateKey();
+    const isNewDay = Boolean(curEnt.dailyQuestsDate && curEnt.dailyQuestsDate !== todayKey);
+    const baseList = isNewDay
+      ? createFreshDailyQuests()
+      : ensureSpecialEventQuests(curEnt.dailyQuests);
+    const pokemonList = baseList.filter((q) => isPokemonQuest(q));
+
+    if (pokemonList.length < MAX_LIVE_POKEMON_QUESTS) {
+      const freshPokemon = pickRandomPokemonQuest(pokemonList);
+      updateEntertainment((prev) => {
+        const list =
+          prev.dailyQuestsDate && prev.dailyQuestsDate !== todayKey
+            ? createFreshDailyQuests()
+            : ensureSpecialEventQuests(prev.dailyQuests);
+        const currentPokemon = list.filter((q) => isPokemonQuest(q));
+        if (currentPokemon.length >= MAX_LIVE_POKEMON_QUESTS) return prev;
+        return {
+          ...prev,
+          dailyQuestsDate: todayKey,
+          dailyQuests: [freshPokemon, ...list],
+        };
+      });
+      return true;
+    }
+
+    let replaceIndex = -1;
+    for (let i = baseList.length - 1; i >= 0; i -= 1) {
+      const q = baseList[i];
+      if (isPokemonQuest(q) && q.claimed) {
+        replaceIndex = i;
+        break;
+      }
+    }
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isPokemonQuest(q) && !q.claimed && q.progress === 0) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    if (replaceIndex < 0) {
+      for (let i = baseList.length - 1; i >= 0; i -= 1) {
+        const q = baseList[i];
+        if (isPokemonQuest(q) && !q.claimed && q.progress < q.target) {
+          replaceIndex = i;
+          break;
+        }
+      }
+    }
+    if (replaceIndex < 0) return false;
+
+    const replacingQuest = baseList[replaceIndex];
+    const freshPokemon = pickRandomPokemonQuest(pokemonList, replacingQuest.id);
+    updateEntertainment((prev) => {
+      const list = prev.dailyQuests;
+      const idx = list.findIndex((q) => q.id === replacingQuest.id);
+      if (idx < 0) return prev;
+      if (!list[idx].claimed && list[idx].progress >= list[idx].target) return prev;
+      const remaining = list.filter((q) => q.id !== replacingQuest.id);
+      return {
+        ...prev,
+        dailyQuestsDate: todayKey,
+        dailyQuests: [freshPokemon, ...remaining],
       };
     });
     return true;
@@ -9623,6 +9941,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       suggestNewDailyQuest,
       spawnRandomDailyQuest,
       spawnRandomSpecialQuest,
+      spawnRandomHauntedQuest,
+      spawnRandomPokemonQuest,
       checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,
@@ -9759,6 +10079,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       suggestNewDailyQuest,
       spawnRandomDailyQuest,
       spawnRandomSpecialQuest,
+      spawnRandomHauntedQuest,
+      spawnRandomPokemonQuest,
       checkHourlySpecialQuestSpawn,
       markDailyQuestsSeen,
       interactWithSpirit,

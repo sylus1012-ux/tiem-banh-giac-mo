@@ -54,6 +54,7 @@
       }
       #tbgm-boot-splash {
         min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -144,13 +145,19 @@
           if (window.__TBGM_MOUNTED__) return;
           if (ev && ev.target && ev.target.tagName === 'SCRIPT') {
             showBootRetry('Kết nối vừa chập chờn khi mở tiệm — bấm nút bên dưới để mở lại nhé!');
+          } else if (ev && ev.message) {
+            showBootRetry('Có trục trặc nhẹ khi mở tiệm — anh bấm tải lại ngay bên dưới nhé!');
           }
         }, true);
+        window.addEventListener('unhandledrejection', function () {
+          if (window.__TBGM_MOUNTED__) return;
+          showBootRetry('Không thể tải trọn vẹn dữ liệu — bấm tải lại để mở tiệm nhé!');
+        });
         window.setTimeout(function () {
           if (!window.__TBGM_MOUNTED__) {
             showBootRetry('Mạng tải hơi chậm một chút — anh bấm tải lại để vào tiệm ngay nhé!');
           }
-        }, 10000);
+        }, 6500);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

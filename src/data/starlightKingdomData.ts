@@ -1,7 +1,9 @@
 // STARLIGHT KINGDOM — COOKING & BAKING WORLD
-// Complete Catalog: 120 Playable Minigames (6 Divisions), 8 Currencies, 6 Rarities,
+// Complete Catalog: 456 Playable Minigames (6 Divisions × 76), 8 Currencies, 6 Rarities,
 // 15 Reward Boxes, 7 Rank Grades, 7 Combos, 12 Player Ranks, 23 Shop Categories,
 // 10 Shop Levels, 10 Leaderboards, 7 Seasons, 65 Achievements & 8 Seasonal Events.
+
+import { ALL_DIVISION_EXPANSIONS, type ExpansionSeed } from './starlightExpansionData';
 
 export type StarlightCurrencyId =
   | 'gold'
@@ -366,69 +368,69 @@ export interface DivisionMeta {
 export const STARLIGHT_DIVISIONS: DivisionMeta[] = [
   {
     id: 'cooking',
-    partLabel: 'Phần I · 001–020',
+    partLabel: 'Khu I · 76 Game',
     nameEn: 'Cooking Challenges',
     nameVi: 'Thử Thách Nấu Ăn',
     emoji: '🍳',
     specialty: 'cooking',
     primaryCurrency: 'chefTokens',
     mechanic: 'cooking-heat',
-    description: '20 thử thách nấu ăn đỉnh cao: kiểm soát nhiệt độ, thứ tự nguyên liệu và thời gian hoàn mỹ.',
+    description: '76 thử thách nấu ăn đỉnh cao (#001–#020 & #121–#176): kiểm soát nhiệt độ, thứ tự nguyên liệu và thời gian hoàn mỹ.',
   },
   {
     id: 'baking',
-    partLabel: 'Phần II · 021–040',
+    partLabel: 'Khu II · 76 Game',
     nameEn: 'Baking Challenges',
     nameVi: 'Thử Thách Làm Bánh',
     emoji: '🎂',
     specialty: 'baking',
     primaryCurrency: 'bakingStars',
     mechanic: 'baking-craft',
-    description: '20 thử thách lò nướng & trang trí bánh ngọt từ Macaron, Tiramisu đến Bánh Cưới Hoàng Gia.',
+    description: '76 thử thách lò nướng & trang trí bánh ngọt (#021–#040 & #177–#232): từ Macaron, Tiramisu đến Bánh Cưới Hoàng Gia.',
   },
   {
     id: 'drinks',
-    partLabel: 'Phần III · 041–060',
+    partLabel: 'Khu III · 76 Game',
     nameEn: 'Drinks & Mixology',
     nameVi: 'Pha Chế & Đồ Uống',
     emoji: '🧋',
     specialty: 'mixing',
     primaryCurrency: 'mixologyPoints',
     mechanic: 'mixology-pour',
-    description: '20 màn Barista & Mixology: cân chỉnh tỉ lệ tầng hương vị, nghệ thuật Latte và Trà Đạo.',
+    description: '76 màn Barista & Mixology (#041–#060 & #233–#288): cân chỉnh tỉ lệ tầng hương vị, nghệ thuật Latte và Trà Đạo.',
   },
   {
     id: 'restaurant',
-    partLabel: 'Phần IV · 061–080',
+    partLabel: 'Khu IV · 76 Game',
     nameEn: 'Restaurant Management',
     nameVi: 'Quản Lý Nhà Hàng',
     emoji: '🏪',
     specialty: 'restaurant',
     primaryCurrency: 'reputationPoints',
     mechanic: 'restaurant-rush',
-    description: '20 màn vận hành nhà hàng từ Food Truck, Chợ Đêm đến Khách Sạn 5 Sao giờ cao điểm.',
+    description: '76 màn vận hành nhà hàng (#061–#080 & #289–#344): từ Food Truck, Chợ Đêm đến Khách Sạn 5 Sao giờ cao điểm.',
   },
   {
     id: 'competition',
-    partLabel: 'Phần V · 081–100',
+    partLabel: 'Khu V · 76 Game',
     nameEn: 'Food Competition',
     nameVi: 'Đấu Trường Ẩm Thực',
     emoji: '🏆',
     specialty: 'cooking',
     primaryCurrency: 'diamonds',
     mechanic: 'competition-duel',
-    description: '20 giải đấu trí tuệ, nếm vị bịt mắt, đấu giá nguyên liệu và chung kết MasterChef.',
+    description: '76 giải đấu trí tuệ (#081–#100 & #345–#400): nếm vị bịt mắt, đấu giá nguyên liệu và chung kết MasterChef.',
   },
   {
     id: 'creative',
-    partLabel: 'Phần VI · 101–120',
+    partLabel: 'Khu VI · 76 Game',
     nameEn: 'Creative Food Games',
     nameVi: 'Sáng Tạo Nghệ Thuật Ẩm Thực',
     emoji: '🌈',
     specialty: 'creativity',
     primaryCurrency: 'culinaryCrystals',
     mechanic: 'creative-studio',
-    description: '20 studio sáng tạo: Ẩm thực Cầu Vồng, Điêu khắc, Bếp Vũ Trụ và Đảo Tráng Miệng.',
+    description: '76 studio sáng tạo (#101–#120 & #401–#456): Ẩm thực Cầu Vồng, Điêu khắc, Bếp Vũ Trụ và Đảo Tráng Miệng.',
   },
 ];
 
@@ -441,6 +443,7 @@ export interface StarlightMinigameDef {
   code: number;
   codeStr: string;
   division: StarlightDivisionId;
+  divisionIndex: number;
   specialty: StarlightSpecialtyId;
   mechanic: StarlightMechanicKind;
   nameEn: string;
@@ -451,6 +454,12 @@ export interface StarlightMinigameDef {
   baseGold: number;
   baseSpecialtyCurrency: number;
   baseExp: number;
+  defaultUnlocked: boolean;
+  requiredDivisionPlays: number;
+  unlockCost: {
+    currency: StarlightCurrencyId;
+    amount: number;
+  };
 }
 
 type RawGameTuple = [number, string, string, string, string, string[]];
@@ -593,40 +602,146 @@ const RAW_CREATIVE_GAMES: RawGameTuple[] = [
   [120, 'Ultimate Food Creator', 'Nhà Sáng Tạo Ẩm Thực', '🌟', 'Hợp nhất toàn bộ tinh hoa Nấu Ăn, Làm Bánh & Pha Chế thành kiệt tác tối thượng.', ['Tinh hoa Bếp Trưởng', 'Phép màu Lò Nướng', 'Hương vị Mixology', 'Nghệ thuật Trình Bày', 'Ánh sáng Starlight', 'Vương miện Sáng Tạo']],
 ];
 
-function buildGamesForDivision(
+function computeUnlockMeta(
+  division: StarlightDivisionId,
+  idxInDivision: number,
+  primaryCurrency: StarlightCurrencyId
+): {
+  defaultUnlocked: boolean;
+  requiredDivisionPlays: number;
+  unlockCost: { currency: StarlightCurrencyId; amount: number };
+} {
+  if (idxInDivision < 10) {
+    return {
+      defaultUnlocked: true,
+      requiredDivisionPlays: 0,
+      unlockCost: { currency: 'gold', amount: 0 },
+    };
+  }
+  const tierOffset = idxInDivision - 10; // 0..65 (66 locked games per division)
+  const requiredDivisionPlays = Math.max(1, Math.min(48, Math.ceil((tierOffset + 1) * 0.72)));
+
+  let unlockCost: { currency: StarlightCurrencyId; amount: number };
+  if (tierOffset % 3 === 0 || (division === 'creative' && tierOffset < 26)) {
+    unlockCost = {
+      currency: 'gold',
+      amount: 220 + tierOffset * 32,
+    };
+  } else if (division === 'competition' || division === 'creative') {
+    if (tierOffset >= 48) {
+      unlockCost = {
+        currency: 'culinaryCrystals',
+        amount: 2 + Math.floor((tierOffset - 48) * 0.5),
+      };
+    } else {
+      unlockCost = {
+        currency: 'diamonds',
+        amount: 6 + Math.floor(tierOffset * 0.45),
+      };
+    }
+  } else {
+    unlockCost = {
+      currency: primaryCurrency,
+      amount: 14 + Math.floor(tierOffset * 1.6),
+    };
+  }
+
+  return {
+    defaultUnlocked: false,
+    requiredDivisionPlays,
+    unlockCost,
+  };
+}
+
+function buildCoreGamesForDivision(
   division: StarlightDivisionId,
   tuples: RawGameTuple[]
 ): StarlightMinigameDef[] {
   const div = DIVISIONS_BY_ID.get(division)!;
-  return tuples.map(([code, nameEn, nameVi, emoji, tagline, ingredients], idx) => ({
-    id: `sl-game-${String(code).padStart(3, '0')}`,
-    code,
-    codeStr: String(code).padStart(3, '0'),
-    division,
-    specialty: div.specialty,
-    mechanic: div.mechanic,
-    nameEn,
-    nameVi,
-    emoji,
-    tagline,
-    ingredients,
-    baseGold: 160 + (idx % 10) * 28 + (division === 'competition' || division === 'creative' ? 80 : 0),
-    baseSpecialtyCurrency: 18 + (idx % 7) * 5,
-    baseExp: 95 + (idx % 8) * 18,
-  }));
+  return tuples.map(([code, nameEn, nameVi, emoji, tagline, ingredients], idx) => {
+    const unlock = computeUnlockMeta(division, idx, div.primaryCurrency);
+    return {
+      id: `sl-game-${String(code).padStart(3, '0')}`,
+      code,
+      codeStr: String(code).padStart(3, '0'),
+      division,
+      divisionIndex: idx + 1,
+      specialty: div.specialty,
+      mechanic: div.mechanic,
+      nameEn,
+      nameVi,
+      emoji,
+      tagline,
+      ingredients,
+      baseGold: 160 + (idx % 10) * 28 + (division === 'competition' || division === 'creative' ? 80 : 0),
+      baseSpecialtyCurrency: 18 + (idx % 7) * 5,
+      baseExp: 95 + (idx % 8) * 18,
+      ...unlock,
+    };
+  });
 }
 
-export const STARLIGHT_120_MINIGAMES: StarlightMinigameDef[] = [
-  ...buildGamesForDivision('cooking', RAW_COOKING_GAMES),
-  ...buildGamesForDivision('baking', RAW_BAKING_GAMES),
-  ...buildGamesForDivision('drinks', RAW_DRINKS_GAMES),
-  ...buildGamesForDivision('restaurant', RAW_RESTAURANT_GAMES),
-  ...buildGamesForDivision('competition', RAW_COMPETITION_GAMES),
-  ...buildGamesForDivision('creative', RAW_CREATIVE_GAMES),
+function buildExpansionGames(): StarlightMinigameDef[] {
+  const divisionOrder: StarlightDivisionId[] = [
+    'cooking',
+    'baking',
+    'drinks',
+    'restaurant',
+    'competition',
+    'creative',
+  ];
+  const result: StarlightMinigameDef[] = [];
+  let nextCode = 121;
+
+  for (const division of divisionOrder) {
+    const div = DIVISIONS_BY_ID.get(division)!;
+    const seeds: ExpansionSeed[] = ALL_DIVISION_EXPANSIONS[division] || [];
+    seeds.forEach(([nameEn, nameVi, emoji, tagline, ingredients], i) => {
+      const code = nextCode++;
+      const idxInDivision = 20 + i; // 20..75
+      const unlock = computeUnlockMeta(division, idxInDivision, div.primaryCurrency);
+      result.push({
+        id: `sl-game-${String(code).padStart(3, '0')}`,
+        code,
+        codeStr: String(code).padStart(3, '0'),
+        division,
+        divisionIndex: idxInDivision + 1,
+        specialty: div.specialty,
+        mechanic: div.mechanic,
+        nameEn,
+        nameVi,
+        emoji,
+        tagline,
+        ingredients,
+        baseGold:
+          185 +
+          (idxInDivision % 12) * 26 +
+          (division === 'competition' || division === 'creative' ? 90 : 0),
+        baseSpecialtyCurrency: 20 + (idxInDivision % 8) * 5,
+        baseExp: 110 + (idxInDivision % 10) * 18,
+        ...unlock,
+      });
+    });
+  }
+
+  return result;
+}
+
+export const STARLIGHT_456_MINIGAMES: StarlightMinigameDef[] = [
+  ...buildCoreGamesForDivision('cooking', RAW_COOKING_GAMES),
+  ...buildCoreGamesForDivision('baking', RAW_BAKING_GAMES),
+  ...buildCoreGamesForDivision('drinks', RAW_DRINKS_GAMES),
+  ...buildCoreGamesForDivision('restaurant', RAW_RESTAURANT_GAMES),
+  ...buildCoreGamesForDivision('competition', RAW_COMPETITION_GAMES),
+  ...buildCoreGamesForDivision('creative', RAW_CREATIVE_GAMES),
+  ...buildExpansionGames(),
 ];
 
+// Backward-compatible alias pointing to the full 456 catalog
+export const STARLIGHT_120_MINIGAMES = STARLIGHT_456_MINIGAMES;
+
 export const STARLIGHT_GAMES_BY_ID = new Map<string, StarlightMinigameDef>(
-  STARLIGHT_120_MINIGAMES.map((g) => [g.id, g])
+  STARLIGHT_456_MINIGAMES.map((g) => [g.id, g])
 );
 
 // =========================

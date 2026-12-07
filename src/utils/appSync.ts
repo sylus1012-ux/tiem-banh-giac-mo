@@ -10,6 +10,7 @@ import {
   DEFAULT_STAR_BALANCES,
 } from '../components/KonpeitoIcon';
 import { getLocalDateKey } from './dateKey';
+import { getCheckInMonthKey } from '../data/entertainmentData';
 import { mergeMovieLists, normalizeEntertainmentState, sanitizeIdList } from '../services/db';
 
 export const REALTIME_SYNC_CHANNEL_NAME = 'tbgm_realtime_sync_v1';
@@ -56,6 +57,10 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_char_hover_fx_mode_v1',
   'tbgm_bakery_recipe_book_v1',
   'tbgm_starlight_kitchen_v1',
+  'tbgm_private_sweet_mg_v1_nhat-ky-chu-tiem',
+  'tbgm_private_sweet_mg_v1_de-quoc-keo-cau-vong',
+  'tbgm_private_sweet_mg_v1_rung-nam-pha-le',
+  'tbgm_garden_weather_journal_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -808,6 +813,115 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
       });
     }
 
+    if (key.startsWith('tbgm_private_sweet_mg_v1_')) {
+      const mgA = (
+        objA.completedMinigames && typeof objA.completedMinigames === 'object'
+          ? objA.completedMinigames
+          : {}
+      ) as Record<string, number>;
+      const mgB = (
+        objB.completedMinigames && typeof objB.completedMinigames === 'object'
+          ? objB.completedMinigames
+          : {}
+      ) as Record<string, number>;
+      const mergedMg: Record<string, number> = {};
+      for (const k of new Set([...Object.keys(mgA), ...Object.keys(mgB)])) {
+        const val = Math.max(Number(mgA[k]) || 0, Number(mgB[k]) || 0);
+        if (val > 0) mergedMg[k] = val;
+      }
+
+      const mapA = (
+        objA.exploredMaps && typeof objA.exploredMaps === 'object' ? objA.exploredMaps : {}
+      ) as Record<string, number>;
+      const mapB = (
+        objB.exploredMaps && typeof objB.exploredMaps === 'object' ? objB.exploredMaps : {}
+      ) as Record<string, number>;
+      const mergedMaps: Record<string, number> = {};
+      for (const k of new Set([...Object.keys(mapA), ...Object.keys(mapB)])) {
+        const val = Math.max(Number(mapA[k]) || 0, Number(mapB[k]) || 0);
+        if (val > 0) mergedMaps[k] = val;
+      }
+
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        completedMinigames: mergedMg,
+        exploredMaps: mergedMaps,
+      });
+    }
+
+    if (key === 'tbgm_starlight_kitchen_v1') {
+      const tsA = Number(objA.updatedAt) || 0;
+      const tsB = Number(objB.updatedAt) || 0;
+      const useRemoteAsPrimary = tsB !== tsA ? tsB > tsA : preferRemote;
+      const p = useRemoteAsPrimary ? objB : objA;
+      const s = useRemoteAsPrimary ? objA : objB;
+      const unionStr = (k: string, maxLen = 600) =>
+        Array.from(
+          new Set([
+            ...(Array.isArray(p[k]) ? (p[k] as string[]) : []),
+            ...(Array.isArray(s[k]) ? (s[k] as string[]) : []),
+          ])
+        ).slice(0, maxLen);
+
+      const mergeNumMap = (k: string) => {
+        const mP = (p[k] && typeof p[k] === 'object' ? p[k] : {}) as Record<string, number>;
+        const mS = (s[k] && typeof s[k] === 'object' ? s[k] : {}) as Record<string, number>;
+        const out: Record<string, number> = {};
+        for (const id of new Set([...Object.keys(mP), ...Object.keys(mS)])) {
+          const val = Math.max(Number(mP[id]) || 0, Number(mS[id]) || 0);
+          if (val > 0) out[id] = val;
+        }
+        return out;
+      };
+
+      const notesP = (
+        p.unlockedGameNotes && typeof p.unlockedGameNotes === 'object' ? p.unlockedGameNotes : {}
+      ) as Record<string, string>;
+      const notesS = (
+        s.unlockedGameNotes && typeof s.unlockedGameNotes === 'object' ? s.unlockedGameNotes : {}
+      ) as Record<string, string>;
+
+      return JSON.stringify({
+        ...s,
+        ...p,
+        wallet: mergeNumMap('wallet'),
+        playCountByGame: mergeNumMap('playCountByGame'),
+        bestScoreByGame: mergeNumMap('bestScoreByGame'),
+        completedGameIds: unionStr('completedGameIds', 500),
+        unlockedByCurrencyIds: unionStr('unlockedByCurrencyIds', 500),
+        pinnedUnlockedGameIds: unionStr('pinnedUnlockedGameIds', 200),
+        unlockedGameNotes: { ...notesS, ...notesP },
+        unlockJournalLog: mergeArrayById(s.unlockJournalLog, p.unlockJournalLog, 120),
+        claimedQuestIds: unionStr('claimedQuestIds', 500),
+        claimedAchievementIds: unionStr('claimedAchievementIds', 100),
+        ownedShopItemIds: unionStr('ownedShopItemIds', 300),
+        updatedAt: Math.max(tsA, tsB),
+      });
+    }
+
+    if (key === 'tbgm_bakery_recipe_book_v1') {
+      const delIds = Array.from(
+        new Set([
+          ...(Array.isArray(objA.deletedRecipeIds) ? (objA.deletedRecipeIds as string[]) : []),
+          ...(Array.isArray(objB.deletedRecipeIds) ? (objB.deletedRecipeIds as string[]) : []),
+        ])
+      );
+      const delSet = new Set(delIds);
+      const mergedRecipes = mergeArrayById<{ id?: string; updatedAt?: number }>(
+        secondary.recipes,
+        primary.recipes,
+        300
+      ).filter((r) => typeof r.id === 'string' && !delSet.has(r.id));
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        recipes: mergedRecipes,
+        deletedRecipeIds: delIds,
+        updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
+      });
+    }
+
     return preferRemote ? remoteRaw : localRaw;
   } catch {
     return preferRemote ? remoteRaw : localRaw;
@@ -1189,9 +1303,24 @@ export function mergeOwnerEntertainment(
     ),
     equippedAvatarFrameId:
       primary.equippedAvatarFrameId ?? secondary.equippedAvatarFrameId ?? null,
-    checkedDaysByMonth,
-    checkedDays: checkedDaysByMonth[primary.checkInMonth] || primary.checkedDays || [],
-    checkInStreak: Math.max(localEnt.checkInStreak || 0, remoteNormalized.checkInStreak || 0),
+    ...(() => {
+      const now = new Date();
+      const currentMonthKey = getCheckInMonthKey(now.getFullYear(), now.getMonth() + 1);
+      const totalAllChecked = Object.values(checkedDaysByMonth).reduce(
+        (sum, arr) => sum + arr.length,
+        0
+      );
+      return {
+        checkInMonth: currentMonthKey,
+        checkedDaysByMonth,
+        checkedDays: checkedDaysByMonth[currentMonthKey] || [],
+        checkInStreak: Math.max(
+          totalAllChecked,
+          localEnt.checkInStreak || 0,
+          remoteNormalized.checkInStreak || 0
+        ),
+      };
+    })(),
 
     ownedPokemonIds,
     favoritePokemonIds,

@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Clock, RotateCcw, Sparkles } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
-import type { EntertainmentLocation } from '../../data/entertainmentData';
+import { ENTERTAINMENT_LOCATIONS, type EntertainmentLocation } from '../../data/entertainmentData';
 import { SWEET_CORNER_LOCATIONS } from '../../data/sweetCornerData';
 import { FESTIVAL_CORNER_LOCATIONS } from '../../data/seasonalFestivalData';
 import { formatMidnightCountdown, useDailyLocationReset } from '../../utils/dailyReset';

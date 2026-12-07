@@ -1,18 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Crown,
   Gift,
   Infinity as InfinityIcon,
+  Lock,
+  NotebookPen,
   Package,
   Pin,
+  Play,
+  Search,
   Sparkles,
   Trophy,
+  Unlock,
   X,
 } from 'lucide-react';
 import {
   CURRENCIES_BY_ID,
+  DIVISIONS_BY_ID,
   getPlayerRankByExp,
   RARITIES_BY_ID,
   REWARD_BOXES_BY_ID,
@@ -20,11 +29,13 @@ import {
   STARLIGHT_10_LEADERBOARD_TYPES,
   STARLIGHT_10_RANKING_CATEGORIES,
   STARLIGHT_15_REWARD_BOXES,
+  STARLIGHT_456_MINIGAMES,
   STARLIGHT_65_ACHIEVEMENTS,
   STARLIGHT_7_SEASONS,
   STARLIGHT_8_EVENTS,
   STARLIGHT_8_TOP_REWARDS,
   STARLIGHT_DIFFICULTIES,
+  STARLIGHT_DIVISIONS,
   STARLIGHT_GUILDS,
   STARLIGHT_NPC_CHEFS,
   STARLIGHT_PLAYER_RANKS,
@@ -35,6 +46,8 @@ import {
   type RankingCategoryId,
   type StarlightCurrencyId,
   type StarlightDifficulty,
+  type StarlightDivisionId,
+  type StarlightMinigameDef,
   type StarlightRarity,
 } from '../../data/starlightKingdomData';
 import {
@@ -44,11 +57,17 @@ import {
   equipPlayerTitle,
   generateNewInfiniteQuest,
   getAchievementProgressValue,
+  getDivisionPlayCounts,
   getInventoryBonusStats,
+  isMinigameUnlocked,
   openRewardBox,
   participateSeasonalEvent,
+  saveLogbookNote,
   setActiveSeasonAndGuild,
+  toggleLogbookPin,
   toggleTrackQuest,
+  unlockBatchLockedGames,
+  unlockMinigameEarly,
   type OpenedBoxResult,
   type QuestCategory,
   type StarlightKingdomState,
@@ -1059,3 +1078,493 @@ export const StarlightAchievementsProfilePanel: React.FC<PanelCommonProps> = ({
     </div>
   );
 };
+
+// =========================
+// 5. LOCKED & UNPLAYED MINIGAME LOGBOOK (SỔ NHẬT KÝ MINIGAME CHƯA MỞ KHÓA)
+// =========================
+type LogbookMode = 'locked' | 'unlocked-unplayed' | 'pinned' | 'completed' | 'all' | 'history';
+const LOGBOOK_PAGE_SIZE = 24;
+
+interface StarlightLogbookPanelProps extends PanelCommonProps {
+  onPlayGame?: (game: StarlightMinigameDef) => void;
+}
+
+export const StarlightLogbookPanel: React.FC<StarlightLogbookPanelProps> = ({
+  state,
+  onStateChange,
+  onNotify,
+  onPlayGame,
+}) => {
+  const [mode, setMode] = useState<LogbookMode>('locked');
+  const [divisionFilter, setDivisionFilter] = useState<StarlightDivisionId | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+
+  const gameRecords = state?.gameRecords || {};
+  const pinnedIds = Array.isArray(state?.logbookPinnedGameIds) ? state.logbookPinnedGameIds : [];
+  const logbookNotes = state?.logbookNotes || {};
+  const unlockHistory = Array.isArray(state?.unlockHistory) ? state.unlockHistory : [];
+  const currencies = state?.currencies || ({} as StarlightKingdomState['currencies']);
+
+  const divCounts = useMemo(() => getDivisionPlayCounts(state), [state]);
+
+  const counts = useMemo(() => {
+    let locked = 0;
+    let unlockedUnplayed = 0;
+    let completed = 0;
+    let sss = 0;
+    for (const g of STARLIGHT_456_MINIGAMES) {
+      const unlocked = isMinigameUnlocked(state, g, divCounts);
+      const rec = gameRecords[g.id];
+      if (!unlocked) {
+        locked += 1;
+      } else if (!rec || rec.plays <= 0) {
+        unlockedUnplayed += 1;
+      } else {
+        completed += 1;
+        if (rec.sssCount > 0) sss += 1;
+      }
+    }
+    return { locked, unlockedUnplayed, completed, sss };
+  }, [divCounts, gameRecords, state]);
+
+  const filteredGames = useMemo(() => {
+    if (mode === 'history') return [];
+    const q = searchQuery.trim().toLowerCase();
+    return STARLIGHT_456_MINIGAMES.filter((g) => {
+      if (divisionFilter !== 'all' && g.division !== divisionFilter) return false;
+      const unlocked = isMinigameUnlocked(state, g, divCounts);
+      const rec = gameRecords[g.id];
+      const played = Boolean(rec && rec.plays > 0);
+      const pinned = pinnedIds.includes(g.id);
+
+      if (mode === 'locked' && unlocked) return false;
+      if (mode === 'unlocked-unplayed' && (!unlocked || played)) return false;
+      if (mode === 'pinned' && !pinned) return false;
+      if (mode === 'completed' && !played) return false;
+
+      if (
+        q &&
+        !g.nameVi.toLowerCase().includes(q) &&
+        !g.nameEn.toLowerCase().includes(q) &&
+        !g.codeStr.includes(q) &&
+        !g.tagline.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [divisionFilter, divCounts, gameRecords, mode, pinnedIds, searchQuery, state]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredGames.length / LOGBOOK_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedGames = useMemo(() => {
+    const start = (safePage - 1) * LOGBOOK_PAGE_SIZE;
+    return filteredGames.slice(start, start + LOGBOOK_PAGE_SIZE);
+  }, [filteredGames, safePage]);
+
+  const changeMode = (nextMode: LogbookMode) => {
+    setMode(nextMode);
+    setPage(1);
+  };
+
+  const changeDivision = (nextDiv: StarlightDivisionId | 'all') => {
+    setDivisionFilter(nextDiv);
+    setPage(1);
+  };
+
+  const handleOpenNote = (gameId: string) => {
+    if (editingNoteId === gameId) {
+      setEditingNoteId(null);
+      return;
+    }
+    setEditingNoteId(gameId);
+    setNoteDraft(logbookNotes[gameId] || '');
+  };
+
+  const handleSaveNote = (gameId: string) => {
+    const next = saveLogbookNote(gameId, noteDraft);
+    onStateChange(next);
+    setEditingNoteId(null);
+    onNotify('Đã lưu ghi chú vào Sổ Nhật Ký Minigame!');
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header & Summary */}
+      <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+              <BookOpen className="w-4 h-4" />
+              Sổ Nhật Ký Minigame Starlight · 456 Thử Thách
+            </div>
+            <h3 className="font-bold text-lg text-slate-900 dark:text-white">
+              Sổ Nhật Ký Minigame Chưa Mở Khóa &amp; Tiến Trình Mở Khu Vực
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl">
+              Theo dõi toàn bộ minigame đang khóa, mốc tự mở theo số ván đã chơi ở từng khu, mở khóa sớm bằng tiền tệ, ghim mục tiêu hoặc lưu ghi chú chiến thuật riêng.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const res = unlockBatchLockedGames(divisionFilter, 5);
+              onStateChange(res.nextState);
+              onNotify(res.message, res.ok ? 'ok' : 'err');
+            }}
+            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            <Unlock className="w-4 h-4" />
+            Mở Nhanh 5 Game Đủ Tiền
+          </button>
+        </div>
+
+        {/* 4 Summary Counters (Clean Typographic Cards) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              🔒 Chưa Mở Khóa
+            </div>
+            <div className="text-xl font-black text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">
+              {counts.locked} <span className="text-xs font-semibold text-slate-400">/ 456</span>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              🗝️ Đã Mở · Chưa Chơi
+            </div>
+            <div className="text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+              {counts.unlockedUnplayed} <span className="text-xs font-semibold text-slate-400">/ 456</span>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              ✅ Đã Chinh Phục
+            </div>
+            <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+              {counts.completed} <span className="text-xs font-semibold text-slate-400">/ 456</span>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3.5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              💯 Đạt Hạng SSS
+            </div>
+            <div className="text-xl font-black text-fuchsia-600 dark:text-fuchsia-400 tabular-nums mt-0.5">
+              {counts.sss} <span className="text-xs font-semibold text-slate-400">/ 456</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mode Tabs */}
+      <div className="flex flex-wrap gap-1.5">
+        {[
+          { id: 'locked' as LogbookMode, label: `🔒 Chưa Mở Khóa (${counts.locked})` },
+          { id: 'unlocked-unplayed' as LogbookMode, label: `🗝️ Đã Mở · Chưa Chơi (${counts.unlockedUnplayed})` },
+          { id: 'pinned' as LogbookMode, label: `📌 Đã Ghim (${pinnedIds.length})` },
+          { id: 'completed' as LogbookMode, label: `✅ Đã Hoàn Thành (${counts.completed})` },
+          { id: 'all' as LogbookMode, label: '🌟 Tất Cả 456' },
+          { id: 'history' as LogbookMode, label: `📜 Lịch Sử Mở Khóa (${unlockHistory.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => changeMode(t.id)}
+            className={`px-3.5 py-2 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+              mode === t.id
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'history' ? (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+          <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+            Lịch Sử Mở Khóa Gần Đây
+          </h4>
+          {unlockHistory.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">
+              Chưa có lượt mở khóa mới nào. Hãy chơi thêm minigame hoặc bấm &ldquo;Mở Khóa Ngay&rdquo; để ghi nhận vào nhật ký nhé!
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {unlockHistory.slice(0, 60).map((entry) => (
+                <div
+                  key={entry.id}
+                  className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      #{entry.codeStr} · {entry.nameVi}
+                    </span>
+                    <span className="text-slate-400 mx-1.5">·</span>
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {entry.method === 'milestone'
+                        ? 'Tự mở theo mốc lượt chơi'
+                        : `Mở khóa sớm (${entry.costSummary || 'Tiền tệ'})`}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 tabular-nums">
+                    {new Date(entry.timestamp).toLocaleString('vi-VN')}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Division Filter + Search */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => changeDivision('all')}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer ${
+                  divisionFilter === 'all'
+                    ? 'bg-amber-500 border-amber-500 text-slate-950'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Tất cả 6 khu
+              </button>
+              {STARLIGHT_DIVISIONS.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => changeDivision(d.id)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer ${
+                    divisionFilter === d.id
+                      ? 'bg-amber-500 border-amber-500 text-slate-950'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {d.emoji} {d.nameVi} ({divCounts[d.id]} ván)
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full lg:w-72 shrink-0">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Tìm mã (#001–#456) hoặc tên..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Logbook List */}
+          {pagedGames.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-2">
+              <div className="text-3xl">📘</div>
+              <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                Không có minigame nào khớp bộ lọc hiện tại
+              </div>
+              <p className="text-xs text-slate-500">
+                Thử đổi sang mục khác hoặc xóa từ khóa tìm kiếm để xem toàn bộ 456 minigame.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {pagedGames.map((game) => {
+                const div = DIVISIONS_BY_ID.get(game.division)!;
+                const unlocked = isMinigameUnlocked(state, game, divCounts);
+                const rec = gameRecords[game.id];
+                const divPlayed = divCounts[game.division] || 0;
+                const pct =
+                  game.requiredDivisionPlays > 0
+                    ? Math.min(100, Math.round((divPlayed / game.requiredDivisionPlays) * 100))
+                    : 100;
+                const curMeta = CURRENCIES_BY_ID.get(game.unlockCost.currency);
+                const pinned = pinnedIds.includes(game.id);
+                const savedNote = logbookNotes[game.id];
+                const canAfford =
+                  (currencies[game.unlockCost.currency] || 0) >= game.unlockCost.amount;
+
+                return (
+                  <div
+                    key={game.id}
+                    className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 bg-white dark:bg-slate-900 ${
+                      unlocked
+                        ? 'border-slate-200 dark:border-slate-800'
+                        : 'border-rose-200/80 dark:border-rose-900/60'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-2xl shrink-0">{game.emoji}</span>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                              #{game.codeStr} · {div.nameVi} · {game.nameEn}
+                            </div>
+                            <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                              {game.nameVi}
+                            </h4>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onStateChange(toggleLogbookPin(game.id))}
+                          title={pinned ? 'Bỏ ghim mục tiêu' : 'Ghim vào danh sách theo dõi'}
+                          className={`p-1.5 rounded-lg border cursor-pointer shrink-0 ${
+                            pinned
+                              ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-300'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500'
+                          }`}
+                        >
+                          <Pin className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                        {game.tagline}
+                      </p>
+
+                      {!unlocked ? (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                            <span className="font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                              <Lock className="w-3 h-3" /> Đang khóa
+                            </span>
+                            <span>
+                              Mốc mở: {Math.min(divPlayed, game.requiredDivisionPlays)}/{game.requiredDivisionPlays} ván {div.emoji}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div className="h-full bg-amber-500" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold tabular-nums">
+                          {rec && rec.plays > 0
+                            ? `✅ Đã chơi ${rec.plays} lượt · Kỷ lục ${rec.bestScore}/1000 (${rec.bestGrade})`
+                            : '🗝️ Đã mở khóa · Sẵn sàng chơi lần đầu (Thưởng ×1.5)'}
+                        </div>
+                      )}
+
+                      {savedNote && editingNoteId !== game.id && (
+                        <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-slate-700 dark:text-slate-200">
+                          📝 {savedNote}
+                        </div>
+                      )}
+
+                      {editingNoteId === game.id && (
+                        <div className="space-y-1.5 pt-1">
+                          <textarea
+                            rows={2}
+                            value={noteDraft}
+                            onChange={(e) => setNoteDraft(e.target.value)}
+                            placeholder="Ghi chú mẹo chơi hoặc kế hoạch mở khóa..."
+                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs"
+                          />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteId(null)}
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveNote(game.id)}
+                              className="px-3 py-1 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-[11px] font-bold cursor-pointer"
+                            >
+                              Lưu Ghi Chú
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenNote(game.id)}
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-400 flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <NotebookPen className="w-3.5 h-3.5" />
+                        {savedNote ? 'Sửa Ghi Chú' : 'Ghi Chú'}
+                      </button>
+
+                      {unlocked ? (
+                        <button
+                          type="button"
+                          onClick={() => onPlayGame?.(game)}
+                          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          Chơi Ngay
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = unlockMinigameEarly(game.id);
+                            onStateChange(res.nextState);
+                            onNotify(res.message, res.ok ? 'ok' : 'err');
+                          }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                            canAfford
+                              ? 'bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-500 dark:text-slate-950'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200'
+                          }`}
+                        >
+                          <Unlock className="w-3.5 h-3.5" />
+                          Mở ({curMeta?.emoji} {game.unlockCost.amount.toLocaleString('vi-VN')})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="text-xs text-slate-500 tabular-nums">
+                Trang <strong>{safePage}</strong> / {totalPages} · Hiển thị {pagedGames.length} trên tổng {filteredGames.length} minigame
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" /> Trước
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                >
+                  Sau <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+

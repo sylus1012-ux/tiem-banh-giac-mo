@@ -180,12 +180,24 @@ async function purgeRootHtmlHttpCache(): Promise<void> {
 
 const AUTO_RELOAD_ATTEMPTS_KEY = 'tbgm_auto_reload_attempts';
 
+function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 function safeReloadOnce(
   bypassThrottle = false,
   targetVersion = '',
   forceUnregisterSw = false
 ) {
   if (typeof window === 'undefined' || isReloading) return;
+  if (!bypassThrottle && isEmbeddedIframe()) {
+    return;
+  }
   if (!bypassThrottle && isUserActivelyTyping()) {
     return;
   }
@@ -201,15 +213,13 @@ function safeReloadOnce(
   try {
     if (!bypassThrottle) {
       const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_THROTTLE_KEY) || 0);
-      const cooldownMs = stillOnOlderRelease ? 6_000 : 12_000;
+      const cooldownMs = stillOnOlderRelease ? 10_000 : 18_000;
       if (Number.isFinite(lastReload) && Date.now() - lastReload < cooldownMs) {
         return;
       }
       if (effectiveTarget && window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === effectiveTarget) {
         const attemptsRaw = Number(window.sessionStorage.getItem(AUTO_RELOAD_ATTEMPTS_KEY) || 0);
-        // Allow up to 2 automatic escape retries when still running an outdated release/build,
-        // and only stop auto-looping if the client host stubbornly returns the exact same stale shell.
-        if (!stillOnOlderRelease || attemptsRaw >= 2) {
+        if (!stillOnOlderRelease || attemptsRaw >= 1) {
           return;
         }
         window.sessionStorage.setItem(AUTO_RELOAD_ATTEMPTS_KEY, String(attemptsRaw + 1));
@@ -227,13 +237,10 @@ function safeReloadOnce(
     // Proceed even if sessionStorage is unavailable
   }
   isReloading = true;
-  // Reset isReloading after 4s in case mobile WebAPK suppressed navigation while backgrounded
   window.setTimeout(() => {
     isReloading = false;
   }, 4_000);
 
-  // Only unregister the SW on manual force reset or repeated stuck-version recovery;
-  // for normal Vercel deploys, keep the freshly activated SW active while purging Cache Storage & HTML cache.
   const shouldUnregisterSw = forceUnregisterSw;
   const cleanupTimeoutMs = shouldUnregisterSw ? 3_200 : 1_500;
   const cacheCleanupWithTimeout = Promise.race([
@@ -326,13 +333,7 @@ async function fetchVersionPayload(): Promise<{
     import.meta.env.PROD && !isAiStudioHost
       ? ['/version.json', '/build-version.json', '/api/app-version']
       : ['/api/app-version', '/version.json', '/build-version.json'];
-  const isInIframe = (() => {
-    try {
-      return window.self !== window.top;
-    } catch {
-      return true;
-    }
-  })();
+  const isInIframe = isEmbeddedIframe();
 
   for (const endpoint of endpoints) {
     const ctrl = new AbortController();
@@ -502,87 +503,96 @@ export function initPwaLiveSync(): void {
   initialized = true;
 
   stripSyncQueryParam();
+  const inIframe = isEmbeddedIframe();
 
   try {
     let swRegistration: ServiceWorkerRegistration | null = null;
 
     if ('serviceWorker' in navigator) {
-      let hadInitialController = Boolean(navigator.serviceWorker.controller);
+      if (inIframe) {
+        // Inside embedded Preview iframes (e.g., AI Studio Samsung Browser Preview),
+        // Service Workers can intercept navigation redirects and cause blank white/gray screens.
+        // Proactively unregister any stale SW in this iframe context without forcing a reload.
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
+          .catch(() => {});
+      } else {
+        let hadInitialController = Boolean(navigator.serviceWorker.controller);
 
-      const activateWaitingWorker = (reg: ServiceWorkerRegistration) => {
-        if (reg.waiting) {
-          try {
-            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-          } catch {
-            // Ignore postMessage errors
+        const activateWaitingWorker = (reg: ServiceWorkerRegistration) => {
+          if (reg.waiting) {
+            try {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            } catch {
+              // Ignore postMessage errors
+            }
           }
-        }
-      };
+        };
 
-      // Automatically reload once when a newly deployed Vercel Service Worker takes control
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadInitialController) {
-          const nextTag =
-            status.pendingTargetVersion ||
-            (status.latestReleaseVersion !== CURRENT_RELEASE_VERSION
-              ? status.latestReleaseVersion
-              : `sw-${Date.now()}`);
-          safeReloadOnce(false, nextTag, false);
-        } else {
-          hadInitialController = true;
-        }
-      });
-
-      navigator.serviceWorker.addEventListener('message', (event) => {
-        if (event.data && event.data.type === 'TBGM_FORCE_RELOAD') {
-          const buildVer =
-            typeof event.data.buildVersion === 'string' &&
-            event.data.buildVersion &&
-            !event.data.buildVersion.includes('__TBGM_SW_')
-              ? event.data.buildVersion
-              : '';
-          const ver =
-            typeof event.data.version === 'string' &&
-            event.data.version &&
-            !event.data.version.includes('__TBGM_SW_')
-              ? event.data.version
-              : '';
-          const target = buildVer || ver;
-          const isBuildOrReleaseDiff =
-            (Boolean(ver) && ver !== CURRENT_RELEASE_VERSION) ||
-            (Boolean(buildVer) && Boolean(RUNNING_BUILD_VERSION) && buildVer !== RUNNING_BUILD_VERSION);
-          if (isBuildOrReleaseDiff) {
-            safeReloadOnce(true, target, false);
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadInitialController) {
+            const nextTag =
+              status.pendingTargetVersion ||
+              (status.latestReleaseVersion !== CURRENT_RELEASE_VERSION
+                ? status.latestReleaseVersion
+                : `sw-${Date.now()}`);
+            safeReloadOnce(false, nextTag, false);
+          } else {
+            hadInitialController = true;
           }
-        }
-      });
+        });
 
-      // Register live network-first Service Worker with updateViaCache: 'none' so PWAs always check /sw.js
-      navigator.serviceWorker
-        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
-        .then((reg) => {
-          swRegistration = reg;
-          activateWaitingWorker(reg);
-          reg.addEventListener('updatefound', () => {
-            const installing = reg.installing;
-            if (!installing) return;
-            installing.addEventListener('statechange', () => {
-              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                try {
-                  installing.postMessage({ type: 'SKIP_WAITING' });
-                } catch {
-                  // Ignore
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          if (event.data && event.data.type === 'TBGM_FORCE_RELOAD') {
+            const buildVer =
+              typeof event.data.buildVersion === 'string' &&
+              event.data.buildVersion &&
+              !event.data.buildVersion.includes('__TBGM_SW_')
+                ? event.data.buildVersion
+                : '';
+            const ver =
+              typeof event.data.version === 'string' &&
+              event.data.version &&
+              !event.data.version.includes('__TBGM_SW_')
+                ? event.data.version
+                : '';
+            const target = buildVer || ver;
+            const isBuildOrReleaseDiff =
+              (Boolean(ver) && ver !== CURRENT_RELEASE_VERSION) ||
+              (Boolean(buildVer) && Boolean(RUNNING_BUILD_VERSION) && buildVer !== RUNNING_BUILD_VERSION);
+            if (isBuildOrReleaseDiff) {
+              safeReloadOnce(true, target, false);
+            }
+          }
+        });
+
+        navigator.serviceWorker
+          .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+          .then((reg) => {
+            swRegistration = reg;
+            activateWaitingWorker(reg);
+            reg.addEventListener('updatefound', () => {
+              const installing = reg.installing;
+              if (!installing) return;
+              installing.addEventListener('statechange', () => {
+                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                  try {
+                    installing.postMessage({ type: 'SKIP_WAITING' });
+                  } catch {
+                    // Ignore
+                  }
                 }
-              }
+              });
             });
-          });
-          void reg.update().catch(() => {});
-        })
-        .catch(() => {});
+            void reg.update().catch(() => {});
+          })
+          .catch(() => {});
+      }
     }
 
     const triggerSwUpdateCheck = () => {
-      if (swRegistration) {
+      if (swRegistration && !inIframe) {
         void swRegistration.update().catch(() => {});
       }
     };
@@ -590,7 +600,7 @@ export function initPwaLiveSync(): void {
     const runLiveVersionCheck = (force = false) => {
       if (document.visibilityState === 'hidden' || isUserActivelyTyping()) return;
       void checkServerVersionChange(force).then(({ changed, targetVersion }) => {
-        if (changed) {
+        if (changed && !inIframe) {
           const isMajorReleaseJump =
             (/^v\d+\.\d+/i.test(targetVersion) && targetVersion !== CURRENT_RELEASE_VERSION) ||
             (import.meta.env.PROD &&
@@ -602,10 +612,9 @@ export function initPwaLiveSync(): void {
       });
     };
 
-    runLiveVersionCheck(true);
-    // Check every 45 seconds when visible (plus instant checks on startup/focus/online/visibilitychange)
+    // Wait until after initial paint settles before checking server versions
+    window.setTimeout(() => runLiveVersionCheck(true), 3500);
     window.setInterval(() => runLiveVersionCheck(true), 45_000);
-    // Periodically check /sw.js byte-diff for newly deployed Vercel builds
     window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         triggerSwUpdateCheck();

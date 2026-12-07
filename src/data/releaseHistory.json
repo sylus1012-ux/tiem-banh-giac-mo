@@ -1,11 +1,101 @@
 {
-  "currentVersion": "v4.32.71",
+  "currentVersion": "v4.32.80",
   "releases": [
+    {
+      "version": "v4.32.80",
+      "date": "06/12/2026",
+      "title": "Thêm Ảnh Nền 2D Cổ Tích Cho Thẻ Candy Wonderland & Thị Trấn Thú Nhồi Bông Ngoài Sảnh Giải Trí",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Trang bị ảnh nền 2D công viên kẹo ngọt cổ tích (vòng xoay ngựa gỗ pastel, đu quay macaron & cầu vồng kẹo bông) cho thẻ Candy Wonderland (Candy Land) ngoài giao diện sảnh.",
+        "Trang bị ảnh nền 2D ngôi làng gấu bông & thỏ bông pastel ấm áp cho thẻ Thị Trấn Thú Nhồi Bông ngoài giao diện sảnh.",
+        "Tối ưu độ tương phản chữ đen sắc nét kèm viền sáng và nút bấm chữ trắng rõ ràng trên cả chế độ Sáng/Tối."
+      ]
+    },
+    {
+      "version": "v4.32.79",
+      "date": "06/12/2026",
+      "title": "Cập Nhật Mô Tả Hơn 700 Minigame Ngọt Ngào Sắc Màu, Tối Ưu Chống Lag Vĩnh Viễn & Đồng Bộ Toàn Diện Web ↔ App",
+      "highlights": [
+        "Cập nhật toàn bộ mô tả sảnh Góc Giải Trí, bảng Quy Định Chung, cổng Tra Cứu và bảng Hướng Dẫn Cày Cấp thành đúng hơn 700 minigame ngọt ngào sắc màu.",
+        "Loại bỏ triệt để hiện tượng giật lag định kỳ: chỉ chạy bộ đếm tự động 5 giây ở đúng tab nhiệm vụ đang mở, tự tạm dừng khi đang cuộn trang hoặc mở bảng cửa sổ, và tối ưu đường dẫn cập nhật trạng thái O(1) tức thì không quét lại kho đồ hay huy hiệu khi xoay vòng nhiệm vụ.",
+        "Đồng bộ toàn diện không mất dữ liệu giữa Web và App cho toàn bộ 150 minigame & 15 bản đồ trong các góc khóa riêng của Chủ Tiệm, 456 minigame Starlight Kingdom và Sổ Tay Công Thức."
+      ]
+    },
+    {
+      "version": "v4.32.78",
+      "date": "06/12/2026",
+      "title": "Gộp Candy Land, Thị Trấn Thú Nhồi Bông & Rừng Nấm Pha Lê Vào Mục Nhật Ký Kẹo Ngọt, Khóa Bảo Mật & Đẩy Lên Đầu Tiên",
+      "highlights": [
+        "Gộp trọn bộ 5 góc riêng của Chủ Tiệm vào chung thư mục Nhật Ký Kẹo Ngọt: (1) Nhật Ký Kẹo Ngọt — Sổ Tay Chủ Tiệm, (2) Đế Quốc Kẹo Cầu Vồng, (3) Candy Wonderland (Candy Land), (4) Thị Trấn Thú Nhồi Bông và (5) Rừng Nấm Pha Lê Cầu Vồng.",
+        "Đẩy thư mục Nhật Ký Kẹo Ngọt lên vị trí đầu tiên trên cùng của sảnh Góc Giải Trí, đồng thời xếp thẻ Nhật Ký Kẹo Ngọt — Sổ Tay Chủ Tiệm đứng đầu tiên trong thư mục.",
+        "Khóa bảo mật hoàn toàn cả 5 tính năng trong thư mục Nhật Ký Kẹo Ngọt để chỉ mình Chủ Tiệm mới nhìn thấy và mở được."
+      ]
+    },
+    {
+      "version": "v4.32.77",
+      "date": "06/12/2026",
+      "title": "Gộp & Khóa Bảo Mật Đế Quốc Kẹo Cầu Vồng Vào Mục Nhật Ký Kẹo Ngọt, Thêm 50 Minigame Ngọt Ngào Cho Cả 3 Góc Riêng & 15 Map Nhỏ Đế Quốc",
+      "highlights": [
+        "Đưa Đế Quốc Kẹo Cầu Vồng vào chung thư mục Nhật Ký Kẹo Ngọt và khóa bảo mật hoàn toàn cho riêng Chủ Tiệm trên toàn hệ thống (sảnh Góc Giải Trí, bộ lọc tra cứu và cổng khóa mật mã riêng).",
+        "Bổ sung trọn bộ 50 Minigame Siêu Đáng Yêu Ngọt Ngào riêng biệt cho từng góc trong cả 3 góc riêng của Chủ Tiệm (tổng cộng 150 minigame mới tại Nhật Ký Kẹo Ngọt, Đế Quốc Kẹo Cầu Vồng và Rừng Nấm Pha Lê Cầu Vồng) kèm 3 bước tương tác đáng yêu và thưởng Dream · Candy · Star · EXP.",
+        "Mở rộng Đế Quốc Kẹo Cầu Vồng với Bản Đồ 15 Map Nhỏ cổ tích (Cung Điện Macaron, Thị Trấn Kẹo Bông Mây Hồng, Vịnh Sữa Dâu, Đồi Marshmallow Rồng Con, Đài Quan Sát Sao Băng Konpeito, Đảo Kho Báu Vương Miện Đường...) có điểm check-in thắng cảnh, đặc sản riêng và liên kết trực tiếp tới các minigame của từng vùng."
+      ]
+    },
+    {
+      "version": "v4.32.76",
+      "date": "06/12/2026",
+      "title": "Thêm Tab Nhiệm Vụ Quỷ Ám & Nhiệm Vụ Pokemon Tự Động Random Sau 5 Giây Trong Daily Mission",
+      "highlights": [
+        "Bổ sung 2 tab nhiệm vụ mới ngay trong khu Daily Mission của Góc Giải Trí: 👻 Nhiệm Vụ Quỷ Ám (Phố Kinh Dị — Rạp Xiếc Quỷ Ám, Góc Kinh Dị & Trinh Thám, Đêm Halloween Ma Quái, Scarlet Kingdom) và ⚡ Nhiệm Vụ Pokemon (18 vùng hoang dã Pokemon, Kho Pokeball & Sổ Tay Pokemon).",
+        "Cả 2 tab đều tự động random nhiệm vụ mới liên tục sau mỗi 5 giây kèm đồng hồ đếm ngược trực tiếp và nút đổi nhiệm vụ tức thì, giữ nguyên các nhiệm vụ đã xong chờ nhận quà.",
+        "Hoàn thành minigame trong Scarlet Kingdom, các địa điểm Phố Kinh Dị hoặc bắt/khám phá Pokemon sẽ tự động cộng tiến độ thẳng vào đúng tab nhiệm vụ tương ứng."
+      ]
+    },
+    {
+      "version": "v4.32.75",
+      "date": "06/12/2026",
+      "title": "Sửa Dứt Điểm Lỗi Bấm Điểm Danh Bị Tối Màn Hình Nhưng Không Hiện Bảng Lịch Trên Điện Thoại & Web",
+      "highlights": [
+        "Gỡ bỏ contain: layout khỏi vùng khung chính <main> và thẻ .bakery-card vốn khiến cửa sổ Điểm Danh (cùng các cửa sổ con trong app) bị kẹt giữa trang dài hàng nghìn pixel thay vì hiện ngay giữa màn hình.",
+        "Đưa cửa sổ Điểm Danh, Hộp Quà và Túi Đồ qua React Portal gắn trực tiếp lên gốc trang để luôn nổi rõ trên thanh đầu trang và các bong bóng nổi.",
+        "Hiển thị rõ chữ nút Điểm Danh trên màn hình điện thoại hẹp thay vì bị cắt thành 'Điểm... Hôm nay'."
+      ]
+    },
+    {
+      "version": "v4.32.74",
+      "date": "06/12/2026",
+      "title": "Sửa Triệt Để Toàn Bộ Lỗi Tính Năng Điểm Danh (Điểm Danh Tháng, Qua Ngày, Kho Quà & Đồng Bộ)",
+      "highlights": [
+        "Khắc phục lỗi bấm Điểm Danh hoặc Điểm Danh Full các tháng đã qua không tự đồng bộ kho vĩnh viễn và thông báo huy hiệu ký ức trên React 19, đồng thời chống bấm đúp làm cộng/chặn nhầm.",
+        "Tách riêng định danh hộp quà Vương Miện Giấc Mơ cuối tháng khỏi các mốc ngày 28/30 để không bị đè tên quà giữa tháng 2, tháng 30 ngày và tháng 31 ngày, tương thích trọn vẹn với hộp quà cũ trong kho.",
+        "Tự động mở khóa đúng 00:00:00 mỗi ngày, giữ chuẩn số ngày đã điểm danh trên nút Góc Giải Trí khi sang tháng mới, khắc phục bộ nhớ đệm bỏ qua khi điểm danh bù tháng cũ và sửa lỗi điểm danh hằng ngày Scarlet Kingdom."
+      ]
+    },
+    {
+      "version": "v4.32.73",
+      "date": "06/12/2026",
+      "title": "Sửa Triệt Để Lỗi Trắng / Xám Màn Hình Preview Trên Samsung Browser & Tối Ưu Chunks Starlight 456 Minigame",
+      "highlights": [
+        "Ngừng chặn yêu cầu điều hướng trang (navigate) trong Service Worker và tự dọn Service Worker cũ khi chạy trong khung Preview trên Samsung Browser để không bao giờ bị kẹt trắng hoặc xám màn hình.",
+        "Trì hoãn kiểm tra phiên bản nền sau khi giao diện đã hiển thị đầy đủ, trả mã 404 chuẩn cho tệp mô-đun thiếu thay vì trả HTML, và chỉ đánh dấu đã tải xong sau khi React gắn xong giao diện.",
+        "Gom gọn cửa hàng & dữ liệu Starlight Kingdom 456 minigame vào chunk độc lập và bảo vệ toàn bộ Sổ Nhật Ký Chưa Mở Khóa khi đọc dữ liệu cũ."
+      ]
+    },
+    {
+      "version": "v4.32.72",
+      "date": "06/12/2026",
+      "title": "Nâng Cấp STARLIGHT KINGDOM Lên 456 Minigame, Thêm Sổ Nhật Ký Minigame Chưa Mở Khóa & Chống Trắng Màn Hình Samsung Browser",
+      "highlights": [
+        "Mở rộng trọn bộ kho trò chơi STARLIGHT KINGDOM từ 120 lên đầy đủ 456 minigame chơi trực tiếp (#001–#456, chia đều 76 game mỗi khu cho 6 chuyên ngành Nấu Ăn, Làm Bánh, Pha Chế, Nhà Hàng, Đấu Trường, Sáng Tạo).",
+        "Bổ sung hệ thống mở khóa theo mốc lượt chơi từng khu kết hợp mở khóa sớm bằng tiền tệ, cùng tab mới 'Sổ Nhật Ký Chưa Mở' theo dõi riêng 456 minigame (lọc Chưa Mở Khóa / Đã Mở Chưa Chơi / Đã Ghim / Đã Hoàn Thành / Lịch Sử Mở Khóa, mở nhanh 5 game đủ tiền và lưu ghi chú cá nhân).",
+        "Tách chunk dữ liệu riêng, bổ sung lớp bảo vệ lỗi + tự tải lại mô-đun và phân trang 24 minigame mỗi trang để Samsung Browser / WebAPK di động hiển thị mượt mà, không bị trắng hay xám màn hình."
+      ]
+    },
     {
       "version": "v4.32.71",
       "date": "06/12/2026",
       "title": "Ra Mắt STARLIGHT KINGDOM — Cooking & Baking World: 120 Minigame, 8 Tiền Tệ, 15 Rương, Nhiệm Vụ Vô Hạn, Siêu Cửa Hàng 23 Khu & BXH 10 Hạng Mục",
-      "badge": "Mới nhất",
       "highlights": [
         "Tích hợp trọn bộ STARLIGHT KINGDOM — Cooking & Baking World ngay đầu Góc Giải Trí với 120 minigame có thể chơi trực tiếp chia đều 6 khu (Nấu Ăn, Làm Bánh, Pha Chế, Nhà Hàng, Đấu Trường, Sáng Tạo) cùng 7 độ khó, chấm điểm 5 tiêu chí (0–1.000 điểm), xếp hạng D → SSS và 7 chuỗi Combo.",
         "Xây dựng đầy đủ hệ thống phần thưởng & kinh tế: 8 loại tiền tệ, 5 nhánh EXP chuyên ngành, 6 cấp độ hiếm, 15 loại Rương mở trực tiếp, Kho vật phẩm không giới hạn và Lịch sử nhận thưởng mã định danh riêng.",

@@ -1,6 +1,9 @@
 import React, { Suspense, useState, useMemo } from 'react';
 import { Search, X, ChevronRight, Info } from 'lucide-react';
-import { ENTERTAINMENT_LOCATIONS } from '../../data/entertainmentData';
+import {
+  ENTERTAINMENT_LOCATIONS,
+  isPrivateSweetDiaryLocation,
+} from '../../data/entertainmentData';
 import { EXPANDED_ENTERTAINMENT_IDEAS } from '../../data/expandedEntertainmentIdeas';
 import { useBakery } from '../../context/BakeryContext';
 import { EquippedAvatarWithFrame } from '../../components/EquippedAvatarWithFrame';
@@ -200,7 +203,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
   const accessibleLocations = useMemo(
     () =>
       ENTERTAINMENT_LOCATIONS.filter(
-        (loc) => isAdmin || (loc.id !== 'nhat-ky-chu-tiem' && loc.id !== 'rung-nam-pha-le')
+        (loc) => isAdmin || !isPrivateSweetDiaryLocation(loc)
       ),
     [isAdmin]
   );
@@ -254,7 +257,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                 Tra Cứu Tính Năng &amp; Sưu Tập Kẹo ✨
               </h3>
               <p className="text-[11px] sm:text-xs font-semibold opacity-85 truncate">
-                Tìm kiếm toàn bộ 345 tính năng, 200 địa điểm &amp; góc tương tác, 144+ ý tưởng mở rộng &amp; Candy Rank!
+                Tìm kiếm toàn bộ hơn 700 minigame ngọt ngào sắc màu, 100+ cổng địa điểm giải trí, 144+ ý tưởng mở rộng &amp; Candy Rank!
               </p>
             </div>
           </div>
@@ -291,7 +294,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                   : 'bg-white/90 border-rose-200 hover:bg-rose-50'
               }`}
             >
-              Tất Cả (345 Tính Năng &amp; Ý Tưởng)
+              Tất Cả (700+ Minigame &amp; Ý Tưởng)
             </button>
             <button
               type="button"

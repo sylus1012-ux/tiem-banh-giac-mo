@@ -848,8 +848,15 @@ export function writePermanentProgressVault(
   const incomingClaimedLen = Array.isArray(data.claimedLevelRewards)
     ? data.claimedLevelRewards.length
     : 0;
+  const checkedMapSig =
+    data.checkedDaysByMonth && typeof data.checkedDaysByMonth === 'object'
+      ? Object.entries(data.checkedDaysByMonth)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => `${k}:${Array.isArray(v) ? v.length : 0}`)
+          .join(',')
+      : '';
   const quickSig = !options?.explicitEquip
-    ? `${Array.isArray(data.ownedAvatarFrames) ? data.ownedAvatarFrames.length : 0}|${String(data.equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${String(data.checkInStreak ?? 0)}|${incomingExpNum}|${incomingClaimedLen}`
+    ? `${Array.isArray(data.ownedAvatarFrames) ? data.ownedAvatarFrames.length : 0}|${String(data.equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${checkedMapSig}|${String(data.checkInStreak ?? 0)}|${incomingExpNum}|${incomingClaimedLen}`
     : '';
   if (quickSig && lastProgressVaultCache && lastProgressVaultCache.sig === quickSig) {
     return lastProgressVaultCache.vault;
@@ -962,8 +969,13 @@ export function writePermanentProgressVault(
     }
   }
 
+  const savedCheckedMapSig = Object.entries(checkedDaysByMonth)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}:${v.length}`)
+    .join(',');
+
   lastProgressVaultCache = {
-    sig: `${ownedAvatarFrames.length}|${String(equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${checkInStreak}|${exp}|${claimedLevelRewards.length}`,
+    sig: `${ownedAvatarFrames.length}|${String(equippedAvatarFrameId ?? '')}|${String(data.checkInMonth ?? '')}|${Array.isArray(data.checkedDays) ? data.checkedDays.length : 0}|${savedCheckedMapSig}|${checkInStreak}|${exp}|${claimedLevelRewards.length}`,
     vault: nextVault,
   };
 

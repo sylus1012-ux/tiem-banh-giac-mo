@@ -35,6 +35,28 @@ export const LOVE_DREAM_SYSTEM_DISTRICT = 'Love Dream Outfit Card System' as con
 export const GGAI_SWEET_WORLD_DISTRICT = 'Candy Wonderland' as const;
 export const STARLIGHT_KINGDOM_DISTRICT = 'Starlight Kingdom · Ẩm Thực' as const;
 
+export const PRIVATE_SWEET_DIARY_ORDERED_IDS = [
+  'nhat-ky-chu-tiem',
+  'de-quoc-keo-cau-vong',
+  'ggai-sweet-world',
+  'thi-tran-thu-nhoi-bong',
+  'rung-nam-pha-le',
+] as const;
+
+export const PRIVATE_SWEET_DIARY_ID_SET = new Set<string>(PRIVATE_SWEET_DIARY_ORDERED_IDS);
+
+export function isPrivateSweetDiaryLocation(
+  locOrId: { id: string; district?: string } | string
+): boolean {
+  if (typeof locOrId === 'string') {
+    return PRIVATE_SWEET_DIARY_ID_SET.has(locOrId);
+  }
+  return (
+    locOrId.district === SWEET_DIARY_DISTRICT ||
+    PRIVATE_SWEET_DIARY_ID_SET.has(locOrId.id)
+  );
+}
+
 export interface EntertainmentLocation {
   id: string;
   name: string;
@@ -109,9 +131,9 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     name: 'STARLIGHT KINGDOM — Cooking & Baking World',
     district: STARLIGHT_KINGDOM_DISTRICT,
     emoji: '🌟',
-    tagline: '120 minigame nấu ăn · làm bánh · pha chế · nhà hàng · đấu trường · sáng tạo, 8 tiền tệ, 15 rương, nhiệm vụ vô hạn, siêu cửa hàng 23 khu & BXH 10 loại',
-    description: 'Hệ thống trò chơi ẩm thực toàn diện STARLIGHT KINGDOM với 6 chuyên ngành (120 minigame có thể chơi trực tiếp), chấm điểm 5 tiêu chí (D → SSS), 7 chuỗi Combo, 8 loại tiền tệ, 15 rương kho báu, nhiệm vụ vô hạn QUEST #001+, Siêu Cửa Hàng 23 khu & 10 cấp độ, Bảng Xếp Hạng 10 hạng mục, 7 mùa giải, 8 lễ hội và 65 thành tựu.',
-    activities: ['120 Minigame Ẩm Thực (6 Khu)', 'Nhiệm Vụ Vô Hạn & 15 Rương', 'Siêu Cửa Hàng 23 Khu · BXH 10 Loại'],
+    tagline: '456 minigame nấu ăn · làm bánh · pha chế · nhà hàng · đấu trường · sáng tạo, Sổ Nhật Ký Chưa Mở Khóa, 8 tiền tệ, 15 rương, nhiệm vụ vô hạn & BXH 10 loại',
+    description: 'Hệ thống trò chơi ẩm thực toàn diện STARLIGHT KINGDOM với 6 chuyên ngành (456 minigame có thể chơi trực tiếp), Sổ Nhật Ký Minigame Chưa Mở Khóa theo dõi mốc mở & ghi chú riêng, chấm điểm 5 tiêu chí (D → SSS), 7 chuỗi Combo, 8 loại tiền tệ, 15 rương kho báu, nhiệm vụ vô hạn QUEST #001+, Siêu Cửa Hàng 23 khu & 10 cấp độ, BXH 10 hạng mục, 7 mùa giải, 8 lễ hội và 65 thành tựu.',
+    activities: ['456 Minigame Ẩm Thực (6 Khu)', 'Sổ Nhật Ký Chưa Mở Khóa', 'Siêu Cửa Hàng 23 Khu · BXH 10 Loại'],
     rewards: ['Gold Coins', 'Diamonds', 'Chef Tokens', 'Baking Stars', 'Mixology Points', 'Reputation', 'Event Tickets', 'Culinary Crystals'],
     accentColor: '#fef3c7',
     mode: 'starlight-kingdom',
@@ -121,12 +143,12 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
   {
     id: 'ggai-sweet-world',
-    name: 'Candy Wonderland',
-    district: GGAI_SWEET_WORLD_DISTRICT,
+    name: 'Candy Wonderland (Candy Land) 🔒',
+    district: SWEET_DIARY_DISTRICT,
     emoji: '🌸',
-    tagline: 'Candy Wonderland – A Little World of Happiness: 9 khu công viên, trọn vẹn 45 minigame, 5 loại tiền thưởng & Sweet Shop 9 gian hàng',
-    description: 'Khám phá Candy Wonderland — công viên giải trí kỹ thuật số chuẩn phong cách Cute · Sweet · Pastel · Dreamy · Cozy với 45 minigame tương tác từ Daily Gift, Lucky Wheel, Creative Studio, Pet World, Puzzle, Community, Chatbot World, Seasonal Events đến Sweet Shop.',
-    activities: ['Công Viên 45 Minigame (9 Khu)', 'Hệ thống 5 Tiền Thưởng', 'Sweet Shop 9 Gian Hàng'],
+    tagline: 'Candy Wonderland – A Little World of Happiness khóa riêng Chủ Tiệm: 9 khu công viên, trọn vẹn 45 minigame, 5 loại tiền thưởng & Sweet Shop 9 gian hàng',
+    description: 'Candy Wonderland (Candy Land) đã được gộp chung vào mục Nhật Ký Kẹo Ngọt và khóa bảo mật riêng cho Chủ Tiệm — công viên giải trí kỹ thuật số chuẩn phong cách Cute · Sweet · Pastel · Dreamy · Cozy với 45 minigame tương tác từ Daily Gift, Lucky Wheel, Creative Studio, Pet World, Puzzle, Community, Chatbot World, Seasonal Events đến Sweet Shop.',
+    activities: ['Công Viên 45 Minigame (9 Khu)', 'Hệ thống 5 Tiền Thưởng', 'Sweet Shop 9 Gian Hàng · Khóa riêng Chủ Tiệm'],
     rewards: ['Sweet Coins', 'Love Hearts', 'Lucky Tickets', 'Star Points', 'Event Points'],
     accentColor: '#ffe4f2',
     mode: 'ggai-sweet-world',
@@ -136,12 +158,12 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
   {
     id: 'de-quoc-keo-cau-vong',
-    name: 'Đế Quốc Kẹo Cầu Vồng',
-    district: RAINBOW_CANDY_EMPIRE_DISTRICT,
+    name: 'Đế Quốc Kẹo Cầu Vồng — Vương Quốc Riêng Tư 🔒',
+    district: SWEET_DIARY_DISTRICT,
     emoji: '🌈',
-    tagline: 'Gom trọn 21 góc ngọt ngào đáng yêu: Hũ Kẹo, Photobooth 4 tấm, Bánh Bento, Hộp Nhạc, Quả Cầu Tuyết, Tiệc Trà & nhiều hơn nữa',
-    description: 'Vương quốc 21 góc tương tác ngọt ngào để sáng tạo, lưu kỷ niệm và nhận thưởng Dream, Candy, Star & EXP.',
-    activities: ['21 góc thủ công & bếp bánh', 'Photobooth 4 tấm tải ảnh PNG', 'Hộp nhạc dây cót & Bầu trời sao băng'],
+    tagline: 'Vương quốc kẹo khóa bảo mật chỉ mình Chủ Tiệm thấy: 15 Map Nhỏ Đế Quốc, 50 Minigame Siêu Đáng Yêu Ngọt Ngào & 21 Góc Thủ Công Bếp Bánh',
+    description: 'Đế Quốc Kẹo Cầu Vồng đã được xếp chung vào mục Nhật Ký Kẹo Ngọt và khóa bảo mật hoàn toàn cho riêng Chủ Tiệm — du ngoạn 15 Map Nhỏ cổ tích, chơi 50 Minigame siêu đáng yêu ngọt ngào và sáng tạo tại 21 góc thủ công.',
+    activities: ['15 Map Nhỏ Đế Quốc Cầu Vồng', '50 Minigame siêu đáng yêu ngọt ngào', '21 góc thủ công & bếp bánh · Khóa riêng Chủ Tiệm'],
     rewards: ['Dream', 'Candy', 'Star', 'EXP'],
     accentColor: '#fbcfe8',
     mode: 'rainbow-candy-empire',
@@ -151,12 +173,12 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
   {
     id: 'rung-nam-pha-le',
-    name: 'Rừng Nấm Pha Lê Cầu Vồng',
-    district: RAINBOW_MUSHROOM_DISTRICT,
+    name: 'Rừng Nấm Pha Lê Cầu Vồng 🔒',
+    district: SWEET_DIARY_DISTRICT,
     emoji: '🍄',
-    tagline: 'Góc 98 tính năng độc quyền riêng tư của Chủ Tiệm (Yuumi)',
-    description: 'Không gian thần tiên với 98 tính năng phép thuật bảo mật riêng tư chỉ dành riêng cho Yuumi.',
-    activities: ['Khám phá 98 tính năng', 'Tương tác nhận thưởng đặc biệt', 'Nhận thưởng EXP & Xu'],
+    tagline: 'Góc 98 tính năng độc quyền & 50 Minigame siêu đáng yêu ngọt ngào khóa riêng tư của Chủ Tiệm (Yuumi)',
+    description: 'Không gian thần tiên khóa bảo mật hoàn toàn với 98 tính năng phép thuật và 50 Minigame siêu đáng yêu ngọt ngào chỉ dành riêng cho Chủ Tiệm.',
+    activities: ['50 Minigame siêu đáng yêu ngọt ngào', 'Khám phá 98 tính năng phép thuật', 'Khóa bảo mật riêng Chủ Tiệm'],
     rewards: ['EXP', 'Xu Dream', 'Bào tử quý'],
     accentColor: '#ffe4ec',
     mode: 'rainbow-mushroom-forest',
@@ -343,15 +365,15 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
       { id: 'spirit-toy-cloud', name: 'Gối Mây Bông', emoji: '☁️', category: 'spirit', rarity: 'Thường', description: 'Giúp Linh Thú thư giãn tăng tâm trạng.' },
     ],
   },
-  // Thị Trấn Thú Nhồi Bông
+  // Thị Trấn Thú Nhồi Bông (gộp chung vào Nhật Ký Kẹo Ngọt · Khóa riêng Chủ Tiệm)
   {
     id: 'thi-tran-thu-nhoi-bong',
-    name: 'Thị Trấn Thú Nhồi Bông',
-    district: 'Thị Trấn Thú Nhồi Bông',
+    name: 'Thị Trấn Thú Nhồi Bông 🔒',
+    district: SWEET_DIARY_DISTRICT,
     emoji: '🧸',
-    tagline: '16 địa điểm ngọt ngào · 150 cư dân gấu bông & Nhật Ký Kẹo Bông',
-    description: 'Khám phá 16 địa điểm ngọt ngào đáng yêu, gặp gỡ 150 cư dân gấu bông trùm mũ kawaii kèm hồ sơ chi tiết từng bé và lưu giữ kỷ niệm trong Nhật Ký Kẹo Bông.',
-    activities: ['Khám phá 16 địa điểm ngọt ngào', 'Kết bạn 150 cư dân gấu bông', 'Sưu tầm Nhật Ký Kẹo Bông'],
+    tagline: '16 địa điểm ngọt ngào · 150 cư dân gấu bông & Nhật Ký Kẹo Bông khóa riêng Chủ Tiệm',
+    description: 'Thị Trấn Thú Nhồi Bông đã được gộp chung vào mục Nhật Ký Kẹo Ngọt và khóa bảo mật cho riêng Chủ Tiệm — khám phá 16 địa điểm ngọt ngào đáng yêu, gặp gỡ 150 cư dân gấu bông trùm mũ kawaii kèm hồ sơ chi tiết từng bé và lưu giữ kỷ niệm trong Nhật Ký Kẹo Bông.',
+    activities: ['Khám phá 16 địa điểm ngọt ngào', 'Kết bạn 150 cư dân gấu bông', 'Sưu tầm Nhật Ký Kẹo Bông · Khóa riêng Chủ Tiệm'],
     rewards: ['Dream', 'Candy', 'Star', 'Nhật Ký Kẹo Bông', 'Thú nhồi bông', 'Nội thất'],
     accentColor: '#ffead8',
     mode: 'adventure',
@@ -2994,12 +3016,37 @@ interface SpecialQuestTemplate {
   bonusItem: Omit<InventoryItem, 'quantity'>;
 }
 
+export function isHauntedQuest(
+  quest: Pick<DailyQuest, 'id' | 'questCategory' | 'locationId' | 'title'>
+): boolean {
+  if (quest.questCategory === 'haunted') return true;
+  if (quest.id?.startsWith('dq-haunted-')) return true;
+  return false;
+}
+
+export function isPokemonQuest(
+  quest: Pick<DailyQuest, 'id' | 'questCategory' | 'locationId' | 'title'>
+): boolean {
+  if (quest.questCategory === 'pokemon') return true;
+  if (quest.id?.startsWith('dq-pokemon-')) return true;
+  return false;
+}
+
 export function isSpecialEventQuest(quest: Pick<DailyQuest, 'questCategory' | 'title'>): boolean {
   if (quest.questCategory === 'holiday' || quest.questCategory === 'surprise') {
     return true;
   }
+  if (quest.questCategory === 'haunted' || quest.questCategory === 'pokemon' || quest.questCategory === 'normal') {
+    return false;
+  }
   const lower = (quest.title || '').toLowerCase();
   return lower.includes('lễ hội') || lower.includes('sự kiện') || lower.includes('ngày lễ');
+}
+
+export function isNormalDailyQuest(
+  quest: Pick<DailyQuest, 'id' | 'questCategory' | 'locationId' | 'title'>
+): boolean {
+  return !isSpecialEventQuest(quest) && !isHauntedQuest(quest) && !isPokemonQuest(quest);
 }
 
 const SPECIAL_QUEST_TEMPLATES: SpecialQuestTemplate[] = [
@@ -3329,6 +3376,325 @@ export function createRandomSpecialQuest(
   );
 }
 
+export interface ThemedDailyQuestTemplate {
+  title: string;
+  locationId: string;
+  target: number;
+  rewardExp: number;
+}
+
+const HAUNTED_QUEST_TEMPLATES: ThemedDailyQuestTemplate[] = [
+  {
+    title: '🕯️ Quỷ Ám: Soi đèn UV giải mã hiện trường tại Góc Kinh Dị / Trinh Thám',
+    locationId: 'goc-kinh-di-trinh-tham',
+    target: 1,
+    rewardExp: 365,
+  },
+  {
+    title: '📻 Quỷ Ám: Dò sóng Radio 66.6 MHz thu thập tín hiệu tại Góc Kinh Dị / Trinh Thám',
+    locationId: 'goc-kinh-di-trinh-tham',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '📼 Quỷ Ám: Kiểm tra băng VHS 03:33 AM ở Góc Kinh Dị / Trinh Thám',
+    locationId: 'goc-kinh-di-trinh-tham',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🪞 Quỷ Ám: Giải ấn Gương Máu & thu tang vật tại Góc Kinh Dị / Trinh Thám',
+    locationId: 'goc-kinh-di-trinh-tham',
+    target: 1,
+    rewardExp: 390,
+  },
+  {
+    title: '🩻 Quỷ Ám: Phá giải 1 minigame kinh dị trong Góc Kinh Dị / Trinh Thám',
+    locationId: 'goc-kinh-di-trinh-tham',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '🎪 Quỷ Ám: Quay vòng xoay Chú Hề Ma tại Rạp Xiếc Quỷ Ám',
+    locationId: 'rap-xiec-quy-am',
+    target: 1,
+    rewardExp: 370,
+  },
+  {
+    title: '🩸 Quỷ Ám: Vén màn Lều Xiếc Bí Ẩn tại Rạp Xiếc Quỷ Ám',
+    locationId: 'rap-xiec-quy-am',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🃏 Quỷ Ám: Săn báu vật rạp xiếc đêm huyết nguyệt tại Rạp Xiếc Quỷ Ám',
+    locationId: 'rap-xiec-quy-am',
+    target: 2,
+    rewardExp: 395,
+  },
+  {
+    title: '🤡 Quỷ Ám: Tham gia 2 tiết mục đêm khuya tại Rạp Xiếc Quỷ Ám',
+    locationId: 'rap-xiec-quy-am',
+    target: 2,
+    rewardExp: 390,
+  },
+  {
+    title: '🎃 Quỷ Ám: Khắc đèn Bí Ngô ma mị tại Đêm Halloween & Bí Ngô Ma Quái',
+    locationId: 'dem-halloween-ma-quai',
+    target: 1,
+    rewardExp: 365,
+  },
+  {
+    title: '🧪 Quỷ Ám: Khuấy vạc thuốc phù thủy tại Đêm Halloween & Bí Ngô Ma Quái',
+    locationId: 'dem-halloween-ma-quai',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '👻 Quỷ Ám: Gõ cửa Trick or Treat săn kẹo ma tại Đêm Halloween',
+    locationId: 'dem-halloween-ma-quai',
+    target: 2,
+    rewardExp: 385,
+  },
+  {
+    title: '🩸 Quỷ Ám: Vượt 1 minigame sinh tồn tại SCARLET KINGDOM',
+    locationId: 'scarlet-kingdom',
+    target: 1,
+    rewardExp: 390,
+  },
+  {
+    title: '🦇 Quỷ Ám: Khám phá khu vực bị nguyền tại SCARLET KINGDOM',
+    locationId: 'scarlet-kingdom',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '🗝️ Quỷ Ám: Săn kết cục bí mật trong SCARLET KINGDOM',
+    locationId: 'scarlet-kingdom',
+    target: 1,
+    rewardExp: 400,
+  },
+  {
+    title: '🔮 Quỷ Ám: Thu thập ấn ký thực thể tại SCARLET KINGDOM',
+    locationId: 'scarlet-kingdom',
+    target: 1,
+    rewardExp: 395,
+  },
+  {
+    title: '⚰️ Quỷ Ám: Hoàn thành 2 màn chơi kinh dị tại SCARLET KINGDOM',
+    locationId: 'scarlet-kingdom',
+    target: 2,
+    rewardExp: 400,
+  },
+];
+
+const POKEMON_QUEST_TEMPLATES: ThemedDailyQuestTemplate[] = [
+  {
+    title: '⚡ Pokemon: Khám phá & bắt Pokemon hoang dã tại Thảo Nguyên Gió Viridian',
+    locationId: 'hoang-da-thao-nguyen-viridian',
+    target: 1,
+    rewardExp: 365,
+  },
+  {
+    title: '🌙 Pokemon: Canh vòng ném Moon Ball tại Rừng Ánh Trăng Johto',
+    locationId: 'hoang-da-rung-anh-trang',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🌋 Pokemon: Săn Pokemon hệ Lửa tại Miệng Núi Lửa Cinnabar',
+    locationId: 'hoang-da-nui-lua-cinnabar',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🪸 Pokemon: Bắt Pokemon hệ Nước tại Vịnh San Hô Hoenn',
+    locationId: 'hoang-da-vinh-san-ho-hoenn',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🏔️ Pokemon: Thu phục Pokemon băng giá tại Đỉnh Tuyết Mt. Coronet',
+    locationId: 'hoang-da-dinh-bang-coronet',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '💎 Pokemon: Thám hiểm Hang Động Pha Lê Unova săn Pokemon hiếm',
+    locationId: 'hoang-da-hang-pha-le-unova',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '🏜️ Pokemon: Băng qua Bãi Cát Sa Mạc Hoenn thu phục Pokemon',
+    locationId: 'hoang-da-sa-mac-hoang-cat',
+    target: 1,
+    rewardExp: 370,
+  },
+  {
+    title: '⚙️ Pokemon: Tìm Pokemon hệ Thép trong Hầm Mỏ Thép Cổ Galar',
+    locationId: 'hoang-da-ham-mo-thep-galar',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🌸 Pokemon: Dùng Love Ball kết bạn tại Vườn Hoa Cổ Tích Kalos',
+    locationId: 'hoang-da-vuon-co-tich-kalos',
+    target: 1,
+    rewardExp: 390,
+  },
+  {
+    title: '👻 Pokemon: Săn Pokemon hệ Ma tại Đầm Lầy Ma Ám Hisui',
+    locationId: 'hoang-da-dam-lay-ma-am',
+    target: 1,
+    rewardExp: 390,
+  },
+  {
+    title: '🐉 Pokemon: Thử thách Thung Lũng Rồng Thiên Paldea bắt hệ Rồng',
+    locationId: 'hoang-da-thung-lung-rong',
+    target: 1,
+    rewardExp: 395,
+  },
+  {
+    title: '⚡ Pokemon: Nạp điện cùng Pikachu tại Nhà Máy Sét Kanto',
+    locationId: 'hoang-da-nha-may-set-kanto',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🦋 Pokemon: Dạo Đồi Hoa Mật Ngọt Alola bắt Pokemon Bọ / Tiên',
+    locationId: 'hoang-da-doi-hoa-mat-ngot',
+    target: 1,
+    rewardExp: 375,
+  },
+  {
+    title: '🍄 Pokemon: Thám hiểm Rừng Nấm Tím Paldea bắt Pokemon hoang dã',
+    locationId: 'hoang-da-vuon-nam-doc-paldea',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🥊 Pokemon: Thi đấu thu phục tại Đỉnh Đấu Trường Giác Đấu',
+    locationId: 'hoang-da-dau-truong-giac-dau',
+    target: 1,
+    rewardExp: 380,
+  },
+  {
+    title: '🪽 Pokemon: Ngắm bầu trời tại Đỉnh Trời Gió Lốc Hoenn',
+    locationId: 'hoang-da-dinh-troi-gio-loc',
+    target: 1,
+    rewardExp: 385,
+  },
+  {
+    title: '🏛️ Pokemon: Giải mã Phế Tích Huyền Bí Sinnoh tìm hệ Tâm Linh',
+    locationId: 'hoang-da-phe-tich-co-dai',
+    target: 1,
+    rewardExp: 390,
+  },
+  {
+    title: '🌠 Pokemon: Đặt chân lên Đảo Huyền Ảo & Ultra Space săn Shiny',
+    locationId: 'hoang-da-dao-huyen-ao',
+    target: 2,
+    rewardExp: 400,
+  },
+  {
+    title: '🔴 Pokemon: Nhận gói tiếp tế Pokéball miễn phí trong Pokemon World',
+    locationId: 'kho-pokeball-pokemon',
+    target: 1,
+    rewardExp: 360,
+  },
+  {
+    title: '📓 Pokemon: Chăm sóc & cho Pokemon ăn trong Sổ Tay Huấn Luyện Viên',
+    locationId: 'so-tay-pokemon',
+    target: 1,
+    rewardExp: 365,
+  },
+  {
+    title: '⚡ Pokemon: Hoàn thành 2 chuyến phiêu lưu trong Pokemon World',
+    locationId: 'pokemon-world',
+    target: 2,
+    rewardExp: 390,
+  },
+];
+
+const RECENT_HAUNTED_TITLES: string[] = [];
+const RECENT_POKEMON_TITLES: string[] = [];
+
+function pickThemedQuestFromPool(
+  category: 'haunted' | 'pokemon',
+  pool: ThemedDailyQuestTemplate[],
+  recentHistory: string[],
+  currentQuests: DailyQuest[],
+  replacingQuestId?: string
+): DailyQuest {
+  const targetQuest = replacingQuestId
+    ? currentQuests.find((q) => q.id === replacingQuestId)
+    : undefined;
+  const existingTitles = new Set(currentQuests.map((q) => q.title));
+  const recentSet = new Set(recentHistory);
+
+  let candidates = pool.filter(
+    (t) => !existingTitles.has(t.title) && !recentSet.has(t.title)
+  );
+  if (candidates.length === 0) {
+    candidates = pool.filter((t) => !existingTitles.has(t.title));
+  }
+  if (candidates.length === 0 && targetQuest) {
+    candidates = pool.filter((t) => t.title !== targetQuest.title);
+  }
+  if (candidates.length === 0) {
+    candidates = pool;
+  }
+
+  const picked = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+  recentHistory.push(picked.title);
+  if (recentHistory.length > Math.max(8, Math.floor(pool.length * 0.65))) {
+    recentHistory.shift();
+  }
+
+  const uniqueSuffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  return withRandomizedQuestRewards(
+    {
+      id: `dq-${category}-${picked.locationId}-${uniqueSuffix}`,
+      title: picked.title,
+      locationId: picked.locationId,
+      target: picked.target,
+      progress: 0,
+      rewardCoins: 420,
+      rewardExp: picked.rewardExp,
+      claimed: false,
+      questCategory: category,
+    },
+    { isNew: true }
+  );
+}
+
+export function pickRandomHauntedQuest(
+  currentQuests: DailyQuest[],
+  replacingQuestId?: string
+): DailyQuest {
+  return pickThemedQuestFromPool(
+    'haunted',
+    HAUNTED_QUEST_TEMPLATES,
+    RECENT_HAUNTED_TITLES,
+    currentQuests,
+    replacingQuestId
+  );
+}
+
+export function pickRandomPokemonQuest(
+  currentQuests: DailyQuest[],
+  replacingQuestId?: string
+): DailyQuest {
+  return pickThemedQuestFromPool(
+    'pokemon',
+    POKEMON_QUEST_TEMPLATES,
+    RECENT_POKEMON_TITLES,
+    currentQuests,
+    replacingQuestId
+  );
+}
+
 export function createInitialSpecialQuests(
   existingQuests: DailyQuest[] = [],
   count = 3,
@@ -3352,10 +3718,18 @@ export function createInitialSpecialQuests(
 
 export function ensureSpecialEventQuests(
   quests: DailyQuest[],
-  minSpecialCount = 3
+  minSpecialCount = 3,
+  minHauntedCount = 4,
+  minPokemonCount = 4
 ): DailyQuest[] {
-  // Normalize any legacy festival quest into the special holiday category
-  const normalized = quests.map((q) => {
+  // Normalize legacy festival quests and tagged haunted/pokemon quests cleanly
+  let working = quests.map((q) => {
+    if (!q.questCategory && isHauntedQuest(q)) {
+      return { ...q, questCategory: 'haunted' as const };
+    }
+    if (!q.questCategory && isPokemonQuest(q)) {
+      return { ...q, questCategory: 'pokemon' as const };
+    }
     if (!q.questCategory && isSpecialEventQuest(q)) {
       return {
         ...q,
@@ -3366,20 +3740,40 @@ export function ensureSpecialEventQuests(
     return q;
   });
 
-  const existingSpecialCount = normalized.filter((q) => isSpecialEventQuest(q)).length;
-  if (existingSpecialCount >= minSpecialCount) {
-    return normalized;
+  const existingSpecialCount = working.filter((q) => isSpecialEventQuest(q)).length;
+  if (existingSpecialCount < minSpecialCount) {
+    const missing = minSpecialCount - existingSpecialCount;
+    const extraSpecials = createInitialSpecialQuests(working, missing, false);
+    working = [...working, ...extraSpecials];
   }
 
-  const missing = minSpecialCount - existingSpecialCount;
-  const extraSpecials = createInitialSpecialQuests(normalized, missing, false);
-  return [...normalized, ...extraSpecials];
+  const existingHauntedCount = working.filter((q) => isHauntedQuest(q)).length;
+  if (existingHauntedCount < minHauntedCount) {
+    const missingHaunted = minHauntedCount - existingHauntedCount;
+    for (let i = 0; i < missingHaunted; i += 1) {
+      const q = pickRandomHauntedQuest(working);
+      working = [...working, { ...q, isNew: false }];
+    }
+  }
+
+  const existingPokemonCount = working.filter((q) => isPokemonQuest(q)).length;
+  if (existingPokemonCount < minPokemonCount) {
+    const missingPokemon = minPokemonCount - existingPokemonCount;
+    for (let i = 0; i < missingPokemon; i += 1) {
+      const q = pickRandomPokemonQuest(working);
+      working = [...working, { ...q, isNew: false }];
+    }
+  }
+
+  return working;
 }
 
 export function createFreshDailyQuests(
   markAsNew = true,
   count = 5,
-  specialCount = 3
+  specialCount = 3,
+  hauntedCount = 4,
+  pokemonCount = 4
 ): DailyQuest[] {
   const picked: DailyQuest[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -3387,7 +3781,17 @@ export function createFreshDailyQuests(
     picked.push({ ...q, isNew: markAsNew });
   }
   const specials = createInitialSpecialQuests(picked, specialCount, markAsNew);
-  return [...picked, ...specials];
+  const hauntedList: DailyQuest[] = [];
+  for (let i = 0; i < hauntedCount; i += 1) {
+    const q = pickRandomHauntedQuest([...picked, ...specials, ...hauntedList]);
+    hauntedList.push({ ...q, isNew: markAsNew });
+  }
+  const pokemonList: DailyQuest[] = [];
+  for (let i = 0; i < pokemonCount; i += 1) {
+    const q = pickRandomPokemonQuest([...picked, ...specials, ...hauntedList, ...pokemonList]);
+    pokemonList.push({ ...q, isNew: markAsNew });
+  }
+  return [...picked, ...specials, ...hauntedList, ...pokemonList];
 }
 
 export function createDefaultEntertainmentState(): EntertainmentState {

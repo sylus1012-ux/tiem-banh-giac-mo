@@ -35,6 +35,7 @@ import {
   type DiaryBackgroundItem,
   type DiaryBackgroundConfig,
 } from './OwnerDiaryStudioPanels';
+import { PrivateSweetMinigamesSection } from './PrivateSweetMinigamesSection';
 
 export type DiaryMoodId =
   | 'sweet-memory'
@@ -1856,6 +1857,18 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
             )}
           </div>
         </div>
+      )}
+
+      {/* 50 CUTE SWEET MINIGAMES EXCLUSIVE TO OWNER DIARY */}
+      {!privacyShieldLocked && (
+        <PrivateSweetMinigamesSection
+          zoneId="nhat-ky-chu-tiem"
+          zoneTitle="Nhật Ký Kẹo Ngọt — Sổ Tay Chủ Tiệm"
+          zoneBadgeLabel="ĐỘC QUYỀN SỔ TAY CHỦ TIỆM · ĐÃ KHÓA BẢO MẬT"
+          onGrantReward={({ label, dream, exp }) => {
+            onReward(dream, exp, `📖 ${label}`);
+          }}
+        />
       )}
 
       {/* FULL DIARY PAGE READER MODAL WITH 3D PAGE-TURN OPEN/CLOSE ANIMATION & INNER PAPER TEXTURE */}

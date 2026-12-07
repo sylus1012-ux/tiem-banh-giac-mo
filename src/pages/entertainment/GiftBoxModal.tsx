@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Gift, History, PackageOpen, Sparkles, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import type { GiftBoxOpenResult, InventoryItem } from '../../types';
 import {
+  findMatchingCheckInBoxInInventory,
   getGiftBoxProfile,
   isOpenableGiftBox,
 } from '../../utils/giftBoxSystem';
@@ -61,9 +63,15 @@ export const GiftBoxModal: React.FC<GiftBoxModalProps> = ({
     setLastResult(null);
     setIsOpeningAnim(false);
     if (initialBoxId) {
-      setSelectedBoxId(initialBoxId);
+      const exactOrLegacy =
+        ownedGiftBoxes.find((b) => b.id === initialBoxId) ||
+        (previewFallbackBox
+          ? findMatchingCheckInBoxInInventory(ownedGiftBoxes, previewFallbackBox)
+          : undefined);
+      setSelectedBoxId(exactOrLegacy ? exactOrLegacy.id : initialBoxId);
     } else if (previewFallbackBox) {
-      setSelectedBoxId(previewFallbackBox.id);
+      const matched = findMatchingCheckInBoxInInventory(ownedGiftBoxes, previewFallbackBox);
+      setSelectedBoxId(matched ? matched.id : previewFallbackBox.id);
     } else if (ownedGiftBoxes.length > 0) {
       setSelectedBoxId(ownedGiftBoxes[0].id);
     } else {
@@ -74,7 +82,10 @@ export const GiftBoxModal: React.FC<GiftBoxModalProps> = ({
   if (!open) return null;
 
   const liveSelectedBox =
-    ownedGiftBoxes.find((b) => b.id === selectedBoxId) || null;
+    ownedGiftBoxes.find((b) => b.id === selectedBoxId) ||
+    (previewFallbackBox && (!selectedBoxId || previewFallbackBox.id === selectedBoxId)
+      ? findMatchingCheckInBoxInInventory(ownedGiftBoxes, previewFallbackBox) || null
+      : null);
 
   const displayBox: Pick<
     InventoryItem,
@@ -98,7 +109,8 @@ export const GiftBoxModal: React.FC<GiftBoxModalProps> = ({
     null;
 
   const liveQuantity = displayBox
-    ? ownedGiftBoxes.find((b) => b.id === displayBox.id)?.quantity || 0
+    ? (ownedGiftBoxes.find((b) => b.id === displayBox.id) ||
+        findMatchingCheckInBoxInInventory(ownedGiftBoxes, displayBox))?.quantity || 0
     : 0;
 
   const profile = displayBox ? getGiftBoxProfile(displayBox) : null;
@@ -115,15 +127,16 @@ export const GiftBoxModal: React.FC<GiftBoxModalProps> = ({
     }, 240);
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-xs"
-      onClick={onClose}
-    >
+  const modalNode = (
+    <div className="entertainment-feature-scope">
       <div
-        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bakery-card p-5 sm:p-6 border-2 border-rose-300 dark:border-rose-700 shadow-2xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-xs"
+        onClick={onClose}
       >
+        <div
+          className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bakery-card p-5 sm:p-6 border-2 border-rose-300 dark:border-rose-700 shadow-2xl space-y-4"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--tbgm-border)]">
           <div>
@@ -576,6 +589,11 @@ export const GiftBoxModal: React.FC<GiftBoxModalProps> = ({
           </div>
         )}
       </div>
+      </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

@@ -5,6 +5,7 @@ import {
   Compass,
   Dices,
   Gift,
+  Lock,
   Map as MapIcon,
   Search,
   ShoppingBag,
@@ -265,6 +266,29 @@ export const GgaiSweetWorldView: React.FC<GgaiSweetWorldViewProps> = React.memo(
       .map((id) => GGAI_SWEET_SHOP_ITEMS.find((x) => x.id === id))
       .filter((x): x is GgaiShopItem => Boolean(x));
   }, [worldState.equippedShopItemIds]);
+
+  if (!isAdmin) {
+    return (
+      <div className="bakery-card rounded-3xl p-8 text-center space-y-4 border-2 border-pink-300">
+        <div className="w-14 h-14 rounded-2xl bg-pink-100 text-rose-700 mx-auto flex items-center justify-center">
+          <Lock className="w-7 h-7" />
+        </div>
+        <h3 className="font-display font-bold text-xl">
+          Candy Wonderland (Candy Land) Đã Khóa Riêng Tư 🔒
+        </h3>
+        <p className="text-sm text-[var(--tbgm-muted)] max-w-md mx-auto">
+          Công viên Candy Land đã được gộp vào mục Nhật Ký Kẹo Ngọt và khóa bảo mật hoàn toàn cho riêng Chủ Tiệm.
+        </p>
+        <button
+          type="button"
+          onClick={onBack}
+          className="h-10 px-5 rounded-full bakery-btn-primary text-xs font-extrabold cursor-pointer"
+        >
+          Quay lại Góc Giải Trí
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-20">

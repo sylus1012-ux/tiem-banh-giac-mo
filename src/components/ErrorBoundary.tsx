@@ -32,8 +32,16 @@ export class ErrorBoundary extends React.Component<
     if (!isStaleModuleMismatch) return;
 
     try {
+      const inIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+      if (inIframe) return;
       const last = Number(window.sessionStorage.getItem('tbgm_hook_reload_at') || 0);
-      if (!Number.isFinite(last) || Date.now() - last > 15000) {
+      if (!Number.isFinite(last) || Date.now() - last > 30000) {
         window.sessionStorage.setItem('tbgm_hook_reload_at', String(Date.now()));
         window.location.reload();
       }
@@ -56,7 +64,14 @@ export class ErrorBoundary extends React.Component<
             </p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                const win = window as unknown as { __tbgmHardReload?: () => void };
+                if (typeof win.__tbgmHardReload === 'function') {
+                  win.__tbgmHardReload();
+                } else {
+                  window.location.reload();
+                }
+              }}
               className="h-11 px-7 rounded-full text-sm font-bold bg-rose-500 hover:bg-rose-600 text-white shadow-md cursor-pointer transition"
             >
               Tải lại trang

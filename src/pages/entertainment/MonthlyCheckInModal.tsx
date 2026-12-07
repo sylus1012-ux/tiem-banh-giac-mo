@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarHeart, Check, Clock3, Gift, Lock, PackageOpen, Sparkles, X } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import type { InventoryItem } from '../../types';
@@ -12,9 +13,11 @@ import {
 } from '../../data/entertainmentData';
 import { CandyIcon, KonpeitoIcon, KonpeitoText, StarIcon } from '../../components/KonpeitoIcon';
 import {
-  CHECKIN_DAILY_BOX_ID,
+  findMatchingCheckInBoxInInventory,
+  getCheckInRewardBoxMeta,
   isCheckInGiftBox,
 } from '../../utils/giftBoxSystem';
+import { getMsUntilNextMidnight } from '../../utils/dailyReset';
 import { triggerCheckInSweetPop } from '../../utils/confetti';
 import { GiftBoxModal } from './GiftBoxModal';
 
@@ -53,22 +56,7 @@ function buildPreviewBoxForReward(
   reward: MonthlyRewardItem,
   daysInMonth: number
 ): Pick<InventoryItem, 'id' | 'name' | 'emoji' | 'rarity' | 'description'> {
-  if (reward.bonusItem) {
-    return {
-      id: `checkin-item-${reward.day}`,
-      name: reward.bonusItem,
-      emoji: reward.emoji,
-      rarity: reward.day === daysInMonth ? 'Huyền Thoại' : 'Sử Thi',
-      description: `Hộp quà điểm danh mốc ngày ${reward.day} trong tháng — bấm mở xem & nhận quà ngẫu nhiên!`,
-    };
-  }
-  return {
-    id: CHECKIN_DAILY_BOX_ID,
-    name: 'Hộp Quà Điểm Danh',
-    emoji: '🎁',
-    rarity: 'Hiếm',
-    description: 'Hộp quà nhận được khi điểm danh hằng ngày — bấm mở xem & nhận quà ngẫu nhiên!',
-  };
+  return getCheckInRewardBoxMeta(reward, daysInMonth);
 }
 
 const CheckInMidnightCountdown: React.FC = React.memo(() => {
@@ -154,12 +142,30 @@ export const MonthlyCheckInModal: React.FC<MonthlyCheckInModalProps> = ({ open, 
     entertainment.checkedDays,
   ]);
 
-  // Check date rollover every 30s while modal is open (1s clock is isolated in CheckInMidnightCountdown)
+  // Instant midnight rollover + 30s fallback + visibility wake sync
   useEffect(() => {
     if (!open) return;
     setNowTick(Date.now());
-    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
-    return () => window.clearInterval(id);
+    const intervalId = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    let midnightTimer = 0;
+    const scheduleMidnight = () => {
+      midnightTimer = window.setTimeout(() => {
+        setNowTick(Date.now());
+        scheduleMidnight();
+      }, getMsUntilNextMidnight(new Date()) + 60);
+    };
+    scheduleMidnight();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        setNowTick(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      window.clearTimeout(midnightTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [open]);
 
   // Reset viewed month to current month when modal opens or when real month changes at 00:00
@@ -294,14 +300,14 @@ export const MonthlyCheckInModal: React.FC<MonthlyCheckInModalProps> = ({ open, 
     }
   };
 
-  return (
-    <>
+  const modalNode = (
+    <div className="entertainment-feature-scope">
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55"
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55"
         onClick={onClose}
       >
         <div
-          className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-3xl bakery-card p-5 sm:p-6 border-2 border-rose-200 dark:border-rose-800 shadow-2xl space-y-4 contain-content"
+          className="w-full max-w-3xl max-h-[88dvh] overflow-y-auto rounded-3xl bakery-card p-4 sm:p-6 border-2 border-rose-200 dark:border-rose-800 shadow-2xl space-y-4"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -442,13 +448,42 @@ export const MonthlyCheckInModal: React.FC<MonthlyCheckInModalProps> = ({ open, 
                 disabled={remainingPastAndTodayCount === 0}
                 onClick={(e) => {
                   const target = e.currentTarget;
+                  let sampleGrantedBox: Pick<
+                    InventoryItem,
+                    'id' | 'name' | 'emoji' | 'rarity' | 'description'
+                  > | null = null;
+                  for (let m = 1; m <= currentMonth; m += 1) {
+                    const mKey = getCheckInMonthKey(currentYear, m);
+                    const mDays = getDaysInMonth(currentYear, m);
+                    const mRewards = getMonthlyRewardsForMonth(currentYear, m);
+                    const claimedSet = new Set(
+                      entertainment.checkedDaysByMonth?.[mKey] ||
+                        (entertainment.checkInMonth === mKey ? entertainment.checkedDays : [])
+                    );
+                    for (let d = 1; d <= mDays; d += 1) {
+                      if (!claimedSet.has(d) && isCheckInDateUnlocked(currentYear, m, d, now)) {
+                        const cand = buildPreviewBoxForReward(
+                          mRewards[d - 1] || mRewards[0],
+                          mDays
+                        );
+                        if (
+                          !sampleGrantedBox ||
+                          cand.rarity === 'Huyền Thoại' ||
+                          (sampleGrantedBox.rarity !== 'Huyền Thoại' && cand.rarity === 'Sử Thi')
+                        ) {
+                          sampleGrantedBox = cand;
+                        }
+                      }
+                    }
+                  }
                   const claimed = claimAllUnlockedCheckIns();
                   if (claimed > 0) {
                     setJustGrantedBox({
-                      ...buildPreviewBoxForReward(
-                        todayReward,
-                        getDaysInMonth(currentYear, currentMonth)
-                      ),
+                      ...(sampleGrantedBox ||
+                        buildPreviewBoxForReward(
+                          todayReward,
+                          getDaysInMonth(currentYear, currentMonth)
+                        )),
                       grantedCount: claimed,
                     });
                     spawnSweetCheckInAnimation(
@@ -564,7 +599,9 @@ export const MonthlyCheckInModal: React.FC<MonthlyCheckInModalProps> = ({ open, 
               const dayKey = `${selectedMonthKey}-${r.day}`;
               const isJustStamped = stampedDayKey === dayKey;
               const dayBoxMeta = buildPreviewBoxForReward(r, selectedDaysInMonth);
-              const maybeOwned = inventoryMap.get(dayBoxMeta.id);
+              const maybeOwned =
+                inventoryMap.get(dayBoxMeta.id) ||
+                findMatchingCheckInBoxInInventory(entertainment.inventory, dayBoxMeta);
               const ownedDayBox = maybeOwned && maybeOwned.quantity > 0 ? maybeOwned : undefined;
 
               return (
@@ -722,7 +759,11 @@ export const MonthlyCheckInModal: React.FC<MonthlyCheckInModalProps> = ({ open, 
         initialBoxId={giftModalBoxId}
         previewFallbackBox={giftModalPreviewBox}
       />
-    </>
+    </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };
 

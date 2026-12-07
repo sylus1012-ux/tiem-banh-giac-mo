@@ -17,7 +17,7 @@ export const AnimeWalkingCatLuna: React.FC = () => {
 
   const LUNA_ANIMEE_QUOTES = [
     'Meow~ Luna vừa đi dạo một vòng quanh tiệm bánh vừa ngửi thấy mùi bánh quy bơ thơm phức! 🌙',
-    'Chủ Tiệm ơi, chạm vào Luna để xem cẩm nang quản lý tiệm bánh & 345 tính năng nha! ✨',
+    'Chủ Tiệm ơi, chạm vào Luna để xem cẩm nang quản lý tiệm bánh & hơn 700 minigame ngọt ngào sắc màu nha! ✨',
     `Đang cày Level ${currentLevel} siêu mượt, săn bách khoa Pokémon và cờ tỷ phú cùng bạn bè! 🎲`,
     'Trong anime, mèo đen trăng khuyết biết đi đứng và nói chuyện là chuyện nhỏ meow! 🐾',
   ];

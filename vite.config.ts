@@ -8,7 +8,7 @@ import {defineConfig} from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  let releaseTag = 'v4.32.71';
+  let releaseTag = 'v4.32.73';
   let releaseNotes: unknown[] = [];
   try {
     const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
@@ -101,7 +101,7 @@ export default defineConfig(() => {
                 fs.writeFileSync(path.join(distDir, 'sw.js'), stampedSw, 'utf8');
                 fs.writeFileSync(
                   path.join(distDir, 'registerSW.js'),
-                  `// Tiệm Bánh Giấc Mơ Live SW Register (${APP_BUILD_VERSION})\nif ('serviceWorker' in navigator) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then((reg) => {\n      reg.update().catch(() => {});\n    }).catch(() => {});\n  });\n}\n`,
+                  `// Tiệm Bánh Giấc Mơ Live SW Register (${APP_BUILD_VERSION})\nif ('serviceWorker' in navigator && window.self === window.top) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then((reg) => {\n      reg.update().catch(() => {});\n    }).catch(() => {});\n  });\n}\n`,
                   'utf8'
                 );
               }
@@ -285,6 +285,7 @@ export default defineConfig(() => {
               { name: 'data-food-menus', test: /\/src\/data\/foodStreetFullMenus/, priority: 30 },
               { name: 'data-horror-engine', test: /\/src\/data\/(horror850ChaptersEngine|horrorIdeasData)/, priority: 30 },
               { name: 'data-scarlet-kingdom', test: /\/src\/data\/(scarletKingdomZonesData|scarletKingdomScenarios)/, priority: 30 },
+              { name: 'data-starlight-kingdom', test: /\/src\/(?:data\/(starlightKingdomData|starlightExpansionData)|utils\/starlightKingdomStore)/, priority: 30 },
               { name: 'data-ggai-world', test: /\/src\/data\/ggaiSweetWorldData/, priority: 30 },
               { name: 'data-aikatsu-world', test: /\/src\/data\/aikatsuWorldData/, priority: 30 },
               { name: 'data-crystal-chicken', test: /\/src\/data\/crystalChickenData/, priority: 30 },

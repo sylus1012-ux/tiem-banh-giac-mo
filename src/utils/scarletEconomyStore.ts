@@ -1222,7 +1222,6 @@ export function setDailyLoginCycleLength(cycleLength: 7 | 14 | 30): ScarletEcono
 }
 
 export function claimDailyLoginReward(): { ok: boolean; reason?: string; day?: number } {
-  if (!acquireOpLock('claim-daily-login')) return { ok: false, reason: 'Đang xử lý yêu cầu...' };
   const now = Date.now();
   const todayKey = getLocalDateKey(new Date(now));
   const eco = readScarletEconomyState();
@@ -1230,6 +1229,7 @@ export function claimDailyLoginReward(): { ok: boolean; reason?: string; day?: n
   if (eco.dailyLogin.lastClaimDateKey === todayKey) {
     return { ok: false, reason: 'Bạn đã điểm danh nhận thưởng hôm nay rồi!' };
   }
+  if (!acquireOpLock('claim-daily-login')) return { ok: false, reason: 'Đang xử lý yêu cầu...' };
 
   const maxDays = eco.dailyLogin.cycleLength;
   const claimedInCycle = eco.dailyLogin.claimedDays.filter((d) => d <= maxDays);

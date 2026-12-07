@@ -2,22 +2,29 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from
 import {
   ArrowLeft,
   Award,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Dices,
   Gift,
   Infinity as InfinityIcon,
+  Lock,
   Play,
   Search,
   ShoppingBag,
   Sparkles,
   Trophy,
+  Unlock,
 } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import { LOCAL_MODULES_SYNCED_EVENT } from '../../utils/appSync';
 import { bakeryAudio } from '../../utils/helpers';
 import {
+  CURRENCIES_BY_ID,
+  DIVISIONS_BY_ID,
   getPlayerRankByExp,
   getShopLevelByExp,
-  STARLIGHT_120_MINIGAMES,
+  STARLIGHT_456_MINIGAMES,
   STARLIGHT_65_ACHIEVEMENTS,
   STARLIGHT_CURRENCIES,
   STARLIGHT_DIVISIONS,
@@ -26,30 +33,117 @@ import {
 } from '../../data/starlightKingdomData';
 import {
   getAchievementProgressValue,
+  getDivisionPlayCounts,
+  isMinigameUnlocked,
   readStarlightState,
   STARLIGHT_UPDATE_EVENT,
+  unlockMinigameEarly,
   type MinigameCompletionSummary,
   type StarlightKingdomState,
 } from '../../utils/starlightKingdomStore';
 import { StarlightKingdomGameModal } from '../../components/StarlightKingdomGameModal';
 
-const StarlightShopPanel = lazy(() => import('./StarlightShopPanel'));
-const StarlightQuestsPanel = lazy(() =>
+function lazyPanelWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await importer();
+      } catch {
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        }
+      }
+    }
+    const Fallback: React.FC = () => (
+      <div className="rounded-3xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-8 text-center space-y-3">
+        <div className="text-3xl">🧁</div>
+        <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+          Khu vực này vừa mất kết nối khi tải. Bấm nút bên dưới để tải lại nhé!
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+        >
+          Tải lại ngay
+        </button>
+      </div>
+    );
+    return { default: Fallback as unknown as T };
+  });
+}
+
+class PanelErrorBoundary extends React.Component<
+  { children: React.ReactNode; onReset: () => void },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode; onReset: () => void }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-3xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-8 text-center space-y-3">
+          <div className="text-3xl">🌟</div>
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Không thể hiển thị khu vực này do kết nối chập chờn.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false });
+              this.props.onReset();
+            }}
+            className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+          >
+            Quay lại danh sách 456 Minigame
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const StarlightShopPanel = lazyPanelWithRetry(() => import('./StarlightShopPanel'));
+const StarlightQuestsPanel = lazyPanelWithRetry(() =>
   import('./StarlightProgressionPanels').then((m) => ({ default: m.StarlightQuestsPanel }))
 );
-const StarlightBoxesInventoryPanel = lazy(() =>
+const StarlightBoxesInventoryPanel = lazyPanelWithRetry(() =>
   import('./StarlightProgressionPanels').then((m) => ({ default: m.StarlightBoxesInventoryPanel }))
 );
-const StarlightLeaderboardPanel = lazy(() =>
+const StarlightLeaderboardPanel = lazyPanelWithRetry(() =>
   import('./StarlightProgressionPanels').then((m) => ({ default: m.StarlightLeaderboardPanel }))
 );
-const StarlightAchievementsProfilePanel = lazy(() =>
+const StarlightAchievementsProfilePanel = lazyPanelWithRetry(() =>
   import('./StarlightProgressionPanels').then((m) => ({
     default: m.StarlightAchievementsProfilePanel,
   }))
 );
+const StarlightLogbookPanel = lazyPanelWithRetry(() =>
+  import('./StarlightProgressionPanels').then((m) => ({
+    default: m.StarlightLogbookPanel,
+  }))
+);
 
-type MainTab = 'games' | 'quests' | 'shop' | 'boxes' | 'leaderboard' | 'profile';
+type MainTab =
+  | 'games'
+  | 'logbook'
+  | 'quests'
+  | 'shop'
+  | 'boxes'
+  | 'leaderboard'
+  | 'profile';
+
+const GAMES_PAGE_SIZE = 24;
 
 interface StarlightKingdomViewProps {
   onBack: () => void;
@@ -67,7 +161,10 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
   const [activeTab, setActiveTab] = useState<MainTab>('games');
   const [activeDivision, setActiveDivision] = useState<StarlightDivisionId | 'all'>('cooking');
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'unplayed' | 'sss'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'unlocked' | 'unplayed' | 'locked' | 'sss'
+  >('all');
+  const [page, setPage] = useState(1);
   const [playingGame, setPlayingGame] = useState<StarlightMinigameDef | null>(null);
 
   const playerName = settings.profile?.displayName || 'Chủ Tiệm Starlight';
@@ -115,6 +212,7 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
 
   const currentRank = useMemo(() => getPlayerRankByExp(state.totalExp), [state.totalExp]);
   const shopLevel = useMemo(() => getShopLevelByExp(state.shopExp), [state.shopExp]);
+  const divPlayCounts = useMemo(() => getDivisionPlayCounts(state), [state]);
 
   const claimableQuestsCount = useMemo(
     () => state.quests.filter((q) => q.status === 'CLAIMABLE').length,
@@ -136,17 +234,29 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
     [state]
   );
 
-  const uniquePlayedCount = useMemo(
-    () => Object.values(state.gameRecords).filter((r) => r.plays > 0).length,
-    [state.gameRecords]
-  );
+  const { uniquePlayedCount, unlockedCount, lockedCount } = useMemo(() => {
+    let played = 0;
+    let unlocked = 0;
+    for (const g of STARLIGHT_456_MINIGAMES) {
+      if (isMinigameUnlocked(state, g, divPlayCounts)) unlocked += 1;
+      if ((state.gameRecords[g.id]?.plays || 0) > 0) played += 1;
+    }
+    return {
+      uniquePlayedCount: played,
+      unlockedCount: unlocked,
+      lockedCount: STARLIGHT_456_MINIGAMES.length - unlocked,
+    };
+  }, [divPlayCounts, state]);
 
   const filteredGames = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return STARLIGHT_120_MINIGAMES.filter((g) => {
+    return STARLIGHT_456_MINIGAMES.filter((g) => {
       if (activeDivision !== 'all' && g.division !== activeDivision) return false;
+      const unlocked = isMinigameUnlocked(state, g, divPlayCounts);
       const rec = state.gameRecords[g.id];
-      if (statusFilter === 'unplayed' && rec && rec.plays > 0) return false;
+      if (statusFilter === 'unlocked' && !unlocked) return false;
+      if (statusFilter === 'locked' && unlocked) return false;
+      if (statusFilter === 'unplayed' && (!unlocked || (rec && rec.plays > 0))) return false;
       if (statusFilter === 'sss' && (!rec || rec.sssCount <= 0)) return false;
       if (
         q &&
@@ -159,7 +269,14 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
       }
       return true;
     });
-  }, [activeDivision, searchQuery, state.gameRecords, statusFilter]);
+  }, [activeDivision, divPlayCounts, searchQuery, state, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredGames.length / GAMES_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedGames = useMemo(() => {
+    const start = (safePage - 1) * GAMES_PAGE_SIZE;
+    return filteredGames.slice(start, start + GAMES_PAGE_SIZE);
+  }, [filteredGames, safePage]);
 
   const trackedQuests = useMemo(
     () =>
@@ -171,7 +288,13 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
   );
 
   const launchRandomGame = () => {
-    const pool = filteredGames.length > 0 ? filteredGames : STARLIGHT_120_MINIGAMES;
+    const unlockedFiltered = filteredGames.filter((g) =>
+      isMinigameUnlocked(state, g, divPlayCounts)
+    );
+    const pool =
+      unlockedFiltered.length > 0
+        ? unlockedFiltered
+        : STARLIGHT_456_MINIGAMES.filter((g) => isMinigameUnlocked(state, g, divPlayCounts));
     const picked = pool[Math.floor(Math.random() * pool.length)];
     if (picked) setPlayingGame(picked);
   };
@@ -197,7 +320,7 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
               🌟 Vương Quốc Ẩm Thực Starlight
             </h1>
             <p className="text-xs sm:text-sm text-slate-200 max-w-2xl leading-relaxed">
-              120 minigame nấu ăn · làm bánh · pha chế · nhà hàng · đấu trường · sáng tạo · 8 loại tiền tệ · 15 rương kho báu · nhiệm vụ vô hạn · siêu cửa hàng 23 khu &amp; bảng xếp hạng 10 hạng mục.
+              456 minigame nấu ăn · làm bánh · pha chế · nhà hàng · đấu trường · sáng tạo · Sổ Nhật Ký Chưa Mở Khóa · 8 tiền tệ · 15 rương kho báu · nhiệm vụ vô hạn · siêu cửa hàng 23 khu &amp; BXH 10 hạng mục.
             </p>
           </div>
 
@@ -207,7 +330,7 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
                 {currentRank.emoji} {currentRank.nameVi} (Hạng {currentRank.index}/12)
               </div>
               <div className="text-slate-200 tabular-nums">
-                Đã chinh phục: <strong>{uniquePlayedCount}/120</strong> · Shop Lv.{shopLevel.level}
+                Mở khóa: <strong>{unlockedCount}/456</strong> · Đã chơi: <strong>{uniquePlayedCount}/456</strong> · Shop Lv.{shopLevel.level}
               </div>
             </div>
             <button
@@ -243,7 +366,13 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
       {/* Main System Tabs */}
       <nav className="flex flex-wrap gap-2" aria-label="Khu vực Starlight Kingdom">
         {[
-          { id: 'games' as MainTab, icon: Sparkles, label: '120 Minigame (6 Khu)', badge: '' },
+          { id: 'games' as MainTab, icon: Sparkles, label: '456 Minigame (6 Khu)', badge: '' },
+          {
+            id: 'logbook' as MainTab,
+            icon: BookOpen,
+            label: 'Sổ Nhật Ký Chưa Mở',
+            badge: lockedCount > 0 ? String(lockedCount) : '',
+          },
           {
             id: 'quests' as MainTab,
             icon: InfinityIcon,
@@ -290,7 +419,7 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
         })}
       </nav>
 
-      {/* TAB: 120 MINIGAMES */}
+      {/* TAB: 456 MINIGAMES */}
       {activeTab === 'games' && (
         <div className="space-y-5">
           {/* Tracked Quests Compact Strip */}
@@ -318,7 +447,10 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
             <button
               type="button"
-              onClick={() => setActiveDivision('all')}
+              onClick={() => {
+                setActiveDivision('all');
+                setPage(1);
+              }}
               className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
                 activeDivision === 'all'
                   ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
@@ -326,7 +458,7 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
               }`}
             >
               <div className="text-lg">🌟</div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white mt-1">Tất cả 120</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white mt-1">Tất cả 456</div>
               <div className="text-[11px] text-slate-500">6 Chuyên ngành</div>
             </button>
 
@@ -336,7 +468,10 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
                 <button
                   key={div.id}
                   type="button"
-                  onClick={() => setActiveDivision(div.id)}
+                  onClick={() => {
+                    setActiveDivision(div.id);
+                    setPage(1);
+                  }}
                   className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
                     active
                       ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
@@ -347,35 +482,45 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
                   <div className="text-xs font-bold text-slate-900 dark:text-white mt-1 truncate">
                     {div.nameVi}
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">{div.partLabel}</div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {div.partLabel} · {divPlayCounts[div.id]} ván
+                  </div>
                 </button>
               );
             })}
           </div>
 
           {/* Search & Status Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm theo mã (#001–#120), tên tiếng Việt hoặc tiếng Anh..."
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Tìm theo mã (#001–#456), tên tiếng Việt hoặc tiếng Anh..."
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'all' as const, label: `Hiển thị (${filteredGames.length})` },
+                { id: 'all' as const, label: `Tất cả (${filteredGames.length})` },
+                { id: 'unlocked' as const, label: 'Đã mở khóa' },
                 { id: 'unplayed' as const, label: 'Chưa chơi' },
+                { id: 'locked' as const, label: 'Chưa mở khóa' },
                 { id: 'sss' as const, label: 'Đã đạt SSS' },
               ].map((f) => (
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setStatusFilter(f.id)}
+                  onClick={() => {
+                    setStatusFilter(f.id);
+                    setPage(1);
+                  }}
                   className={`px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer ${
                     statusFilter === f.id
                       ? 'bg-slate-900 text-white border-slate-900 dark:bg-amber-500 dark:text-slate-950'
@@ -388,21 +533,29 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
             </div>
           </div>
 
-          {/* Minigame Cards Grid */}
+          {/* Minigame Cards Grid (Paginated 24/page for fast mobile rendering) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {filteredGames.map((game) => {
+            {pagedGames.map((game) => {
               const rec = state.gameRecords[game.id];
+              const unlocked = isMinigameUnlocked(state, game, divPlayCounts);
+              const div = DIVISIONS_BY_ID.get(game.division)!;
+              const divPlayed = divPlayCounts[game.division] || 0;
+              const curMeta = CURRENCIES_BY_ID.get(game.unlockCost.currency);
               return (
                 <div
                   key={game.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3 hover:border-amber-400 transition-colors"
+                  className={`rounded-2xl border bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3 transition-colors ${
+                    unlocked
+                      ? 'border-slate-200 dark:border-slate-800 hover:border-amber-400'
+                      : 'border-rose-200/80 dark:border-rose-900/50 bg-slate-50/70 dark:bg-slate-900/70'
+                  }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="text-2xl shrink-0">{game.emoji}</span>
                         <div className="min-w-0">
-                          <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                          <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 truncate">
                             #{game.codeStr} · {game.nameEn}
                           </div>
                           <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
@@ -410,11 +563,13 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
                           </h3>
                         </div>
                       </div>
-                      {rec && (
+                      {rec ? (
                         <span className="text-xs font-black text-fuchsia-600 dark:text-fuchsia-300 tabular-nums shrink-0">
                           {rec.bestGrade}
                         </span>
-                      )}
+                      ) : !unlocked ? (
+                        <Lock className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                      ) : null}
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {game.tagline}
@@ -423,69 +578,134 @@ export const StarlightKingdomView: React.FC<StarlightKingdomViewProps> = ({ onBa
 
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {rec
+                      {!unlocked
+                        ? `Mở mốc ${Math.min(divPlayed, game.requiredDivisionPlays)}/${game.requiredDivisionPlays} ván ${div.emoji}`
+                        : rec
                         ? `Kỷ lục: ${rec.bestScore}/1000 · ${rec.plays} lượt`
                         : `Thưởng lần đầu ×1.5 · 🪙 ${game.baseGold}+`}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setPlayingGame(game)}
-                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      Chơi Ngay
-                    </button>
+                    {unlocked ? (
+                      <button
+                        type="button"
+                        onClick={() => setPlayingGame(game)}
+                        className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        Chơi Ngay
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = unlockMinigameEarly(game.id);
+                            setState(res.nextState);
+                            handleNotify(res.message, res.ok ? 'ok' : 'err');
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <Unlock className="w-3 h-3" />
+                          Mở ({curMeta?.emoji} {game.unlockCost.amount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('logbook')}
+                          title="Xem trong Sổ Nhật Ký Chưa Mở"
+                          className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400 cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
+
+          {/* Pagination Bar */}
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="text-xs text-slate-500 tabular-nums">
+                Trang <strong>{safePage}</strong> / {totalPages} · Hiển thị {pagedGames.length} / {filteredGames.length} minigame
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" /> Trước
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                >
+                  Sau <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* LAZY-LOADED FEATURE PANELS */}
       {activeTab !== 'games' && (
-        <Suspense fallback={<PanelLoader />}>
-          {activeTab === 'quests' && (
-            <StarlightQuestsPanel
-              state={state}
-              playerName={playerName}
-              onStateChange={setState}
-              onNotify={handleNotify}
-            />
-          )}
-          {activeTab === 'shop' && (
-            <StarlightShopPanel
-              state={state}
-              onStateChange={setState}
-              onNotify={handleNotify}
-            />
-          )}
-          {activeTab === 'boxes' && (
-            <StarlightBoxesInventoryPanel
-              state={state}
-              playerName={playerName}
-              onStateChange={setState}
-              onNotify={handleNotify}
-            />
-          )}
-          {activeTab === 'leaderboard' && (
-            <StarlightLeaderboardPanel
-              state={state}
-              playerName={playerName}
-              onStateChange={setState}
-              onNotify={handleNotify}
-            />
-          )}
-          {activeTab === 'profile' && (
-            <StarlightAchievementsProfilePanel
-              state={state}
-              playerName={playerName}
-              onStateChange={setState}
-              onNotify={handleNotify}
-            />
-          )}
-        </Suspense>
+        <PanelErrorBoundary onReset={() => setActiveTab('games')}>
+          <Suspense fallback={<PanelLoader />}>
+            {activeTab === 'logbook' && (
+              <StarlightLogbookPanel
+                state={state}
+                playerName={playerName}
+                onStateChange={setState}
+                onNotify={handleNotify}
+                onPlayGame={(game) => setPlayingGame(game)}
+              />
+            )}
+            {activeTab === 'quests' && (
+              <StarlightQuestsPanel
+                state={state}
+                playerName={playerName}
+                onStateChange={setState}
+                onNotify={handleNotify}
+              />
+            )}
+            {activeTab === 'shop' && (
+              <StarlightShopPanel
+                state={state}
+                onStateChange={setState}
+                onNotify={handleNotify}
+              />
+            )}
+            {activeTab === 'boxes' && (
+              <StarlightBoxesInventoryPanel
+                state={state}
+                playerName={playerName}
+                onStateChange={setState}
+                onNotify={handleNotify}
+              />
+            )}
+            {activeTab === 'leaderboard' && (
+              <StarlightLeaderboardPanel
+                state={state}
+                playerName={playerName}
+                onStateChange={setState}
+                onNotify={handleNotify}
+              />
+            )}
+            {activeTab === 'profile' && (
+              <StarlightAchievementsProfilePanel
+                state={state}
+                playerName={playerName}
+                onStateChange={setState}
+                onNotify={handleNotify}
+              />
+            )}
+          </Suspense>
+        </PanelErrorBoundary>
       )}
 
       {/* Interactive Minigame Modal */}
