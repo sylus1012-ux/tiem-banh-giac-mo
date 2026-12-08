@@ -6,14 +6,23 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.83';
+export const CURRENT_RELEASE_VERSION = 'v4.32.84';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.84',
+    date: '07/12/2026',
+    title: 'Trang Bị Ảnh Nền 2D Cổ Tích Riêng Cho Hòm Thư Kẹo Ngọt',
+    badge: 'Mới nhất',
+    highlights: [
+      'Thiết kế và trang bị hình ảnh nền 2D hòm thư kẹo ngọt pastel cổ tích (hòm thư kem dâu đính nơ ruy băng, bánh macaron và những phong thư gắn tem sáp trái tim bay lấp lánh) làm background riêng cho toàn bộ trang Hòm Thư Kẹo Ngọt.',
+      'Tối ưu bố cục mục viết thư (Nhân vật, Góc Giải Trí, Tính Năng Khác), thu gọn khung lọc Nhân Vật và đẩy vị trí Hòm Thư Kẹo Ngọt lên phía trên Khám Phá Nhân Vật & Kệ Thể Loại.',
+    ],
+  },
   {
     version: 'v4.32.83',
     date: '07/12/2026',
     title: 'Ra Mắt Hòm Thư Kẹo Ngọt: 2 Mục Đóng Góp Idea & Feedback Char Ngay Dưới Mục Khám Phá Nhân Vật',
-    badge: 'Mới nhất',
     highlights: [
       'Thêm tính năng Hòm Thư Kẹo Ngọt (💌) xếp ngay bên dưới mục Khám Phá Nhân Vật ở Trang Chủ và thanh điều hướng Tiệm Bánh Nhân Vật.',
       'Chia làm 2 mục riêng biệt: (1) 💡 Đóng Góp Idea (gửi ý tưởng Pokemon World, Minigame, Nhân vật & Tính năng mới, lọc chủ đề, sao chép danh sách Idea, ghim & phản hồi của Chủ Tiệm) và (2) 🧁 Feedback Char (chọn nhân vật từ kệ bánh, đánh giá 1–5 sao, góp ý tính cách/lore/kịch bản/trang phục và mở nhanh hồ sơ Char).',

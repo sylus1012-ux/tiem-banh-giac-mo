@@ -20,16 +20,16 @@ import {
   LOCAL_MODULES_SYNCED_EVENT,
   notifyLocalModuleMutated,
 } from '../utils/appSync';
+import sweetMailbox2dBg from '../assets/images/sweet_candy_mailbox_2d_bg_1796666553108.jpg';
+import sweetMailboxLetterCard2dBg from '../assets/images/sweet_mailbox_letter_card_2d_1796667151591.jpg';
 
 export const SWEET_MAILBOX_STORAGE_KEY = 'tbgm_sweet_mailbox_v1';
 export const SWEET_MAILBOX_UPDATED_EVENT = 'tbgm:sweet-mailbox-updated';
 
 export type SweetIdeaCategory =
-  | 'pokemon-world'
-  | 'minigame-hub'
-  | 'new-character'
-  | 'ui-visual'
-  | 'bakery-feature';
+  | 'character'
+  | 'entertainment'
+  | 'other-feature';
 
 export type SweetIdeaPriority = 'high' | 'medium' | 'gentle';
 export type SweetIdeaStatus = 'pending' | 'in-progress' | 'completed';
@@ -87,32 +87,30 @@ export const IDEA_CATEGORY_META: Record<
   SweetIdeaCategory,
   { label: string; emoji: string; badgeClass: string }
 > = {
-  'pokemon-world': {
-    label: 'Mở Rộng Pokemon World',
-    emoji: '⚡',
-    badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
-  },
-  'minigame-hub': {
-    label: 'Minigame & Góc Giải Trí',
-    emoji: '🎮',
-    badgeClass: 'bg-pink-100 text-pink-900 border-pink-300',
-  },
-  'new-character': {
-    label: 'Nhân Vật & Cốt Truyện Mới',
+  character: {
+    label: 'Nhân vật',
     emoji: '🧁',
     badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
   },
-  'ui-visual': {
-    label: 'Giao Diện & Hiệu Ứng 2D',
-    emoji: '🌸',
-    badgeClass: 'bg-purple-100 text-purple-900 border-purple-300',
+  entertainment: {
+    label: 'Góc Giải Trí',
+    emoji: '🎮',
+    badgeClass: 'bg-pink-100 text-pink-900 border-pink-300',
   },
-  'bakery-feature': {
-    label: 'Tính Năng Tiệm Bánh Khác',
-    emoji: '🍰',
+  'other-feature': {
+    label: 'Tính Năng Khác',
+    emoji: '✨',
     badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
   },
 };
+
+function normalizeIdeaCategory(raw: unknown): SweetIdeaCategory {
+  if (raw === 'character' || raw === 'new-character') return 'character';
+  if (raw === 'entertainment' || raw === 'pokemon-world' || raw === 'minigame-hub') {
+    return 'entertainment';
+  }
+  return 'other-feature';
+}
 
 export const IDEA_PRIORITY_META: Record<
   SweetIdeaPriority,
@@ -230,7 +228,12 @@ export function loadSweetMailboxState(): SweetMailboxState {
     const parsed = JSON.parse(raw) as Partial<SweetMailboxState> | null;
     if (!parsed || typeof parsed !== 'object') return DEFAULT_SWEET_MAILBOX_STATE;
     const ideas = Array.isArray(parsed.ideas)
-      ? parsed.ideas.filter((item) => item && !REMOVED_STARTER_IDS.has(item.id))
+      ? parsed.ideas
+          .filter((item) => item && !REMOVED_STARTER_IDS.has(item.id))
+          .map((item) => ({
+            ...item,
+            category: normalizeIdeaCategory(item.category),
+          }))
       : [];
     const charFeedbacks = Array.isArray(parsed.charFeedbacks)
       ? parsed.charFeedbacks.filter((item) => item && !REMOVED_STARTER_IDS.has(item.id))
@@ -291,7 +294,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
 
   // Idea form state
   const [ideaSender, setIdeaSender] = useState(defaultSenderName);
-  const [ideaCategory, setIdeaCategory] = useState<SweetIdeaCategory>('pokemon-world');
+  const [ideaCategory, setIdeaCategory] = useState<SweetIdeaCategory>('character');
   const [ideaPriority, setIdeaPriority] = useState<SweetIdeaPriority>('high');
   const [ideaStamp, setIdeaStamp] = useState('💌');
   const [ideaTitle, setIdeaTitle] = useState('');
@@ -626,39 +629,71 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
     void handleCopyText('all-ideas', text, `danh sách ${filteredIdeas.length} Idea`);
   };
 
-  return (
-    <div className="space-y-6 pb-16">
-      {/* Page Title & Action Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl flex items-center gap-2.5">
-            <Mail className="w-6 h-6 text-[var(--tbgm-primary)]" />
-            <span>Hòm Thư Kẹo Ngọt</span>
-          </h1>
-          <p className="text-sm text-[var(--tbgm-muted)] mt-0.5">
-            Chọn tab <strong>Đóng Góp Idea</strong> hoặc <strong>Feedback Char</strong> bên dưới để gửi và xem thư.
-          </p>
-        </div>
+  const letterCardBgStyle: React.CSSProperties = {
+    backgroundImage: `linear-gradient(rgba(255, 252, 254, 0.26), rgba(255, 245, 251, 0.32)), url(${sweetMailboxLetterCard2dBg})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  };
 
-        <button
-          type="button"
-          onClick={() => setShowComposeForm((prev) => !prev)}
-          className="h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{showComposeForm ? 'Thu gọn khung viết thư' : 'Viết thư mới'}</span>
-        </button>
+  const translucentInputClass =
+    'w-full h-10 px-3.5 rounded-xl text-sm font-semibold bg-white/38 backdrop-blur-[1.5px] border border-pink-300/85 focus:outline-none focus:bg-white/55 focus:border-[var(--tbgm-primary)] placeholder:text-neutral-700/75';
+
+  const translucentSelectClass =
+    'w-full max-w-full truncate h-10 px-3 rounded-xl text-sm font-semibold bg-white/42 backdrop-blur-[1.5px] border border-pink-300/85 focus:outline-none focus:bg-white/60 focus:border-[var(--tbgm-primary)]';
+
+  return (
+    <div
+      className="relative overflow-hidden rounded-[2rem] border-2 border-pink-300/85 shadow-xl p-4 sm:p-6 lg:p-7 space-y-6 mb-16 bg-cover bg-center bg-no-repeat tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.96)]"
+      style={{ backgroundImage: `url(${sweetMailbox2dBg})` }}
+    >
+      {/* Very light translucent veil so the 2D candy mailbox background remains vivid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-pink-50/15 to-white/25"
+      />
+
+      {/* 2D Artwork Showcase Header Card */}
+      <div className="relative z-10 overflow-hidden rounded-3xl border-2 border-pink-300/90 shadow-md">
+        <img
+          src={sweetMailbox2dBg}
+          alt="Nền 2D Hòm Thư Kẹo Ngọt"
+          className="w-full h-44 sm:h-56 object-cover object-center block select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/75 via-white/30 to-transparent"
+        />
+        <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 className="font-display font-extrabold text-2xl sm:text-3xl flex items-center gap-2">
+              <Mail className="w-6 h-6 text-pink-600 shrink-0" />
+              <span>Hòm Thư Kẹo Ngọt</span>
+            </h1>
+            <p className="text-xs sm:text-sm font-semibold mt-0.5">
+              Chọn tab <strong>Đóng Góp Idea</strong> hoặc <strong>Feedback Char</strong> bên dưới để gửi và xem thư.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowComposeForm((prev) => !prev)}
+            className="h-10 px-5 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto shadow-md shrink-0 [text-shadow:none]"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{showComposeForm ? 'Thu gọn khung viết thư' : 'Viết thư mới'}</span>
+          </button>
+        </div>
       </div>
 
       {/* 2 Inner Tabs: Đóng Góp Idea | Feedback Char */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="relative z-10 grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => setActiveTab('ideas')}
           className={`rounded-2xl p-3.5 sm:p-4 text-left border-2 transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
             activeTab === 'ideas'
-              ? 'border-[var(--tbgm-primary)] bg-[var(--tbgm-primary)] text-white shadow-sm'
-              : 'bakery-card border-[var(--tbgm-border)] hover:border-pink-400'
+              ? 'border-[var(--tbgm-primary)] bg-[var(--tbgm-primary)]/90 text-white shadow-sm [text-shadow:none]'
+              : 'border-pink-300/85 bg-white/42 backdrop-blur-[2px] hover:bg-white/55 hover:border-pink-400'
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -668,8 +703,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 Đóng Góp Idea
               </div>
               <div
-                className={`text-xs truncate ${
-                  activeTab === 'ideas' ? 'text-white/90' : 'text-[var(--tbgm-muted)]'
+                className={`text-xs font-semibold truncate ${
+                  activeTab === 'ideas' ? 'text-white/95' : 'text-neutral-800'
                 }`}
               >
                 {mailbox.ideas.length} bức thư
@@ -684,8 +719,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
           onClick={() => setActiveTab('char-feedback')}
           className={`rounded-2xl p-3.5 sm:p-4 text-left border-2 transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
             activeTab === 'char-feedback'
-              ? 'border-[var(--tbgm-primary)] bg-[var(--tbgm-primary)] text-white shadow-sm'
-              : 'bakery-card border-[var(--tbgm-border)] hover:border-pink-400'
+              ? 'border-[var(--tbgm-primary)] bg-[var(--tbgm-primary)]/90 text-white shadow-sm [text-shadow:none]'
+              : 'border-pink-300/85 bg-white/42 backdrop-blur-[2px] hover:bg-white/55 hover:border-pink-400'
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -695,8 +730,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 Feedback Char
               </div>
               <div
-                className={`text-xs truncate ${
-                  activeTab === 'char-feedback' ? 'text-white/90' : 'text-[var(--tbgm-muted)]'
+                className={`text-xs font-semibold truncate ${
+                  activeTab === 'char-feedback' ? 'text-white/95' : 'text-neutral-800'
                 }`}
               >
                 {mailbox.charFeedbacks.length} bức thư
@@ -709,27 +744,28 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
 
       {/* TAB 1: ĐÓNG GÓP IDEA */}
       {activeTab === 'ideas' && (
-        <div className="space-y-5">
+        <div className="relative z-10 space-y-5">
           {showComposeForm && (
             <form
               onSubmit={handleSubmitIdea}
-              className="bakery-card rounded-3xl p-5 sm:p-6 space-y-4"
+              style={letterCardBgStyle}
+              className="rounded-3xl border-2 border-pink-300/90 shadow-lg p-5 sm:p-6 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xl">{ideaStamp}</span>
-                  <h3 className="font-display font-bold text-base sm:text-lg">
+                  <h3 className="font-display font-extrabold text-base sm:text-lg">
                     Viết Thư Đóng Góp Idea
                   </h3>
                 </div>
-                <span className="text-xs font-bold text-[var(--tbgm-muted)]">
+                <span className="text-xs font-bold">
                   ✨ Nhận +450 Xu & +360 EXP mỗi thư
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                  <label className="block text-xs font-bold mb-1">
                     Tên người gửi thư
                   </label>
                   <input
@@ -737,18 +773,18 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                     value={ideaSender}
                     onChange={(e) => setIdeaSender(e.target.value)}
                     placeholder="VD: Chủ Tiệm Bánh / Khách Quen..."
-                    className="w-full h-10 px-3.5 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentInputClass}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
-                    Chủ đề Idea
+                  <label className="block text-xs font-bold mb-1">
+                    Mục viết thư
                   </label>
                   <select
                     value={ideaCategory}
                     onChange={(e) => setIdeaCategory(e.target.value as SweetIdeaCategory)}
-                    className="w-full h-10 px-3 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentSelectClass}
                   >
                     {(Object.keys(IDEA_CATEGORY_META) as SweetIdeaCategory[]).map((key) => (
                       <option key={key} value={key}>
@@ -759,13 +795,13 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                  <label className="block text-xs font-bold mb-1">
                     Mức độ mong chờ
                   </label>
                   <select
                     value={ideaPriority}
                     onChange={(e) => setIdeaPriority(e.target.value as SweetIdeaPriority)}
-                    className="w-full h-10 px-3 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentSelectClass}
                   >
                     {(Object.keys(IDEA_PRIORITY_META) as SweetIdeaPriority[]).map((key) => (
                       <option key={key} value={key}>
@@ -779,7 +815,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
               {/* Stamp Picker & Title */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
                 <div className="lg:col-span-5">
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                  <label className="block text-xs font-bold mb-1">
                     Chọn tem thư
                   </label>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -790,8 +826,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                         onClick={() => setIdeaStamp(stamp)}
                         className={`w-8 h-8 rounded-lg text-base flex items-center justify-center border transition-all cursor-pointer ${
                           ideaStamp === stamp
-                            ? 'border-[var(--tbgm-primary)] bg-pink-500/20 scale-110 shadow-xs'
-                            : 'border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20'
+                            ? 'border-[var(--tbgm-primary)] bg-pink-500/25 scale-110 shadow-xs'
+                            : 'border-pink-300/80 bg-white/35 backdrop-blur-[1px]'
                         }`}
                       >
                         {stamp}
@@ -801,7 +837,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 </div>
 
                 <div className="lg:col-span-7">
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                  <label className="block text-xs font-bold mb-1">
                     Tiêu đề Idea *
                   </label>
                   <input
@@ -809,13 +845,13 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                     value={ideaTitle}
                     onChange={(e) => setIdeaTitle(e.target.value)}
                     placeholder="VD: Thêm Đấu Trường Ruy Băng Tiến Hóa Mega & Gacha Thẻ Bài Pokémon..."
-                    className="w-full h-10 px-3.5 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentInputClass}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                <label className="block text-xs font-bold mb-1">
                   Nội dung chi tiết Idea *
                 </label>
                 <textarea
@@ -823,7 +859,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                   value={ideaContent}
                   onChange={(e) => setIdeaContent(e.target.value)}
                   placeholder="Mô tả chi tiết ý tưởng bạn muốn thêm vào tiệm bánh, lối chơi, phần thưởng hoặc hiệu ứng mong muốn..."
-                  className="w-full p-3.5 rounded-2xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)] resize-y"
+                  className="w-full p-3.5 rounded-2xl text-sm font-semibold bg-white/38 backdrop-blur-[1.5px] border border-pink-300/85 focus:outline-none focus:bg-white/55 focus:border-[var(--tbgm-primary)] resize-y placeholder:text-neutral-700/75"
                 />
               </div>
 
@@ -831,7 +867,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyAllIdeas}
-                  className="h-10 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/20 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-4 rounded-full text-xs font-bold border border-pink-300/85 bg-white/45 backdrop-blur-[1.5px] hover:bg-white/65 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   Sao chép list Idea ({filteredIdeas.length})
@@ -839,7 +875,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
 
                 <button
                   type="submit"
-                  className="h-10 px-6 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer"
+                  className="h-10 px-6 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer [text-shadow:none]"
                 >
                   <Send className="w-4 h-4" />
                   Gửi Thư Idea
@@ -849,15 +885,15 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
           )}
 
           {/* Filter & Search Bar for Ideas */}
-          <div className="bakery-card rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="rounded-2xl border-2 border-pink-300/85 bg-white/42 backdrop-blur-[2px] p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setIdeaFilterCategory('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   ideaFilterCategory === 'all'
-                    ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
-                    : 'bg-white/60 dark:bg-black/20 text-[var(--tbgm-muted)]'
+                    ? 'bg-[var(--tbgm-primary)] text-white shadow-xs [text-shadow:none]'
+                    : 'bg-white/45 border border-pink-300/70'
                 }`}
               >
                 Tất cả ({mailbox.ideas.length})
@@ -869,8 +905,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                   onClick={() => setIdeaFilterCategory(cat)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     ideaFilterCategory === cat
-                      ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
-                      : 'bg-white/60 dark:bg-black/20 text-[var(--tbgm-muted)]'
+                      ? 'bg-[var(--tbgm-primary)] text-white shadow-xs [text-shadow:none]'
+                      : 'bg-white/45 border border-pink-300/70'
                   }`}
                 >
                   {IDEA_CATEGORY_META[cat].emoji} {IDEA_CATEGORY_META[cat].label}
@@ -884,7 +920,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 onChange={(e) =>
                   setIdeaFilterStatus(e.target.value as 'all' | SweetIdeaStatus)
                 }
-                className="h-9 px-3 rounded-xl text-xs font-bold bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                className="h-9 px-3 rounded-xl text-xs font-bold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85"
               >
                 <option value="all">Mọi trạng thái</option>
                 <option value="pending">📬 Mới nhận</option>
@@ -893,13 +929,13 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
               </select>
 
               <div className="relative flex-1 sm:w-52">
-                <Search className="w-3.5 h-3.5 text-[var(--tbgm-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm kiếm Idea..."
-                  className="w-full h-9 pl-8 pr-3 rounded-xl text-xs bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none"
+                  className="w-full h-9 pl-8 pr-3 rounded-xl text-xs font-semibold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85 focus:outline-none placeholder:text-neutral-700/75"
                 />
               </div>
             </div>
@@ -907,12 +943,15 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
 
           {/* Idea Cards Grid */}
           {filteredIdeas.length === 0 ? (
-            <div className="bakery-card rounded-3xl p-8 text-center space-y-2">
+            <div
+              style={letterCardBgStyle}
+              className="rounded-3xl border-2 border-pink-300/85 p-8 text-center space-y-2 shadow-md"
+            >
               <div className="text-4xl">💌</div>
               <p className="font-display font-bold text-base">
                 Chưa có bức thư đóng góp Idea nào
               </p>
-              <p className="text-xs text-[var(--tbgm-muted)]">
+              <p className="text-xs font-semibold">
                 Bạn hãy viết bức thư Idea đầu tiên ở khung phía trên nhé!
               </p>
             </div>
@@ -920,7 +959,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredIdeas.map((item) => {
                 const catMeta =
-                  IDEA_CATEGORY_META[item.category] || IDEA_CATEGORY_META['bakery-feature'];
+                  IDEA_CATEGORY_META[item.category] || IDEA_CATEGORY_META['other-feature'];
                 const prioMeta =
                   IDEA_PRIORITY_META[item.priority] || IDEA_PRIORITY_META.medium;
                 const statusMeta =
@@ -929,7 +968,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`bakery-card rounded-3xl p-5 flex flex-col justify-between gap-3.5 ${
+                    style={letterCardBgStyle}
+                    className={`rounded-3xl border-2 border-pink-300/85 shadow-md p-5 flex flex-col justify-between gap-3.5 ${
                       item.pinned ? 'ring-2 ring-[var(--tbgm-primary)]' : ''
                     }`}
                   >
@@ -937,7 +977,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {item.pinned && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[var(--tbgm-primary)] text-white inline-flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[var(--tbgm-primary)] text-white inline-flex items-center gap-1 [text-shadow:none]">
                               <Pin className="w-3 h-3" /> Ghim
                             </span>
                           )}
@@ -966,23 +1006,23 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                           <h4 className="font-display font-extrabold text-base leading-snug">
                             {item.title}
                           </h4>
-                          <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
+                          <p className="text-xs font-semibold mt-0.5">
                             Người gửi: <strong>{item.senderName}</strong> ·{' '}
                             {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                           </p>
                         </div>
                       </div>
 
-                      <p className="text-xs sm:text-sm whitespace-pre-line leading-relaxed bg-white/60 dark:bg-black/20 p-3.5 rounded-2xl border border-[var(--tbgm-border)]">
+                      <p className="text-xs sm:text-sm font-semibold whitespace-pre-line leading-relaxed bg-white/38 backdrop-blur-[1.5px] p-3.5 rounded-2xl border border-pink-300/80">
                         {item.content}
                       </p>
 
                       {item.ownerReply && (
-                        <div className="rounded-2xl bg-amber-50/90 text-amber-950 border border-amber-300 p-3 text-xs space-y-1">
+                        <div className="rounded-2xl bg-amber-50/70 backdrop-blur-[1.5px] text-amber-950 border border-amber-300 p-3 text-xs space-y-1">
                           <div className="font-bold flex items-center gap-1.5">
                             <span>👑 Phản hồi của Chủ Tiệm:</span>
                           </div>
-                          <p className="whitespace-pre-line">{item.ownerReply}</p>
+                          <p className="whitespace-pre-line font-semibold">{item.ownerReply}</p>
                         </div>
                       )}
 
@@ -993,7 +1033,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                             value={replyDraft}
                             onChange={(e) => setReplyDraft(e.target.value)}
                             placeholder="Nhập phản hồi của Chủ Tiệm cho Idea này..."
-                            className="w-full p-2.5 rounded-xl text-xs bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                            className="w-full p-2.5 rounded-xl text-xs font-semibold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85"
                           />
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -1002,14 +1042,14 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                                 setReplyingId(null);
                                 setReplyDraft('');
                               }}
-                              className="px-3 py-1 rounded-lg text-xs font-semibold bg-black/5 dark:bg-white/10 cursor-pointer"
+                              className="px-3 py-1 rounded-lg text-xs font-semibold bg-white/50 border border-pink-300/70 cursor-pointer"
                             >
                               Hủy
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSaveOwnerReply('idea', item.id)}
-                              className="px-3 py-1 rounded-lg text-xs font-bold bakery-btn-primary cursor-pointer"
+                              className="px-3 py-1 rounded-lg text-xs font-bold bakery-btn-primary cursor-pointer [text-shadow:none]"
                             >
                               Lưu phản hồi
                             </button>
@@ -1019,12 +1059,12 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                     </div>
 
                     {/* Card Footer Controls */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--tbgm-border)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-pink-300/70">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleLikeIdea(item.id)}
-                          className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-100 text-rose-700 border border-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-100/80 text-rose-700 border border-rose-300 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
                           <span>{item.likes || 0}</span>
@@ -1039,7 +1079,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                               'nội dung Idea'
                             )
                           }
-                          className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-white/70 dark:bg-black/20 border border-[var(--tbgm-border)] inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-white/45 border border-pink-300/80 inline-flex items-center gap-1 cursor-pointer"
                         >
                           {copiedId === item.id ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -1061,7 +1101,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                                   e.target.value as SweetIdeaStatus
                                 )
                               }
-                              className="h-8 px-2 rounded-xl text-[11px] font-bold bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                              className="h-8 px-2 rounded-xl text-[11px] font-bold bg-white/45 border border-pink-300/80"
                             >
                               <option value="pending">📬 Mới nhận</option>
                               <option value="in-progress">🧁 Đang làm</option>
@@ -1074,8 +1114,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                               title="Ghim thư này lên đầu"
                               className={`h-8 px-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
                                 item.pinned
-                                  ? 'bg-[var(--tbgm-primary)] text-white border-[var(--tbgm-primary)]'
-                                  : 'bg-white/70 dark:bg-black/20 border-[var(--tbgm-border)]'
+                                  ? 'bg-[var(--tbgm-primary)] text-white border-[var(--tbgm-primary)] [text-shadow:none]'
+                                  : 'bg-white/45 border-pink-300/80'
                               }`}
                             >
                               📌
@@ -1087,7 +1127,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                                 setReplyingId(item.id);
                                 setReplyDraft(item.ownerReply || '');
                               }}
-                              className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer"
+                              className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-100/80 text-amber-900 border border-amber-300 cursor-pointer"
                             >
                               👑 Phản hồi
                             </button>
@@ -1098,7 +1138,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                           type="button"
                           onClick={() => handleDeleteIdea(item.id)}
                           title="Xóa thư này"
-                          className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:bg-rose-100 inline-flex items-center cursor-pointer"
+                          className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:bg-rose-100/70 inline-flex items-center cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1114,51 +1154,56 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
 
       {/* TAB 2: FEEDBACK CHAR */}
       {activeTab === 'char-feedback' && (
-        <div className="space-y-5">
+        <div className="relative z-10 space-y-5">
           {showComposeForm && (
             <form
               onSubmit={handleSubmitCharFeedback}
-              className="bakery-card rounded-3xl p-5 sm:p-6 space-y-4"
+              style={letterCardBgStyle}
+              className="rounded-3xl border-2 border-pink-300/90 shadow-lg p-5 sm:p-6 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xl">{fbStamp}</span>
-                  <h3 className="font-display font-bold text-base sm:text-lg">
+                  <h3 className="font-display font-extrabold text-base sm:text-lg">
                     Viết Thư Feedback Char
                   </h3>
                 </div>
-                <span className="text-xs font-bold text-[var(--tbgm-muted)]">
+                <span className="text-xs font-bold">
                   🧁 Nhận +450 Xu & +360 EXP mỗi thư
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold mb-1">
                     Chọn Nhân Vật (Char) muốn gửi thư *
                   </label>
                   <select
                     value={fbCharId}
                     onChange={(e) => setFbCharId(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentSelectClass}
                   >
-                    <option value="__all__">✨ Toàn Bộ Kệ Bánh Nhân Vật</option>
-                    {characters.map((char) => (
-                      <option key={char.id} value={char.id}>
-                        🧁 {char.name} {char.genre ? `(${char.genre})` : ''}
-                      </option>
-                    ))}
+                    <option value="__all__">✨ Chung toàn kệ bánh</option>
+                    {characters.map((char) => {
+                      const shortName =
+                        char.name.length > 22 ? `${char.name.slice(0, 22)}…` : char.name;
+                      return (
+                        <option key={char.id} value={char.id}>
+                          🧁 {shortName}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold mb-1">
                     Loại Feedback Char
                   </label>
                   <select
                     value={fbType}
                     onChange={(e) => setFbType(e.target.value as SweetCharFeedbackType)}
-                    className="w-full h-10 px-3 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentSelectClass}
                   >
                     {(Object.keys(CHAR_FEEDBACK_TYPE_META) as SweetCharFeedbackType[]).map(
                       (key) => (
@@ -1171,8 +1216,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold mb-1">
                     Tên người gửi thư
                   </label>
                   <input
@@ -1180,7 +1225,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                     value={fbSender}
                     onChange={(e) => setFbSender(e.target.value)}
                     placeholder="VD: Chủ Tiệm Bánh / Khách Quen..."
-                    className="w-full h-10 px-3.5 rounded-xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)]"
+                    className={translucentInputClass}
                   />
                 </div>
               </div>
@@ -1188,7 +1233,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
               {/* Star Rating & Stamp Picker */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                  <label className="block text-xs font-bold mb-1">
                     Đánh giá độ yêu thích cho Char
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -1199,15 +1244,15 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                         onClick={() => setFbRating(star)}
                         className={`h-9 px-3 rounded-xl text-xs font-bold border inline-flex items-center gap-1 transition-all cursor-pointer ${
                           fbRating >= star
-                            ? 'bg-amber-100 border-amber-400 text-amber-900'
-                            : 'bg-white/60 dark:bg-black/20 border-[var(--tbgm-border)] text-[var(--tbgm-muted)]'
+                            ? 'bg-amber-100/80 border-amber-400 text-amber-900'
+                            : 'bg-white/35 backdrop-blur-[1px] border-pink-300/80'
                         }`}
                       >
                         <Star
                           className={`w-3.5 h-3.5 ${
                             fbRating >= star
                               ? 'fill-amber-400 text-amber-500'
-                              : 'text-[var(--tbgm-muted)]'
+                              : 'text-neutral-500'
                           }`}
                         />
                         <span>{star}</span>
@@ -1217,7 +1262,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                  <label className="block text-xs font-bold mb-1">
                     Chọn tem cảm xúc
                   </label>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1228,8 +1273,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                         onClick={() => setFbStamp(stamp)}
                         className={`w-8 h-8 rounded-lg text-base flex items-center justify-center border transition-all cursor-pointer ${
                           fbStamp === stamp
-                            ? 'border-[var(--tbgm-primary)] bg-pink-500/20 scale-110 shadow-xs'
-                            : 'border-[var(--tbgm-border)] bg-white/60 dark:bg-black/20'
+                            ? 'border-[var(--tbgm-primary)] bg-pink-500/25 scale-110 shadow-xs'
+                            : 'border-pink-300/80 bg-white/35 backdrop-blur-[1px]'
                         }`}
                       >
                         {stamp}
@@ -1240,7 +1285,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[var(--tbgm-muted)] mb-1">
+                <label className="block text-xs font-bold mb-1">
                   Nội dung Feedback / Góp ý cho Char *
                 </label>
                 <textarea
@@ -1248,14 +1293,14 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                   value={fbContent}
                   onChange={(e) => setFbContent(e.target.value)}
                   placeholder="Viết cảm nhận của bạn về tính cách, lời chào mở đầu, cốt truyện, hoặc đề xuất thêm kịch bản / trang phục mới cho nhân vật này..."
-                  className="w-full p-3.5 rounded-2xl text-sm bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none focus:border-[var(--tbgm-primary)] resize-y"
+                  className="w-full p-3.5 rounded-2xl text-sm font-semibold bg-white/38 backdrop-blur-[1.5px] border border-pink-300/85 focus:outline-none focus:bg-white/55 focus:border-[var(--tbgm-primary)] resize-y placeholder:text-neutral-700/75"
                 />
               </div>
 
               <div className="flex items-center justify-end pt-1">
                 <button
                   type="submit"
-                  className="h-10 px-6 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer"
+                  className="h-10 px-6 rounded-full text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer [text-shadow:none]"
                 >
                   <Send className="w-4 h-4" />
                   Gửi Thư Feedback Char
@@ -1265,20 +1310,24 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
           )}
 
           {/* Filter & Search Bar for Char Feedback */}
-          <div className="bakery-card rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="rounded-2xl border-2 border-pink-300/85 bg-white/42 backdrop-blur-[2px] p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 overflow-hidden">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <select
                 value={fbFilterCharId}
                 onChange={(e) => setFbFilterCharId(e.target.value)}
-                className="h-9 px-3 rounded-xl text-xs font-bold bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                className="h-9 px-3 rounded-xl text-xs font-bold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85 w-auto max-w-[195px] sm:max-w-[220px] truncate"
               >
                 <option value="all">Tất cả Nhân Vật ({mailbox.charFeedbacks.length})</option>
-                <option value="__all__">✨ Toàn Bộ Kệ Bánh Nhân Vật</option>
-                {characters.map((char) => (
-                  <option key={char.id} value={char.id}>
-                    🧁 {char.name}
-                  </option>
-                ))}
+                <option value="__all__">✨ Chung toàn kệ bánh</option>
+                {characters.map((char) => {
+                  const shortName =
+                    char.name.length > 18 ? `${char.name.slice(0, 18)}…` : char.name;
+                  return (
+                    <option key={char.id} value={char.id}>
+                      🧁 {shortName}
+                    </option>
+                  );
+                })}
               </select>
 
               <select
@@ -1286,7 +1335,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 onChange={(e) =>
                   setFbFilterType(e.target.value as 'all' | SweetCharFeedbackType)
                 }
-                className="h-9 px-3 rounded-xl text-xs font-bold bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                className="h-9 px-3 rounded-xl text-xs font-bold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85 w-auto max-w-[215px] sm:max-w-[240px] truncate"
               >
                 <option value="all">Tất cả loại Feedback</option>
                 {(Object.keys(CHAR_FEEDBACK_TYPE_META) as SweetCharFeedbackType[]).map(
@@ -1301,25 +1350,28 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
             </div>
 
             <div className="relative flex-1 sm:w-56 sm:flex-initial">
-              <Search className="w-3.5 h-3.5 text-[var(--tbgm-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm theo tên Char hoặc nội dung..."
-                className="w-full h-9 pl-8 pr-3 rounded-xl text-xs bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)] focus:outline-none"
+                className="w-full h-9 pl-8 pr-3 rounded-xl text-xs font-semibold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85 focus:outline-none placeholder:text-neutral-700/75"
               />
             </div>
           </div>
 
           {/* Char Feedback Cards Grid */}
           {filteredCharFeedbacks.length === 0 ? (
-            <div className="bakery-card rounded-3xl p-8 text-center space-y-2">
+            <div
+              style={letterCardBgStyle}
+              className="rounded-3xl border-2 border-pink-300/85 p-8 text-center space-y-2 shadow-md"
+            >
               <div className="text-4xl">🧁</div>
               <p className="font-display font-bold text-base">
                 Chưa có bức thư Feedback Char nào
               </p>
-              <p className="text-xs text-[var(--tbgm-muted)]">
+              <p className="text-xs font-semibold">
                 Hãy chọn một nhân vật ở khung phía trên để gửi cảm nhận hoặc góp ý kịch bản nhé!
               </p>
             </div>
@@ -1341,7 +1393,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`bakery-card rounded-3xl p-5 flex flex-col justify-between gap-3.5 ${
+                    style={letterCardBgStyle}
+                    className={`rounded-3xl border-2 border-pink-300/85 shadow-md p-5 flex flex-col justify-between gap-3.5 ${
                       item.pinned ? 'ring-2 ring-[var(--tbgm-primary)]' : ''
                     }`}
                   >
@@ -1349,7 +1402,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {item.pinned && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[var(--tbgm-primary)] text-white inline-flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[var(--tbgm-primary)] text-white inline-flex items-center gap-1 [text-shadow:none]">
                               <Pin className="w-3 h-3" /> Ghim
                             </span>
                           )}
@@ -1368,16 +1421,16 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                       </div>
 
                       {/* Character Target Badge + Rating */}
-                      <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/60 dark:bg-black/20 border border-[var(--tbgm-border)]">
+                      <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/38 backdrop-blur-[1.5px] border border-pink-300/80">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {avatarSrc ? (
                             <img
                               src={avatarSrc}
                               alt={item.characterName}
-                              className="w-10 h-10 rounded-xl object-cover border border-[var(--tbgm-border)] shrink-0"
+                              className="w-10 h-10 rounded-xl object-cover border border-pink-300 shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-xl bg-[var(--tbgm-primary)] text-white flex items-center justify-center text-lg shrink-0">
+                            <div className="w-10 h-10 rounded-xl bg-[var(--tbgm-primary)] text-white flex items-center justify-center text-lg shrink-0 [text-shadow:none]">
                               {item.stamp || '🧁'}
                             </div>
                           )}
@@ -1385,7 +1438,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                             <div className="font-display font-extrabold text-sm truncate">
                               {item.characterName}
                             </div>
-                            <p className="text-[11px] text-[var(--tbgm-muted)] truncate">
+                            <p className="text-[11px] font-semibold truncate">
                               Gửi bởi <strong>{item.senderName}</strong> ·{' '}
                               {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                             </p>
@@ -1418,16 +1471,16 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                         </div>
                       </div>
 
-                      <p className="text-xs sm:text-sm whitespace-pre-line leading-relaxed bg-white/60 dark:bg-black/20 p-3.5 rounded-2xl border border-[var(--tbgm-border)]">
+                      <p className="text-xs sm:text-sm font-semibold whitespace-pre-line leading-relaxed bg-white/38 backdrop-blur-[1.5px] p-3.5 rounded-2xl border border-pink-300/80">
                         {item.content}
                       </p>
 
                       {item.ownerReply && (
-                        <div className="rounded-2xl bg-amber-50/90 text-amber-950 border border-amber-300 p-3 text-xs space-y-1">
+                        <div className="rounded-2xl bg-amber-50/70 backdrop-blur-[1.5px] text-amber-950 border border-amber-300 p-3 text-xs space-y-1">
                           <div className="font-bold flex items-center gap-1.5">
                             <span>👑 Phản hồi của Chủ Tiệm:</span>
                           </div>
-                          <p className="whitespace-pre-line">{item.ownerReply}</p>
+                          <p className="whitespace-pre-line font-semibold">{item.ownerReply}</p>
                         </div>
                       )}
 
@@ -1438,7 +1491,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                             value={replyDraft}
                             onChange={(e) => setReplyDraft(e.target.value)}
                             placeholder="Nhập phản hồi của Chủ Tiệm cho Feedback Char này..."
-                            className="w-full p-2.5 rounded-xl text-xs bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                            className="w-full p-2.5 rounded-xl text-xs font-semibold bg-white/45 backdrop-blur-[1.5px] border border-pink-300/85"
                           />
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -1447,14 +1500,14 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                                 setReplyingId(null);
                                 setReplyDraft('');
                               }}
-                              className="px-3 py-1 rounded-lg text-xs font-semibold bg-black/5 dark:bg-white/10 cursor-pointer"
+                              className="px-3 py-1 rounded-lg text-xs font-semibold bg-white/50 border border-pink-300/70 cursor-pointer"
                             >
                               Hủy
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSaveOwnerReply('feedback', item.id)}
-                              className="px-3 py-1 rounded-lg text-xs font-bold bakery-btn-primary cursor-pointer"
+                              className="px-3 py-1 rounded-lg text-xs font-bold bakery-btn-primary cursor-pointer [text-shadow:none]"
                             >
                               Lưu phản hồi
                             </button>
@@ -1464,12 +1517,12 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                     </div>
 
                     {/* Footer Controls */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--tbgm-border)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-pink-300/70">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleLikeCharFeedback(item.id)}
-                          className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-100 text-rose-700 border border-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-100/80 text-rose-700 border border-rose-300 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
                           <span>{item.likes || 0}</span>
@@ -1484,7 +1537,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                               'nội dung Feedback Char'
                             )
                           }
-                          className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-white/70 dark:bg-black/20 border border-[var(--tbgm-border)] inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-white/45 border border-pink-300/80 inline-flex items-center gap-1 cursor-pointer"
                         >
                           {copiedId === item.id ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -1506,7 +1559,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                                   e.target.value as SweetCharFeedbackStatus
                                 )
                               }
-                              className="h-8 px-2 rounded-xl text-[11px] font-bold bg-white/80 dark:bg-black/20 border border-[var(--tbgm-border)]"
+                              className="h-8 px-2 rounded-xl text-[11px] font-bold bg-white/45 border border-pink-300/80"
                             >
                               <option value="received">📬 Đã nhận thư</option>
                               <option value="tuning">🛠️ Đang tinh chỉnh Char</option>
@@ -1519,8 +1572,8 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                               title="Ghim Feedback này lên đầu"
                               className={`h-8 px-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
                                 item.pinned
-                                  ? 'bg-[var(--tbgm-primary)] text-white border-[var(--tbgm-primary)]'
-                                  : 'bg-white/70 dark:bg-black/20 border-[var(--tbgm-border)]'
+                                  ? 'bg-[var(--tbgm-primary)] text-white border-[var(--tbgm-primary)] [text-shadow:none]'
+                                  : 'bg-white/45 border-pink-300/80'
                               }`}
                             >
                               📌
@@ -1532,7 +1585,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                                 setReplyingId(item.id);
                                 setReplyDraft(item.ownerReply || '');
                               }}
-                              className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer"
+                              className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-100/80 text-amber-900 border border-amber-300 cursor-pointer"
                             >
                               👑 Phản hồi
                             </button>
@@ -1543,7 +1596,7 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
                           type="button"
                           onClick={() => handleDeleteCharFeedback(item.id)}
                           title="Xóa thư này"
-                          className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:bg-rose-100 inline-flex items-center cursor-pointer"
+                          className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:bg-rose-100/70 inline-flex items-center cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

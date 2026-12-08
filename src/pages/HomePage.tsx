@@ -139,6 +139,14 @@ export const HomePage: React.FC = () => {
                 <span>Nướng nhân vật mới</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setRoute('sweet-mailbox')}
+              className="h-10 sm:h-11 px-5 sm:px-6 rounded-full text-sm font-bold border border-neutral-900/20 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
+            >
+              <Mail className="w-4 h-4 text-[var(--tbgm-primary)]" />
+              <span>Hòm Thư Kẹo Ngọt</span>
+            </button>
             <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
               <button
                 type="button"
@@ -160,14 +168,6 @@ export const HomePage: React.FC = () => {
                 <span>Góc Giải Trí</span>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setRoute('sweet-mailbox')}
-              className="h-10 sm:h-11 px-5 sm:px-6 rounded-full text-sm font-bold border border-neutral-900/20 bg-white/90 backdrop-blur-sm text-neutral-950 hover:bg-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-md"
-            >
-              <Mail className="w-4 h-4 text-[var(--tbgm-primary)]" />
-              <span>Hòm Thư Kẹo Ngọt</span>
-            </button>
           </div>
         </div>
       </section>
