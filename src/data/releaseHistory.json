@@ -1,11 +1,39 @@
 {
-  "currentVersion": "v4.32.84",
+  "currentVersion": "v4.32.87",
   "releases": [
+    {
+      "version": "v4.32.87",
+      "date": "08/12/2026",
+      "title": "Nâng Cấp Lên 750+ Minigame Ngọt Ngào Đa Sắc Màu (785 Minigame Pokémon + Toàn Sảnh Góc Giải Trí)",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Cập nhật toàn bộ sảnh Góc Giải Trí, nút Tra Cứu 750+ Minigame, bảng Quy Định Chung, Hộp Tìm Kiếm, Hướng Dẫn Cày Cấp và bé mèo Luna sang đúng chuẩn 750+ minigame ngọt ngào đa sắc màu.",
+        "Bổ sung thêm 100 Minigame Ngọt Ngào Đa Sắc Màu (#686–#785) trải đều cho cả 25 Nhóm Hệ Thống Pokémon World theo 4 chủ đề pastel cầu vồng, nâng tổng số lên 785 Minigame (750+)."
+      ]
+    },
+    {
+      "version": "v4.32.86",
+      "date": "07/12/2026",
+      "title": "Mở Rộng Siêu Rộng Pokémon World: Bản Đồ 24 Vùng, 14 Shop, Khu Vui Chơi, Nhà Hàng & Công Viên Pokémon",
+      "highlights": [
+        "Ra mắt Bản Đồ Thế Giới Mở 2D Tương Tác gồm 6 Đại Lục & 24 Vùng Đất nối liền bằng tuyến tàu Magnet Train, có hoạt động khám phá riêng, Pokémon đặc trưng và nút di chuyển thẳng tới các khu chức năng.",
+        "Mở cửa trọn bộ 14 Cửa Hàng Pokémon (70 vật phẩm chuyên biệt từ Poké Mart, Lò Rèn Apricorn, Chợ Berry, Đá Tiến Hóa, TM Lab, Mega/Tera, Thời Trang, Thẻ Bài TCG Holo, Gấu Bông Poké-Plush, Hóa Thạch, Câu Cá, Cắm Trại, Căn Cứ Bí Mật cho tới Hầm Báu Vật Huyền Thoại số 14) sử dụng đủ 7 loại tiền tệ & có Túi Đồ Đã Mua.",
+        "Bổ sung 3 khu phức hợp lớn hoạt động đầy đủ: Khu Vui Chơi Pokémon (12 trò chơi Carnival, tàu lượn, gắp gấu, pháo hoa), Nhà Hàng Pokémon (8 nhà hàng · 24 món vừa Thưởng Thức vừa Đứng Bếp Phục Vụ) và Đại Công Viên Pokémon (8 khu sinh thái gắn kết & kết bạn Pokémon vào Pokédex), đồng bộ trọn vẹn Web ↔ App."
+      ]
+    },
+    {
+      "version": "v4.32.85",
+      "date": "07/12/2026",
+      "title": "Ra Mắt Pokémon World Ultimate Open World Adventure System (685 Minigame · 25 Nhóm + 35 Idea Của Bé)",
+      "highlights": [
+        "Nâng cấp toàn diện Pokemon World với Hệ Thống Phiêu Lưu Thế Giới Mở (POKÉMON WORLD ULTIMATE OPEN WORLD ADVENTURE SYSTEM) gồm 685 Minigame chia làm 25 Nhóm Hệ Thống (tích hợp đầy đủ 250 Minigame cốt lõi #001–#250, gộp chung 35 Idea kẹo ngọt & phiêu lưu của Bé #251–#285, cùng 400 chặng mở rộng 16 vùng đất #286–#685).",
+        "Tích hợp Hệ Thống 7 Tiền Tệ (PokéCoins, Battle Points, Safari Coins, Contest Points, Festival Tickets, Research Points, Treasure Tokens), 5 Nhánh EXP, 6 Cấp Độ Hiếm (Common → Mythical), 8 Thành Tựu Huyền Thoại, 10 Bảng Xếp Hạng, Sổ Nhật Ký Minigame & 8 Bộ Sưu Tập đồng bộ toàn diện giữa Web và App."
+      ]
+    },
     {
       "version": "v4.32.84",
       "date": "07/12/2026",
       "title": "Trang Bị Ảnh Nền 2D Cổ Tích Riêng Cho Hòm Thư Kẹo Ngọt",
-      "badge": "Mới nhất",
       "highlights": [
         "Thiết kế và trang bị hình ảnh nền 2D hòm thư kẹo ngọt pastel cổ tích (hòm thư kem dâu đính nơ ruy băng, bánh macaron và những phong thư gắn tem sáp trái tim bay lấp lánh) làm background riêng cho toàn bộ trang Hòm Thư Kẹo Ngọt.",
         "Tối ưu bố cục mục viết thư (Nhân vật, Góc Giải Trí, Tính Năng Khác), thu gọn khung lọc Nhân Vật và đẩy vị trí Hòm Thư Kẹo Ngọt lên phía trên Khám Phá Nhân Vật & Kệ Thể Loại."

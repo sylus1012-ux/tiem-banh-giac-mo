@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { POKEBALLS_BY_ID, type PokeballDef } from '../data/pokemonWildData';
 
 interface PokeballSvgProps {
@@ -12,8 +12,10 @@ export const PokeballSvg: React.FC<PokeballSvgProps> = React.memo(({
   size = 44,
   className = '',
 }) => {
+  const rawUid = useId();
   const ball: PokeballDef =
     POKEBALLS_BY_ID[ballId] || POKEBALLS_BY_ID['poke-ball'];
+  const clipId = `pb-clip-${ball.id}-${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   return (
     <svg
@@ -26,16 +28,16 @@ export const PokeballSvg: React.FC<PokeballSvgProps> = React.memo(({
       aria-label={ball.name}
     >
       <defs>
-        <clipPath id={`pb-clip-${ball.id}`}>
+        <clipPath id={clipId}>
           <circle cx="32" cy="32" r="28" />
         </clipPath>
       </defs>
 
-      <g clipPath={`url(#pb-clip-${ball.id})`}>
-        {/* Top dome */}
-        <rect x="0" y="0" width="64" height="32" fill={ball.topColor} />
-        {/* Bottom dome */}
-        <rect x="0" y="32" width="64" height="32" fill={ball.bottomColor} />
+      <g clipPath={`url(#${clipId})`}>
+        {/* Bottom dome (true circle base, impossible square overflow) */}
+        <circle cx="32" cy="32" r="28" fill={ball.bottomColor} />
+        {/* Top dome (exact semicircle of radius 28) */}
+        <path d="M 4 32 A 28 28 0 0 1 60 32 Z" fill={ball.topColor} />
 
         {/* Pattern overlays on top dome */}
         {ball.pattern === 'great' && (
@@ -195,7 +197,7 @@ export const PokeballSvg: React.FC<PokeballSvgProps> = React.memo(({
         )}
 
         {/* Center band */}
-        <rect x="0" y="29" width="64" height="6" fill={ball.bandColor} />
+        <rect x="4" y="29" width="56" height="6" fill={ball.bandColor} />
 
         {/* Gloss highlight */}
         <ellipse

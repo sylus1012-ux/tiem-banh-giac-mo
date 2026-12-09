@@ -62,6 +62,7 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_private_sweet_mg_v1_rung-nam-pha-le',
   'tbgm_garden_weather_journal_v1',
   'tbgm_sweet_mailbox_v1',
+  'tbgm_pokemon_ultimate_world_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -865,6 +866,94 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
         ...primary,
         completedMinigames: mergedMg,
         exploredMaps: mergedMaps,
+      });
+    }
+
+    if (key === 'tbgm_pokemon_ultimate_world_v1') {
+      const curA = (objA.currencies && typeof objA.currencies === 'object' ? objA.currencies : {}) as Record<string, number>;
+      const curB = (objB.currencies && typeof objB.currencies === 'object' ? objB.currencies : {}) as Record<string, number>;
+      const mergedCurrencies: Record<string, number> = {};
+      for (const k of new Set([...Object.keys(curA), ...Object.keys(curB)])) {
+        mergedCurrencies[k] = Math.max(Number(curA[k]) || 0, Number(curB[k]) || 0);
+      }
+
+      const expA = (objA.experiences && typeof objA.experiences === 'object' ? objA.experiences : {}) as Record<string, number>;
+      const expB = (objB.experiences && typeof objB.experiences === 'object' ? objB.experiences : {}) as Record<string, number>;
+      const mergedExperiences: Record<string, number> = {};
+      for (const k of new Set([...Object.keys(expA), ...Object.keys(expB)])) {
+        mergedExperiences[k] = Math.max(Number(expA[k]) || 0, Number(expB[k]) || 0);
+      }
+
+      const profA = (objA.profiles && typeof objA.profiles === 'object' ? objA.profiles : {}) as Record<string, Record<string, unknown>>;
+      const profB = (objB.profiles && typeof objB.profiles === 'object' ? objB.profiles : {}) as Record<string, Record<string, unknown>>;
+      const mergedProfiles: Record<string, unknown> = {};
+      for (const code of new Set([...Object.keys(profA), ...Object.keys(profB)])) {
+        const pA = profA[code];
+        const pB = profB[code];
+        if (pA && !pB) mergedProfiles[code] = pA;
+        else if (!pA && pB) mergedProfiles[code] = pB;
+        else if (pA && pB) {
+          const playsA = Number(pA.totalPlays) || 0;
+          const playsB = Number(pB.totalPlays) || 0;
+          const base = playsB >= playsA ? pB : pA;
+          mergedProfiles[code] = {
+            ...pA,
+            ...pB,
+            ...base,
+            level: Math.max(Number(pA.level) || 1, Number(pB.level) || 1),
+            totalPlays: Math.max(playsA, playsB),
+            totalCompletions: Math.max(Number(pA.totalCompletions) || 0, Number(pB.totalCompletions) || 0),
+            highScore: Math.max(Number(pA.highScore) || 0, Number(pB.highScore) || 0),
+            totalRewardsCount: Math.max(Number(pA.totalRewardsCount) || 0, Number(pB.totalRewardsCount) || 0),
+            questCycle: Math.max(Number(pA.questCycle) || 1, Number(pB.questCycle) || 1),
+          };
+        }
+      }
+
+      const claimedAchievements = Array.from(
+        new Set([
+          ...(Array.isArray(objA.claimedAchievements) ? (objA.claimedAchievements as string[]) : []),
+          ...(Array.isArray(objB.claimedAchievements) ? (objB.claimedAchievements as string[]) : []),
+        ])
+      );
+
+      const visitedMapZones = Array.from(
+        new Set([
+          ...(Array.isArray(objA.visitedMapZones) ? (objA.visitedMapZones as string[]) : []),
+          ...(Array.isArray(objB.visitedMapZones) ? (objB.visitedMapZones as string[]) : []),
+        ])
+      );
+
+      const mergeCountRecord = (field: string): Record<string, number> => {
+        const recA = (objA[field] && typeof objA[field] === 'object' ? objA[field] : {}) as Record<string, number>;
+        const recB = (objB[field] && typeof objB[field] === 'object' ? objB[field] : {}) as Record<string, number>;
+        const out: Record<string, number> = {};
+        for (const k of new Set([...Object.keys(recA), ...Object.keys(recB)])) {
+          out[k] = Math.max(Number(recA[k]) || 0, Number(recB[k]) || 0);
+        }
+        return out;
+      };
+
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        currencies: mergedCurrencies,
+        experiences: mergedExperiences,
+        profiles: mergedProfiles,
+        history: mergeArrayById(secondary.history, primary.history, 250),
+        claimedAchievements,
+        visitedMapZones: visitedMapZones.length > 0 ? visitedMapZones : ['map-prism-plaza'],
+        purchasedShopItems: mergeCountRecord('purchasedShopItems'),
+        venueVisits: mergeCountRecord('venueVisits'),
+        restaurantOrdersServed: Math.max(
+          Number(objA.restaurantOrdersServed) || 0,
+          Number(objB.restaurantOrdersServed) || 0
+        ),
+        parkBondScore: Math.max(Number(objA.parkBondScore) || 0, Number(objB.parkBondScore) || 0),
+        amusementTicketsEarned: Math.max(
+          Number(objA.amusementTicketsEarned) || 0,
+          Number(objB.amusementTicketsEarned) || 0
+        ),
       });
     }
 

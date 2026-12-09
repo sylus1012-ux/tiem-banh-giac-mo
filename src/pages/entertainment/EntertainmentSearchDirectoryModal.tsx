@@ -257,7 +257,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                 Tra Cứu Tính Năng &amp; Sưu Tập Kẹo ✨
               </h3>
               <p className="text-[11px] sm:text-xs font-semibold opacity-85 truncate">
-                Tìm kiếm toàn bộ hơn 700 minigame ngọt ngào sắc màu, 100+ cổng địa điểm giải trí, 144+ ý tưởng mở rộng &amp; Candy Rank!
+                Tìm kiếm toàn bộ 750+ minigame ngọt ngào đa sắc màu, 100+ cổng địa điểm giải trí, 144+ ý tưởng mở rộng &amp; Candy Rank!
               </p>
             </div>
           </div>
@@ -294,7 +294,7 @@ export const EntertainmentSearchDirectoryModal: React.FC<{ onClose: () => void }
                   : 'bg-white/90 border-rose-200 hover:bg-rose-50'
               }`}
             >
-              Tất Cả (700+ Minigame &amp; Ý Tưởng)
+              Tất Cả (750+ Minigame &amp; Ý Tưởng)
             </button>
             <button
               type="button"

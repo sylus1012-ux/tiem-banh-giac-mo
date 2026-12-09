@@ -49,7 +49,13 @@ const Pokedex1025View = lazy(() =>
   import('./Pokedex1025View').then((m) => ({ default: m.Pokedex1025View }))
 );
 
-export type PokemonHubTab = 'wild' | 'balls' | 'notebook' | 'pokedex';
+const PokemonUltimateAdventurePanel = lazy(() =>
+  import('./PokemonUltimateAdventurePanel').then((m) => ({
+    default: m.PokemonUltimateAdventurePanel,
+  }))
+);
+
+export type PokemonHubTab = 'ultimate' | 'wild' | 'balls' | 'notebook' | 'pokedex';
 
 interface PokemonWorldHubViewProps {
   initialLocationId?: string;
@@ -106,7 +112,10 @@ function getInitialTab(locationId?: string): PokemonHubTab {
   if (locationId === 'bach-khoa-pokemon') return 'pokedex';
   if (locationId === 'kho-pokeball-pokemon') return 'balls';
   if (locationId === 'so-tay-pokemon') return 'notebook';
-  return 'wild';
+  if (locationId === 'dao-pokemon' || (locationId && locationId.startsWith('hoang-da-'))) {
+    return 'wild';
+  }
+  return 'ultimate';
 }
 
 function getInitialHabitatId(locationId?: string): string {
@@ -769,15 +778,21 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" /> Quay lại Góc Giải Trí
           </button>
           <h1 className="font-display font-bold text-2xl sm:text-3xl text-balance">
-            {activeTab === 'wild'
-              ? `⚡ Pokemon World · ${habitat.emoji} ${habitat.name}`
-              : activeTab === 'balls'
-                ? '⚡ Pokemon World · Kho 29 Pokéball'
-                : activeTab === 'notebook'
-                  ? '⚡ Pokemon World · Sổ Tay Huấn Luyện'
-                  : '⚡ Pokemon World · Bách Khoa 1.025 Loài'}
+            {activeTab === 'ultimate'
+              ? '⚡ Pokemon World · Hệ Thống Thế Giới Mở (785 Minigame · 25 Nhóm)'
+              : activeTab === 'wild'
+                ? `⚡ Pokemon World · ${habitat.emoji} ${habitat.name}`
+                : activeTab === 'balls'
+                  ? '⚡ Pokemon World · Kho 29 Pokéball'
+                  : activeTab === 'notebook'
+                    ? '⚡ Pokemon World · Sổ Tay Huấn Luyện'
+                    : '⚡ Pokemon World · Bách Khoa 1.025 Loài'}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--tbgm-muted)] mt-1">
+            <span>
+              Thế Giới Mở: <strong className="font-mono-num text-[var(--tbgm-text)]">750+ Minigame (785) · 25 Nhóm</strong>
+            </span>
+            <span aria-hidden="true">·</span>
             <span>
               Đã bắt: <strong className="font-mono-num text-[var(--tbgm-text)]">{ownedSet.size}/1.025</strong> loài
             </span>
@@ -802,60 +817,91 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
         </button>
       </div>
 
-      {/* Unified 4-in-1 Segmented Mode Tabs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-white/75 dark:bg-black/30 border border-[var(--tbgm-border)]">
+      {/* Unified 5-in-1 Segmented Mode Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-white/75 dark:bg-black/30 border border-[var(--tbgm-border)]">
+        <button
+          type="button"
+          onClick={() => setActiveTab('ultimate')}
+          className={`h-10 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 min-w-0 overflow-hidden cursor-pointer transition-colors col-span-2 sm:col-span-1 ${
+            activeTab === 'ultimate'
+              ? 'bg-gradient-to-r from-amber-500 via-rose-500 to-indigo-600 text-white shadow-xs'
+              : 'text-[var(--tbgm-text)] hover:bg-rose-50/80 dark:hover:bg-white/10'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">Thế Giới Mở (750+)</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveTab('wild')}
-          className={`h-10 px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+          className={`h-10 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 min-w-0 overflow-hidden cursor-pointer transition-colors ${
             activeTab === 'wild'
               ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
               : 'text-[var(--tbgm-text)] hover:bg-rose-50/80 dark:hover:bg-white/10'
           }`}
         >
-          <Compass className="w-4 h-4 shrink-0" />
-          <span>18 Vùng Hoang Dã</span>
+          <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">18 Vùng Hoang Dã</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('balls')}
-          className={`h-10 px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+          className={`h-10 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 min-w-0 overflow-hidden cursor-pointer transition-colors ${
             activeTab === 'balls'
               ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
               : 'text-[var(--tbgm-text)] hover:bg-rose-50/80 dark:hover:bg-white/10'
           }`}
         >
-          <Backpack className="w-4 h-4 shrink-0" />
-          <span>Kho Pokéball ({totalBallCount})</span>
+          <Backpack className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">Kho Pokéball ({totalBallCount})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('notebook')}
-          className={`h-10 px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+          className={`h-10 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 min-w-0 overflow-hidden cursor-pointer transition-colors ${
             activeTab === 'notebook'
               ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
               : 'text-[var(--tbgm-text)] hover:bg-rose-50/80 dark:hover:bg-white/10'
           }`}
         >
-          <BookOpen className="w-4 h-4 shrink-0" />
-          <span>Sổ Tay ({notebookEntries.length})</span>
+          <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">Sổ Tay ({notebookEntries.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('pokedex')}
-          className={`h-10 px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+          className={`h-10 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 min-w-0 overflow-hidden cursor-pointer transition-colors ${
             activeTab === 'pokedex'
               ? 'bg-[var(--tbgm-primary)] text-white shadow-xs'
               : 'text-[var(--tbgm-text)] hover:bg-rose-50/80 dark:hover:bg-white/10'
           }`}
         >
-          <Library className="w-4 h-4 shrink-0" />
-          <span>Bách Khoa ({ownedSet.size}/1.025)</span>
+          <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">Bách Khoa ({ownedSet.size}/1.025)</span>
         </button>
       </div>
+
+      {/* =================================================================== */}
+      {/* TAB 0: ULTIMATE OPEN WORLD ADVENTURE SYSTEM (785 MINIGAMES)         */}
+      {/* =================================================================== */}
+      {activeTab === 'ultimate' && (
+        <Suspense
+          fallback={
+            <div className="py-6">
+              <MagicOvenLoader
+                variant="compact"
+                message="Đang mở Hệ Thống Thế Giới Mở Pokémon (750+ Minigame · 25 Nhóm)..."
+              />
+            </div>
+          }
+        >
+          <PokemonUltimateAdventurePanel />
+        </Suspense>
+      )}
 
       {/* =================================================================== */}
       {/* TAB 1: 18 WILD CATCHING LOCATIONS                                   */}

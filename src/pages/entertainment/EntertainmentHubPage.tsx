@@ -1623,7 +1623,7 @@ export const EntertainmentHubPage: React.FC = () => {
                 🍰 Góc Giải Trí — Tiệm Bánh Giấc Mơ
               </h1>
               <p className="text-sm text-[var(--tbgm-muted)] mt-1.5 max-w-2xl leading-relaxed">
-                Thế giới phép thuật giải trí với hơn 700 minigame ngọt ngào sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
+                Thế giới phép thuật giải trí với 750+ minigame ngọt ngào đa sắc màu. Tách biệt hoàn toàn với hệ thống quản lý Chatbot.
               </p>
             </div>
           </div>
@@ -1743,9 +1743,9 @@ export const EntertainmentHubPage: React.FC = () => {
               type="button"
               onClick={() => setShowDirectoryModal(true)}
               className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bakery-btn-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 whitespace-nowrap shadow-sm"
-              title="Tra cứu tổng hợp hơn 700 minigame ngọt ngào sắc màu, địa điểm & ý tưởng giải trí"
+              title="Tra cứu tổng hợp 750+ minigame ngọt ngào đa sắc màu, địa điểm & ý tưởng giải trí"
             >
-              <span>🧭 Tra Cứu 700+ Minigame</span>
+              <span>🧭 Tra Cứu 750+ Minigame</span>
             </button>
             <button
               type="button"
@@ -1765,7 +1765,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
         {/* Strict Rule Notice */}
         <div className="p-3.5 rounded-2xl bg-white/85 border border-[var(--tbgm-border)] text-xs tbgm-permanent-black leading-relaxed font-medium">
-          <strong>⚠️ Quy định chung:</strong> Tất cả hơn 700 minigame ngọt ngào sắc màu, địa điểm và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
+          <strong>⚠️ Quy định chung:</strong> Tất cả 750+ minigame ngọt ngào đa sắc màu, địa điểm và hoạt động trong Góc Giải Trí đều dùng để cày cấp độ (<strong>+350 ~ +400 EXP / lượt</strong>), cày tiền ảo (Dream, Candy, Star), hoàn thành nhiệm vụ, nhận phần thưởng và phát triển bộ sưu tập (Pokemon, Linh Thú, Nội Thất, Phụ Kiện).
         </div>
 
         {/* Vertical Stats Column: Level/EXP, Pokédex, Linh Thú */}
