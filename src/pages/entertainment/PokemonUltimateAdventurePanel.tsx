@@ -159,13 +159,17 @@ function rollRewardRarity(
   return order[Math.min(order.length - 1, baseIdx + boost)];
 }
 
-export const PokemonUltimateAdventurePanel: React.FC = () => {
+export const PokemonUltimateAdventurePanel: React.FC<{
+  standaloneMinigamesOnly?: boolean;
+}> = ({ standaloneMinigamesOnly = false }) => {
   const { entertainment, updateEntertainment, rewardActivity, pushToast } = useBakery();
 
   const [worldState, setWorldState] = useState<PokemonUltimateWorldState>(() =>
     loadPokemonUltimateWorldState()
   );
-  const [subTab, setSubTab] = useState<SubSectionTab>('map');
+  const [subTab, setSubTab] = useState<SubSectionTab>(
+    standaloneMinigamesOnly ? 'minigames' : 'map'
+  );
   const [focusedShopId, setFocusedShopId] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<number | 'all'>('all');
   const [scopeFilter, setScopeFilter] = useState<CatalogScopeFilter>('all');
@@ -684,16 +688,17 @@ export const PokemonUltimateAdventurePanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* HERO BANNER: POKÉMON WORLD ULTIMATE OPEN WORLD ADVENTURE SYSTEM */}
+      {/* HERO BANNER: SIÊU TRUNG TÂM POKÉMON (ULTIMATE OPEN WORLD) */}
+      {!standaloneMinigamesOnly && (
       <section className="bakery-card rounded-3xl p-5 sm:p-6 space-y-4 border-2 border-rose-300/80 dark:border-rose-700/70">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 via-rose-500 to-indigo-600 text-white text-[11px] font-extrabold shadow-xs">
               <Crown className="w-3.5 h-3.5" />
-              <span>POKÉMON WORLD ULTIMATE OPEN WORLD ADVENTURE SYSTEM</span>
+              <span>SIÊU TRUNG TÂM POKÉMON · ULTIMATE OPEN WORLD SYSTEM</span>
             </div>
             <h2 className="font-display font-bold text-xl sm:text-2xl">
-              🌈 Đại Thế Giới Mở Pokémon (Bản Đồ 24 Vùng · 14 Shop · Khu Vui Chơi · Nhà Hàng · Công Viên · 750+ Minigame Ngọt Ngào Đa Sắc Màu)
+              🌈 Siêu Trung Tâm Pokémon (Bản Đồ 24 Vùng · 14 Shop · Khu Vui Chơi · Nhà Hàng · Công Viên · 750+ Minigame Ngọt Ngào Đa Sắc Màu)
             </h2>
             <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] max-w-3xl leading-relaxed">
               Khám phá <strong>Bản Đồ Siêu Rộng 6 Đại Lục (24 Vùng Đất)</strong>, mua sắm tại <strong>14 Cửa Hàng Pokémon (70 vật phẩm)</strong>, giải trí tại <strong>Khu Vui Chơi 12 Trò Chơi</strong>, thưởng thức &amp; đứng bếp tại <strong>8 Nhà Hàng Pokémon (24 món)</strong>, dạo bước <strong>Công Viên 8 Khu Sinh Thái</strong> và chinh phục trọn vẹn <strong>785 Minigame Ngọt Ngào Đa Sắc Màu (750+: 250 Core + 35 Idea Của Bé + 400 Vùng Đất + 100 Ngọt Ngào Đa Sắc Màu)</strong>.
@@ -871,6 +876,7 @@ export const PokemonUltimateAdventurePanel: React.FC = () => {
           </button>
         </div>
       </section>
+      )}
 
       {/* =================================================================== */}
       {/* EXPANSION VIEW 1: INTERACTIVE SUPER-WIDE WORLD MAP (24 ZONES)       */}

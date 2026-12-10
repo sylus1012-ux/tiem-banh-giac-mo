@@ -23,6 +23,12 @@ const CharacterCatcherGame = lazy(() =>
   import('../components/CharacterCatcherGame').then((m) => ({ default: m.CharacterCatcherGame }))
 );
 
+const KawaiiGachaMainScreenShowcase = lazy(() =>
+  import('../components/KawaiiGachaHandbookModal').then((m) => ({
+    default: m.KawaiiGachaMainScreenShowcase,
+  }))
+);
+
 type RecentCharTab = 'CHAR LẺ: NP' | 'CHAR LẺ' | 'OPEN WORLD';
 
 const RECENT_CHAR_TABS: RecentCharTab[] = ['CHAR LẺ: NP', 'CHAR LẺ', 'OPEN WORLD'];
@@ -171,6 +177,11 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* KAWAII PASTEL GACHA MAIN SCREEN SPIRIT PET, ACCESSORY & HANDBOOK SHOWCASE */}
+      <Suspense fallback={null}>
+        <KawaiiGachaMainScreenShowcase />
+      </Suspense>
 
       {/* FEATURED NEW ZERO-LAG HUB: TIỆC TRÀ MY MELODY & 5 TÍNH NĂNG MỚI */}
       <section className="bakery-card sweet-tea-bg rounded-3xl p-5 sm:p-6 border-2 border-pink-300/85 shadow-lg">

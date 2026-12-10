@@ -48,6 +48,7 @@ interface WelcomeEntryAnimationStageProps {
   mode: ConcreteEntryAnimationMode;
   autoRandomColor: boolean;
   autoRandomWish: boolean;
+  showWish?: boolean;
   autoColorModes?: Partial<Record<AutoColorEntryMode, boolean>>;
   autoColorSpeeds?: Partial<Record<AutoColorEntryMode, number>>;
   spiritName?: string;
@@ -117,6 +118,7 @@ export const WelcomeEntryAnimationStage = forwardRef<
     mode,
     autoRandomColor,
     autoRandomWish,
+    showWish = true,
     autoColorModes: propAutoColorModes,
     autoColorSpeeds: propAutoColorSpeeds,
     spiritName: propSpiritName,
@@ -738,13 +740,17 @@ export const WelcomeEntryAnimationStage = forwardRef<
   // ---------------------------------------------------------------------------
   if (mode === 'envelope') {
     const isFlapLifted = envelopePhase === 'opening' || envelopePhase === 'open';
-    const isLetterOut = envelopePhase === 'open';
+    const isLetterOut = showWish && envelopePhase === 'open';
     const tintFilter = `hue-rotate(${palette.hueShiftDeg}deg) saturate(1.12)`;
 
     return (
       <div className="relative z-20 flex flex-col items-center w-full max-w-[390px] sm:max-w-[430px] mx-auto px-2 select-none">
         {/* 3D Straight Envelope Stage with Generous Top Headroom for Open Flap + Rising Letter */}
-        <div className="relative w-full flex flex-col items-center pt-[124px] sm:pt-[142px] pb-2">
+        <div
+          className={`relative w-full flex flex-col items-center pb-2 ${
+            showWish ? 'pt-[124px] sm:pt-[142px]' : 'pt-[52px] sm:pt-[64px]'
+          }`}
+        >
           {/* Lightweight GPU Radial Aura Glow Behind Envelope (zero blur filter cost) */}
           <div
             className="pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full opacity-60 transition-colors duration-700"
@@ -851,61 +857,63 @@ export const WelcomeEntryAnimationStage = forwardRef<
             </div>
 
             {/* LAYER 3 (z-20): Stationary Letter Sheet Tucked INSIDE Pocket -> Physically Slides STRAIGHT UP Out! */}
-            <div
-              className="absolute left-[5.5%] right-[5.5%] bottom-[4%] overflow-hidden pointer-events-none"
-              style={{
-                zIndex: 20,
-                // Clip strictly at the bottom of the envelope pocket while extending generous height above the top opening
-                top: '-148px',
-              }}
-            >
+            {showWish && (
               <div
-                className="absolute left-0 right-0 bottom-0 px-1 pt-2 pb-14 transition-transform duration-[860ms] ease-[cubic-bezier(0.2,1.06,0.34,1)]"
+                className="absolute left-[5.5%] right-[5.5%] bottom-[4%] overflow-hidden pointer-events-none"
                 style={{
-                  transform: isLetterOut ? 'translate3d(0, -14%, 0)' : 'translate3d(0, 92%, 0)',
+                  zIndex: 20,
+                  // Clip strictly at the bottom of the envelope pocket while extending generous height above the top opening
+                  top: '-148px',
                 }}
               >
-                {/* Cute Cream Lined Stationary Paper Sheet */}
                 <div
-                  className="relative w-full rounded-2xl border-2 px-3.5 sm:px-4 pt-3 pb-5 text-center shadow-[0_10px_28px_rgba(46,24,84,0.22)]"
+                  className="absolute left-0 right-0 bottom-0 px-1 pt-2 pb-14 transition-transform duration-[860ms] ease-[cubic-bezier(0.2,1.06,0.34,1)]"
                   style={{
-                    backgroundColor: '#fffdf9',
-                    backgroundImage: `linear-gradient(180deg, rgba(255,255,255,0.96) 0%, ${palette.softBgHex}f2 100%), repeating-linear-gradient(transparent, transparent 22px, ${palette.primaryHex}18 23px)`,
-                    borderColor: `${palette.primaryHex}66`,
+                    transform: isLetterOut ? 'translate3d(0, -14%, 0)' : 'translate3d(0, 92%, 0)',
                   }}
                 >
-                  {/* Tiny Decorative Stationery Top Ribbon & Number Stamp */}
-                  <div className="flex items-center justify-center gap-1.5 mb-1.5">
-                    <span
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase text-white shadow-xs transition-colors duration-500"
-                      style={{
-                        background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-                      }}
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      Thư Ngọt #{String(envelopeMsgState.index + 1).padStart(3, '0')} /{' '}
-                      {ENVELOPE_SWEET_MESSAGES.length}
-                    </span>
-                  </div>
-
-                  {/* Sweet Random Letter Content */}
-                  <p
-                    style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
-                    className="text-[12.5px] sm:text-[13.5px] font-bold leading-relaxed"
-                  >
-                    “{envelopeMsgState.item}”
-                  </p>
-
-                  {/* Tiny Signature Flourish at Bottom of Letter */}
+                  {/* Cute Cream Lined Stationary Paper Sheet */}
                   <div
-                    className="mt-1.5 text-[10px] font-bold tracking-widest uppercase opacity-75"
-                    style={{ color: palette.primaryHex }}
+                    className="relative w-full rounded-2xl border-2 px-3.5 sm:px-4 pt-3 pb-5 text-center shadow-[0_10px_28px_rgba(46,24,84,0.22)]"
+                    style={{
+                      backgroundColor: '#fffdf9',
+                      backgroundImage: `linear-gradient(180deg, rgba(255,255,255,0.96) 0%, ${palette.softBgHex}f2 100%), repeating-linear-gradient(transparent, transparent 22px, ${palette.primaryHex}18 23px)`,
+                      borderColor: `${palette.primaryHex}66`,
+                    }}
                   >
-                    ✦ Tiệm Bánh Giấc Mơ ✦
+                    {/* Tiny Decorative Stationery Top Ribbon & Number Stamp */}
+                    <div className="flex items-center justify-center gap-1.5 mb-1.5">
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase text-white shadow-xs transition-colors duration-500"
+                        style={{
+                          background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                        }}
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        Thư Ngọt #{String(envelopeMsgState.index + 1).padStart(3, '0')} /{' '}
+                        {ENVELOPE_SWEET_MESSAGES.length}
+                      </span>
+                    </div>
+
+                    {/* Sweet Random Letter Content */}
+                    <p
+                      style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
+                      className="text-[12.5px] sm:text-[13.5px] font-bold leading-relaxed"
+                    >
+                      “{envelopeMsgState.item}”
+                    </p>
+
+                    {/* Tiny Signature Flourish at Bottom of Letter */}
+                    <div
+                      className="mt-1.5 text-[10px] font-bold tracking-widest uppercase opacity-75"
+                      style={{ color: palette.primaryHex }}
+                    >
+                      ✦ Tiệm Bánh Giấc Mơ ✦
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* LAYER 4 (z-25): Front Lower Envelope Pocket (sits IN FRONT of letter bottom so letter genuinely emerges from inside!) */}
             <img
@@ -1004,57 +1012,59 @@ export const WelcomeEntryAnimationStage = forwardRef<
         </div>
 
         {/* Spirit Blessing Card */}
-        <div
-          key={`wish-${spiritPulseKey}`}
-          onClick={onEnterShop}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onEnterShop();
-            }
-          }}
-          className="relative z-20 -mt-1 w-full max-w-[366px] rounded-2xl border px-4 py-3 text-center backdrop-blur-md cursor-pointer transition-all duration-500 tbgm-letter-rise"
-          style={{
-            background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}f0 100%)`,
-            borderColor: `${palette.primaryHex}66`,
-            boxShadow: `0 12px 32px ${palette.primaryHex}2e`,
-          }}
-        >
-          <div className="flex items-center justify-center gap-1.5 mb-1 flex-wrap text-xs">
-            <span
-              className="font-extrabold tracking-wide"
-              style={{ color: palette.primaryHex }}
-            >
-              ☾ {activeSpiritName}
-            </span>
-            <span aria-hidden="true" className="opacity-45" style={{ color: palette.deepTextHex }}>
-              ·
-            </span>
-            <span
-              className="font-bold opacity-80"
-              style={{ color: palette.deepTextHex }}
-            >
-              {wish.auraTag}
-            </span>
-            <span aria-hidden="true" className="opacity-45" style={{ color: palette.deepTextHex }}>
-              ·
-            </span>
-            <span
-              className="font-extrabold"
-              style={{ color: palette.deepTextHex, fontFamily: fontCssFamily }}
-            >
-              {wish.title}
-            </span>
-          </div>
-          <p
-            style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
-            className="text-[12.5px] sm:text-[13.5px] font-semibold leading-relaxed"
+        {showWish && (
+          <div
+            key={`wish-${spiritPulseKey}`}
+            onClick={onEnterShop}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onEnterShop();
+              }
+            }}
+            className="relative z-20 -mt-1 w-full max-w-[366px] rounded-2xl border px-4 py-3 text-center backdrop-blur-md cursor-pointer transition-all duration-500 tbgm-letter-rise"
+            style={{
+              background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}f0 100%)`,
+              borderColor: `${palette.primaryHex}66`,
+              boxShadow: `0 12px 32px ${palette.primaryHex}2e`,
+            }}
           >
-            {wish.blessing}
-          </p>
-        </div>
+            <div className="flex items-center justify-center gap-1.5 mb-1 flex-wrap text-xs">
+              <span
+                className="font-extrabold tracking-wide"
+                style={{ color: palette.primaryHex }}
+              >
+                ☾ {activeSpiritName}
+              </span>
+              <span aria-hidden="true" className="opacity-45" style={{ color: palette.deepTextHex }}>
+                ·
+              </span>
+              <span
+                className="font-bold opacity-80"
+                style={{ color: palette.deepTextHex }}
+              >
+                {wish.auraTag}
+              </span>
+              <span aria-hidden="true" className="opacity-45" style={{ color: palette.deepTextHex }}>
+                ·
+              </span>
+              <span
+                className="font-extrabold"
+                style={{ color: palette.deepTextHex, fontFamily: fontCssFamily }}
+              >
+                {wish.title}
+              </span>
+            </div>
+            <p
+              style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
+              className="text-[12.5px] sm:text-[13.5px] font-semibold leading-relaxed"
+            >
+              {wish.blessing}
+            </p>
+          </div>
+        )}
       </div>
     );
   }
@@ -1215,40 +1225,42 @@ export const WelcomeEntryAnimationStage = forwardRef<
         </div>
 
         {/* Clean Whisper Card (no clunky color dots) */}
-        <div
-          onClick={onEnterShop}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onEnterShop();
-            }
-          }}
-          className="relative z-20 w-full max-w-[350px] rounded-2xl border px-4 py-2.5 text-center cursor-pointer transition-colors duration-500"
-          style={{
-            background: 'rgba(255,255,255,0.92)',
-            borderColor: `${palette.primaryHex}66`,
-            boxShadow: `0 10px 24px ${palette.primaryHex}26`,
-          }}
-        >
-          <div className="flex items-center justify-center mb-1">
-            <span
-              className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white"
-              style={{
-                background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-              }}
-            >
-              ⏳ Đồng Hồ Cát Ngân Hà
-            </span>
-          </div>
-          <p
-            style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
-            className="text-[12.5px] sm:text-[13px] font-semibold leading-snug"
+        {showWish && (
+          <div
+            onClick={onEnterShop}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onEnterShop();
+              }
+            }}
+            className="relative z-20 w-full max-w-[350px] rounded-2xl border px-4 py-2.5 text-center cursor-pointer transition-colors duration-500"
+            style={{
+              background: 'rgba(255,255,255,0.92)',
+              borderColor: `${palette.primaryHex}66`,
+              boxShadow: `0 10px 24px ${palette.primaryHex}26`,
+            }}
           >
-            {hourglassWhisperState.item}
-          </p>
-        </div>
+            <div className="flex items-center justify-center mb-1">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white"
+                style={{
+                  background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                }}
+              >
+                ⏳ Đồng Hồ Cát Ngân Hà
+              </span>
+            </div>
+            <p
+              style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
+              className="text-[12.5px] sm:text-[13px] font-semibold leading-snug"
+            >
+              {hourglassWhisperState.item}
+            </p>
+          </div>
+        )}
       </div>
     );
   }
@@ -1515,41 +1527,43 @@ export const WelcomeEntryAnimationStage = forwardRef<
         </div>
 
         {/* Carousel Melody Whisper Card */}
-        <div
-          key={`mb-card-${musicBoxBurstKey}`}
-          onClick={onEnterShop}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onEnterShop();
-            }
-          }}
-          className="relative z-20 w-full max-w-[350px] rounded-2xl border px-4 py-2.5 text-center cursor-pointer transition-colors duration-500"
-          style={{
-            background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}f0 100%)`,
-            borderColor: `${palette.primaryHex}66`,
-            boxShadow: `0 10px 24px ${palette.primaryHex}2b`,
-          }}
-        >
-          <div className="flex items-center justify-center gap-1.5 mb-1">
-            <span
-              className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white transition-colors duration-700"
-              style={{
-                background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-              }}
-            >
-              🎠 {melody.title}
-            </span>
-          </div>
-          <p
-            style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
-            className="text-[12.5px] sm:text-[13px] font-semibold leading-snug"
+        {showWish && (
+          <div
+            key={`mb-card-${musicBoxBurstKey}`}
+            onClick={onEnterShop}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onEnterShop();
+              }
+            }}
+            className="relative z-20 w-full max-w-[350px] rounded-2xl border px-4 py-2.5 text-center cursor-pointer transition-colors duration-500"
+            style={{
+              background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}f0 100%)`,
+              borderColor: `${palette.primaryHex}66`,
+              boxShadow: `0 10px 24px ${palette.primaryHex}2b`,
+            }}
           >
-            {melody.whisper}
-          </p>
-        </div>
+            <div className="flex items-center justify-center gap-1.5 mb-1">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white transition-colors duration-700"
+                style={{
+                  background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+                }}
+              >
+                🎠 {melody.title}
+              </span>
+            </div>
+            <p
+              style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
+              className="text-[12.5px] sm:text-[13px] font-semibold leading-snug"
+            >
+              {melody.whisper}
+            </p>
+          </div>
+        )}
       </div>
     );
   }
@@ -1622,41 +1636,43 @@ export const WelcomeEntryAnimationStage = forwardRef<
       </div>
 
       {/* Active Random Sweet Effect Badge + Whisper */}
-      <div
-        key={`chime-card-${chimeBurstKey}`}
-        onClick={onEnterShop}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onEnterShop();
-          }
-        }}
-        className="relative z-20 w-full max-w-[350px] rounded-2xl border px-4 py-2.5 text-center cursor-pointer transition-colors duration-500"
-        style={{
-          background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}ee 100%)`,
-          borderColor: `${palette.primaryHex}66`,
-          boxShadow: `0 10px 24px ${palette.primaryHex}2b`,
-        }}
-      >
-        <div className="flex items-center justify-center gap-1.5 mb-1">
-          <span
-            className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white transition-colors duration-700"
-            style={{
-              background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
-            }}
-          >
-            {chimeEffect.symbols[0]} {chimeEffect.name}
-          </span>
-        </div>
-        <p
-          style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
-          className="text-[12.5px] sm:text-[13px] font-semibold leading-snug"
+      {showWish && (
+        <div
+          key={`chime-card-${chimeBurstKey}`}
+          onClick={onEnterShop}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onEnterShop();
+            }
+          }}
+          className="relative z-20 w-full max-w-[350px] rounded-2xl border px-4 py-2.5 text-center cursor-pointer transition-colors duration-500"
+          style={{
+            background: `linear-gradient(155deg, rgba(255,255,255,0.95) 0%, ${palette.softBgHex}ee 100%)`,
+            borderColor: `${palette.primaryHex}66`,
+            boxShadow: `0 10px 24px ${palette.primaryHex}2b`,
+          }}
         >
-          {chimeEffect.whisper}
-        </p>
-      </div>
+          <div className="flex items-center justify-center gap-1.5 mb-1">
+            <span
+              className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white transition-colors duration-700"
+              style={{
+                background: `linear-gradient(135deg, ${palette.primaryHex}, ${palette.secondaryHex})`,
+              }}
+            >
+              {chimeEffect.symbols[0]} {chimeEffect.name}
+            </span>
+          </div>
+          <p
+            style={{ fontFamily: fontCssFamily, color: palette.deepTextHex }}
+            className="text-[12.5px] sm:text-[13px] font-semibold leading-snug"
+          >
+            {chimeEffect.whisper}
+          </p>
+        </div>
+      )}
     </div>
   );
 });

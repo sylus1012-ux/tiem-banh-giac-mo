@@ -63,6 +63,7 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_garden_weather_journal_v1',
   'tbgm_sweet_mailbox_v1',
   'tbgm_pokemon_ultimate_world_v1',
+  'tbgm_pokemon_15_maps_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -954,6 +955,65 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
           Number(objA.amusementTicketsEarned) || 0,
           Number(objB.amusementTicketsEarned) || 0
         ),
+      });
+    }
+
+    if (key === 'tbgm_pokemon_15_maps_v1') {
+      const mapsA = (objA.maps && typeof objA.maps === 'object' ? objA.maps : {}) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      const mapsB = (objB.maps && typeof objB.maps === 'object' ? objB.maps : {}) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      const mergedMaps: Record<string, unknown> = {};
+      for (const mapId of new Set([...Object.keys(mapsA), ...Object.keys(mapsB)])) {
+        const mA = mapsA[mapId];
+        const mB = mapsB[mapId];
+        if (mA && !mB) mergedMaps[mapId] = mA;
+        else if (!mA && mB) mergedMaps[mapId] = mB;
+        else if (mA && mB) {
+          const unionStr = (field: string): string[] =>
+            Array.from(
+              new Set([
+                ...(Array.isArray(mA[field]) ? (mA[field] as string[]) : []),
+                ...(Array.isArray(mB[field]) ? (mB[field] as string[]) : []),
+              ])
+            );
+          const unionNum = (field: string): number[] =>
+            Array.from(
+              new Set([
+                ...(Array.isArray(mA[field]) ? (mA[field] as number[]) : []),
+                ...(Array.isArray(mB[field]) ? (mB[field] as number[]) : []),
+              ])
+            );
+          mergedMaps[mapId] = {
+            ...mA,
+            ...mB,
+            visitedSpotIds: unionStr('visitedSpotIds'),
+            claimedRelicIds: unionStr('claimedRelicIds'),
+            friendedPokemonIds: unionNum('friendedPokemonIds'),
+            completedActionCount: Math.max(
+              Number(mA.completedActionCount) || 0,
+              Number(mB.completedActionCount) || 0
+            ),
+            shinyFoundCount: Math.max(
+              Number(mA.shinyFoundCount) || 0,
+              Number(mB.shinyFoundCount) || 0
+            ),
+          };
+        }
+      }
+      return JSON.stringify({
+        ...secondary,
+        ...primary,
+        maps: mergedMaps,
+        totalExplorations: Math.max(
+          Number(objA.totalExplorations) || 0,
+          Number(objB.totalExplorations) || 0
+        ),
+        updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
       });
     }
 

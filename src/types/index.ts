@@ -426,6 +426,7 @@ export interface SealAppearanceConfig {
   entryBgId?: string;
   entryAutoRandomBg?: boolean;
   entryAutoRandomWish?: boolean;
+  entryShowWish?: boolean;
   entrySpiritName?: string;
   entrySpiritMotion?: 'float' | 'bounce' | 'idle';
   entryAutoColorEnvelope?: boolean;
@@ -917,6 +918,12 @@ export interface EntertainmentState {
   luckyGiftLastReward?: LuckyGiftDropResult | null;
   luckyGiftHistory?: LuckyGiftHistoryEntry[];
   sparkleMagicEnabled?: boolean;
+  equippedMainScreenGachaSpiritId?: string | null;
+  equippedMainScreenGachaAccessoryIds?: string[];
+  equippedMainScreenGachaFurnitureIds?: string[];
+  showMainScreenGachaCompanion?: boolean;
+  kawaiiGachaUnlockedIds?: string[];
+  kawaiiGachaFavoriteIds?: string[];
 }
 
 export type LuckyGiftRewardType = 'magic_item' | 'dream' | 'candy' | 'star';

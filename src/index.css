@@ -4514,31 +4514,219 @@ main {
   will-change: transform;
 }
 
+/* ============================================================================
+ * 13 ARTICULATED MULTI-LAYER WELCOME ENTRY ANIMATIONS (GPU Compositor-Only)
+ * ============================================================================ */
+@keyframes tbgm-wheel-spin-360 {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tbgm-wheel-spin-360-rev {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes tbgm-teddy-popup {
+  0%,
+  100% {
+    transform: translate3d(0, 24px, 0) scale(0.92) rotate(1.5deg);
+  }
+  42% {
+    transform: translate3d(0, -14px, 0) scale(1.03) rotate(-2deg);
+  }
+  62% {
+    transform: translate3d(0, -10px, 0) scale(1.02) rotate(1.5deg);
+  }
+}
+
+@keyframes tbgm-wand-wave {
+  0%,
+  100% {
+    transform: rotate(-20deg) scale(0.98);
+  }
+  25% {
+    transform: rotate(24deg) scale(1.06);
+  }
+  50% {
+    transform: rotate(-14deg) scale(1.02);
+  }
+  75% {
+    transform: rotate(20deg) scale(1.05);
+  }
+}
+
+@keyframes tbgm-ghost-ballet {
+  0%,
+  100% {
+    transform: translate3d(-4px, 2px, 0) scaleX(1) rotate(-8deg);
+  }
+  25% {
+    transform: translate3d(0, -13px, 0) scaleX(0.74) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(5px, 1px, 0) scaleX(1.04) rotate(9deg);
+  }
+  75% {
+    transform: translate3d(0, -11px, 0) scaleX(0.78) rotate(-2deg);
+  }
+}
+
+@keyframes tbgm-carousel-riders-orbit {
+  0%,
+  100% {
+    transform: translate3d(-9px, -7px, 0) scale(1.03) rotate(-1.5deg);
+  }
+  25% {
+    transform: translate3d(0, 6px, 0) scale(0.97) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(9px, -8px, 0) scale(1.03) rotate(1.5deg);
+  }
+  75% {
+    transform: translate3d(0, 5px, 0) scale(0.98) rotate(0deg);
+  }
+}
+
+@keyframes tbgm-deco-float-lively {
+  0%,
+  100% {
+    transform: translate3d(-3px, 6px, 0) scale(0.98) rotate(-2deg);
+  }
+  50% {
+    transform: translate3d(4px, -9px, 0) scale(1.03) rotate(2.2deg);
+  }
+}
+
+@keyframes tbgm-lid-open-close {
+  0%,
+  100% {
+    transform: translate3d(2px, 4px, 0) rotate(5deg);
+  }
+  50% {
+    transform: translate3d(-6px, -10px, 0) rotate(-9deg);
+  }
+}
+
+@keyframes tbgm-bunny-chef-peek {
+  0%,
+  100% {
+    transform: translate3d(3px, 4px, 0) rotate(5deg);
+  }
+  50% {
+    transform: translate3d(-5px, -10px, 0) rotate(-7deg) scale(1.04);
+  }
+}
+
+@keyframes tbgm-pendulum-swing {
+  0%,
+  100% {
+    transform: rotate(-13deg);
+  }
+  50% {
+    transform: rotate(13deg);
+  }
+}
+
+@keyframes tbgm-snowmen-hop {
+  0%,
+  100% {
+    transform: translate3d(0, 3px, 0) rotate(-3deg) scaleY(0.97);
+  }
+  35% {
+    transform: translate3d(0, -10px, 0) rotate(3deg) scaleY(1.04);
+  }
+  70% {
+    transform: translate3d(0, -4px, 0) rotate(-2deg) scaleY(1.01);
+  }
+}
+
+@keyframes tbgm-snowglobe-flake {
+  0% {
+    transform: translate3d(-4px, -6px, 0) scale(0.85);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(6px, 88px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.tbgm-wheel-spin-360 {
+  animation: tbgm-wheel-spin-360 6.5s linear infinite;
+  will-change: transform;
+}
+
+.tbgm-wheel-spin-360-rev {
+  animation: tbgm-wheel-spin-360-rev 7.2s linear infinite;
+  will-change: transform;
+}
+
+.tbgm-teddy-popup {
+  animation: tbgm-teddy-popup 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-wand-wave {
+  animation: tbgm-wand-wave 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-ghost-ballet {
+  animation: tbgm-ghost-ballet 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-carousel-riders-orbit {
+  animation: tbgm-carousel-riders-orbit 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-deco-float-lively {
+  animation: tbgm-deco-float-lively 2.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-lid-open-close {
+  animation: tbgm-lid-open-close 2.7s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-bunny-chef-peek {
+  animation: tbgm-bunny-chef-peek 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-pendulum-swing {
+  animation: tbgm-pendulum-swing 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-snowmen-hop {
+  animation: tbgm-snowmen-hop 1.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-snowglobe-flake {
+  animation: tbgm-snowglobe-flake 2.8s linear infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .tbgm-float-gentle,
-  .tbgm-spirit-motion-bounce,
-  .tbgm-spirit-motion-idle,
-  .tbgm-windchime-sway,
-  .tbgm-sand-fall,
-  .tbgm-sand-stream,
-  .tbgm-sweet-drift,
-  .tbgm-sweet-twinkle,
-  .tbgm-orbit-slow,
-  .tbgm-hg-upper-drain,
-  .tbgm-hg-lower-fill,
-  .tbgm-hg-auto-flip,
-  .tbgm-hg-real-drop,
-  .tbgm-hg-micro-grain,
-  .tbgm-hg-upper-grain,
-  .tbgm-carousel-waltz,
-  .tbgm-mb-orbit,
-  .tbgm-mb-horse-bob,
-  .tbgm-mb-rim-orbit,
-  .tbgm-mb-canopy-spin,
-  .tbgm-mb-pole-twist,
-  .tbgm-mb-crank-turn,
-  .tbgm-mb-canopy-rock,
-  .tbgm-mb-base-bob,
   .tbgm-bg-butterfly-flight,
   .tbgm-bg-wing-beat,
   .tbgm-bg-star-pulse,
@@ -5072,3 +5260,116 @@ main {
     transform: none !important;
   }
 }
+
+/* ============================================================================
+ * KAWAII PASTEL GACHA & LUCKY GIFT BOX UNBOXING ANIMATIONS
+ * ============================================================================ */
+@keyframes tbgm-gacha-box-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) scale(1.03) rotate(-1.5deg);
+  }
+}
+
+@keyframes tbgm-gacha-box-shake {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  15% {
+    transform: translate3d(-7px, -4px, 0) scale(1.06, 0.94) rotate(-8deg);
+  }
+  30% {
+    transform: translate3d(8px, -8px, 0) scale(0.95, 1.07) rotate(9deg);
+  }
+  45% {
+    transform: translate3d(-9px, -6px, 0) scale(1.08, 0.93) rotate(-10deg);
+  }
+  60% {
+    transform: translate3d(9px, -10px, 0) scale(0.94, 1.09) rotate(10deg);
+  }
+  75% {
+    transform: translate3d(-6px, -14px, 0) scale(1.11, 0.92) rotate(-7deg);
+  }
+  90% {
+    transform: translate3d(4px, -18px, 0) scale(1.14, 1.14) rotate(5deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes tbgm-gacha-lid-fly {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  35% {
+    transform: translate3d(-4px, -3px, 0) rotate(-6deg);
+  }
+  65% {
+    transform: translate3d(6px, -6px, 0) rotate(8deg);
+  }
+  85% {
+    transform: translate3d(0, -34px, 0) rotate(-14deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(0, -28px, 0) rotate(-10deg) scale(1.05);
+  }
+}
+
+@keyframes tbgm-gacha-card-reveal {
+  0% {
+    transform: translate3d(0, 22px, 0) scale(0.84);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, -4px, 0) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-gacha-burst-ray {
+  0% {
+    transform: scale(0.4) rotate(0deg);
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.45) rotate(45deg);
+    opacity: 0;
+  }
+}
+
+.tbgm-gacha-box-idle {
+  animation: tbgm-gacha-box-idle 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-gacha-box-shake {
+  animation: tbgm-gacha-box-shake 0.72s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  will-change: transform;
+}
+
+.tbgm-gacha-lid-fly {
+  animation: tbgm-gacha-lid-fly 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.tbgm-gacha-card-reveal {
+  animation: tbgm-gacha-card-reveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.tbgm-gacha-burst-ray {
+  animation: tbgm-gacha-burst-ray 0.78s ease-out both;
+  will-change: transform, opacity;
+}
+

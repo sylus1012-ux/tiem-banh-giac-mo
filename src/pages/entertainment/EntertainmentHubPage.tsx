@@ -59,6 +59,8 @@ import { AVATAR_FRAMES_BY_ID } from '../../data/avatarFramesData';
 import { isImageAvatarSrc } from '../../utils/avatarUpload';
 import { isOpenableGiftBox } from '../../utils/giftBoxSystem';
 import { LOCAL_MODULES_SYNCED_EVENT } from '../../utils/appSync';
+import { POKEMON_15_EXTRA_MAPS_BY_ID } from '../../data/pokemon15ExtraMapsData';
+import type { StandalonePokemonFeatureId } from './PokemonStandaloneFeatureViews';
 import { getExpProgressInfo, MAX_ENTERTAINMENT_LEVEL } from '../../utils/levelSystem';
 import hauntedCircusStageImg from '../../assets/images/haunted_circus_stage_1795933752478.jpg';
 import candyWonderlandPark2dImg from '../../assets/images/candy_wonderland_park_2d_1796627189076.jpg';
@@ -187,6 +189,17 @@ const ShopsView = lazyHubWithRetry(() =>
 const PokemonWorldHubView = lazyHubWithRetry(() =>
   import('./PokemonWorldHubView').then((m) => ({ default: m.PokemonWorldHubView }))
 );
+const PokemonStandaloneMapView = lazyHubWithRetry(() =>
+  import('./PokemonStandaloneMapView').then((m) => ({ default: m.PokemonStandaloneMapView }))
+);
+const PokemonStandaloneFeatureView = lazyHubWithRetry(() =>
+  import('./PokemonStandaloneFeatureViews').then((m) => ({
+    default: m.PokemonStandaloneFeatureView,
+  }))
+);
+const Pokedex1025View = lazyHubWithRetry(() =>
+  import('./Pokedex1025View').then((m) => ({ default: m.Pokedex1025View }))
+);
 const ActivityLocationView = lazyHubWithRetry(() =>
   import('./ActivityLocationView').then((m) => ({ default: m.ActivityLocationView }))
 );
@@ -237,6 +250,9 @@ const BakingRecipeBookView = lazyHubWithRetry(() =>
 );
 const StarlightKingdomView = lazyHubWithRetry(() =>
   import('./StarlightKingdomView').then((m) => ({ default: m.StarlightKingdomView }))
+);
+const KawaiiGachaPavilionView = lazyHubWithRetry(() =>
+  import('./KawaiiGachaPavilionView').then((m) => ({ default: m.KawaiiGachaPavilionView }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -1440,20 +1456,114 @@ export const EntertainmentHubPage: React.FC = () => {
   }
 
   if (activeEntertainmentLocation) {
-    const isPokemonPortalRoute =
-      activeEntertainmentLocation === 'pokemon-world' ||
-      activeEntertainmentLocation === 'bach-khoa-pokemon' ||
-      activeEntertainmentLocation === 'kho-pokeball-pokemon' ||
-      activeEntertainmentLocation === 'so-tay-pokemon' ||
-      activeEntertainmentLocation === 'dao-pokemon' ||
-      activeEntertainmentLocation.startsWith('hoang-da-');
+    // 1. Original Super Center ("Siêu Trung Tâm Pokémon")
+    if (activeEntertainmentLocation === 'pokemon-world') {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <PokemonWorldHubView
+              initialLocationId="pokemon-world"
+              onBack={() => setActiveEntertainmentLocation(null)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
 
-    if (isPokemonPortalRoute) {
+    // 2. 15 Standalone Extra Pokémon World Maps
+    if (POKEMON_15_EXTRA_MAPS_BY_ID[activeEntertainmentLocation]) {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <PokemonStandaloneMapView
+              mapId={activeEntertainmentLocation}
+              onBack={() => setActiveEntertainmentLocation(null)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
+
+    // 3. Separated Standalone Metropole / Minigame Feature Sections
+    const standaloneFeatureIds: StandalonePokemonFeatureId[] = [
+      'pokemon-map-metropole',
+      'pokemon-shops-standalone',
+      'pokemon-amusement-standalone',
+      'pokemon-restaurant-standalone',
+      'pokemon-park-standalone',
+      'pokemon-minigames-standalone',
+    ];
+    if (
+      standaloneFeatureIds.includes(
+        activeEntertainmentLocation as StandalonePokemonFeatureId
+      )
+    ) {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <PokemonStandaloneFeatureView
+              featureId={activeEntertainmentLocation as StandalonePokemonFeatureId}
+              onBack={() => setActiveEntertainmentLocation(null)}
+              onJumpToFeature={(nextId) => setActiveEntertainmentLocation(nextId)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
+
+    // 4. Standalone Pokédex 1.025
+    if (activeEntertainmentLocation === 'bach-khoa-pokemon') {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <Pokedex1025View
+              onBack={() => setActiveEntertainmentLocation(null)}
+              onOpenWildLocation={(locId) => setActiveEntertainmentLocation(locId)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
+
+    // 5. Standalone Wild / Pokéball Inventory / Trainer Notebook
+    if (activeEntertainmentLocation === 'kho-pokeball-pokemon') {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <PokemonWorldHubView
+              initialLocationId="kho-pokeball-pokemon"
+              standaloneOnly="balls"
+              onBack={() => setActiveEntertainmentLocation(null)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
+
+    if (activeEntertainmentLocation === 'so-tay-pokemon') {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <Suspense fallback={<SubViewFallback />}>
+            <PokemonWorldHubView
+              initialLocationId="so-tay-pokemon"
+              standaloneOnly="notebook"
+              onBack={() => setActiveEntertainmentLocation(null)}
+            />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
+
+    if (
+      activeEntertainmentLocation === 'dao-pokemon' ||
+      activeEntertainmentLocation.startsWith('hoang-da-')
+    ) {
       return (
         <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
           <Suspense fallback={<SubViewFallback />}>
             <PokemonWorldHubView
               initialLocationId={activeEntertainmentLocation}
+              standaloneOnly="wild"
               onBack={() => setActiveEntertainmentLocation(null)}
             />
           </Suspense>
@@ -1526,6 +1636,12 @@ export const EntertainmentHubPage: React.FC = () => {
       } else if (loc.mode === 'recipe-book' || loc.id === 'so-tay-cong-thuc') {
         content = (
           <BakingRecipeBookView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'kawaii-gacha' || loc.id === 'gacha-hop-qua-may-man') {
+        content = (
+          <KawaiiGachaPavilionView
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
@@ -1684,13 +1800,25 @@ export const EntertainmentHubPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setLuckyGiftModalOpen(true)}
-              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 text-white hover:opacity-95 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0 whitespace-nowrap"
+              onClick={() => setActiveEntertainmentLocation('gacha-hop-qua-may-man')}
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-500 text-white hover:opacity-95 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm min-w-0 whitespace-nowrap"
+              title="Mở Sảnh Gacha & Hộp Quà May Mắn Kawaii Pastel — Quay bằng Xu tích lũy nhận Vật phẩm hiếm, Linh thú độc quyền, Nội thất & Phụ kiện"
             >
               <Gift className="w-4 h-4 shrink-0" />
-              <span className="truncate">Tiệm Quà May Mắn</span>
+              <span className="truncate">Gacha &amp; Hộp Quà May Mắn</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[9px] sm:text-[10px] font-bold leading-none shrink-0">
+                Kawaii
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLuckyGiftModalOpen(true)}
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold border border-purple-300 bg-purple-50/90 dark:bg-purple-950/45 text-purple-950 dark:text-purple-100 hover:border-purple-500 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0 whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
+              <span className="truncate">Quà Đăng Nhập Ngày</span>
               {hasUnclaimedDailyLuckyGift && (
-                <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[9px] sm:text-[10px] font-bold leading-none shrink-0">
+                <span className="px-1.5 py-0.5 rounded-full bg-pink-500 text-white text-[9px] sm:text-[10px] font-bold leading-none shrink-0">
                   Mới
                 </span>
               )}
@@ -1811,6 +1939,45 @@ export const EntertainmentHubPage: React.FC = () => {
             </span>
             <span className="font-mono-num font-bold text-base sm:text-xl text-[var(--tbgm-text)]">
               🐉 {entertainment.spirits.length} / 60 bé
+            </span>
+          </div>
+        </div>
+
+        {/* FEATURED KAWAII PASTEL GACHA & LUCKY GIFT BOX PAVILION BANNER */}
+        <div
+          onClick={() => setActiveEntertainmentLocation('gacha-hop-qua-may-man')}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setActiveEntertainmentLocation('gacha-hop-qua-may-man');
+            }
+          }}
+          className="rounded-3xl border-2 border-pink-300 bg-gradient-to-r from-[#fff2f8] via-[#f8eeff] to-[#eef8ff] p-4 sm:p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 text-[#2e1e4b]"
+        >
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border-2 border-pink-300 flex items-center justify-center text-3xl sm:text-4xl shrink-0 shadow-xs tbgm-gacha-box-idle">
+              🎁
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-pink-600">
+                ✦ SẢNH MỚI · KAWAII PASTEL GACHA &amp; HỘP QUÀ MAY MẮN ✦
+              </div>
+              <h2 className="font-display font-bold text-lg sm:text-xl text-[#2e1e4b]">
+                Hệ Thống Gacha &amp; Hộp Quà May Mắn (5 Tủ Quà &amp; Kệ 6 Blind Box)
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5b21b6]/85 leading-relaxed">
+                Sử dụng <strong>Xu tích lũy</strong> để quay x1 / x10 hoặc tự tay chọn hộp quà bí ẩn với hiệu ứng mở nơ lụa kawaii pastel: nhận <strong>12 Linh thú độc quyền</strong>, <strong>15 Nội thất nhà cửa</strong>, <strong>15 Vật phẩm hiếm</strong> &amp; <strong>15 Phụ kiện</strong>!
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="h-11 px-5 rounded-2xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-sm whitespace-nowrap">
+              <Gift className="w-4 h-4" />
+              <span>Mở Sảnh Gacha Ngay</span>
+              <ChevronRight className="w-4 h-4" />
             </span>
           </div>
         </div>

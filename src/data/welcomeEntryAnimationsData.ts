@@ -101,7 +101,7 @@ export const WELCOME_ENTRY_MODES: WelcomeEntryModeOption[] = [
     id: 'random',
     label: 'Ngẫu Nhiên Mỗi Lần Ghé',
     shortLabel: 'Ngẫu Nhiên',
-    subtitle: 'Tự chọn ngẫu nhiên 1 trong 5 hoạt ảnh phép thuật mới mỗi lần vào',
+    subtitle: 'Tự chọn ngẫu nhiên 1 trong 5 hoạt ảnh phép thuật mỗi lần vào',
     accentEmoji: '🎲',
   },
 ];
@@ -120,6 +120,7 @@ export const LOCAL_ENTRY_ANIMATION_STORAGE_KEY = 'tbgm_entry_animation_pref_v1';
 export const LOCAL_ENTRY_BG_STORAGE_KEY = 'tbgm_entry_bg_pref_v1';
 export const LOCAL_ENTRY_AUTO_BG_STORAGE_KEY = 'tbgm_entry_auto_bg_v1';
 export const LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY = 'tbgm_entry_auto_wish_v1';
+export const LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY = 'tbgm_entry_show_wish_v1';
 export const LOCAL_MUSICBOX_AUTO_COLOR_KEY = 'tbgm_musicbox_auto_color_v1';
 export const LOCAL_ENVELOPE_AUTO_COLOR_KEY = 'tbgm_envelope_auto_color_v1';
 export const LOCAL_HOURGLASS_AUTO_COLOR_KEY = 'tbgm_hourglass_auto_color_v1';
@@ -742,7 +743,7 @@ export function isValidEntryAnimationMode(val: unknown): val is WelcomeEntryAnim
 export function resolveConcreteEntryMode(
   mode?: WelcomeEntryAnimationMode | null
 ): ConcreteEntryAnimationMode {
-  if (!mode || mode === 'random') {
+  if (!mode || mode === 'random' || !isValidEntryAnimationMode(mode)) {
     return FIVE_NEW_MODES[Math.floor(Math.random() * FIVE_NEW_MODES.length)];
   }
   return mode;
@@ -1315,3 +1316,4 @@ export function pickRandomItem<T>(arr: readonly T[], excludeIndex?: number): {
   }
   return { item: arr[idx], index: idx };
 }
+

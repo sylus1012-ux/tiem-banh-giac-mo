@@ -37,6 +37,7 @@ interface PokemonMetropoleVenuesViewProps {
   onUnlockPokemon: (pokemonId: number) => void;
   onRewardBakery: (coins: number, exp: number, toastText: string) => void;
   onToast: (message: string, tone?: 'success' | 'info') => void;
+  hideModeSwitcher?: boolean;
 }
 
 export const PokemonMetropoleVenuesView: React.FC<PokemonMetropoleVenuesViewProps> = ({
@@ -47,6 +48,7 @@ export const PokemonMetropoleVenuesView: React.FC<PokemonMetropoleVenuesViewProp
   onUnlockPokemon,
   onRewardBakery,
   onToast,
+  hideModeSwitcher = false,
 }) => {
   const [thrillFilter, setThrillFilter] = useState<string>('all');
   const [activeRestaurantId, setActiveRestaurantId] = useState<string>(
@@ -266,8 +268,10 @@ export const PokemonMetropoleVenuesView: React.FC<PokemonMetropoleVenuesViewProp
   return (
     <div className="space-y-4">
       {/* 3-Venue Mode Switcher Banner */}
-      <section className="bakery-card rounded-3xl p-4 sm:p-5 space-y-3.5">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+      {(!hideModeSwitcher || liveFeed) && (
+        <section className="bakery-card rounded-3xl p-4 sm:p-5 space-y-3.5">
+          {!hideModeSwitcher && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
           <button
             type="button"
             onClick={() => onChangeMode('amusement')}
@@ -336,7 +340,8 @@ export const PokemonMetropoleVenuesView: React.FC<PokemonMetropoleVenuesViewProp
               💖 {(worldState.parkBondScore || 0).toLocaleString('vi-VN')}
             </span>
           </button>
-        </div>
+            </div>
+          )}
 
         {/* Live Feedback Strip */}
         {liveFeed && (
@@ -352,7 +357,8 @@ export const PokemonMetropoleVenuesView: React.FC<PokemonMetropoleVenuesViewProp
             </span>
           </div>
         )}
-      </section>
+        </section>
+      )}
 
       {/* =================================================================== */}
       {/* MODE 1: KHU VUI CHƠI POKÉMON (12 ATTRACTIONS)                       */}

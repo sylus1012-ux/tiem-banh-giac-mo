@@ -58,6 +58,7 @@ import {
   LOCAL_ENTRY_AUTO_BG_STORAGE_KEY,
   LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY,
   LOCAL_ENTRY_BG_STORAGE_KEY,
+  LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY,
   LOCAL_ENTRY_SPIRIT_MOTION_KEY,
   LOCAL_ENTRY_SPIRIT_NAME_KEY,
   pickRandomGateBackground,
@@ -354,6 +355,20 @@ export const UserAccountModal: React.FC = () => {
     return true;
   });
 
+  const [localShowWish, setLocalShowWish] = useState<boolean>(() => {
+    if (typeof sealAppearance.entryShowWish === 'boolean') {
+      return sealAppearance.entryShowWish;
+    }
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // Ignore
+    }
+    return true;
+  });
+
   // Spirit Pet (Melody) custom name & motion style ('float' | 'bounce' | 'idle')
   const syncedSpiritName =
     typeof sealAppearance.entrySpiritName === 'string' && sealAppearance.entrySpiritName.trim()
@@ -434,6 +449,20 @@ export const UserAccountModal: React.FC = () => {
       }
     }
   }, [sealAppearance.entryAutoRandomWish]);
+
+  useEffect(() => {
+    if (typeof sealAppearance.entryShowWish === 'boolean') {
+      setLocalShowWish(sealAppearance.entryShowWish);
+      try {
+        window.localStorage.setItem(
+          LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY,
+          String(sealAppearance.entryShowWish)
+        );
+      } catch {
+        // Ignore
+      }
+    }
+  }, [sealAppearance.entryShowWish]);
 
   useEffect(() => {
     if (syncedSpiritName) {
@@ -643,6 +672,10 @@ export const UserAccountModal: React.FC = () => {
     typeof sealAppearance.entryAutoRandomWish === 'boolean'
       ? sealAppearance.entryAutoRandomWish
       : localAutoRandomWish;
+  const showWishEnabled =
+    typeof sealAppearance.entryShowWish === 'boolean'
+      ? sealAppearance.entryShowWish
+      : localShowWish;
 
   const [displayedGateBg, setDisplayedGateBg] = useState(() => {
     const fixed = findWelcomeGateBackground(activeEntryBgId);
@@ -777,6 +810,30 @@ export const UserAccountModal: React.FC = () => {
       target
         ? 'Đã bật tự động random lời chúc ngọt ngào ngẫu nhiên! 💌✨'
         : 'Đã tắt tự động đổi lời chúc.',
+      target ? 'sparkle' : 'info'
+    );
+  };
+
+  const handleToggleShowWish = (nextEnabled?: boolean) => {
+    const target = typeof nextEnabled === 'boolean' ? nextEnabled : !showWishEnabled;
+    setLocalShowWish(target);
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY, String(target));
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entryShowWish: target,
+      },
+    }));
+    bakeryAudio.playBakeryBell('gate');
+    pushToast(
+      target
+        ? 'Đã bật hiển thị lời chúc ở màn hình ghé tiệm! 💌✨'
+        : 'Đã tắt hiển thị khung lời chúc ở màn hình ghé tiệm.',
       target ? 'sparkle' : 'info'
     );
   };
@@ -1496,6 +1553,29 @@ export const UserAccountModal: React.FC = () => {
 
             {sealStyleTab === 'animation' ? (
               <div className="space-y-2.5">
+                {/* Show / Hide Wish Card Toggle */}
+                <div className="p-2.5 rounded-2xl bg-gradient-to-r from-pink-50 via-purple-50 to-violet-50 border border-purple-200/90 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold text-[#3b1d68]">
+                      Hiển thị lời chúc ghé tiệm
+                    </div>
+                    <div className="text-[10px] text-[#6b4d8a]">
+                      Bật hoặc tắt khung lời chúc đi kèm hoạt ảnh
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleShowWish()}
+                    className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 ${
+                      showWishEnabled
+                        ? 'bg-[#6d28d9] text-white shadow-xs'
+                        : 'bg-white border border-purple-200 text-[#4c1d95]'
+                    }`}
+                  >
+                    {showWishEnabled ? 'Đang bật' : 'Đã tắt'}
+                  </button>
+                </div>
+
                 {/* Auto Random Sweet Wish / Blessing Toggle */}
                 <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -2197,7 +2277,9 @@ export const UserAccountModal: React.FC = () => {
                             ? 'Lật đồng hồ · Đổi màu'
                             : resolvedConcreteMode === 'windchime'
                               ? 'Thổi gió · Hiệu ứng mới'
-                              : 'Lên dây cót · Đổi màu'}
+                              : resolvedConcreteMode === 'musicbox'
+                                ? 'Lên dây cót · Đổi màu'
+                                : 'Đổi hiệu ứng'}
                     </span>
                   </button>
                 )}
@@ -2223,18 +2305,34 @@ export const UserAccountModal: React.FC = () => {
                 )}
 
                 {resolvedConcreteMode !== 'seal' && (
-                  <button
-                    type="button"
-                    onClick={() => handleToggleAutoRandomWish()}
-                    className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
-                      autoRandomWishEnabled
-                        ? 'bg-[#6d28d9] border-purple-500 text-white'
-                        : 'bg-white hover:bg-purple-50 border-purple-200 text-[#3b1d68]'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Tự đổi lời chúc: {autoRandomWishEnabled ? 'Bật' : 'Tắt'}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleShowWish()}
+                      aria-pressed={showWishEnabled}
+                      className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+                        showWishEnabled
+                          ? 'bg-gradient-to-r from-pink-500 via-purple-500 to-violet-600 border-purple-500 text-white shadow-xs'
+                          : 'bg-white hover:bg-purple-50 border-purple-200 text-[#3b1d68]'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Lời chúc: {showWishEnabled ? 'Đang bật' : 'Đã tắt'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAutoRandomWish()}
+                      className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+                        autoRandomWishEnabled
+                          ? 'bg-[#6d28d9] border-purple-500 text-white'
+                          : 'bg-white hover:bg-purple-50 border-purple-200 text-[#3b1d68]'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Tự đổi lời chúc: {autoRandomWishEnabled ? 'Bật' : 'Tắt'}</span>
+                    </button>
+                  </>
                 )}
 
                 <button
@@ -2408,6 +2506,7 @@ export const UserAccountModal: React.FC = () => {
             mode={resolvedConcreteMode}
             autoRandomColor={autoRandomColorEnabled}
             autoRandomWish={autoRandomWishEnabled}
+            showWish={showWishEnabled}
             autoColorModes={activeAutoColorModes}
             autoColorSpeeds={activeAutoColorSpeeds}
             spiritName={activeSpiritName}

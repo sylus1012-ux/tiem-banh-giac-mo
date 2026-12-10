@@ -59,6 +59,7 @@ export type PokemonHubTab = 'ultimate' | 'wild' | 'balls' | 'notebook' | 'pokede
 
 interface PokemonWorldHubViewProps {
   initialLocationId?: string;
+  standaloneOnly?: 'wild' | 'balls' | 'notebook';
   onBack: () => void;
 }
 
@@ -137,12 +138,13 @@ function computeTimingQualityFromStart(startMs: number): {
 
 export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
   initialLocationId,
+  standaloneOnly,
   onBack,
 }) => {
   const { entertainment, updateEntertainment, rewardActivity, pushToast } = useBakery();
 
   const [activeTab, setActiveTab] = useState<PokemonHubTab>(() =>
-    getInitialTab(initialLocationId)
+    standaloneOnly || getInitialTab(initialLocationId)
   );
   const [activeHabitatId, setActiveHabitatId] = useState<string>(() =>
     getInitialHabitatId(initialLocationId)
@@ -150,13 +152,13 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
   const [nameMap, setNameMap] = useState<Record<number, string>>({});
 
   useEffect(() => {
-    setActiveTab(getInitialTab(initialLocationId));
+    setActiveTab(standaloneOnly || getInitialTab(initialLocationId));
     if (initialLocationId === 'dao-pokemon') {
       setActiveHabitatId('hoang-da-dao-huyen-ao');
     } else if (initialLocationId && WILD_HABITATS_BY_ID[initialLocationId]) {
       setActiveHabitatId(initialLocationId);
     }
-  }, [initialLocationId]);
+  }, [initialLocationId, standaloneOnly]);
 
   useEffect(() => {
     let mounted = true;
@@ -778,19 +780,25 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" /> Quay lại Góc Giải Trí
           </button>
           <h1 className="font-display font-bold text-2xl sm:text-3xl text-balance">
-            {activeTab === 'ultimate'
-              ? '⚡ Pokemon World · Hệ Thống Thế Giới Mở (785 Minigame · 25 Nhóm)'
-              : activeTab === 'wild'
-                ? `⚡ Pokemon World · ${habitat.emoji} ${habitat.name}`
-                : activeTab === 'balls'
-                  ? '⚡ Pokemon World · Kho 29 Pokéball'
-                  : activeTab === 'notebook'
-                    ? '⚡ Pokemon World · Sổ Tay Huấn Luyện'
-                    : '⚡ Pokemon World · Bách Khoa 1.025 Loài'}
+            {standaloneOnly === 'wild'
+              ? `🌿 18 Vùng Hoang Dã Săn Bắt · ${habitat.emoji} ${habitat.name}`
+              : standaloneOnly === 'balls'
+                ? '🔴 Kho Chứa 29 Loại Pokéball Chính Thống'
+                : standaloneOnly === 'notebook'
+                  ? '📓 Sổ Tay Huấn Luyện Viên Pokémon'
+                  : activeTab === 'ultimate'
+                    ? '⚡ Siêu Trung Tâm Pokémon · Thế Giới Mở (785 Minigame · 25 Nhóm)'
+                    : activeTab === 'wild'
+                      ? `⚡ Siêu Trung Tâm Pokémon · ${habitat.emoji} ${habitat.name}`
+                      : activeTab === 'balls'
+                        ? '⚡ Siêu Trung Tâm Pokémon · Kho 29 Pokéball'
+                        : activeTab === 'notebook'
+                          ? '⚡ Siêu Trung Tâm Pokémon · Sổ Tay Huấn Luyện'
+                          : '⚡ Siêu Trung Tâm Pokémon · Bách Khoa 1.025 Loài'}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--tbgm-muted)] mt-1">
             <span>
-              Thế Giới Mở: <strong className="font-mono-num text-[var(--tbgm-text)]">750+ Minigame (785) · 25 Nhóm</strong>
+              Siêu Trung Tâm: <strong className="font-mono-num text-[var(--tbgm-text)]">750+ Minigame (785) · 25 Nhóm</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
@@ -810,14 +818,15 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Đóng Pokemon World"
+          aria-label="Đóng Siêu Trung Tâm Pokémon"
           className="w-9 h-9 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/35 text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] flex items-center justify-center cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Unified 5-in-1 Segmented Mode Tabs */}
+      {/* Unified 5-in-1 Segmented Mode Tabs (only shown in Siêu Trung Tâm Pokémon) */}
+      {!standaloneOnly && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-white/75 dark:bg-black/30 border border-[var(--tbgm-border)]">
         <button
           type="button"
@@ -829,7 +838,7 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
           }`}
         >
           <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Thế Giới Mở (750+)</span>
+          <span className="truncate">Siêu Trung Tâm (750+)</span>
         </button>
 
         <button
@@ -884,6 +893,7 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
           <span className="truncate">Bách Khoa ({ownedSet.size}/1.025)</span>
         </button>
       </div>
+      )}
 
       {/* =================================================================== */}
       {/* TAB 0: ULTIMATE OPEN WORLD ADVENTURE SYSTEM (785 MINIGAMES)         */}
@@ -894,7 +904,7 @@ export const PokemonWorldHubView: React.FC<PokemonWorldHubViewProps> = ({
             <div className="py-6">
               <MagicOvenLoader
                 variant="compact"
-                message="Đang mở Hệ Thống Thế Giới Mở Pokémon (750+ Minigame · 25 Nhóm)..."
+                message="Đang mở Siêu Trung Tâm Pokémon (750+ Minigame · 25 Nhóm)..."
               />
             </div>
           }

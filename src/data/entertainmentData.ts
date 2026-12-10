@@ -26,6 +26,7 @@ import {
   FESTIVAL_CORNER_LOCATIONS,
 } from './seasonalFestivalData';
 import { DEFAULT_POKEBALL_BAG } from './pokemonWildData';
+import { POKEMON_15_MAPS_ENTERTAINMENT_LOCATIONS } from './pokemon15ExtraMapsData';
 import { getLocalDateKey, getMidnightCountdownLabel } from '../utils/dateKey';
 
 export const HAUNTED_STREET_DISTRICT = 'Khu Phố Ma Ám' as const;
@@ -90,6 +91,8 @@ export interface EntertainmentLocation {
     | 'pokemon-wild'
     | 'pokemon-balls'
     | 'pokemon-notebook'
+    | 'pokemon-standalone-map'
+    | 'pokemon-standalone-feature'
     | 'casino'
     | 'tarot'
     | 'mystery'
@@ -112,6 +115,7 @@ export interface EntertainmentLocation {
     | 'scarlet-kingdom'
     | 'starlight-kingdom'
     | 'recipe-book'
+    | 'kawaii-gacha'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -190,15 +194,15 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   ...SWEET_CORNER_LOCATIONS,
   // Lễ Hội & Mùa Yêu Thương (Bốc quẻ socola 14/2, Lễ hội, Socola, Noel, 14/2, Halloween)
   ...FESTIVAL_CORNER_LOCATIONS,
-  // Pokemon World (All-in-one unified portal)
+  // Siêu Trung Tâm Pokémon (All-in-one super hub) + Separated Standalone Areas & 15 Maps
   {
     id: 'pokemon-world',
-    name: 'Pokemon World',
+    name: 'Siêu Trung Tâm Pokémon',
     district: 'Pokemon World',
     emoji: '⚡',
-    tagline: 'Bản Đồ 24 Vùng · 14 Shop · Khu Vui Chơi · Nhà Hàng · Công Viên · 750+ Minigame Ngọt Ngào Đa Sắc Màu (785) & Bách Khoa 1.025 Loài',
-    description: 'Đại Thế Giới Mở Pokémon Siêu Rộng: Bản đồ 6 Đại Lục (24 Vùng Đất), 14 Cửa Hàng Pokémon (70 vật phẩm), Khu Vui Chơi 12 trò chơi, 8 Nhà Hàng Pokémon (24 món), Công Viên 8 khu sinh thái, 785 Minigame Ngọt Ngào Đa Sắc Màu (750+: 25 Nhóm + 35 Idea Của Bé + 100 Sắc Màu Pastel), 18 vùng hoang dã, kho 29 Pokéball và Bách Khoa 1.025 loài.',
-    activities: ['Bản Đồ 24 Vùng', '14 Shop Pokémon', 'Khu Vui Chơi · Nhà Hàng · Công Viên', '750+ Minigame Đa Sắc Màu (785)', 'Bách Khoa 1.025 Loài'],
+    tagline: 'Trung tâm tổng hợp 5 trong 1: Bản Đồ 24 Vùng · 14 Shop · Khu Vui Chơi · Nhà Hàng · Công Viên · 750+ Minigame (785) & Bách Khoa 1.025 Loài',
+    description: 'Siêu Trung Tâm Pokémon kết nối đồng bộ mọi khu vực: Bản đồ 6 Đại Lục (24 Vùng Đất), 14 Cửa Hàng Pokémon (70 vật phẩm), Khu Vui Chơi 12 trò chơi, 8 Nhà Hàng Pokémon (24 món), Công Viên 8 khu sinh thái, 785 Minigame Ngọt Ngào Đa Sắc Màu, 18 vùng hoang dã, kho 29 Pokéball và Bách Khoa 1.025 loài.',
+    activities: ['Bản Đồ 24 Vùng', '14 Shop Pokémon', '750+ Minigame (785)', 'Bách Khoa 1.025 Loài'],
     rewards: ['Dream', 'Candy', 'Star', '7 Tiền Tệ Pokémon', '5 EXP', 'Pokemon', '29 Pokéball'],
     accentColor: '#ffe4e6',
     mode: 'pokemon-wild',
@@ -206,6 +210,158 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     baseExp: 36,
     dropPool: [],
   },
+  {
+    id: 'pokemon-map-metropole',
+    name: 'Bản Đồ Đại Đô Thị Pokémon (24 Vùng)',
+    district: 'Pokemon World',
+    emoji: '🗺️',
+    tagline: 'Khu riêng biệt: Du ngoạn 6 Đại Lục · 24 Vùng Đất tương tác, check-in & nhận quà từng vùng',
+    description: 'Mở riêng Bản Đồ Đại Đô Thị Pokémon gồm 6 Đại Lục và 24 tọa độ thành phố/vùng đất độc lập không gộp chung vào Siêu Trung Tâm.',
+    activities: ['Bản đồ 24 Vùng 6 Đại Lục', 'Check-in thời tiết & Pokémon bản địa', 'Nhận PokéCoins & Safari Coins'],
+    rewards: ['Dream', 'Candy', 'Star', 'PokéCoins', 'Safari Coins'],
+    accentColor: '#ffe4e6',
+    mode: 'pokemon-standalone-feature',
+    baseCoins: 450,
+    baseExp: 375,
+    dropPool: [],
+  },
+  {
+    id: 'pokemon-shops-standalone',
+    name: '14 Cửa Hàng Pokémon (70 Vật Phẩm)',
+    district: 'Pokemon World',
+    emoji: '🛍️',
+    tagline: 'Khu riêng biệt: Mua sắm tại 14 Shop chuyên biệt Pokémon với 70 vật phẩm đa dạng',
+    description: 'Khu phố thương mại Pokémon tách riêng gồm 14 cửa hàng từ Pokéball, Berry, Bánh Ngọt, Trang Phục tới Kho Báu Huyền Thoại.',
+    activities: ['Ghé thăm 14 cửa hàng Pokémon', 'Mua 70 vật phẩm & quà lưu niệm', 'Quản lý túi đồ riêng'],
+    rewards: ['Dream', 'Candy', 'Star', '70 Vật Phẩm Shop'],
+    accentColor: '#fef3c7',
+    mode: 'pokemon-standalone-feature',
+    baseCoins: 455,
+    baseExp: 370,
+    dropPool: [],
+  },
+  {
+    id: 'pokemon-amusement-standalone',
+    name: 'Khu Vui Chơi Pokémon (12 Trò Chơi)',
+    district: 'Pokemon World',
+    emoji: '🎡',
+    tagline: 'Khu riêng biệt: Vòng Đu Quay Lumiose, Tàu Lượn Rayquaza & 12 trò chơi lễ hội',
+    description: 'Đảo giải trí Pokémon tách riêng với 12 trò chơi cảm giác nhẹ tới lễ hội đỉnh cao cùng MC Pikachu, Sylveon, Dragonite.',
+    activities: ['Chơi 12 trò chơi lễ hội', 'Thu thập Vé Khu Vui Chơi', 'Kết bạn Pokémon biểu diễn'],
+    rewards: ['Dream', 'Candy', 'Star', 'Vé Lễ Hội'],
+    accentColor: '#f3e8ff',
+    mode: 'pokemon-standalone-feature',
+    baseCoins: 460,
+    baseExp: 372,
+    dropPool: [],
+  },
+  {
+    id: 'pokemon-restaurant-standalone',
+    name: 'Nhà Hàng Pokémon (8 Nhà Hàng · 24 Món)',
+    district: 'Pokemon World',
+    emoji: '🍽️',
+    tagline: 'Khu riêng biệt: Thưởng thức & đứng bếp tại 8 nhà hàng 5 sao với 24 món ngọt Pokémon',
+    description: 'Phố ẩm thực Pokémon tách riêng với Lò Bánh Alcremie, Trà Chiều Sylveon, Café Pikachu và 24 món ăn đặc sản.',
+    activities: ['Thưởng thức 24 món Pokémon', 'Đứng bếp phục vụ đơn 5 sao', 'Nhận thưởng Đầu Bếp'],
+    rewards: ['Dream', 'Candy', 'Star', 'PokéCoins'],
+    accentColor: '#ffedd5',
+    mode: 'pokemon-standalone-feature',
+    baseCoins: 465,
+    baseExp: 374,
+    dropPool: [],
+  },
+  {
+    id: 'pokemon-park-standalone',
+    name: 'Công Viên Sinh Thái Pokémon (8 Khu)',
+    district: 'Pokemon World',
+    emoji: '🌳',
+    tagline: 'Khu riêng biệt: Vườn Anh Đào Eevee, Hồ Milotic, Đồi Ngắm Sao Jirachi & Picnic',
+    description: 'Đại công viên sinh thái Pokémon tách riêng gồm 8 khu dã ngoại thư giãn, tăng điểm gắn kết và gặp gỡ Pokémon ghé thăm.',
+    activities: ['Dạo 8 khu công viên sinh thái', 'Tổ chức picnic & ngắm sao', 'Tăng điểm Gắn Kết 💖'],
+    rewards: ['Dream', 'Candy', 'Star', 'Điểm Gắn Kết'],
+    accentColor: '#d1fae5',
+    mode: 'pokemon-standalone-feature',
+    baseCoins: 460,
+    baseExp: 376,
+    dropPool: [],
+  },
+  {
+    id: 'pokemon-minigames-standalone',
+    name: '750+ Minigame Pokémon Đa Sắc Màu (785)',
+    district: 'Pokemon World',
+    emoji: '🌈',
+    tagline: 'Khu riêng biệt: Kho 785 Minigame 25 Nhóm · 35 Idea Của Bé · 100 Sắc Màu Pastel',
+    description: 'Mở riêng khu vực 785 Minigame Ngọt Ngào Đa Sắc Màu với 5 độ khó, 3 chế độ chơi và 6 bậc thưởng vật phẩm.',
+    activities: ['Chơi 785 Minigame 25 Nhóm', 'Khám phá 100 Game Sắc Màu Pastel', 'Luyện cấp độ khó Master'],
+    rewards: ['Dream', 'Candy', 'Star', '7 Tiền Tệ Pokémon'],
+    accentColor: '#fce7f3',
+    mode: 'pokemon-standalone-feature',
+    baseCoins: 490,
+    baseExp: 390,
+    dropPool: [],
+  },
+  {
+    id: 'dao-pokemon',
+    name: '18 Vùng Hoang Dã Săn Bắt Pokémon',
+    district: 'Pokemon World',
+    emoji: '🌿',
+    tagline: 'Khu riêng biệt: Thăm 18 vùng hoang dã từ Thảo Nguyên Viridian tới Đảo Huyền Ảo Ultra Space',
+    description: 'Mở riêng 18 vùng hoang dã săn bắt Pokémon: thả quả mọng tăng tỉ lệ, canh vòng tròn ném bóng Pokéball và săn Shiny.',
+    activities: ['Khám phá 18 vùng sinh thái', 'Canh vòng tròn ném Pokéball', 'Săn Pokémon Shiny hiếm'],
+    rewards: ['Dream', 'Candy', 'Star', 'Pokémon Mới'],
+    accentColor: '#dcfce7',
+    mode: 'pokemon-wild',
+    baseCoins: 470,
+    baseExp: 380,
+    dropPool: [],
+  },
+  {
+    id: 'kho-pokeball-pokemon',
+    name: 'Kho Chứa 29 Loại Pokéball',
+    district: 'Pokemon World',
+    emoji: '🔴',
+    tagline: 'Khu riêng biệt: Quản lý kho 29 loại bóng (Master, Dream, Love, Moon, GS Ball) & tiếp tế',
+    description: 'Kho chứa riêng 29 loại Pokéball chính thống kèm thông số bắt, gói tiếp tế miễn phí mỗi ngày và tiệm đổi bóng.',
+    activities: ['Nhận tiếp tế miễn phí hằng ngày', 'Mua thêm Master · Dream · Love Ball', 'Xem chỉ số 29 loại bóng'],
+    rewards: ['29 Loại Pokéball', 'Master Ball', 'Dream Ball'],
+    accentColor: '#fee2e2',
+    mode: 'pokemon-balls',
+    baseCoins: 430,
+    baseExp: 365,
+    dropPool: [],
+  },
+  {
+    id: 'so-tay-pokemon',
+    name: 'Sổ Tay Huấn Luyện Viên Pokémon',
+    district: 'Pokemon World',
+    emoji: '📓',
+    tagline: 'Khu riêng biệt: Hồ sơ chi tiết từng bé đã bắt (IVs, Tính cách, Chiêu thức, Thân mật)',
+    description: 'Cuốn sổ tay riêng lưu giữ mọi Pokémon đã thu phục kèm biệt danh, ghi chú, chỉ số IVs 6 dòng và chăm sóc cho ăn.',
+    activities: ['Xem hồ sơ IVs & chiêu thức', 'Đặt biệt danh & ghi chú riêng', 'Cho ăn tăng thân mật'],
+    rewards: ['IVs & Thân Mật', 'Đồng Bộ Pokédex'],
+    accentColor: '#fef3c7',
+    mode: 'pokemon-notebook',
+    baseCoins: 430,
+    baseExp: 365,
+    dropPool: [],
+  },
+  {
+    id: 'bach-khoa-pokemon',
+    name: 'Bách Khoa 1.025 Loài Pokémon (Pokédex)',
+    district: 'Pokemon World',
+    emoji: '📚',
+    tagline: 'Khu riêng biệt: Tra cứu đầy đủ 1.025 loài Pokémon 9 thế hệ · 18 hệ · Shiny & tiến hóa',
+    description: 'Thư viện Bách Khoa Toàn Thư Pokédex 1.025 loài mở riêng biệt: lọc theo thế hệ, hệ nguyên tố, dạng Shiny và thông số chiến đấu.',
+    activities: ['Tra cứu 1.025 loài Pokémon', 'Ngắm dạng thường & Shiny', 'Quản lý bộ sưu tập cá nhân'],
+    rewards: ['Dream', 'Candy', 'Star', 'Mở Khóa Loài Mới'],
+    accentColor: '#e0f2fe',
+    mode: 'pokedex',
+    baseCoins: 440,
+    baseExp: 375,
+    dropPool: [],
+  },
+  // 15 Standalone Extra Pokémon World Maps
+  ...POKEMON_15_MAPS_ENTERTAINMENT_LOCATIONS,
   // Khu Rừng Kỳ Ảo
   {
     id: 'rung-nam-than-tien',
@@ -615,6 +771,27 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     mode: 'magic-item-shop',
     baseCoins: 450,
     baseExp: 30,
+    dropPool: [],
+  },
+  {
+    id: 'gacha-hop-qua-may-man',
+    name: 'Gacha & Hộp Quà May Mắn',
+    district: 'Góc Cửa Tiệm',
+    emoji: '🎁',
+    tagline:
+      '5 Tủ Quà Kawaii Pastel & Kệ 6 Hộp Quà Bí Ẩn · Mở nhận Linh Thú Độc Quyền, Nội Thất, Vật Phẩm Hiếm & Phụ Kiện',
+    description:
+      'Hệ thống Gacha và Hộp Quà May Mắn phong cách kawaii pastel! Sử dụng Xu tích lũy (Xu Giấc Mơ, Xu Kẹo Ngọt, Xu Ánh Sao) để mở 1 hộp hoặc 10 hộp quà với hiệu ứng bung nơ lụa siêu đáng yêu, bảo hiểm 100% Huyền Thoại sau 20 lượt và nhận 57 bảo vật độc quyền!',
+    activities: [
+      'Mở 1 Hộp hoặc 10 Hộp Quà Kawaii Pastel (-10% & Cam kết ≥1 Sử Thi)',
+      'Tự tay chọn hộp trên Kệ 6 Hộp Quà Bí Ẩn (Blind Box)',
+      'Sưu tầm 12 Linh Thú Độc Quyền, 15 Nội Thất, 15 Vật Phẩm Hiếm & 15 Phụ Kiện',
+    ],
+    rewards: ['Linh Thú Độc Quyền', 'Nội Thất Nhà Cửa', 'Vật Phẩm Hiếm', 'Phụ Kiện Kawaii'],
+    accentColor: '#fbcfe8',
+    mode: 'kawaii-gacha',
+    baseCoins: 450,
+    baseExp: 380,
     dropPool: [],
   },
   {
@@ -3616,7 +3793,7 @@ const POKEMON_QUEST_TEMPLATES: ThemedDailyQuestTemplate[] = [
     rewardExp: 400,
   },
   {
-    title: '🔴 Pokemon: Nhận gói tiếp tế Pokéball miễn phí trong Pokemon World',
+    title: '🔴 Pokemon: Nhận gói tiếp tế Pokéball miễn phí tại Kho Pokéball',
     locationId: 'kho-pokeball-pokemon',
     target: 1,
     rewardExp: 360,
@@ -3628,7 +3805,7 @@ const POKEMON_QUEST_TEMPLATES: ThemedDailyQuestTemplate[] = [
     rewardExp: 365,
   },
   {
-    title: '⚡ Pokemon: Hoàn thành 2 chuyến phiêu lưu trong Pokemon World',
+    title: '⚡ Pokemon: Hoàn thành 2 chuyến phiêu lưu trong Siêu Trung Tâm Pokémon',
     locationId: 'pokemon-world',
     target: 2,
     rewardExp: 390,

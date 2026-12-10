@@ -118,6 +118,8 @@ export const LuckyGiftShopModal: React.FC = () => {
   const {
     entertainment,
     activeUserAccount,
+    setRoute,
+    setActiveEntertainmentLocation,
     setLuckyGiftModalOpen,
     hasUnclaimedDailyLuckyGift,
     claimDailyLuckyGift,
@@ -277,6 +279,35 @@ export const LuckyGiftShopModal: React.FC = () => {
                 {sparkleEnabled ? 'Đang bật' : 'Đang tắt'}
               </button>
             </div>
+          </div>
+
+          {/* Shortcut to Kawaii Pastel Gacha & Lucky Gift Box Pavilion */}
+          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#fff0f7] via-[#f5f3ff] to-[#ecfeff] border-2 border-pink-200/90 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-400 via-rose-400 to-violet-400 text-white flex items-center justify-center text-lg shadow-xs shrink-0">
+                🎁
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-bold text-[#2e1e4b]">
+                  Sảnh Gacha &amp; Hộp Quà May Mắn Kawaii Pastel
+                </div>
+                <div className="text-[11px] text-[#6d28d9]/85">
+                  Dùng Xu tích lũy quay 57 Linh Thú độc quyền, Nội thất pastel, Vật phẩm hiếm &amp; Phụ kiện
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLuckyGiftModalOpen(false);
+                setActiveEntertainmentLocation('gacha-hop-qua-may-man');
+                setRoute('entertainment');
+              }}
+              className="min-h-[40px] px-4 rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm whitespace-nowrap transition-transform active:scale-95"
+            >
+              <Gift className="w-3.5 h-3.5 shrink-0" />
+              <span>Mở Sảnh Gacha &amp; Hộp Quà</span>
+            </button>
           </div>
 
           {/* Primary Daily Draw Stage OR Revealed Reward Showcase */}

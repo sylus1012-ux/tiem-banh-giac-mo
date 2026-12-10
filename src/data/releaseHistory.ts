@@ -6,14 +6,32 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.87';
+export const CURRENT_RELEASE_VERSION = 'v4.32.89';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.89',
+    date: '09/12/2026',
+    title: 'Ra Mắt 13 Hoạt Ảnh Ghế Tiệm Cổ Tích Mới (Xoá Nền & Watermark + Chuyển Động) & Nút Bật/Tắt Lời Chúc',
+    badge: 'Mới nhất',
+    highlights: [
+      'Bổ sung 13 hoạt ảnh ghé tiệm chuyển động mới đã được tách nền trong suốt & xoá sạch watermark: Hộp Bánh Quy Thỏ Đầu Bếp, Quả Cầu Tuyết Thỏ Ánh Trăng, Đu Quay Kỳ Lân Twin Stars, Lâu Đài Thác Mây Cổ Tích, Đu Quay Hoa Hồng Ngọc Trai, Đảo Lễ Hội Vòng Quay Pháo Hoa, Hộp Quà Gấu Phù Thủy Nhỏ, Bánh Kem Đu Quay Macaron, Quả Cầu Tuyết Thỏ Mùa Đông, Đu Quay Thỏ Cưỡi Kỳ Lân, Hộp Nhạc Bé Ma Váy Xòe, Đu Quay Gấu Công Chúa Vương Miện & Đảo Bánh Ngọt Croissant Trên Mây.',
+      'Thêm nút Bật / Tắt hiển thị Lời chúc ngay trong Nhật ký hiệu ứng và tab Hoạt ảnh (đồng bộ Web & App).',
+    ],
+  },
+  {
+    version: 'v4.32.88',
+    date: '08/12/2026',
+    title: 'Đổi Tên Siêu Trung Tâm Pokémon · Tách Riêng Từng Khu & Ra Mắt 15 Bản Đồ Pokémon Độc Lập',
+    highlights: [
+      'Đổi tên tính năng tổng hợp gốc thành Siêu Trung Tâm Pokémon (giữ trọn hệ thống 5 trong 1), đồng thời tách riêng lẻ 10 khu vực (Bản Đồ 24 Vùng, 14 Shop, Khu Vui Chơi, Nhà Hàng, Công Viên, 750+ Minigame, 18 Vùng Hoang Dã, Kho 29 Pokéball, Sổ Tay, Bách Khoa 1.025 Loài) thành từng khu mở trực tiếp trên Góc Giải Trí.',
+      'Ra mắt thêm 15 Bản Đồ Pokémon Mới tách riêng lẻ hoàn toàn ngay trong mục Pokemon World (từ Kanto Cầu Vồng, Johto Pha Lê, Hoenn San Hô, Sinnoh Đỉnh Tuyết, Unova Ánh Đèn, Kalos Vườn Hồng, Alola, Galar, Paldea tới Đảo Kẹo Bông Alcremie, Rừng Đom Đóm, Vương Quốc Bầu Trời, Thành Phố Pha Lê, Đấu Trường Quán Quân & Ngân Hà Ultra Space), mỗi map có bản đồ 2D 8 tọa độ, săn Pokémon bản địa & 3 Báu Vật riêng.',
+    ],
+  },
   {
     version: 'v4.32.87',
     date: '08/12/2026',
     title: 'Nâng Cấp Lên 750+ Minigame Ngọt Ngào Đa Sắc Màu (785 Minigame Pokémon + Toàn Sảnh Góc Giải Trí)',
-    badge: 'Mới nhất',
     highlights: [
       'Cập nhật toàn bộ sảnh Góc Giải Trí, nút Tra Cứu 750+ Minigame, bảng Quy Định Chung, Hộp Tìm Kiếm, Hướng Dẫn Cày Cấp và bé mèo Luna sang đúng chuẩn 750+ minigame ngọt ngào đa sắc màu.',
       'Bổ sung thêm 100 Minigame Ngọt Ngào Đa Sắc Màu (#686–#785) trải đều cho cả 25 Nhóm Hệ Thống Pokémon World theo 4 chủ đề pastel cầu vồng, nâng tổng số lên 785 Minigame (750+).',
