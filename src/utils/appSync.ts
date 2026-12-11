@@ -64,6 +64,8 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_sweet_mailbox_v1',
   'tbgm_pokemon_ultimate_world_v1',
   'tbgm_pokemon_15_maps_v1',
+  'tbgm_owner_50_hub_v1',
+  'tbgm_haunted_50_hub_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);

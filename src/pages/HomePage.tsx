@@ -3,6 +3,7 @@ import {
   ArrowRight,
   FolderHeart,
   Gamepad2,
+  Gift,
   Heart,
   Layers,
   Mail,
@@ -17,6 +18,7 @@ import { HERO_BAKERY_IMAGE } from '../data/presets';
 import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { getCharacterModeBadgeLabel } from '../utils/helpers';
+import { CandyIcon, KonpeitoIcon, StarIcon } from '../components/KonpeitoIcon';
 import type { Character } from '../types';
 
 const CharacterCatcherGame = lazy(() =>
@@ -45,6 +47,8 @@ export const HomePage: React.FC = () => {
     setVaultGenreFilter,
     deleteCharacter,
     setActiveEntertainmentLocation,
+    entertainment,
+    claimDailyQuest,
   } = useBakery();
 
   const [deletingChar, setDeletingChar] = useState<Character | null>(null);
@@ -248,6 +252,142 @@ export const HomePage: React.FC = () => {
           </button>
         </div>
       </section>
+
+      {/* DAILY QUESTS HOME WIDGET · NHẬN THƯỞNG XU NGỌT NGÀO & PHÁO HOA NGỌT NGÀO */}
+      {(() => {
+        const homeQuests = Array.isArray(entertainment.dailyQuests)
+          ? entertainment.dailyQuests.slice(0, 4)
+          : [];
+        if (homeQuests.length === 0) return null;
+        return (
+          <section className="bakery-card rounded-3xl p-5 sm:p-6 border-2 border-rose-300/85 bg-gradient-to-br from-rose-50/90 via-pink-50/75 to-amber-50/85 dark:from-rose-950/40 dark:via-pink-950/25 dark:to-zinc-900/80 shadow-md space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="font-display font-extrabold text-xl sm:text-2xl flex items-center gap-2 text-[var(--tbgm-text)]">
+                  <Sparkles className="w-5 h-5 text-[var(--tbgm-primary)] animate-bounce" />
+                  <span>Nhiệm Vụ Hằng Ngày · Nhận Thưởng Xu Ngọt Ngào</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--tbgm-muted)]">
+                  Hoàn thành thử thách để nhận quà Dream 🍬, Candy 🧁, Star ⭐ &amp; EXP kèm hiệu ứng pháo hoa ngọt ngào!
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveEntertainmentLocation(null);
+                  setRoute('entertainment');
+                }}
+                className="h-10 px-5 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs self-start sm:self-auto"
+              >
+                <span>Xem tất cả nhiệm vụ</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {homeQuests.map((q) => {
+                const done = q.progress >= q.target;
+                const dreamTotal = q.rewardDreamDrops
+                  ? Object.values(q.rewardDreamDrops).reduce((a, b) => a + b, 0)
+                  : q.rewardCoins || 350;
+                const candyTotal = q.rewardCandyCount ?? 175;
+                const starTotal = q.rewardStarCount ?? 175;
+
+                return (
+                  <div
+                    key={q.id}
+                    className="p-4 rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-white/90 dark:bg-black/30 flex flex-col justify-between gap-3 shadow-xs"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-bold text-sm text-[var(--tbgm-text)] leading-snug">
+                          {q.title}
+                        </div>
+                        {q.claimed ? (
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold shrink-0 inline-flex items-center gap-1">
+                            ✓ Đã nhận
+                          </span>
+                        ) : done ? (
+                          <span className="px-2 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-extrabold shrink-0 animate-pulse">
+                            Hoàn thành!
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold shrink-0">
+                            Đang làm
+                          </span>
+                        )}
+                      </div>
+
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono-num font-bold text-[var(--tbgm-muted)]">
+                          <span>Tiến độ</span>
+                          <span>{q.progress}/{q.target}</span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-rose-100 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 rounded-full transition-all duration-300"
+                            style={{
+                              width: `${Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 flex-wrap text-xs font-mono-num font-bold text-[var(--tbgm-text)] pt-1">
+                        <span className="inline-flex items-center gap-1">
+                          <KonpeitoIcon size="xs" tier="A" />
+                          <span>+{dreamTotal}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <CandyIcon size="xs" />
+                          <span>+{candyTotal}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <StarIcon size="xs" />
+                          <span>+{starTotal}</span>
+                        </span>
+                        <span className="text-amber-700 dark:text-amber-300">
+                          +350 EXP
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end pt-1">
+                      {q.claimed ? (
+                        <div className="text-xs font-semibold text-[var(--tbgm-muted)] italic">
+                          Đã nhận thưởng xu ngọt ngào
+                        </div>
+                      ) : done ? (
+                        <button
+                          type="button"
+                          onClick={() => claimDailyQuest(q.id)}
+                          className="h-9 px-5 rounded-full text-xs font-extrabold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer shadow-md hover:scale-105 transition-transform"
+                        >
+                          <Gift className="w-3.5 h-3.5" />
+                          <span>Nhận Quà &amp; Pháo Hoa</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveEntertainmentLocation(q.locationId);
+                            setRoute('entertainment');
+                          }}
+                          className="h-8 px-4 rounded-full text-xs font-bold border border-[var(--tbgm-border)] hover:border-rose-400 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <span>Làm nhiệm vụ ngay</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* BAKERY KPI STATISTIC STRIP */}
       <section aria-label="Thống kê tiệm bánh" className="grid grid-cols-2 lg:grid-cols-4 gap-4">

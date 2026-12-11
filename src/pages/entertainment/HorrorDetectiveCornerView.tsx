@@ -82,6 +82,11 @@ const HorrorBadgeCabinetPanel = React.lazy(() =>
     default: m.HorrorBadgeCabinetPanel,
   }))
 );
+const Haunted50HubPanel = React.lazy(() =>
+  import('../../components/Haunted50HubPanel').then((m) => ({
+    default: m.Haunted50HubPanel,
+  }))
+);
 
 export interface HorrorDetectiveCornerViewProps {
   HeaderBar: React.ReactNode;
@@ -323,13 +328,15 @@ type StandaloneFeatureId =
   | 'ghost-radio'
   | 'blood-diary'
   | 'forbidden-door'
-  | 'shadow-theater';
+  | 'shadow-theater'
+  | 'haunted-50-hub';
 
 const STANDALONE_FEATURE_CARDS: Array<{
   id: Exclude<StandaloneFeatureId, 'all'>;
   icon: string;
   title: string;
 }> = [
+  { id: 'haunted-50-hub', icon: '🏚️', title: '50 Tính Năng Mở Rộng Khu Ma Ám (Mới)' },
   { id: 'scarlet-kingdom', icon: '🩸', title: 'SCARLET KINGDOM — 120 Minigame Kinh Dị & Siêu Nhiên' },
   { id: 'horror-effects', icon: '✨', title: 'Kho 56 Hiệu Ứng Hoạt Ảnh Rùng Rợn Kinh Dị' },
   { id: 'horror-badges', icon: '🏅', title: 'Tủ Lưu Trữ Huy Hiệu Kinh Dị (24 Huy Hiệu)' },
@@ -1250,6 +1257,13 @@ export const HorrorDetectiveCornerView: React.FC<HorrorDetectiveCornerViewProps>
       {/* ==================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <Suspense fallback={null}>
+          {/* 50 TÍNH NĂNG MỞ RỘNG KHU MA ÁM */}
+          {(isVisible('haunted-50-hub') || selectedFeatureFilter === 'dual-ending') && (
+            <div className="lg:col-span-2 tbgm-perf-grid-card">
+              <Haunted50HubPanel onRewardHorror={handleMinigameReward} />
+            </div>
+          )}
+
           {/* KHO 56 HIỆU ỨNG HOẠT ẢNH RÙNG RỢN KINH DỊ */}
           {selectedFeatureFilter === 'horror-effects' && (
             <div className="lg:col-span-2 tbgm-perf-grid-card">

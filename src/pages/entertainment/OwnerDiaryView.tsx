@@ -36,6 +36,7 @@ import {
   type DiaryBackgroundConfig,
 } from './OwnerDiaryStudioPanels';
 import { PrivateSweetMinigamesSection } from './PrivateSweetMinigamesSection';
+import { OwnerPrivate50HubPanel } from '../../components/OwnerPrivate50HubPanel';
 
 export type DiaryMoodId =
   | 'sweet-memory'
@@ -1857,6 +1858,18 @@ export const OwnerDiaryView: React.FC<SweetViewProps> = ({ onReward }) => {
             )}
           </div>
         </div>
+      )}
+
+      {/* 50 NEW OWNER PRIVATE CORNER EXPERIENCES */}
+      {!privacyShieldLocked && (
+        <OwnerPrivate50HubPanel
+          characters={characters}
+          onReward={onReward}
+          onApplyIdeaToDiary={(text) => {
+            setContent((prev) => (prev ? `${prev}\n${text}` : text));
+            pushToast('📝 Đã dán trích dẫn từ Góc Riêng vào khung soạn thảo!', 'sparkle');
+          }}
+        />
       )}
 
       {/* 50 CUTE SWEET MINIGAMES EXCLUSIVE TO OWNER DIARY */}
