@@ -116,6 +116,12 @@ export interface EntertainmentLocation {
     | 'starlight-kingdom'
     | 'recipe-book'
     | 'kawaii-gacha'
+    | 'spirit-gacha'
+    | 'pastry-baking-game'
+    | 'christmas-event-2026'
+    | 'snowball-fight-game'
+    | 'coin-grind-hub'
+    | 'candy-shop-grind'
     | 'adventure';
   baseCoins: number;
   baseExp: number;
@@ -546,6 +552,21 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
   // Phố Ẩm Thực (tách rời ngay bên dưới Thị Trấn Thú Nhồi Bông)
   {
+    id: 'minigame-lam-banh-ngot',
+    name: 'Tiệm Nướng Bánh Ngọt Thần Kỳ',
+    district: 'Phố Ẩm Thực',
+    emoji: '🍰',
+    tagline: 'Mini-game làm bánh ngọt: Chọn cốt bông lan, canh nhiệt lò nướng chín vàng, phủ kem & rắc topping giao đơn đúng giờ',
+    description: 'Mini-game Patisserie tương tác trực tiếp trong Góc Giải Trí: chọn cốt bánh, nhấn nút canh kim nhiệt lò nướng đúng vùng vàng, phủ kem mịn, rắc 2 topping đúng đơn khách hàng để tích chuỗi thưởng Dream, Candy, Star & EXP.',
+    activities: ['Chọn 4 vị cốt bánh', 'Canh lò nướng chuẩn nhiệt', 'Phủ kem & rắc 2 topping'],
+    rewards: ['Dream', 'Candy', 'Star', 'EXP Bếp Trưởng'],
+    accentColor: '#ffe4e6',
+    mode: 'pastry-baking-game',
+    baseCoins: 450,
+    baseExp: 360,
+    dropPool: [],
+  },
+  {
     id: 'so-tay-cong-thuc',
     name: 'Sổ Tay Công Thức',
     district: 'Phố Ẩm Thực',
@@ -616,17 +637,17 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
   {
     id: 'tiem-keo-ngot',
-    name: 'Tiệm Kẹo Ngọt',
+    name: 'Tiệm Kẹo Ngọt — Pha Chế Đơn Hàng',
     district: 'Góc Cửa Tiệm',
-    emoji: '🍭',
-    tagline: 'Chế tạo kẹo mút & hoàn thành bộ sưu tập · Reset lượt lúc 00:00 mỗi ngày',
-    description: 'Nấu kẹo trái cây, gói hộp kẹo nơ đỏ và hoàn thành đơn hàng khách nhỏ (reset 10 lượt/ngày lúc 00:00).',
-    activities: ['Xoay kẹo mút dâu', 'Đóng hộp kẹo lễ hội', 'Giao đơn khách quen'],
-    rewards: ['Dream', 'Candy', 'Star', 'Kẹo', 'Nguyên liệu'],
+    emoji: '🍬',
+    tagline: 'Pha chế kẹo 3 nguyên liệu theo đơn khách · Tích chuỗi Fever ×1.35 cày Dream · Candy · Star',
+    description: 'Nhận đơn hàng kẹo từ các bé khách dễ thương, chọn đúng 3 nguyên liệu kẹo pastel để giao nhanh, nâng cấp quầy Lv.1→Lv.5 và hoàn thành nhiệm vụ cày xu.',
+    activities: ['Pha chế 6 công thức kẹo pastel', 'Giữ chuỗi Fever ×1.35 xu', 'Nâng cấp quầy Lv.1→Lv.5'],
+    rewards: ['Dream', 'Candy', 'Star', 'EXP'],
     accentColor: '#ffe1ec',
-    mode: 'adventure',
-    baseCoins: 395,
-    baseExp: 24,
+    mode: 'candy-shop-grind',
+    baseCoins: 420,
+    baseExp: 350,
     dropPool: [
       { id: 'ing-lollipop', name: 'Kẹo Mút Cherry', emoji: '🍭', category: 'item', rarity: 'Thường', description: 'Ngọt ngào giòn tan.' },
     ],
@@ -795,6 +816,27 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     dropPool: [],
   },
   {
+    id: 'gacha-linh-thu',
+    name: 'Gacha Linh Thú & Sổ Tay Ấp Trứng',
+    district: 'Góc Cửa Tiệm',
+    emoji: '🥚',
+    tagline:
+      'Quay trứng thần kỳ & mở hộp quà kawaii bằng Xu tích lũy · Sưu tầm Linh Thú Common, Rare, Epic & Legendary vào Sổ Tay',
+    description:
+      'Hệ thống Gacha Linh Thú chuyên biệt trong Góc Giải Trí! Sử dụng Xu tích lũy (Xu Giấc Mơ, Xu Kẹo Ngọt, Xu Ánh Sao) để quay 1 hoặc 10 lượt với hiệu ứng Mở Trứng Thần Kỳ & Mở Hộp Quà Nơ Lụa Kawaii, nhận Linh Thú 4 bậc hiếm Common / Rare / Epic / Legendary và lưu vĩnh viễn vào Sổ Tay Linh Thú.',
+    activities: [
+      'Quay 1 hoặc 10 Trứng Thần Kỳ / Hộp Quà Kawaii (-10% & Cam kết ≥1 Epic)',
+      'Sưu tầm toàn bộ Linh Thú 4 độ hiếm Common, Rare, Epic & Legendary',
+      'Mở Sổ Tay Linh Thú nâng Sao Gắn Kết ★1→★5 và đặt làm bạn đồng hành',
+    ],
+    rewards: ['Common', 'Rare', 'Epic', 'Legendary', 'Sổ Tay Linh Thú'],
+    accentColor: '#fce7f3',
+    mode: 'spirit-gacha',
+    baseCoins: 450,
+    baseExp: 385,
+    dropPool: [],
+  },
+  {
     id: 'aikatsu-world',
     name: 'Love Dream Outfit Card System',
     district: LOVE_DREAM_SYSTEM_DISTRICT,
@@ -818,6 +860,21 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
   },
 
   // Khu Minigame May Mắn & Trí Tuệ
+  {
+    id: 'trung-tam-cay-xu',
+    name: 'Trung Tâm Minigame & Cày Xu (4 Khu Vực)',
+    district: 'Khu Minigame May Mắn & Trí Tuệ',
+    emoji: '🪙',
+    tagline: 'Trang Trại · Hồ Câu Cá · Tiệm Kẹo Ngọt · Sòng Bạc Mini & Bảng Nhiệm Vụ Cày Xu theo bậc',
+    description: 'Khu tổ hợp 4 minigame cày xu liên hoàn cho Tiệm Bánh Giấc Mơ: trồng và tưới cây siêu tốc, canh nhịp giật cần săn cá Huyền Thoại, pha chế đơn kẹo tích chuỗi Fever và thử vận may với Máy Xèng · Tài Xỉu · Rương 3×3.',
+    activities: ['Trang Trại 6 ô đất & nâng cấp Lv.5', 'Hồ Câu Cá canh nhịp Perfect & 4 cấp cần câu', 'Tiệm Kẹo Ngọt & Sòng Bạc Mini 3 bàn', '8 Nhiệm vụ cày xu theo bậc'],
+    rewards: ['Dream', 'Candy', 'Star', 'EXP'],
+    accentColor: '#fde68a',
+    mode: 'coin-grind-hub',
+    baseCoins: 520,
+    baseExp: 380,
+    dropPool: [],
+  },
   {
     id: 'keo-ngot-phep-thuat',
     name: 'Kẹo Ngọt Phép Thuật',
@@ -1217,7 +1274,6 @@ export const ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = RAW_ENTERTAINMEN
 // 7 SHOPS SYSTEM
 // ============================================================================
 export type ShopCategoryId =
-  | 'shop-item'
   | 'shop-magic'
   | 'shop-pet'
   | 'shop-furniture'
@@ -1246,7 +1302,6 @@ export interface ShopProduct {
 }
 
 export const SHOP_TABS: Array<{ id: ShopCategoryId; name: string; emoji: string; desc: string }> = [
-  { id: 'shop-item', name: 'Shop Item', emoji: '🛒', desc: 'Vật phẩm nhiệm vụ, tiêu hao & vé hoạt động' },
   { id: 'shop-magic', name: 'Shop Item Ma Thuật', emoji: '✨', desc: 'Vật phẩm phép thuật & sưu tầm hiếm' },
   { id: 'shop-pet', name: 'Shop Thú Cưng', emoji: '🐾', desc: 'Thức ăn, đồ chơi & vật phẩm chăm thú cưng' },
   { id: 'shop-furniture', name: 'Shop Nội Thất', emoji: '🏠', desc: 'Nội thất dùng trực tiếp trong Trang Trí Nhà' },
@@ -1257,10 +1312,6 @@ export const SHOP_TABS: Array<{ id: ShopCategoryId; name: string; emoji: string;
 ];
 
 export const SHOP_PRODUCTS: ShopProduct[] = [
-  // Shop Item
-  { id: 'prod-item-1', shopId: 'shop-item', name: 'Vé Hoạt Động Vàng', emoji: '🎟️', price: 60, description: 'Vé tham gia sự kiện đặc biệt trong tiệm.', rarity: 'Thường', category: 'ticket' },
-  { id: 'prod-item-2', shopId: 'shop-item', name: 'Hộp Bánh Năng Lượng', emoji: '🍱', price: 90, description: 'Hồi đầy tinh thần khi cày nhiệm vụ.', rarity: 'Thường', category: 'item' },
-  { id: 'prod-item-3', shopId: 'shop-item', name: 'Hộp Quà Bí Ẩn Ngọt Ngào', emoji: '🎁', price: 150, description: 'Vật phẩm sưu tầm đáng yêu.', rarity: 'Hiếm', category: 'item' },
   // Shop Magic
   { id: 'prod-magic-1', shopId: 'shop-magic', name: 'Lọ Sao Lấp Lánh', emoji: '🌟', price: 180, description: 'Tỏa ánh sáng pastel thần tiên.', rarity: 'Hiếm', category: 'magic' },
   { id: 'prod-magic-2', shopId: 'shop-magic', name: 'Đũa Phép Kem Dâu', emoji: '🪄', price: 320, description: 'Pháp bảo của phù thủy Tiệm Bánh Giấc Mơ.', rarity: 'Sử Thi', category: 'magic' },

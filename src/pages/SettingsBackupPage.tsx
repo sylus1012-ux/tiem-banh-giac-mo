@@ -633,6 +633,94 @@ export const SettingsBackupPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Christmas Sleigh Bell Interactive Button SFX Setting */}
+          <div className="p-4 sm:p-5 rounded-2xl border-2 border-emerald-300/90 bg-gradient-to-br from-emerald-50/90 via-rose-50/75 to-amber-50/85 tbgm-permanent-black text-black space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="font-display font-bold text-sm sm:text-base flex items-center gap-2 tbgm-permanent-black text-black">
+                  <span>🔔 Chuông Giáng Sinh Nút Bấm (Interactive Jingle Bell)</span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-200 border border-emerald-400">
+                    {settings.christmasBellEnabled !== false ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold leading-relaxed tbgm-permanent-black text-black">
+                  Tự động phát tiếng chuông Giáng Sinh lanh lảnh &amp; leng keng ngọt ngào mỗi khi anh chạm vào các nút bấm tương tác, thẻ tab và nút hành động trên toàn ứng dụng.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                data-no-christmas-bell="true"
+                onClick={() => {
+                  const nextVal = settings.christmasBellEnabled === false;
+                  updateSettings((p) => ({ ...p, christmasBellEnabled: nextVal }));
+                  if (nextVal) {
+                    import('../utils/helpers').then(({ bakeryAudio }) => {
+                      bakeryAudio.playChristmasButtonBell('festive', { force: true });
+                    });
+                  }
+                  pushToast(
+                    nextVal
+                      ? '🔔 Đã BẬT âm thanh Chuông Giáng Sinh cho toàn bộ nút bấm!'
+                      : '🔕 Đã TẮT âm thanh Chuông Giáng Sinh trên nút bấm.',
+                    'sparkle'
+                  );
+                }}
+                className={`h-10 px-4 rounded-full text-xs font-extrabold border-2 cursor-pointer shrink-0 tbgm-permanent-black text-black transition-all ${
+                  settings.christmasBellEnabled !== false
+                    ? 'bg-emerald-300 border-emerald-600 shadow-xs'
+                    : 'bg-white border-emerald-300 hover:bg-emerald-100'
+                }`}
+              >
+                {settings.christmasBellEnabled !== false
+                  ? '🔔 Đang BẬT Chuông Giáng Sinh'
+                  : '🔕 Bật Chuông Giáng Sinh'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-extrabold tbgm-permanent-black text-black">
+                🎵 Nghe thử tiếng chuông nút bấm:
+              </span>
+              <button
+                type="button"
+                data-no-christmas-bell="true"
+                onClick={() => {
+                  import('../utils/helpers').then(({ bakeryAudio }) => {
+                    bakeryAudio.playChristmasButtonBell('soft', { force: true });
+                  });
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-white border border-emerald-300 hover:bg-emerald-100 cursor-pointer tbgm-permanent-black text-black"
+              >
+                ✨ Chuông Thanh Nhẹ
+              </button>
+              <button
+                type="button"
+                data-no-christmas-bell="true"
+                onClick={() => {
+                  import('../utils/helpers').then(({ bakeryAudio }) => {
+                    bakeryAudio.playChristmasButtonBell('bright', { force: true });
+                  });
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-white border border-emerald-300 hover:bg-emerald-100 cursor-pointer tbgm-permanent-black text-black"
+              >
+                🔔 Chuông Sleigh Bell Rộn Ràng
+              </button>
+              <button
+                type="button"
+                data-no-christmas-bell="true"
+                onClick={() => {
+                  import('../utils/helpers').then(({ bakeryAudio }) => {
+                    bakeryAudio.playChristmasButtonBell('festive', { force: true });
+                  });
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-white border border-rose-300 hover:bg-rose-100 cursor-pointer tbgm-permanent-black text-black"
+              >
+                🎄 Chuông Giáng Sinh Đôi (Nút Chính)
+              </button>
+            </div>
+          </div>
+
           {/* Ambient Horror Audio Setting (for Góc Kinh Dị / Trinh Thám) */}
           <div className="p-4 sm:p-5 rounded-2xl border-2 border-rose-300 bg-rose-50/90 tbgm-permanent-black text-black space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

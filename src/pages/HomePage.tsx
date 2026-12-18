@@ -1,6 +1,7 @@
-import React, { lazy, Suspense, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Clock3,
   FolderHeart,
   Gamepad2,
   Gift,
@@ -9,6 +10,7 @@ import {
   Mail,
   PlusCircle,
   Search,
+  Snowflake,
   Sparkles,
   Tags,
   Upload,
@@ -17,8 +19,11 @@ import { useBakery } from '../context/BakeryContext';
 import { HERO_BAKERY_IMAGE } from '../data/presets';
 import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { HomeUserProfileSection } from '../components/HomeUserProfileSection';
 import { getCharacterModeBadgeLabel } from '../utils/helpers';
 import { CandyIcon, KonpeitoIcon, StarIcon } from '../components/KonpeitoIcon';
+import { getChristmasCountdown } from '../data/christmasEventData';
+import { loadChristmasEventState, subscribeChristmasEventState } from '../services/christmasEventStore';
 import type { Character } from '../types';
 
 const CharacterCatcherGame = lazy(() =>
@@ -53,6 +58,23 @@ export const HomePage: React.FC = () => {
 
   const [deletingChar, setDeletingChar] = useState<Character | null>(null);
   const [selectedRecentTab, setSelectedRecentTab] = useState<RecentCharTab | null>(null);
+  const [xmasState, setXmasState] = useState(() => loadChristmasEventState());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const unsubXmas = subscribeChristmasEventState(setXmasState);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+      }
+    }, 1000);
+    return () => {
+      unsubXmas();
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const xmasCountdown = useMemo(() => getChristmasCountdown(nowMs), [nowMs]);
 
   const visibleChars = useMemo(
     () => (isAdmin ? characters : characters.filter((c) => c.visibility === 'public')),
@@ -178,6 +200,59 @@ export const HomePage: React.FC = () => {
                 <span>Góc Giải Trí</span>
               </button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* KHU HỒ SƠ NGƯỜI DÙNG RIÊNG NGAY BÊN DƯỚI TRANG CHỦ */}
+      <HomeUserProfileSection />
+
+      {/* CHUỖI SỰ KIỆN GIÁNG SINH 25/12 */}
+      <section className="grid grid-cols-1 gap-4">
+        <div className="bakery-card rounded-3xl p-5 sm:p-6 border-2 border-emerald-300/90 dark:border-emerald-800 bg-gradient-to-br from-emerald-50/90 via-sky-50/85 to-rose-50/85 dark:from-emerald-950/40 dark:via-slate-900 dark:to-rose-950/35 flex flex-col justify-between gap-4 shadow-md">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 font-mono-num">
+              <Clock3 className="w-3.5 h-3.5 shrink-0" />
+              <span>HẾT HẠN 25/12/2026 · {xmasCountdown.label}</span>
+            </div>
+            <h2 className="font-display font-extrabold text-xl flex items-center gap-2 text-[var(--tbgm-text)]">
+              <span>🎄 Chuỗi Giáng Sinh &amp; Ném Bóng Tuyết</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed">
+              4 minigame Noel giới hạn, rương mốc quà &amp; Shop Bông Tuyết Vàng. Điểm hiện tại:{' '}
+              <strong className="font-mono-num text-[var(--tbgm-text)]">
+                {xmasState.eventPoints.toLocaleString('vi-VN')}đ
+              </strong>
+              {' '}· Tuyết:{' '}
+              <strong className="font-mono-num text-sky-700 dark:text-sky-300">
+                {xmasState.snowflakes.toLocaleString('vi-VN')}❄️
+              </strong>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveEntertainmentLocation('minigame-nem-bong-tuyet');
+                setRoute('entertainment');
+              }}
+              className="h-10 px-4 rounded-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+            >
+              <Snowflake className="w-4 h-4" />
+              <span>Ném Bóng Tuyết</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveEntertainmentLocation('chuoi-su-kien-giang-sinh');
+                setRoute('entertainment');
+              }}
+              className="h-10 px-5 rounded-full bakery-btn-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+            >
+              <span>Mở Chuỗi Sự Kiện 25/12</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </section>

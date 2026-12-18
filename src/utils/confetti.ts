@@ -31,7 +31,11 @@ export function safeConfettiFire(opts: confetti.Options): void {
   try {
     const fireFn = getSafeConfettiInstance();
     if (!fireFn) return;
-    const maybePromise = fireFn(opts);
+    const maybePromise = fireFn({
+      zIndex: 9999,
+      disableForReducedMotion: true,
+      ...opts,
+    });
     if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
       void (maybePromise as Promise<unknown>).catch(() => {});
     }
@@ -409,34 +413,37 @@ function fireThemedConfetti(theme: SweetCelebrationTheme, extraColors?: string[]
   switch (theme.id) {
     case 'candy-fountain':
       fire({
-        particleCount: 42,
+        particleCount: 44,
         angle: 65,
-        spread: 62,
-        startVelocity: 48,
-        origin: { x: 0.12, y: 0.78 },
+        spread: 64,
+        startVelocity: 50,
+        origin: { x: 0.14, y: 0.8 },
         colors: palette,
         shapes: mixedShapes,
-        scalar: 1.15,
+        scalar: 1.18,
       });
       fire({
-        particleCount: 42,
+        particleCount: 44,
         angle: 115,
-        spread: 62,
-        startVelocity: 48,
-        origin: { x: 0.88, y: 0.78 },
+        spread: 64,
+        startVelocity: 50,
+        origin: { x: 0.86, y: 0.8 },
         colors: palette,
         shapes: mixedShapes,
-        scalar: 1.15,
+        scalar: 1.18,
       });
-      scheduleBurst(180, () => {
+      scheduleBurst(170, () => {
         fire({
-          particleCount: 36,
-          spread: 95,
-          startVelocity: 38,
-          origin: { x: 0.5, y: 0.56 },
+          particleCount: 38,
+          spread: 360,
+          startVelocity: 32,
+          decay: 0.91,
+          gravity: 0.65,
+          ticks: 200,
+          origin: { x: 0.5, y: 0.42 },
           colors: palette,
-          shapes: emojiShapes.length > 0 ? emojiShapes : ['circle'],
-          scalar: 1.45,
+          shapes: emojiShapes.length > 0 ? ['circle', ...emojiShapes] : ['circle'],
+          scalar: 1.4,
         });
       });
       break;
@@ -628,6 +635,7 @@ export interface SweetMissionEffectInput {
   starTotal: number;
   rewardExp: number;
   extraColors?: string[];
+  celebrationType?: 'mission' | 'gift';
 }
 
 /**
@@ -669,6 +677,59 @@ export function triggerSweetMissionEffect(
 
   try {
     fireThemedConfetti(theme, input.extraColors);
+    // Layer staggered sweet candy firework starbursts in the upper sky for every mission/gift celebration
+    const fireworkEmojis =
+      input.celebrationType === 'gift'
+        ? ['🎁', '🍬', '🍭', '🧁', '🍓']
+        : ['🍬', '🍭', '🧁', '🍰', '⭐'];
+    const crownEmojis = buildEmojiShapes(fireworkEmojis);
+    const crownShapes: confetti.Shape[] =
+      crownEmojis.length > 0 ? ['circle', ...crownEmojis] : ['circle', 'square'];
+
+    scheduleBurst(180, () => {
+      safeConfettiFire({
+        particleCount: 24,
+        spread: 360,
+        startVelocity: 29,
+        decay: 0.92,
+        gravity: 0.62,
+        ticks: 195,
+        origin: { x: 0.28, y: 0.34 },
+        colors: CANDY_FIREWORKS_COLORS,
+        shapes: crownShapes,
+        scalar: 1.28,
+      });
+    });
+
+    scheduleBurst(320, () => {
+      safeConfettiFire({
+        particleCount: 24,
+        spread: 360,
+        startVelocity: 29,
+        decay: 0.92,
+        gravity: 0.62,
+        ticks: 195,
+        origin: { x: 0.72, y: 0.32 },
+        colors: CANDY_FIREWORKS_COLORS,
+        shapes: crownShapes,
+        scalar: 1.28,
+      });
+    });
+
+    scheduleBurst(460, () => {
+      safeConfettiFire({
+        particleCount: 30,
+        spread: 360,
+        startVelocity: 33,
+        decay: 0.91,
+        gravity: 0.58,
+        ticks: 210,
+        origin: { x: 0.5, y: 0.28 },
+        colors: CANDY_FIREWORKS_COLORS,
+        shapes: crownShapes,
+        scalar: 1.35,
+      });
+    });
   } catch {
     // Safely ignore if canvas context is unavailable
   }
@@ -691,6 +752,167 @@ export function triggerSweetMissionEffect(
   }
 
   return theme;
+}
+
+export const CANDY_FIREWORKS_COLORS = [
+  '#ff6b9d',
+  '#ff9ecd',
+  '#fde047',
+  '#6ee7b7',
+  '#7dd3fc',
+  '#c084fc',
+  '#fb923c',
+  '#fda4af',
+];
+
+export interface CandyFireworksOptions {
+  variant?: 'mission' | 'gift' | 'quick';
+  origin?: { x: number; y: number };
+  extraEmojis?: string[];
+  extraColors?: string[];
+}
+
+/**
+ * Fires a dedicated multi-wave Sweet Candy Fireworks (`Pháo hoa kẹo ngọt`) sequence
+ * powered by `canvas-confetti` when completing daily missions or opening gifts.
+ */
+export function triggerCandyFireworksConfetti(options: CandyFireworksOptions = {}): void {
+  if (typeof window === 'undefined') return;
+
+  const variant = options.variant || 'mission';
+  const palette =
+    options.extraColors && options.extraColors.length > 0
+      ? [...CANDY_FIREWORKS_COLORS, ...options.extraColors.slice(0, 4)]
+      : CANDY_FIREWORKS_COLORS;
+
+  const baseEmojis =
+    variant === 'gift'
+      ? ['🎁', '🍬', '🍭', '🧁', '🍰', '🍓', '✨', '⭐']
+      : ['🍬', '🍭', '🧁', '🍓', '🍰', '⭐', '✨', '💖'];
+  const mergedEmojis = Array.from(
+    new Set([...(options.extraEmojis || []), ...baseEmojis])
+  ).slice(0, 6);
+
+  const emojiShapes = buildEmojiShapes(mergedEmojis);
+  const mixedShapes: confetti.Shape[] =
+    emojiShapes.length > 0 ? ['circle', 'square', ...emojiShapes] : ['circle', 'square'];
+
+  const fire = (opts: confetti.Options) => {
+    safeConfettiFire({
+      colors: palette,
+      zIndex: 9999,
+      disableForReducedMotion: true,
+      ...opts,
+    });
+  };
+
+  try {
+    if (variant === 'quick') {
+      const spot = options.origin || { x: 0.5, y: 0.45 };
+      fire({
+        particleCount: 34,
+        spread: 360,
+        startVelocity: 30,
+        decay: 0.91,
+        gravity: 0.65,
+        ticks: 180,
+        origin: spot,
+        shapes: mixedShapes,
+        scalar: 1.25,
+      });
+      scheduleBurst(130, () => {
+        fire({
+          particleCount: 18,
+          angle: 65,
+          spread: 52,
+          startVelocity: 38,
+          origin: { x: Math.max(0.12, spot.x - 0.14), y: Math.min(0.85, spot.y + 0.12) },
+          shapes: emojiShapes.length > 0 ? emojiShapes : ['circle'],
+          scalar: 1.32,
+        });
+        fire({
+          particleCount: 18,
+          angle: 115,
+          spread: 52,
+          startVelocity: 38,
+          origin: { x: Math.min(0.88, spot.x + 0.14), y: Math.min(0.85, spot.y + 0.12) },
+          shapes: emojiShapes.length > 0 ? emojiShapes : ['circle'],
+          scalar: 1.32,
+        });
+      });
+      return;
+    }
+
+    // Wave 1: Twin diagonal pastel candy launchers
+    fire({
+      particleCount: 40,
+      angle: 64,
+      spread: 60,
+      startVelocity: 54,
+      gravity: 0.85,
+      ticks: 210,
+      origin: { x: 0.14, y: 0.84 },
+      shapes: mixedShapes,
+      scalar: 1.2,
+    });
+    fire({
+      particleCount: 40,
+      angle: 116,
+      spread: 60,
+      startVelocity: 54,
+      gravity: 0.85,
+      ticks: 210,
+      origin: { x: 0.86, y: 0.84 },
+      shapes: mixedShapes,
+      scalar: 1.2,
+    });
+
+    // Wave 2: Left & right upper-sky candy firework starbursts
+    scheduleBurst(160, () => {
+      fire({
+        particleCount: 36,
+        spread: 360,
+        startVelocity: 32,
+        decay: 0.92,
+        gravity: 0.62,
+        ticks: 205,
+        origin: { x: 0.28, y: 0.34 },
+        shapes: mixedShapes,
+        scalar: 1.3,
+      });
+    });
+
+    scheduleBurst(300, () => {
+      fire({
+        particleCount: 36,
+        spread: 360,
+        startVelocity: 32,
+        decay: 0.92,
+        gravity: 0.62,
+        ticks: 205,
+        origin: { x: 0.72, y: 0.32 },
+        shapes: mixedShapes,
+        scalar: 1.3,
+      });
+    });
+
+    // Wave 3: Grand center candy crown detonation
+    scheduleBurst(460, () => {
+      fire({
+        particleCount: variant === 'gift' ? 52 : 44,
+        spread: 360,
+        startVelocity: 36,
+        decay: 0.91,
+        gravity: 0.56,
+        ticks: 225,
+        origin: options.origin || { x: 0.5, y: 0.28 },
+        shapes: emojiShapes.length > 0 ? ['circle', ...emojiShapes] : mixedShapes,
+        scalar: 1.38,
+      });
+    });
+  } catch {
+    // Safely ignore if canvas context is unavailable
+  }
 }
 
 /**
@@ -873,16 +1095,18 @@ export function triggerSweetHarvestEffect({
 export function triggerCheckInSweetPop(origin?: { x: number; y: number }): void {
   if (typeof window === 'undefined') return;
   try {
+    const spot = origin || { x: 0.5, y: 0.55 };
+    const candyShapes = buildEmojiShapes(['🍬', '🍭', '🎁', '🍓']);
     safeConfettiFire({
-      particleCount: 22,
-      spread: 74,
-      startVelocity: 28,
-      gravity: 0.72,
-      ticks: 105,
-      scalar: 0.88,
-      origin: origin || { x: 0.5, y: 0.55 },
-      colors: ['#ff85a7', '#fbcfe8', '#fde047', '#a7f3d0', '#c4b5fd', '#fda4af'],
-      shapes: ['circle'],
+      particleCount: 26,
+      spread: 95,
+      startVelocity: 30,
+      gravity: 0.7,
+      ticks: 125,
+      scalar: 1.05,
+      origin: spot,
+      colors: CANDY_FIREWORKS_COLORS,
+      shapes: candyShapes.length > 0 ? ['circle', ...candyShapes] : ['circle'],
       disableForReducedMotion: true,
       zIndex: 9999,
     });

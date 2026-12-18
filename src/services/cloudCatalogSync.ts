@@ -517,7 +517,12 @@ async function compressDataUrlIfOversized(
   });
 }
 
-function buildCharacterTagsSig(charLike: { genre?: unknown; tags?: unknown } | null | undefined): string {
+function buildCharacterTagsSig(
+  charLike:
+    | { genre?: unknown; tags?: unknown; pastryCategoryId?: unknown; pastrySubTypes?: unknown }
+    | null
+    | undefined
+): string {
   if (!charLike || typeof charLike !== 'object') return '';
   const genre = typeof charLike.genre === 'string' ? charLike.genre.trim().toLowerCase() : '';
   const tags = Array.isArray(charLike.tags)
@@ -527,7 +532,18 @@ function buildCharacterTagsSig(charLike: { genre?: unknown; tags?: unknown } | n
         .sort()
         .join(',')
     : '';
-  return `${genre}|${tags}`;
+  const pastryCategoryId =
+    typeof charLike.pastryCategoryId === 'string'
+      ? charLike.pastryCategoryId.trim().toLowerCase()
+      : '';
+  const pastrySubTypes = Array.isArray(charLike.pastrySubTypes)
+    ? charLike.pastrySubTypes
+        .map((s) => (typeof s === 'string' ? s.trim().toLowerCase() : ''))
+        .filter(Boolean)
+        .sort()
+        .join(',')
+    : '';
+  return `${genre}|${tags}|${pastryCategoryId}|${pastrySubTypes}`;
 }
 
 function scrubNonAvatarDataUrls(

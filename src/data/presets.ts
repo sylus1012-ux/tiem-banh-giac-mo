@@ -192,6 +192,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   density: 'comfortable',
   animationsEnabled: true,
   ambientHorrorAudioEnabled: false,
+  christmasBellEnabled: true,
   layout: 'grid-lg',
   avatarSize: 'md',
   cardSize: 'md',

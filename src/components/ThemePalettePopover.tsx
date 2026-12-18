@@ -1210,6 +1210,41 @@ export const ThemePalettePopover: React.FC = () => {
                   })}
                 </div>
               </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl p-2 border border-[var(--tbgm-border)] bg-white/85 dark:bg-blue-50/90">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[var(--tbgm-text)] truncate">
+                    🔔 Chuông Giáng Sinh nút bấm
+                  </div>
+                  <div className="text-[9px] text-[var(--tbgm-muted)]">
+                    Âm thanh leng keng khi chạm nút
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-no-christmas-bell="true"
+                  onClick={() => {
+                    const nextVal = settings.christmasBellEnabled === false;
+                    updateSettings((p) => ({ ...p, christmasBellEnabled: nextVal }));
+                    if (nextVal) {
+                      bakeryAudio.playChristmasButtonBell('festive', { force: true });
+                    }
+                    pushToast(
+                      nextVal
+                        ? '🔔 Đã bật chuông Giáng Sinh cho các nút bấm!'
+                        : '🔕 Đã tắt chuông Giáng Sinh nút bấm.',
+                      'info'
+                    );
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                    settings.christmasBellEnabled !== false
+                      ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                      : 'bg-white/80 dark:bg-black/25 text-[var(--tbgm-muted)] border-[var(--tbgm-border)] hover:text-[var(--tbgm-text)]'
+                  }`}
+                >
+                  {settings.christmasBellEnabled !== false ? 'Đang bật' : 'Đang tắt'}
+                </button>
+              </div>
             </div>
           )}
         </div>

@@ -7,17 +7,20 @@ import {
   Link2,
   Lock,
   Save,
+  Share2,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
 import type { Character, GgaiRoleLinks, ViewLayout } from '../types';
 import { useBakery } from '../context/BakeryContext';
+import { buildCharacterWebShareUrl } from '../utils/characterShareUtils';
 import {
   generateHoverInstanceForCharacter,
   type CharacterHoverChoreography,
   type CharacterHoverFxMode,
 } from '../data/characterHoverEffectsData';
+import { resolveCharacterPastryCategory } from '../data/pastryCategoriesData';
 import {
   formatDateVi,
   getVisibleGgaiSlotsForCharacter,
@@ -42,6 +45,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   const {
     isAdmin,
     settings,
+    pastryCategories,
     openCharacterDetail,
     openCharacterEditor,
     toggleFavoriteCharacter,
@@ -49,6 +53,11 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
     saveCharacter,
     pushToast,
   } = useBakery();
+
+  const resolvedPastry = useMemo(
+    () => resolveCharacterPastryCategory(character, pastryCategories),
+    [character, pastryCategories]
+  );
 
   const [imgFailed, setImgFailed] = useState(false);
   const [editingLinks, setEditingLinks] = useState(false);
@@ -201,96 +210,120 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
     }
   };
 
-  const renderGgaiBox = (compactMode = false) => (
-    <div
-      onClick={(e) => e.stopPropagation()}
-      className={`${
-        compactMode ? 'mt-2 p-2' : 'mt-2.5 p-2.5'
-      } rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 space-y-2`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-extrabold text-[var(--tbgm-primary)] inline-flex items-center gap-1">
-          <Link2 className="w-3 h-3 shrink-0" />
-          <span>Link Truy Cập GGAI</span>
-        </span>
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-semibold text-[var(--tbgm-muted)]">
-            {configuredCount}/{visibleGgaiSlots.length}
+  const handleCopyCardWebUrl = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = buildCharacterWebShareUrl(character.id);
+    void navigator.clipboard.writeText(url);
+    pushToast(`Đã sao chép Link Web của "${character.name}"! 🔗`, 'sparkle');
+  };
+
+  const renderGgaiBox = (compactMode = false) => {
+    if (editingLinks && isAdmin) {
+      return (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`${
+            compactMode ? 'mt-2 p-2' : 'mt-2.5 p-2.5'
+          } rounded-2xl border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 space-y-2`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold text-[var(--tbgm-primary)] inline-flex items-center gap-1">
+              <Link2 className="w-3 h-3 shrink-0" />
+              <span>Gắn Link GGAI ({configuredCount}/{visibleGgaiSlots.length})</span>
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {visibleGgaiSlots.map((slot) => {
+              const rawVal = draftLinks[slot.key] || '';
+              const safeUrl = sanitizeExternalHttpUrl(rawVal);
+              const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
+              return (
+                <div key={slot.key} className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-extrabold w-10 shrink-0 inline-flex items-center gap-0.5 text-[var(--tbgm-text)]">
+                    <span>{slot.emoji}</span>
+                    <span>{slot.tag}</span>
+                  </span>
+                  <input
+                    type="url"
+                    value={rawVal}
+                    onChange={(e) =>
+                      setDraftLinks((prev) => ({
+                        ...prev,
+                        [slot.key]: e.target.value,
+                      }))
+                    }
+                    placeholder={`Dán link GGAI ${slot.tag}...`}
+                    className={`flex-1 min-w-0 h-7 px-2 rounded-lg border bg-white/95 dark:bg-black/40 text-[11px] focus:outline-none ${
+                      hasInvalid
+                        ? 'border-rose-500 focus:border-rose-600'
+                        : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
+                    }`}
+                  />
+                </div>
+              );
+            })}
+            <div className="flex items-center justify-end gap-1.5 pt-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingLinks(false);
+                }}
+                className="h-7 px-2.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+                <span>Hủy</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => void handleSaveInlineLinks(e)}
+                className="h-7 px-2.5 rounded-full text-[11px] font-bold bakery-btn-primary inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Save className="w-3 h-3" />
+                <span>Lưu</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`${
+          compactMode ? 'mt-2 p-2' : 'mt-2.5 p-2.5'
+        } rounded-2xl border border-[var(--tbgm-border)] bg-rose-50/65 dark:bg-rose-950/25 space-y-1.5`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold text-[var(--tbgm-primary)] inline-flex items-center gap-1">
+            <Link2 className="w-3 h-3 shrink-0" />
+            <span>
+              Chat Role GGAI ({configuredCount}/{visibleGgaiSlots.length})
+            </span>
           </span>
-          {isAdmin && !editingLinks && (
+          {isAdmin && (
             <button
               type="button"
               onClick={openInlineLinkEditor}
-              className="text-[10px] font-bold text-[var(--tbgm-primary)] hover:underline cursor-pointer"
+              className="text-[10px] font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] inline-flex items-center gap-0.5 cursor-pointer"
+              title="Gắn / sửa link GGAI"
             >
-              Gắn link
+              <Edit3 className="w-2.5 h-2.5" />
+              <span>{configuredCount > 0 ? 'Sửa link' : 'Gắn link'}</span>
             </button>
           )}
         </div>
-      </div>
-
-      {editingLinks && isAdmin ? (
-        <div className="space-y-1.5">
-          {visibleGgaiSlots.map((slot) => {
-            const rawVal = draftLinks[slot.key] || '';
-            const safeUrl = sanitizeExternalHttpUrl(rawVal);
-            const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
-            return (
-              <div key={slot.key} className="flex items-center gap-1.5">
-                <span className="text-[10px] font-extrabold w-10 shrink-0 inline-flex items-center gap-0.5 text-[var(--tbgm-text)]">
-                  <span>{slot.emoji}</span>
-                  <span>{slot.tag}</span>
-                </span>
-                <input
-                  type="url"
-                  value={rawVal}
-                  onChange={(e) =>
-                    setDraftLinks((prev) => ({
-                      ...prev,
-                      [slot.key]: e.target.value,
-                    }))
-                  }
-                  placeholder={`Dán link GGAI ${slot.tag}...`}
-                  className={`flex-1 min-w-0 h-7 px-2 rounded-lg border bg-white/95 dark:bg-black/40 text-[11px] focus:outline-none ${
-                    hasInvalid
-                      ? 'border-rose-500 focus:border-rose-600'
-                      : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
-                  }`}
-                />
-              </div>
-            );
-          })}
-          <div className="flex items-center justify-end gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setEditingLinks(false);
-              }}
-              className="h-7 px-2.5 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-              <span>Hủy</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => void handleSaveInlineLinks(e)}
-              className="h-7 px-2.5 rounded-full text-[11px] font-bold bakery-btn-primary inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Save className="w-3 h-3" />
-              <span>Lưu</span>
-            </button>
-          </div>
-        </div>
-      ) : (
         <div
-          className={`grid gap-1.5 ${
+          className={`grid ${
             visibleGgaiSlots.length === 1
               ? 'grid-cols-1'
-              : visibleGgaiSlots.length === 2 || visibleGgaiSlots.length === 4
+              : visibleGgaiSlots.length === 2
                 ? 'grid-cols-2'
-                : 'grid-cols-3'
-          }`}
+                : visibleGgaiSlots.length === 4
+                  ? 'grid-cols-2'
+                  : 'grid-cols-3'
+          } gap-1.5`}
         >
           {visibleGgaiSlots.map((slot) => {
             const safeUrl = sanitizeExternalHttpUrl(character.ggaiLinks?.[slot.key]);
@@ -302,47 +335,30 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  className={`h-7 px-2 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${slot.badgeClass}`}
-                  title={`Vào thẳng Chat Role ${slot.tag} trong GGAI`}
+                  className="h-7 px-2 rounded-xl border border-rose-300/80 dark:border-rose-700/70 bg-white/95 dark:bg-black/40 hover:border-[var(--tbgm-primary)] hover:bg-rose-100/70 dark:hover:bg-rose-950/60 text-[11px] font-extrabold text-[var(--tbgm-text)] inline-flex items-center justify-between gap-1 transition-colors"
                 >
-                  <span>{slot.emoji}</span>
-                  <span>{slot.tag}</span>
-                  <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-85" />
+                  <span className="inline-flex items-center gap-1 truncate">
+                    <span>{slot.emoji}</span>
+                    <span>{slot.tag}</span>
+                  </span>
+                  <ExternalLink className="w-2.5 h-2.5 text-[var(--tbgm-primary)] shrink-0" />
                 </a>
               );
             }
-
-            if (isAdmin) {
-              return (
-                <button
-                  key={slot.key}
-                  type="button"
-                  onClick={openInlineLinkEditor}
-                  className="h-7 px-2 rounded-lg border border-dashed border-[var(--tbgm-border)] bg-white/55 dark:bg-black/20 text-[10px] font-bold text-[var(--tbgm-muted)] hover:border-[var(--tbgm-primary)] hover:text-[var(--tbgm-primary)] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                  title={`Bấm để gắn link GGAI tuyến ${slot.tag}`}
-                >
-                  <span>{slot.emoji}</span>
-                  <span>{slot.tag}</span>
-                  <span className="opacity-70">+</span>
-                </button>
-              );
-            }
-
             return (
-              <div
+              <span
                 key={slot.key}
-                className="h-7 px-2 rounded-lg border border-dashed border-[var(--tbgm-border)] bg-white/40 dark:bg-black/15 text-[10px] font-semibold text-[var(--tbgm-muted)] inline-flex items-center justify-center gap-1 opacity-75"
-                title={`Chưa gắn link GGAI tuyến ${slot.tag}`}
+                className="h-7 px-2 rounded-xl border border-dashed border-[var(--tbgm-border)] bg-white/45 dark:bg-black/20 text-[10px] font-semibold text-[var(--tbgm-muted)] inline-flex items-center justify-center gap-1 truncate"
               >
                 <span>{slot.emoji}</span>
-                <span>{slot.tag}</span>
-              </div>
+                <span>{slot.tag} · Trống</span>
+              </span>
             );
           })}
         </div>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
 
   const renderAvatar = (className: string) => {
     if (character.avatar && !imgFailed) {
@@ -422,6 +438,18 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
               <span className="truncate">
                 {character.status} · {formatDateVi(character.createdAt)}
               </span>
+              {resolvedPastry.category && (
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--tbgm-text)] truncate max-w-[220px]">
+                  <span>·</span>
+                  <span>{resolvedPastry.category.emoji}</span>
+                  <span className="truncate">{resolvedPastry.category.name}</span>
+                  {resolvedPastry.subTypes[0] && (
+                    <span className="text-[var(--tbgm-primary)] truncate">
+                      ({resolvedPastry.subTypes[0]})
+                    </span>
+                  )}
+                </span>
+              )}
             </div>
             {character.tags.length > 0 && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1">
@@ -451,6 +479,15 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
             className="h-8 px-3 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <span>Mở hồ sơ</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyCardWebUrl}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[var(--tbgm-border)] inline-flex items-center justify-center hover:border-rose-400 cursor-pointer"
+            title="Lấy Link Web nhân vật"
+            aria-label="Lấy Link Web nhân vật"
+          >
+            <Share2 className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
           </button>
           <button
             type="button"
@@ -571,12 +608,25 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
 
       {/* Body */}
       <div className={`relative z-[4] ${isCompact ? 'p-3.5' : 'p-4'} flex-1 flex flex-col`}>
-        <div className="flex items-center justify-start gap-2 text-xs">
+        <div className="flex items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-0.5 text-amber-500 shrink-0 font-mono-num">
             {Array.from({ length: character.sweetness }).map((_, i) => (
               <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-400" />
             ))}
           </span>
+          {resolvedPastry.category && (
+            <span
+              className="text-[11px] font-semibold text-[var(--tbgm-muted)] truncate min-w-0"
+              title={`${resolvedPastry.category.name}${
+                resolvedPastry.subTypes.length > 0
+                  ? ` · ${resolvedPastry.subTypes.join(', ')}`
+                  : ''
+              }`}
+            >
+              {resolvedPastry.category.emoji} {resolvedPastry.category.name}
+              {resolvedPastry.subTypes[0] ? ` · ${resolvedPastry.subTypes[0]}` : ''}
+            </span>
+          )}
         </div>
 
         {/* Character Tags as compact boxes in place of the removed description */}
@@ -609,13 +659,24 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
 
         {/* Footer Actions */}
         <div className="mt-auto pt-3 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => openCharacterDetail(character.id)}
-            className="px-3.5 py-1.5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer whitespace-nowrap"
-          >
-            Mở hồ sơ
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openCharacterDetail(character.id)}
+              className="px-3.5 py-1.5 rounded-full text-xs font-bold bakery-btn-primary cursor-pointer whitespace-nowrap"
+            >
+              Mở hồ sơ
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyCardWebUrl}
+              className="w-7 h-7 rounded-full border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 hover:border-rose-400 inline-flex items-center justify-center cursor-pointer shrink-0"
+              title="Lấy Link Web nhân vật"
+              aria-label="Lấy Link Web nhân vật"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+            </button>
+          </div>
 
           {isAdmin && (
             <div className="flex items-center gap-0.5">

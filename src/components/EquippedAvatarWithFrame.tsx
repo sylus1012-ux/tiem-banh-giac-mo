@@ -17,13 +17,19 @@ interface EquippedAvatarWithFrameProps {
 }
 
 export const EquippedAvatarWithFrame: React.FC<EquippedAvatarWithFrameProps> = React.memo(
-  ({ frameId, avatarSrc, avatarEmoji = '🧁', sizeClass = 'w-20 h-20', alt = 'Avatar' }) => {
+  ({
+    frameId,
+    avatarSrc,
+    avatarEmoji = '🧁',
+    sizeClass = 'w-20 h-20',
+    alt = 'Avatar',
+  }) => {
     const frame = frameId ? AVATAR_FRAMES_BY_ID.get(frameId) : undefined;
     const conDauRing = !frame && frameId ? CON_DAU_RING_STYLES[frameId] : undefined;
 
     return (
       <div
-        className={`relative ${sizeClass} bg-transparent flex items-center justify-center shrink-0 select-none`}
+        className={`relative ${sizeClass} bg-transparent flex items-center justify-center shrink-0 select-none overflow-visible`}
       >
         {/* Decorative Con Dấu Halo Ring when wearing a Con Dấu preset frame */}
         {conDauRing && (

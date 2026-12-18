@@ -49,6 +49,8 @@ import type {
   MusicGenre,
   MusicTrack,
   OpeningSceneGenRequest,
+  PastryCategoriesVaultState,
+  PastryCategoryItem,
   PromptItem,
   SpiritPet,
   TagItem,
@@ -98,6 +100,15 @@ import {
   resetDailyActivityLedgerIfNewDay,
 } from '../utils/dailyReset';
 import {
+  mergePastryCategoriesStates,
+  normalizePastryCategoriesState,
+  normalizePastryCategoryItem,
+  PASTRY_CATEGORIES_STORAGE_KEY,
+  readPastryCategoriesState,
+  sanitizeSubTypes,
+  writePastryCategoriesState,
+} from '../data/pastryCategoriesData';
+import {
   compactCharacterForSync,
   dbService,
   filterDeletedCollections,
@@ -136,6 +147,7 @@ import { checkAppUpdateOnSync } from '../utils/pwaUpdate';
 import { deriveCustomThemeVars, hexToHsl, normalizeHex } from '../utils/colorTheme';
 import { getWebFontById } from '../data/fonts';
 import {
+  triggerCandyFireworksConfetti,
   triggerSealMagicEffect,
   triggerSparkleMagicBurst,
   triggerSweetMissionEffect,
@@ -239,6 +251,7 @@ interface BakeryContextValue {
   logoutAdmin: () => Promise<void>;
   requireAdmin: (actionLabel?: string) => boolean;
   getAdminRequestHeaders: (extra?: Record<string, string>) => HeadersInit;
+  cloudAuthReady: boolean;
   isCloudOwner: boolean;
   cloudSyncEmail: string | null;
   cloudSyncBusy: boolean;
@@ -260,7 +273,10 @@ interface BakeryContextValue {
   }) => DeviceUserAccount | null;
   updateActiveDeviceAccount: (
     patch: Partial<
-      Pick<DeviceUserAccount, 'displayName' | 'nickname' | 'avatarUrl' | 'frameId' | 'sealMotto'>
+      Pick<
+        DeviceUserAccount,
+        'displayName' | 'nickname' | 'avatarUrl' | 'frameId' | 'sealMotto'
+      >
     >
   ) => void;
   switchDeviceAccount: (accountId: string) => void;
@@ -272,6 +288,7 @@ interface BakeryContextValue {
   collections: CollectionItem[];
   worlds: WorldItem[];
   tags: TagItem[];
+  pastryCategories: PastryCategoryItem[];
   templates: CharacterTemplate[];
   chats: ChatSession[];
   settings: AppSettings;
@@ -306,6 +323,15 @@ interface BakeryContextValue {
   // Tags, Collections, Worlds, Templates (Admin-only)
   saveTag: (tag: TagItem) => boolean;
   deleteTag: (id: string) => boolean;
+  savePastryCategory: (category: PastryCategoryItem) => boolean;
+  deletePastryCategory: (id: string, reassignToCategoryId?: string) => boolean;
+  movePastryCategory: (id: string, direction: -1 | 1) => boolean;
+  assignCharactersToPastryCategory: (
+    characterIds: string[],
+    categoryId: string | undefined,
+    subTypes?: string[],
+    mode?: 'replace' | 'add-subtypes'
+  ) => Promise<boolean>;
   saveCollection: (col: CollectionItem) => boolean;
   deleteCollection: (id: string) => boolean;
   assignCharacterToCollection: (charId: string, colId: string) => boolean;
@@ -620,6 +646,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [route, setRouteState] = useState<AppRoute>('home');
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
+  const pendingUrlCharIdRef = useRef<string | null>(
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('char')?.trim() || null
+      : null
+  );
   const [vaultGenreFilter, setVaultGenreFilter] = useState<string | null>(null);
   const [activeEntertainmentLocation, setActiveEntertainmentLocation] = useState<string | null>(null);
 
@@ -634,6 +665,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [worlds, setWorlds] = useState<WorldItem[]>(DEFAULT_WORLDS);
   const [tags, setTags] = useState<TagItem[]>(DEFAULT_TAGS);
   const [deletedTagNames, setDeletedTagNames] = useState<string[]>([]);
+  const [pastryCategoriesState, setPastryCategoriesState] = useState<PastryCategoriesVaultState>(
+    () => readPastryCategoriesState()
+  );
+  const pastryCategories = pastryCategoriesState.categories;
+  const pastryCategoriesStateRef = useRef(pastryCategoriesState);
+  pastryCategoriesStateRef.current = pastryCategoriesState;
   const [templates, setTemplates] = useState<CharacterTemplate[]>(DEFAULT_TEMPLATES);
   const [chats, setChats] = useState<ChatSession[]>([]);
   const [settings, setSettings] = useState<AppSettings>(() =>
@@ -657,6 +694,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     worlds?: WorldItem[];
     tags?: TagItem[];
     deletedTagNames?: string[];
+    pastryCategories?: PastryCategoryItem[];
+    deletedPastryCategoryIds?: string[];
     prompts?: PromptItem[];
     deletedPromptIds?: string[];
     customCharacterImages?: CustomCharImage[];
@@ -682,6 +721,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       worlds?: WorldItem[];
       tags?: TagItem[];
       deletedTagNames?: string[];
+      pastryCategories?: PastryCategoryItem[];
+      deletedPastryCategoryIds?: string[];
       prompts?: PromptItem[];
       deletedPromptIds?: string[];
       customCharacterImages?: CustomCharImage[];
@@ -1405,6 +1446,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   worlds?: WorldItem[];
                   tags?: TagItem[];
                   deletedTagNames?: string[];
+                  pastryCategories?: PastryCategoryItem[];
+                  deletedPastryCategoryIds?: string[];
                   prompts?: PromptItem[];
                   deletedPromptIds?: string[];
                   customCharacterImages?: CustomCharImage[];
@@ -1435,6 +1478,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         worlds?: WorldItem[];
         tags?: TagItem[];
         deletedTagNames?: string[];
+        pastryCategories?: PastryCategoryItem[];
+        deletedPastryCategoryIds?: string[];
         prompts?: PromptItem[];
         deletedPromptIds?: string[];
         customCharacterImages?: CustomCharImage[];
@@ -1535,6 +1580,21 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...(Array.isArray(peerData?.deletedTagNames) ? peerData!.deletedTagNames : []),
           ])
         ),
+        pastryCategories:
+          Array.isArray(localData?.pastryCategories) && localData!.pastryCategories.length > 0
+            ? localData!.pastryCategories
+            : peerData?.pastryCategories,
+        deletedPastryCategoryIds: sanitizeIdList(
+          [
+            ...(Array.isArray(localData?.deletedPastryCategoryIds)
+              ? localData!.deletedPastryCategoryIds
+              : []),
+            ...(Array.isArray(peerData?.deletedPastryCategoryIds)
+              ? peerData!.deletedPastryCategoryIds
+              : []),
+          ],
+          400
+        ),
         prompts: mergePromptLists(
           [localData?.prompts, peerData?.prompts],
           sanitizeIdList([
@@ -1593,6 +1653,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         worlds: data.worlds,
         tags: data.tags,
         deletedTagNames: data.deletedTagNames,
+        pastryCategories: data.pastryCategories,
+        deletedPastryCategoryIds: data.deletedPastryCategoryIds,
         prompts: data.prompts,
         deletedPromptIds: data.deletedPromptIds,
         customCharacterImages: data.customCharacterImages,
@@ -1750,6 +1812,28 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             deletedTagNames: reconciledRemoteTags.deletedTagNames,
             retryOnFail: true,
           });
+        }
+      }
+
+      if (
+        (Array.isArray(data.pastryCategories) && data.pastryCategories.length > 0) ||
+        (Array.isArray(data.deletedPastryCategoryIds) && data.deletedPastryCategoryIds.length > 0)
+      ) {
+        const curPastry = pastryCategoriesStateRef.current;
+        const remotePastry = normalizePastryCategoriesState({
+          categories: data.pastryCategories,
+          deletedIds: data.deletedPastryCategoryIds,
+          updatedAt: remoteUpdatedAt,
+        });
+        const mergedPastry = mergePastryCategoriesStates(
+          curPastry,
+          remotePastry,
+          remoteUpdatedAt >= (curPastry.updatedAt || 0)
+        );
+        if (JSON.stringify(mergedPastry) !== JSON.stringify(curPastry)) {
+          pastryCategoriesStateRef.current = mergedPastry;
+          setPastryCategoriesState(mergedPastry);
+          writePastryCategoriesState(mergedPastry);
         }
       }
 
@@ -4172,6 +4256,32 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           hydratedTagsVault?.updatedAt || remoteCatalog?.updatedAt || Date.now()
         );
       }
+
+      {
+        const localPastry = readPastryCategoriesState();
+        let nextPastry = localPastry;
+        if (
+          remoteCatalog?.initialized &&
+          ((Array.isArray(remoteCatalog.pastryCategories) &&
+            remoteCatalog.pastryCategories.length > 0) ||
+            (Array.isArray(remoteCatalog.deletedPastryCategoryIds) &&
+              remoteCatalog.deletedPastryCategoryIds.length > 0))
+        ) {
+          const remotePastry = normalizePastryCategoriesState({
+            categories: remoteCatalog.pastryCategories,
+            deletedIds: remoteCatalog.deletedPastryCategoryIds,
+            updatedAt: remoteCatalog.updatedAt || 0,
+          });
+          nextPastry = mergePastryCategoriesStates(
+            localPastry,
+            remotePastry,
+            (remoteCatalog.updatedAt || 0) >= (localPastry.updatedAt || 0)
+          );
+        }
+        pastryCategoriesStateRef.current = nextPastry;
+        setPastryCategoriesState(nextPastry);
+        writePastryCategoriesState(nextPastry);
+      }
       if (isAdminRef.current && remoteCatalog?.initialized) {
         const srvTagNames = new Set(
           (remoteCatalog.tags || [])
@@ -4493,6 +4603,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       worlds?: WorldItem[];
       tags?: TagItem[];
       deletedTagNames?: string[];
+      pastryCategories?: PastryCategoryItem[];
+      deletedPastryCategoryIds?: string[];
       prompts?: PromptItem[];
       deletedPromptIds?: string[];
       customCharacterImages?: CustomCharImage[];
@@ -4512,6 +4624,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         worlds: overrides?.worlds ?? worldsRef.current,
         tags: overrides?.tags ?? tagsRef.current,
         deletedTagNames: overrides?.deletedTagNames ?? deletedTagNamesRef.current,
+        pastryCategories:
+          overrides?.pastryCategories ?? pastryCategoriesStateRef.current.categories,
+        deletedPastryCategoryIds:
+          overrides?.deletedPastryCategoryIds ?? pastryCategoriesStateRef.current.deletedIds,
         prompts: overrides?.prompts ?? entertainmentRef.current.prompts ?? [],
         deletedPromptIds:
           overrides?.deletedPromptIds ?? entertainmentRef.current.deletedPromptIds ?? [],
@@ -4858,11 +4974,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         dispatchExternalLocalModulesSynced([ev.key]);
       }
     };
+    const onPastryCategoriesSynced = () => {
+      const fresh = readPastryCategoriesState();
+      pastryCategoriesStateRef.current = fresh;
+      setPastryCategoriesState(fresh);
+    };
     window.addEventListener('storage', onStorageSync);
+    window.addEventListener('tbgm:pastry-categories-updated', onPastryCategoriesSynced);
 
     return () => {
       unsubscribe();
       window.removeEventListener('storage', onStorageSync);
+      window.removeEventListener('tbgm:pastry-categories-updated', onPastryCategoriesSynced);
     };
   }, []);
 
@@ -4894,6 +5017,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     worlds,
     tags,
     deletedTagNames,
+    pastryCategoriesState,
     publishCatalogNow,
   ]);
 
@@ -5456,10 +5580,32 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   }, [pushToast]);
 
+  useEffect(() => {
+    const targetId = pendingUrlCharIdRef.current;
+    if (!targetId) return;
+    const match = characters.find((c) => c.id === targetId);
+    if (match) {
+      pendingUrlCharIdRef.current = null;
+      setSelectedCharacterId(match.id);
+      setRouteState('detail');
+    }
+  }, [characters]);
+
   const setRoute = useCallback(
     (r: AppRoute) => {
       if ((r === 'editor' || r === 'image-vault') && !isAdmin) {
         return;
+      }
+      if (r !== 'detail' && typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('char')) {
+            url.searchParams.delete('char');
+            window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+          }
+        } catch {
+          // ignore
+        }
       }
       setRouteState(r);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -5469,7 +5615,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const openCharacterDetail = useCallback(
     (id: string) => {
+      pendingUrlCharIdRef.current = null;
       setSelectedCharacterId(id);
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('char', id);
+          window.history.replaceState({}, '', `${url.pathname}?${url.searchParams.toString()}${url.hash}`);
+        } catch {
+          // ignore
+        }
+      }
       setCharacters((prev) => {
         const next = prev.map((c) => (c.id === id ? { ...c, lastUsedAt: Date.now() } : c));
         void dbService.saveCharacters(next);
@@ -5621,11 +5777,6 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (savedChar.description && savedChar.description.trim()) ||
             `Nhân vật mới "${savedChar.name || 'Mới'}" vừa được Chủ Tiệm đăng tải lên cả Web và App!`,
           adminToken: adminTokenRef.current,
-        }).then(() => {
-          triggerOpenUpdateNotice({
-            mode: 'history',
-            initialTab: 'char-updates',
-          });
         });
       } else {
         pushToast(
@@ -6018,6 +6169,203 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [requireAdmin, pushToast]
   );
 
+  const commitPastryCategoriesState = useCallback(
+    (nextState: PastryCategoriesVaultState, updatedChars?: Character[]) => {
+      pastryCategoriesStateRef.current = nextState;
+      setPastryCategoriesState(nextState);
+      writePastryCategoriesState(nextState);
+      notifyLocalModuleMutated(PASTRY_CATEGORIES_STORAGE_KEY);
+
+      if (publishTimerRef.current !== null) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+      }
+      void publishCatalogNow({
+        ...(updatedChars ? { characters: updatedChars } : {}),
+        pastryCategories: nextState.categories,
+        deletedPastryCategoryIds: nextState.deletedIds,
+        useKeepalive: true,
+      });
+    },
+    [publishCatalogNow]
+  );
+
+  const savePastryCategory = useCallback(
+    (rawCat: PastryCategoryItem) => {
+      if (!requireAdmin('quản lý danh mục bánh ngọt')) return false;
+      const cur = pastryCategoriesStateRef.current;
+      const now = Date.now();
+      const exists = cur.categories.some((c) => c.id === rawCat.id);
+      const normalized = normalizePastryCategoryItem(
+        {
+          ...rawCat,
+          order:
+            typeof rawCat.order === 'number' && Number.isFinite(rawCat.order)
+              ? rawCat.order
+              : cur.categories.length,
+          createdAt: exists ? rawCat.createdAt || now : now,
+          updatedAt: now,
+        },
+        cur.categories.length
+      );
+      if (!normalized) {
+        pushToast('Tên danh mục bánh không được để trống.', 'error');
+        return false;
+      }
+      const nextCategories = exists
+        ? cur.categories.map((c) => (c.id === normalized.id ? normalized : c))
+        : [...cur.categories, normalized];
+      const nextDeletedIds = cur.deletedIds.filter((id) => id !== normalized.id);
+      commitPastryCategoriesState({
+        categories: nextCategories.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+        deletedIds: nextDeletedIds,
+        updatedAt: now,
+      });
+      pushToast(`Đã lưu danh mục bánh "${normalized.emoji} ${normalized.name}"!`, 'sparkle');
+      return true;
+    },
+    [requireAdmin, commitPastryCategoriesState, pushToast]
+  );
+
+  const deletePastryCategory = useCallback(
+    (id: string, reassignToCategoryId?: string) => {
+      if (!requireAdmin('xóa danh mục bánh ngọt')) return false;
+      const cleanId = id.trim();
+      if (!cleanId) return false;
+      const cur = pastryCategoriesStateRef.current;
+      const target = cur.categories.find((c) => c.id === cleanId);
+      const now = Date.now();
+      const nextCategories = cur.categories
+        .filter((c) => c.id !== cleanId)
+        .map((c, idx) => ({ ...c, order: idx }));
+      const nextDeletedIds = Array.from(new Set([...cur.deletedIds, cleanId]));
+
+      const targetReassign =
+        reassignToCategoryId && reassignToCategoryId !== cleanId
+          ? nextCategories.find((c) => c.id === reassignToCategoryId) || null
+          : null;
+
+      let updatedChars: Character[] | undefined;
+      const affected = charactersRef.current.some((ch) => ch.pastryCategoryId === cleanId);
+      if (affected) {
+        updatedChars = charactersRef.current.map((ch) => {
+          if (ch.pastryCategoryId !== cleanId) return ch;
+          return {
+            ...ch,
+            pastryCategoryId: targetReassign ? targetReassign.id : undefined,
+            pastrySubTypes: targetReassign ? ch.pastrySubTypes : [],
+            updatedAt: now,
+          };
+        });
+        charactersRef.current = updatedChars;
+        setCharacters(updatedChars);
+        void dbService.saveCharacters(updatedChars);
+      }
+
+      commitPastryCategoriesState(
+        {
+          categories: nextCategories,
+          deletedIds: nextDeletedIds,
+          updatedAt: now,
+        },
+        updatedChars
+      );
+      pushToast(
+        target
+          ? `Đã xóa danh mục "${target.name}"${targetReassign ? ` và chuyển nhân vật sang "${targetReassign.name}"` : ''}.`
+          : 'Đã xóa danh mục bánh ngọt.',
+        'info'
+      );
+      return true;
+    },
+    [requireAdmin, commitPastryCategoriesState, pushToast]
+  );
+
+  const movePastryCategory = useCallback(
+    (id: string, direction: -1 | 1) => {
+      if (!requireAdmin('sắp xếp danh mục bánh ngọt')) return false;
+      const cur = pastryCategoriesStateRef.current;
+      const idx = cur.categories.findIndex((c) => c.id === id);
+      const targetIdx = idx + direction;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= cur.categories.length) return false;
+      const now = Date.now();
+      const reordered = [...cur.categories];
+      const [item] = reordered.splice(idx, 1);
+      reordered.splice(targetIdx, 0, item);
+      const normalized = reordered.map((c, orderIdx) => ({
+        ...c,
+        order: orderIdx,
+        updatedAt: c.id === id || orderIdx === idx ? now : c.updatedAt,
+      }));
+      commitPastryCategoriesState({
+        ...cur,
+        categories: normalized,
+        updatedAt: now,
+      });
+      return true;
+    },
+    [requireAdmin, commitPastryCategoriesState]
+  );
+
+  const assignCharactersToPastryCategory = useCallback(
+    async (
+      characterIds: string[],
+      categoryId: string | undefined,
+      subTypes: string[] = [],
+      mode: 'replace' | 'add-subtypes' = 'replace'
+    ) => {
+      if (!requireAdmin('phân loại nhân vật theo danh mục bánh')) return false;
+      const idSet = new Set(characterIds.filter(Boolean));
+      if (idSet.size === 0) return false;
+      const cleanCatId = categoryId?.trim() || undefined;
+      const cleanSubTypes = sanitizeSubTypes(subTypes);
+      const now = Date.now();
+      let changedCount = 0;
+
+      const nextChars = charactersRef.current.map((ch) => {
+        if (!idSet.has(ch.id)) return ch;
+        changedCount += 1;
+        const nextSubTypes = !cleanCatId
+          ? []
+          : mode === 'add-subtypes' && ch.pastryCategoryId === cleanCatId
+            ? sanitizeSubTypes([...(ch.pastrySubTypes || []), ...cleanSubTypes])
+            : cleanSubTypes;
+        return {
+          ...ch,
+          pastryCategoryId: cleanCatId,
+          pastrySubTypes: nextSubTypes,
+          updatedAt: now,
+        };
+      });
+
+      if (changedCount === 0) return false;
+      charactersRef.current = nextChars;
+      setCharacters(nextChars);
+      await dbService.saveCharacters(nextChars);
+
+      if (publishTimerRef.current !== null) {
+        window.clearTimeout(publishTimerRef.current);
+        publishTimerRef.current = null;
+      }
+      void publishCatalogNow({
+        characters: nextChars,
+        useKeepalive: true,
+      });
+
+      const catName = cleanCatId
+        ? pastryCategoriesStateRef.current.categories.find((c) => c.id === cleanCatId)?.name
+        : null;
+      pushToast(
+        catName
+          ? `Đã phân loại ${changedCount} nhân vật vào danh mục "${catName}"!`
+          : `Đã gỡ phân loại danh mục bánh của ${changedCount} nhân vật.`,
+        'sparkle'
+      );
+      return true;
+    },
+    [requireAdmin, publishCatalogNow, pushToast]
+  );
+
   const saveWorld = useCallback(
     (world: WorldItem) => {
       if (!requireAdmin('lưu thế giới')) return false;
@@ -6253,6 +6601,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     bakeryAudio.setAmbientHorror(Boolean(settings.ambientHorrorAudioEnabled));
   }, [settings.ambientHorrorAudioEnabled]);
 
+  useEffect(() => {
+    bakeryAudio.setChristmasBellEnabled(settings.christmasBellEnabled !== false);
+  }, [settings.christmasBellEnabled]);
+
   const getExportPayload = useCallback(
     (): ExportPayload => ({
       exportVersion: '1.2.0',
@@ -6264,6 +6616,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       favoriteTrackIds: entertainmentRef.current.favoriteTrackIds || [],
       collections: collectionsRef.current,
       tags: tagsRef.current,
+      pastryCategories: pastryCategoriesStateRef.current.categories,
+      deletedPastryCategoryIds: pastryCategoriesStateRef.current.deletedIds,
       worlds: worldsRef.current,
       templates: templatesRef.current,
       settings: settingsRef.current,
@@ -6396,6 +6750,18 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         writeTagsVault(cleanTags, nextDeletedTagNames);
         void dbService.saveDeletedTagNames(nextDeletedTagNames);
         void dbService.saveTags(cleanTags);
+      }
+      if (Array.isArray(rawPayload.pastryCategories)) {
+        const nextPastry = normalizePastryCategoriesState({
+          categories: rawPayload.pastryCategories,
+          deletedIds: Array.isArray(rawPayload.deletedPastryCategoryIds)
+            ? rawPayload.deletedPastryCategoryIds
+            : [],
+          updatedAt: Date.now(),
+        });
+        pastryCategoriesStateRef.current = nextPastry;
+        setPastryCategoriesState(nextPastry);
+        writePastryCategoriesState(nextPastry);
       }
       if (Array.isArray(rawPayload.templates)) {
         setTemplates(rawPayload.templates);
@@ -7300,6 +7666,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (newlyCompletedQuestTitle) {
         triggerSealMagicEffect(newlyCompletedQuestTitle);
+        triggerCandyFireworksConfetti({ variant: 'mission' });
         bakeryAudio.playBakeryBell('mission');
       } else {
         bakeryAudio.playChime(1046.5);
@@ -7634,6 +8001,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       candyTotal: totalCandy,
       starTotal: totalStar,
       rewardExp: totalExp,
+      celebrationType: 'gift',
     });
     pushToast(
       `🎁 Đã điểm danh Full vĩnh viễn ${claimedDaysCount} ngày qua ${touchedMonthsCount} tháng! +${totalDream.toLocaleString('vi-VN')} Dream · +${totalCandy.toLocaleString('vi-VN')} Candy · +${totalStar.toLocaleString('vi-VN')} Star · +${totalExp.toLocaleString('vi-VN')} EXP · +${claimedDaysCount} Hộp Quà!`,
@@ -7753,6 +8121,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         candyTotal: result.candyTotal,
         starTotal: result.starTotal,
         rewardExp: result.expGained,
+        celebrationType: 'gift',
         extraColors: [
           curEnt.konpeitoTierColors?.UR || '#c026d3',
           curEnt.konpeitoTierColors?.SSS || '#f59e0b',
@@ -7913,6 +8282,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         intensity: isRare ? 'grand' : 'normal',
         label: result.title,
       });
+      triggerCandyFireworksConfetti({
+        variant: 'gift',
+        extraEmojis: isRare ? ['🪄', '💎', '🎁', '🍬', '🍭'] : ['🎁', '🍬', '🍭', '🧁'],
+      });
 
       pushToast(
         `🎁 Tiệm Quà May Mắn: Nhận được ${result.title} (+${result.expGained} EXP) · Phép thuật lấp lánh đã khai mở ✨`,
@@ -8062,6 +8435,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         candyTotal,
         starTotal,
         rewardExp: questExpGained,
+        celebrationType: 'mission',
         extraColors: [
           curEnt.konpeitoTierColors?.A || '#9333ea',
           curEnt.konpeitoTierColors?.S || '#dc2626',
@@ -8164,6 +8538,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       bakeryAudio.playChime(1046.5);
       window.setTimeout(() => bakeryAudio.playChime(1318.51), 90);
+      triggerCandyFireworksConfetti({
+        variant: 'gift',
+        extraEmojis: [spec.rewardEmoji, '🎁', '🍬', '🍭'],
+      });
       pushToast(
         `${spec.rewardEmoji} Đã nhận & lưu kho quà Lv.${targetLevel}: ${spec.rewardTitle} (+${spec.dreamTotal.toLocaleString('vi-VN')} Dream · +${spec.candyAmount.toLocaleString('vi-VN')} Candy · +${spec.starAmount.toLocaleString('vi-VN')} Star)!`,
         'sparkle'
@@ -8267,6 +8645,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       candyTotal: totalCandy,
       starTotal: totalStar,
       rewardExp: 0,
+      celebrationType: 'gift',
     });
     const notes = chosenTheme?.chimeNotes ?? [880, 1046.5, 1318.51];
     notes.forEach((freq, idx) => {
@@ -9842,7 +10221,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateActiveDeviceAccount = useCallback(
     (
       patch: Partial<
-        Pick<DeviceUserAccount, 'displayName' | 'nickname' | 'avatarUrl' | 'frameId' | 'sealMotto'>
+        Pick<
+          DeviceUserAccount,
+          'displayName' | 'nickname' | 'avatarUrl' | 'frameId' | 'sealMotto'
+        >
       >
     ) => {
       const cur = userAccountStoreRef.current;
@@ -9958,6 +10340,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logoutAdmin,
       requireAdmin,
       getAdminRequestHeaders,
+      cloudAuthReady,
       isCloudOwner,
       cloudSyncEmail,
       cloudSyncBusy,
@@ -9977,6 +10360,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       collections,
       worlds,
       tags,
+      pastryCategories,
       templates,
       chats,
       settings,
@@ -9992,6 +10376,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       generateMechanicsDetails,
       saveTag,
       deleteTag,
+      savePastryCategory,
+      deletePastryCategory,
+      movePastryCategory,
+      assignCharactersToPastryCategory,
       saveCollection,
       deleteCollection,
       assignCharacterToCollection,
@@ -10099,6 +10487,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logoutAdmin,
       requireAdmin,
       getAdminRequestHeaders,
+      cloudAuthReady,
       isCloudOwner,
       cloudSyncEmail,
       cloudSyncBusy,
@@ -10117,6 +10506,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       collections,
       worlds,
       tags,
+      pastryCategories,
       templates,
       chats,
       settings,
@@ -10132,6 +10522,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       generateMechanicsDetails,
       saveTag,
       deleteTag,
+      savePastryCategory,
+      deletePastryCategory,
+      movePastryCategory,
+      assignCharactersToPastryCategory,
       saveCollection,
       deleteCollection,
       assignCharacterToCollection,

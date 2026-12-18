@@ -1,21 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ChefHat,
   Download,
   Filter,
   Grid2x2,
   Grid3x3,
+  Layers,
   List,
   PlusCircle,
   Search,
   Sparkles,
   Trash2,
   Upload,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { PastryCategoryManagerModal } from '../components/PastryCategoryManagerModal';
 import {
   CHAR_HOVER_FX_STORAGE_KEY,
   CHARACTER_HOVER_MODE_OPTIONS,
@@ -39,6 +43,7 @@ export const CharacterVaultPage: React.FC = () => {
   const {
     characters,
     tags,
+    pastryCategories,
     settings,
     updateSettings,
     isAdmin,
@@ -57,6 +62,10 @@ export const CharacterVaultPage: React.FC = () => {
   const [selectedTags, setSelectedTags] = useState<string[]>(
     vaultGenreFilter ? [vaultGenreFilter] : []
   );
+  const [selectedPastryCatId, setSelectedPastryCatId] = useState<string>('all');
+  const [selectedSubType, setSelectedSubType] = useState<string>('');
+  const [pastryModalOpen, setPastryModalOpen] = useState(false);
+  const [pastryModalTab, setPastryModalTab] = useState<'categories' | 'assign'>('categories');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Hoàn chỉnh' | 'Bản nháp'>('all');
   const [sweetnessFilter, setSweetnessFilter] = useState<number>(0);
   const [sortBy, setSortBy] = useState<SortOption>('newest');
@@ -110,6 +119,51 @@ export const CharacterVaultPage: React.FC = () => {
     [characters]
   );
 
+  const pastryCategoryMap = useMemo(
+    () => new Map(pastryCategories.map((c) => [c.id, c])),
+    [pastryCategories]
+  );
+
+  useEffect(() => {
+    if (
+      selectedPastryCatId !== 'all' &&
+      selectedPastryCatId !== 'uncategorized' &&
+      !pastryCategoryMap.has(selectedPastryCatId)
+    ) {
+      setSelectedPastryCatId('all');
+      setSelectedSubType('');
+    }
+  }, [selectedPastryCatId, pastryCategoryMap]);
+
+  const pastryStats = useMemo(() => {
+    const byCat = new Map<string, number>();
+    const bySubType = new Map<string, number>();
+    let uncategorized = 0;
+    for (const ch of visibleChars) {
+      const catId = ch.pastryCategoryId?.trim() || '';
+      if (catId && pastryCategoryMap.has(catId)) {
+        byCat.set(catId, (byCat.get(catId) || 0) + 1);
+        if (Array.isArray(ch.pastrySubTypes)) {
+          for (const st of ch.pastrySubTypes) {
+            const key = `${catId}::${st.trim().toLowerCase()}`;
+            bySubType.set(key, (bySubType.get(key) || 0) + 1);
+          }
+        }
+      } else {
+        uncategorized += 1;
+      }
+    }
+    return { byCat, bySubType, uncategorized };
+  }, [visibleChars, pastryCategoryMap]);
+
+  const activePastryCategory = useMemo(
+    () =>
+      selectedPastryCatId !== 'all' && selectedPastryCatId !== 'uncategorized'
+        ? pastryCategoryMap.get(selectedPastryCatId) || null
+        : null,
+    [selectedPastryCatId, pastryCategoryMap]
+  );
+
   const searchSuggestions = useMemo(() => {
     if (!rawSearch.trim()) return [];
     const q = rawSearch.trim().toLowerCase();
@@ -124,8 +178,9 @@ export const CharacterVaultPage: React.FC = () => {
     let list = [...visibleChars];
 
     if (debouncedSearch) {
-      list = list.filter((c) =>
-        [
+      list = list.filter((c) => {
+        const cat = c.pastryCategoryId ? pastryCategoryMap.get(c.pastryCategoryId) : null;
+        return [
           c.name,
           c.realName,
           c.aliases,
@@ -135,12 +190,28 @@ export const CharacterVaultPage: React.FC = () => {
           c.occupation,
           c.world,
           c.personality.summary,
+          cat?.name || '',
+          ...(c.pastrySubTypes || []),
           ...c.tags,
         ]
           .join(' ')
           .toLowerCase()
-          .includes(debouncedSearch)
-      );
+          .includes(debouncedSearch);
+      });
+    }
+
+    if (selectedPastryCatId === 'uncategorized') {
+      list = list.filter((c) => !c.pastryCategoryId || !pastryCategoryMap.has(c.pastryCategoryId));
+    } else if (selectedPastryCatId !== 'all') {
+      list = list.filter((c) => c.pastryCategoryId === selectedPastryCatId);
+      if (selectedSubType) {
+        const subKey = selectedSubType.trim().toLowerCase();
+        list = list.filter(
+          (c) =>
+            Array.isArray(c.pastrySubTypes) &&
+            c.pastrySubTypes.some((st) => st.trim().toLowerCase() === subKey)
+        );
+      }
     }
 
     if (selectedTags.length > 0) {
@@ -183,7 +254,17 @@ export const CharacterVaultPage: React.FC = () => {
     });
 
     return list;
-  }, [visibleChars, debouncedSearch, selectedTags, statusFilter, sweetnessFilter, sortBy]);
+  }, [
+    visibleChars,
+    debouncedSearch,
+    pastryCategoryMap,
+    selectedPastryCatId,
+    selectedSubType,
+    selectedTags,
+    statusFilter,
+    sweetnessFilter,
+    sortBy,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -196,10 +277,18 @@ export const CharacterVaultPage: React.FC = () => {
     );
   };
 
+  const handleSelectPastryCategory = (catId: string) => {
+    setPage(1);
+    setSelectedPastryCatId(catId);
+    setSelectedSubType('');
+  };
+
   const clearAllFilters = () => {
     setRawSearch('');
     setDebouncedSearch('');
     setSelectedTags([]);
+    setSelectedPastryCatId('all');
+    setSelectedSubType('');
     setVaultGenreFilter(null);
     setStatusFilter('all');
     setSweetnessFilter(0);
@@ -219,6 +308,8 @@ export const CharacterVaultPage: React.FC = () => {
 
   const hasActiveFilter =
     Boolean(debouncedSearch) ||
+    selectedPastryCatId !== 'all' ||
+    Boolean(selectedSubType) ||
     selectedTags.length > 0 ||
     statusFilter !== 'all' ||
     sweetnessFilter > 0;
@@ -291,6 +382,196 @@ export const CharacterVaultPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Pastry Categories Shelf & Quick Manager */}
+      <section className="bakery-card rounded-3xl p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-[var(--tbgm-primary)] flex items-center justify-center shrink-0">
+              <ChefHat className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display font-bold text-sm sm:text-base truncate">
+                Danh Mục Bánh Ngọt
+              </h2>
+              <p className="text-[11px] text-[var(--tbgm-muted)]">
+                <span className="font-mono-num font-bold text-[var(--tbgm-text)]">
+                  {pastryCategories.length}
+                </span>{' '}
+                danh mục bánh
+                {pastryStats.uncategorized > 0 && (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <span className="font-mono-num font-bold text-[var(--tbgm-text)]">
+                      {pastryStats.uncategorized}
+                    </span>{' '}
+                    nhân vật chưa phân loại
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPastryModalTab('assign');
+                  setPastryModalOpen(true);
+                }}
+                className="h-9 px-3.5 rounded-xl text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-[var(--tbgm-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Users className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+                <span>Phân loại nhanh</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setPastryModalTab('categories');
+                setPastryModalOpen(true);
+              }}
+              className="h-9 px-3.5 rounded-xl text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-[var(--tbgm-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Layers className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+              <span>{isAdmin ? 'Quản lý danh mục bánh' : 'Xem sổ danh mục'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto tbgm-no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => handleSelectPastryCategory('all')}
+            className={`h-9 px-3.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              selectedPastryCatId === 'all'
+                ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
+                : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-[var(--tbgm-primary)]'
+            }`}
+          >
+            <span>🍰</span>
+            <span>Tất cả bánh</span>
+            <span className="font-mono-num opacity-85">({visibleChars.length})</span>
+          </button>
+
+          {pastryCategories.map((cat) => {
+            const active = selectedPastryCatId === cat.id;
+            const count = pastryStats.byCat.get(cat.id) || 0;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => handleSelectPastryCategory(cat.id)}
+                title={cat.description || cat.name}
+                className={`h-9 px-3.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
+                    : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-[var(--tbgm-primary)]'
+                }`}
+              >
+                {!active && (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: cat.color }}
+                  />
+                )}
+                <span>{cat.emoji}</span>
+                <span>{cat.name}</span>
+                <span className="font-mono-num opacity-85">({count})</span>
+              </button>
+            );
+          })}
+
+          {(pastryStats.uncategorized > 0 || selectedPastryCatId === 'uncategorized') && (
+            <button
+              type="button"
+              onClick={() => handleSelectPastryCategory('uncategorized')}
+              className={`h-9 px-3.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                selectedPastryCatId === 'uncategorized'
+                  ? 'bg-[var(--tbgm-primary)] text-white border-transparent shadow-xs'
+                  : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-[var(--tbgm-primary)]'
+              }`}
+            >
+              <span>📦</span>
+              <span>Chưa phân loại</span>
+              <span className="font-mono-num opacity-85">
+                ({pastryStats.uncategorized})
+              </span>
+            </button>
+          )}
+        </div>
+
+        {/* Sub-types & Category Info Strip when a category is selected */}
+        {activePastryCategory && (
+          <div className="pt-2.5 border-t border-[var(--tbgm-border)] space-y-2">
+            {(activePastryCategory.flavorTagline || activePastryCategory.description) && (
+              <div className="text-xs text-[var(--tbgm-muted)] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-bold text-[var(--tbgm-text)]">
+                  {activePastryCategory.emoji} {activePastryCategory.name}
+                </span>
+                {activePastryCategory.flavorTagline && (
+                  <span className="text-[var(--tbgm-primary)] font-semibold">
+                    · {activePastryCategory.flavorTagline}
+                  </span>
+                )}
+                {activePastryCategory.description && (
+                  <span>— {activePastryCategory.description}</span>
+                )}
+              </div>
+            )}
+
+            {activePastryCategory.subTypes.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-[var(--tbgm-muted)] mr-1">
+                  Dòng bánh chi tiết:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSubType('');
+                    setPage(1);
+                  }}
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                    !selectedSubType
+                      ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                      : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25'
+                  }`}
+                >
+                  Tất cả dòng
+                </button>
+                {activePastryCategory.subTypes.map((st) => {
+                  const subCount =
+                    pastryStats.bySubType.get(
+                      `${activePastryCategory.id}::${st.trim().toLowerCase()}`
+                    ) || 0;
+                  const active = selectedSubType === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSubType(active ? '' : st);
+                        setPage(1);
+                      }}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer ${
+                        active
+                          ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                          : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 hover:border-[var(--tbgm-primary)]'
+                      }`}
+                    >
+                      <span>{st}</span>
+                      <span className="font-mono-num opacity-80">({subCount})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Search, Sort & Layout Toolbar */}
       <div className="bakery-card rounded-3xl p-4 space-y-3">
@@ -511,6 +792,33 @@ export const CharacterVaultPage: React.FC = () => {
         {hasActiveFilter && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--tbgm-border)] text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
+              {selectedPastryCatId !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectPastryCategory('all')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-bold cursor-pointer"
+                >
+                  <span>
+                    {selectedPastryCatId === 'uncategorized'
+                      ? '📦 Chưa phân loại'
+                      : `${activePastryCategory?.emoji || '🍰'} ${activePastryCategory?.name || ''}`}
+                  </span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {selectedSubType && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSubType('');
+                    setPage(1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 font-bold cursor-pointer"
+                >
+                  <span>Vị: {selectedSubType}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
               {selectedTags.map((t) => (
                 <button
                   key={t}
@@ -642,6 +950,13 @@ export const CharacterVaultPage: React.FC = () => {
           void clearDemoData();
           setConfirmClearDemo(false);
         }}
+      />
+      <PastryCategoryManagerModal
+        open={pastryModalOpen}
+        initialTab={pastryModalTab}
+        initialCategoryId={activePastryCategory?.id || null}
+        onClose={() => setPastryModalOpen(false)}
+        onSelectCategoryForVault={(catId) => handleSelectPastryCategory(catId)}
       />
     </div>
   );

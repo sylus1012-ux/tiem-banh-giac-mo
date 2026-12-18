@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -79,6 +79,19 @@ import {
   type SpiritCategory,
   type SpiritRarity,
 } from '../data/spiritCatalog';
+import {
+  getSpiritEmotionInfo,
+  readSpiritJournal,
+  recordSpiritJournalEvent,
+  type PersistedSpiritJournal,
+  type SpiritJournalActionType,
+} from '../data/spiritJournalData';
+
+const SpiritGachaView = lazy(() =>
+  import('../pages/entertainment/SpiritGachaView').then((m) => ({
+    default: m.SpiritGachaView,
+  }))
+);
 
 const RARITY_STYLES: Record<SpiritRarity, string> = {
   Thường:
@@ -767,9 +780,73 @@ export const FloatingBubbles: React.FC = React.memo(() => {
   };
 
   const [spiritOpen, setSpiritOpen] = useState(false);
+  const [spiritPopupTab, setSpiritPopupTab] = useState<'care' | 'gacha'>('care');
   const [handbookOpen, setHandbookOpen] = useState(false);
-  const [handbookTab, setHandbookTab] = useState<'owned' | 'catalog'>('owned');
+  const [handbookTab, setHandbookTab] = useState<'sanctuary' | 'gacha'>('sanctuary');
+  const [sanctuarySubTab, setSanctuarySubTab] = useState<'stats' | 'owned' | 'catalog'>('stats');
   const [showPopupProfile, setShowPopupProfile] = useState(false);
+  const [showPopupJournal, setShowPopupJournal] = useState(true);
+  const [spiritJournal, setSpiritJournal] = useState<PersistedSpiritJournal>(() =>
+    readSpiritJournal()
+  );
+  const [spiritReaction, setSpiritReaction] = useState<{ key: number; emoji: string } | null>(null);
+  const spiritReactionTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (spiritReactionTimerRef.current) {
+        window.clearTimeout(spiritReactionTimerRef.current);
+      }
+    };
+  }, []);
+
+  const logSpiritEvent = useCallback(
+    (
+      spirit: (typeof entertainment.spirits)[number] | undefined,
+      actionType: SpiritJournalActionType,
+      actionLabel: string
+    ) => {
+      if (!spirit) return;
+      setSpiritJournal((prev) =>
+        recordSpiritJournalEvent(prev, {
+          spirit,
+          actionType,
+          actionLabel,
+          isInGarden: entertainment.gardenSpiritId === spirit.id,
+        })
+      );
+    },
+    [entertainment.gardenSpiritId]
+  );
+
+  const triggerSpiritInteraction = useCallback(
+    (
+      spiritId: string,
+      action: 'feed' | 'care' | 'train' | 'play' | 'favorite',
+      reactionEmoji: string
+    ) => {
+      interactWithSpirit(spiritId, action);
+      const targetSpirit = entertainment.spirits.find((sp) => sp.id === spiritId);
+      const labels: Record<'feed' | 'care' | 'train' | 'play' | 'favorite', string> = {
+        feed: 'Cho ăn bánh ngọt 🍰',
+        care: 'Chăm sóc âu yếm 💕',
+        train: 'Huấn luyện kỹ năng ✨',
+        play: 'Vui chơi cùng bé 🎀',
+        favorite: 'Thả tim yêu thích 💖',
+      };
+      if (targetSpirit && action !== 'favorite') {
+        logSpiritEvent(targetSpirit, action, labels[action]);
+      }
+      setSpiritReaction({ key: Date.now(), emoji: reactionEmoji });
+      if (spiritReactionTimerRef.current) {
+        window.clearTimeout(spiritReactionTimerRef.current);
+      }
+      spiritReactionTimerRef.current = window.setTimeout(() => {
+        setSpiritReaction(null);
+      }, 740);
+    },
+    [interactWithSpirit, entertainment.spirits, logSpiritEvent]
+  );
   const [cinemaOpen, setCinemaOpen] = useState(false);
   const [cinemaExpanded, setCinemaExpanded] = useState(false);
   const [cinemaWindowMode, setCinemaWindowMode] = useState(false);
@@ -1699,7 +1776,11 @@ export const FloatingBubbles: React.FC = React.memo(() => {
         {/* TOP BUBBLE: 🐉 LINH THÚ */}
         <div className="relative">
           {spiritOpen && activeSpirit && activeProfile && (
-            <div className="mb-2 w-[355px] max-w-[calc(100vw-1.5rem)] max-h-[78vh] overflow-y-auto rounded-3xl bakery-card spirit-corner-bg p-4 shadow-xl border-2 border-sky-300 dark:border-sky-700/80">
+            <div
+              className={`tbgm-spirit-popup-enter mb-2 max-w-[calc(100vw-1.5rem)] max-h-[80vh] overflow-y-auto rounded-3xl bakery-card spirit-corner-bg p-4 shadow-xl border-2 border-sky-300 dark:border-sky-700/80 transition-[width] duration-200 ${
+                spiritPopupTab === 'gacha' ? 'w-[min(94vw,680px)]' : 'w-[365px]'
+              }`}
+            >
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-sky-200/80 dark:border-sky-800/70">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-2xl shrink-0" aria-hidden="true">
@@ -1721,7 +1802,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   <button
                     type="button"
                     onClick={() => {
-                      setHandbookTab('catalog');
+                      setHandbookTab('sanctuary');
+                      setSanctuarySubTab('catalog');
                       setHandbookOpen(true);
                     }}
                     className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold bg-sky-600 text-white hover:bg-sky-700 cursor-pointer shadow-xs"
@@ -1733,14 +1815,17 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   <button
                     type="button"
                     onClick={() => {
-                      setHandbookTab('owned');
+                      setHandbookTab(spiritPopupTab === 'gacha' ? 'gacha' : 'sanctuary');
+                      if (spiritPopupTab !== 'gacha') {
+                        setSanctuarySubTab('stats');
+                      }
                       setHandbookOpen(true);
                     }}
                     className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-700 tbgm-permanent-black hover:bg-white cursor-pointer"
-                    title="Mở Sổ Tay & Hồ Sơ Linh Thú"
+                    title="Mở Sổ Tay Thống Kê & Hồ Sơ Linh Thú"
                   >
                     <BookOpen className="w-3 h-3" />
-                    <span>Hồ sơ</span>
+                    <span>Sổ tay</span>
                   </button>
                   <button
                     type="button"
@@ -1753,6 +1838,48 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </div>
               </div>
 
+              {/* 2 Standalone Tabs inside Bottom-Left Spirit Corner */}
+              <div className="grid grid-cols-2 gap-1.5 py-2.5 border-b border-sky-200/60 dark:border-sky-800/60">
+                <button
+                  type="button"
+                  onClick={() => setSpiritPopupTab('care')}
+                  className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    spiritPopupTab === 'care'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'bg-white/80 dark:bg-slate-900/70 border border-sky-200 dark:border-sky-800 text-[var(--tbgm-text)] hover:border-sky-400'
+                  }`}
+                >
+                  <span>🐾</span>
+                  <span>Chăm sóc &amp; Thống kê</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSpiritPopupTab('gacha')}
+                  className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    spiritPopupTab === 'gacha'
+                      ? 'bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-500 text-white shadow-xs'
+                      : 'bg-white/80 dark:bg-slate-900/70 border border-pink-200 dark:border-pink-800 text-[var(--tbgm-text)] hover:border-pink-400'
+                  }`}
+                >
+                  <span>🥚</span>
+                  <span>Gacha Linh Thú</span>
+                </button>
+              </div>
+
+              {spiritPopupTab === 'gacha' ? (
+                <div className="pt-3">
+                  <Suspense
+                    fallback={
+                      <div className="py-10 text-center text-xs font-semibold text-pink-700">
+                        🥚 Đang mở vườn ấp trứng Gacha Linh Thú...
+                      </div>
+                    }
+                  >
+                    <SpiritGachaView embedded onBack={() => setSpiritPopupTab('care')} />
+                  </Suspense>
+                </div>
+              ) : (
+                <>
               {/* Spirit selector strip (up to 60 spirits) */}
               <div className="flex items-center gap-1.5 py-2 overflow-x-auto">
                 {entertainment.spirits.map((sp) => (
@@ -1762,8 +1889,9 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     onClick={() => {
                       setRenaming(false);
                       updateEntertainment((prev) => ({ ...prev, activeSpiritId: sp.id }));
+                      logSpiritEvent(sp, 'visit', `Ghé thăm bé ${sp.name}`);
                     }}
-                    className={`shrink-0 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                    className={`shrink-0 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                       sp.id === activeSpirit.id
                         ? 'bg-sky-600 text-white border-transparent shadow-xs'
                         : 'border-sky-200/90 dark:border-sky-800/80 bg-white/80 dark:bg-slate-900/65 hover:border-sky-400'
@@ -1776,14 +1904,31 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               </div>
 
               {/* Active Spirit Showcase */}
-              <div className="rounded-2xl p-3 mt-1 border border-sky-200/90 dark:border-sky-800/80 bg-white/62 dark:bg-slate-900/42 backdrop-blur-xs">
+              <div className="rounded-2xl p-3 mt-1 border border-sky-200/90 dark:border-sky-800/80 bg-white/75 dark:bg-slate-900/55">
+                {(() => {
+                  const activeEmotion = getSpiritEmotionInfo(
+                    activeSpirit,
+                    entertainment.gardenSpiritId === activeSpirit.id
+                  );
+                  return (
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-3xl shadow-xs shrink-0 border border-white/70"
+                      className="relative w-12 h-12 rounded-2xl flex items-center justify-center text-3xl shadow-xs shrink-0 border border-white/70"
                       style={{ backgroundColor: `${activeSpirit.color}99` }}
                     >
-                      {activeSpirit.emoji}
+                      <span className="tbgm-spirit-avatar-float inline-block">
+                        {activeSpirit.emoji}
+                      </span>
+                      {spiritReaction && (
+                        <span
+                          key={spiritReaction.key}
+                          className="tbgm-spirit-reaction-pop pointer-events-none absolute -top-2 right-0 text-lg select-none"
+                          aria-hidden="true"
+                        >
+                          {spiritReaction.emoji}
+                        </span>
+                      )}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1796,7 +1941,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                           {activeProfile.rarity}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${activeEmotion.badgeClass}`}
+                        >
+                          {activeEmotion.emoji} {activeEmotion.label}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[var(--tbgm-muted)] truncate mt-0.5">
                         Hệ {activeSpirit.element} · Thân thiết {activeSpirit.affection}%
                       </div>
                       {activeSpirit.accessories.length > 0 && (
@@ -1808,17 +1960,19 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => interactWithSpirit(activeSpirit.id, 'favorite')}
-                    className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-white/70 dark:hover:bg-slate-800/60 cursor-pointer shrink-0"
+                    onClick={() => triggerSpiritInteraction(activeSpirit.id, 'favorite', '💖')}
+                    className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-white/70 dark:hover:bg-slate-800/60 active:scale-90 transition-transform duration-150 cursor-pointer shrink-0"
                     aria-label="Đánh dấu Linh Thú yêu thích"
                   >
                     <Heart
-                      className={`w-4 h-4 ${
-                        activeSpirit.favorite ? 'fill-rose-500 text-rose-500' : 'text-rose-400'
+                      className={`w-4 h-4 transition-transform duration-200 ${
+                        activeSpirit.favorite ? 'fill-rose-500 text-rose-500 scale-110' : 'text-rose-400'
                       }`}
                     />
                   </button>
                 </div>
+                  );
+                })()}
 
                 {/* Collapsible Detailed Profile inside popup */}
                 <div className="mb-2.5">
@@ -1859,14 +2013,14 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   )}
                 </div>
 
-                {/* Stat bars */}
+                {/* Stat bars (GPU scaleX composited) */}
                 <div className="space-y-1.5 text-[11px]">
                   <div className="flex items-center gap-2">
                     <span className="w-14 font-semibold">EXP</span>
                     <div className="flex-1 h-2 rounded-full bg-sky-100/90 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-sky-500 transition-all"
-                        style={{ width: `${activeSpirit.exp}%` }}
+                        className="w-full h-full bg-sky-500 origin-left transition-transform duration-300 ease-out will-change-transform"
+                        style={{ transform: `scaleX(${Math.min(1, Math.max(0, activeSpirit.exp / 100))})` }}
                       />
                     </div>
                     <span className="w-10 text-right font-mono-num">{activeSpirit.exp}%</span>
@@ -1875,8 +2029,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     <span className="w-14 font-semibold">No bụng</span>
                     <div className="flex-1 h-2 rounded-full bg-sky-100/90 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-amber-400 transition-all"
-                        style={{ width: `${activeSpirit.hunger}%` }}
+                        className="w-full h-full bg-amber-400 origin-left transition-transform duration-300 ease-out will-change-transform"
+                        style={{ transform: `scaleX(${Math.min(1, Math.max(0, activeSpirit.hunger / 100))})` }}
                       />
                     </div>
                     <span className="w-10 text-right font-mono-num">{activeSpirit.hunger}%</span>
@@ -1885,8 +2039,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     <span className="w-14 font-semibold">Vui vẻ</span>
                     <div className="flex-1 h-2 rounded-full bg-sky-100/90 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-emerald-400 transition-all"
-                        style={{ width: `${activeSpirit.mood}%` }}
+                        className="w-full h-full bg-emerald-400 origin-left transition-transform duration-300 ease-out will-change-transform"
+                        style={{ transform: `scaleX(${Math.min(1, Math.max(0, activeSpirit.mood / 100))})` }}
                       />
                     </div>
                     <span className="w-10 text-right font-mono-num">{activeSpirit.mood}%</span>
@@ -1898,29 +2052,29 @@ export const FloatingBubbles: React.FC = React.memo(() => {
               <div className="grid grid-cols-2 gap-1.5 mt-3">
                 <button
                   type="button"
-                  onClick={() => interactWithSpirit(activeSpirit.id, 'feed')}
-                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 cursor-pointer"
+                  onClick={() => triggerSpiritInteraction(activeSpirit.id, 'feed', '🍰')}
+                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 active:scale-95 transition-transform duration-150 cursor-pointer"
                 >
                   🍰 Cho ăn
                 </button>
                 <button
                   type="button"
-                  onClick={() => interactWithSpirit(activeSpirit.id, 'care')}
-                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 cursor-pointer"
+                  onClick={() => triggerSpiritInteraction(activeSpirit.id, 'care', '💕')}
+                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 active:scale-95 transition-transform duration-150 cursor-pointer"
                 >
                   💕 Chăm sóc
                 </button>
                 <button
                   type="button"
-                  onClick={() => interactWithSpirit(activeSpirit.id, 'train')}
-                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 cursor-pointer"
+                  onClick={() => triggerSpiritInteraction(activeSpirit.id, 'train', '✨')}
+                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 active:scale-95 transition-transform duration-150 cursor-pointer"
                 >
                   ✨ Huấn luyện
                 </button>
                 <button
                   type="button"
-                  onClick={() => interactWithSpirit(activeSpirit.id, 'play')}
-                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 cursor-pointer"
+                  onClick={() => triggerSpiritInteraction(activeSpirit.id, 'play', '🎀')}
+                  className="py-2 px-2.5 rounded-xl text-xs font-bold bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 hover:border-sky-400 active:scale-95 transition-transform duration-150 cursor-pointer"
                 >
                   🎀 Chơi cùng
                 </button>
@@ -1983,6 +2137,11 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                           ...prev,
                           gardenSpiritId: isInGarden ? null : activeSpirit.id,
                         }));
+                        logSpiritEvent(
+                          activeSpirit,
+                          'garden',
+                          isInGarden ? 'Từ vườn trở về góc Linh Thú 🏡' : 'Ra Vườn Ngọt dạo chơi 🌿'
+                        );
                       }}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                         entertainment.gardenSpiritId === activeSpirit.id
@@ -2006,6 +2165,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     onChange={(e) => {
                       if (e.target.value) {
                         interactWithSpirit(activeSpirit.id, 'equip', e.target.value);
+                        logSpiritEvent(activeSpirit, 'equip', `Thay phụ kiện ${e.target.value}`);
                         e.target.value = '';
                       }
                     }}
@@ -2020,20 +2180,125 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                   </select>
                 )}
               </div>
+
+              {/* Compact Sổ Tay Thống Kê & Lịch Sử Ghé Thăm (Right inside Tab 1) */}
+              {(() => {
+                const activeStats = spiritJournal.statsBySpiritId[activeSpirit.id];
+                const activeEmotion = getSpiritEmotionInfo(
+                  activeSpirit,
+                  entertainment.gardenSpiritId === activeSpirit.id
+                );
+                const recentLogs = spiritJournal.visitHistory.slice(0, 4);
+                return (
+                  <div className="mt-3 rounded-2xl border border-sky-200/90 dark:border-sky-800/80 bg-white/78 dark:bg-slate-900/58 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowPopupJournal((v) => !v)}
+                        className="flex items-center gap-1.5 text-xs font-bold text-[var(--tbgm-text)] cursor-pointer"
+                      >
+                        <span>📊 Sổ Tay Thống Kê &amp; Ghé Thăm</span>
+                        {showPopupJournal ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHandbookTab('sanctuary');
+                          setSanctuarySubTab('stats');
+                          setHandbookOpen(true);
+                        }}
+                        className="text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                      >
+                        Bảng đầy đủ →
+                      </button>
+                    </div>
+
+                    {showPopupJournal && (
+                      <div className="space-y-2">
+                        {/* 3-stat quick table */}
+                        <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                          <div className="rounded-xl bg-sky-50/90 dark:bg-sky-950/50 border border-sky-200/70 p-2">
+                            <div className="text-[10px] text-[var(--tbgm-muted)]">Tương tác</div>
+                            <div className="font-mono-num font-bold text-sm text-[var(--tbgm-text)]">
+                              {activeStats?.totalInteractions || 0}
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-pink-50/90 dark:bg-pink-950/45 border border-pink-200/70 p-2">
+                            <div className="text-[10px] text-[var(--tbgm-muted)]">Ghé thăm</div>
+                            <div className="font-mono-num font-bold text-sm text-[var(--tbgm-text)]">
+                              {(activeStats?.visitCount || 0) + (activeStats?.gardenCount || 0)}
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-emerald-50/90 dark:bg-emerald-950/45 border border-emerald-200/70 p-2">
+                            <div className="text-[10px] text-[var(--tbgm-muted)]">Cảm xúc</div>
+                            <div className="font-bold text-[11px] text-emerald-800 dark:text-emerald-200 truncate">
+                              {activeEmotion.emoji} {activeSpirit.mood}%
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-[10px] font-mono-num text-[var(--tbgm-muted)] flex items-center justify-between px-1">
+                          <span>🍰 {activeStats?.feedCount || 0}</span>
+                          <span>💕 {activeStats?.careCount || 0}</span>
+                          <span>✨ {activeStats?.trainCount || 0}</span>
+                          <span>🎀 {activeStats?.playCount || 0}</span>
+                          <span>🌿 {activeStats?.gardenCount || 0}</span>
+                        </div>
+
+                        {/* Recent Visit & Activity History */}
+                        <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                          {recentLogs.length === 0 ? (
+                            <div className="text-[11px] text-[var(--tbgm-muted)] text-center py-1.5">
+                              Chưa có lịch sử ghé thăm. Hãy tương tác với bé ở trên nhé!
+                            </div>
+                          ) : (
+                            recentLogs.map((log) => (
+                              <div
+                                key={log.id}
+                                className="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-900/65 border border-sky-100/80 dark:border-sky-900/50"
+                              >
+                                <span className="truncate text-[var(--tbgm-text)]">
+                                  {log.spiritEmoji} <strong>{log.spiritName}</strong>: {log.actionLabel}
+                                </span>
+                                <span className="shrink-0 font-mono-num text-[10px] text-[var(--tbgm-muted)]">
+                                  {new Date(log.timestamp).toLocaleTimeString('vi-VN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+                </>
+              )}
             </div>
           )}
 
           <button
             type="button"
             onClick={() => {
-              setSpiritOpen((v) => !v);
+              const nextOpen = !spiritOpen;
+              setSpiritOpen(nextOpen);
               setCinemaOpen(false);
               setMusicOpen(false);
+              if (nextOpen && activeSpirit) {
+                logSpiritEvent(activeSpirit, 'visit', `Ghé thăm bé ${activeSpirit.name}`);
+              }
             }}
-            className="flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bakery-card spirit-corner-bg border border-sky-300 dark:border-sky-600 shadow-md hover:scale-105 transition-transform cursor-pointer"
+            className="flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bakery-card spirit-corner-bg border border-sky-300 dark:border-sky-600 shadow-md hover:scale-105 active:scale-95 transition-transform duration-150 cursor-pointer"
             aria-label="Mở bong bóng Nuôi Linh Thú"
           >
-            <span className="text-sm sm:text-base" aria-hidden="true">
+            <span className="tbgm-spirit-avatar-float text-sm sm:text-base inline-block" aria-hidden="true">
               {activeSpirit?.emoji || '🐉'}
             </span>
             <div className="text-left leading-tight">
@@ -2041,7 +2306,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 Linh Thú ({entertainment.spirits.length}/{MAX_SPIRITS})
               </div>
               <div className="hidden sm:block text-[10px] text-[var(--tbgm-text)]/75 whitespace-nowrap">
-                {activeSpirit ? `${activeSpirit.name} · Lv.${activeSpirit.level}` : 'Sổ tay'}
+                {activeSpirit ? `${activeSpirit.name} · Lv.${activeSpirit.level}` : 'Sổ tay & Gacha'}
               </div>
             </div>
           </button>
@@ -3684,15 +3949,15 @@ export const FloatingBubbles: React.FC = React.memo(() => {
       {/* FULL SỔ TAY & BÁCH KHOA NHẬN NUÔI LINH THÚ MODAL */}
       {handbookOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs"
+          className="tbgm-spirit-backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50"
           onClick={() => setHandbookOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-3xl bakery-card spirit-corner-bg border-2 border-sky-300 dark:border-sky-700 shadow-2xl overflow-hidden"
+            className="tbgm-spirit-modal-enter w-full max-w-4xl max-h-[88vh] flex flex-col rounded-3xl bakery-card spirit-corner-bg border-2 border-sky-300 dark:border-sky-700 shadow-2xl overflow-hidden"
           >
             {/* Modal Header */}
-            <div className="p-4 sm:p-6 pb-3.5 border-b border-sky-200/80 dark:border-sky-800/70 bg-white/50 dark:bg-slate-900/35 backdrop-blur-xs space-y-3">
+            <div className="p-4 sm:p-6 pb-3.5 border-b border-sky-200/80 dark:border-sky-800/70 bg-white/75 dark:bg-slate-900/55 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display font-bold text-lg sm:text-2xl flex items-center gap-2 text-[var(--tbgm-text)]">
@@ -3713,36 +3978,251 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                 </button>
               </div>
 
-              {/* Tabs */}
+              {/* 2 Standalone Tabs */}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setHandbookTab('owned')}
-                  className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                    handbookTab === 'owned'
+                  onClick={() => setHandbookTab('sanctuary')}
+                  className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    handbookTab === 'sanctuary'
                       ? 'bg-sky-600 text-white shadow-sm'
                       : 'bg-white/80 dark:bg-slate-900/70 border border-sky-200 dark:border-sky-800 text-[var(--tbgm-text)]'
                   }`}
                 >
-                  🐾 Bé Đang Nuôi ({entertainment.spirits.length})
+                  🐾 Sổ Tay, Thống Kê &amp; Hồ Sơ ({entertainment.spirits.length})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHandbookTab('catalog')}
-                  className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                    handbookTab === 'catalog'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-white/80 dark:bg-slate-900/70 border border-sky-200 dark:border-sky-800 text-[var(--tbgm-text)]'
+                  onClick={() => setHandbookTab('gacha')}
+                  className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    handbookTab === 'gacha'
+                      ? 'bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-500 text-white shadow-sm'
+                      : 'bg-white/80 dark:bg-slate-900/70 border border-pink-200 dark:border-pink-800 text-[var(--tbgm-text)]'
                   }`}
                 >
-                  ✨ Nhận Nuôi & Hồ Sơ {SPIRIT_SPECIES_CATALOG.length} Loài Mới
+                  🥚 Gacha Linh Thú &amp; Sổ Tay Ấp Trứng
                 </button>
               </div>
             </div>
 
             {/* Modal Scroll Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-              {handbookTab === 'owned' ? (
+              {handbookTab === 'gacha' ? (
+                <Suspense
+                  fallback={
+                    <div className="py-10 text-center text-sm font-semibold text-pink-700">
+                      🥚 Đang mở vườn ấp trứng Gacha Linh Thú...
+                    </div>
+                  }
+                >
+                  <SpiritGachaView embedded onBack={() => setHandbookTab('sanctuary')} />
+                </Suspense>
+              ) : (
+                <div className="space-y-4">
+                  {/* Sub-view Switcher inside Tab 1 */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSanctuarySubTab('stats')}
+                      className={`h-9 px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                        sanctuarySubTab === 'stats'
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : 'bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 text-[var(--tbgm-text)] hover:border-sky-400'
+                      }`}
+                    >
+                      📊 Bảng Thống Kê &amp; Lịch Sử Ghé Thăm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSanctuarySubTab('owned')}
+                      className={`h-9 px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                        sanctuarySubTab === 'owned'
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : 'bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 text-[var(--tbgm-text)] hover:border-sky-400'
+                      }`}
+                    >
+                      🐾 Bé Đang Nuôi ({entertainment.spirits.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSanctuarySubTab('catalog')}
+                      className={`h-9 px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                        sanctuarySubTab === 'catalog'
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : 'bg-white/85 dark:bg-slate-900/75 border border-sky-200 dark:border-sky-800 text-[var(--tbgm-text)] hover:border-sky-400'
+                      }`}
+                    >
+                      ✨ Nhận Nuôi &amp; Hồ Sơ {SPIRIT_SPECIES_CATALOG.length} Loài Mới
+                    </button>
+                  </div>
+
+                  {sanctuarySubTab === 'stats' ? (
+                    (() => {
+                      const totalInteractionsAll = entertainment.spirits.reduce(
+                        (sum, sp) =>
+                          sum + (spiritJournal.statsBySpiritId[sp.id]?.totalInteractions || 0),
+                        0
+                      );
+                      const totalVisitsAll = entertainment.spirits.reduce((sum, sp) => {
+                        const st = spiritJournal.statsBySpiritId[sp.id];
+                        return sum + (st?.visitCount || 0) + (st?.gardenCount || 0);
+                      }, 0);
+                      const happyCount = entertainment.spirits.filter((sp) => sp.mood >= 75).length;
+
+                      return (
+                        <div className="space-y-3.5">
+                          {/* Compact Overview Strip */}
+                          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                            <div className="rounded-2xl p-2.5 sm:p-3.5 border border-sky-200 dark:border-sky-800 bg-white/85 dark:bg-slate-900/65">
+                              <div className="text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
+                                Tương tác
+                              </div>
+                              <div className="font-mono-num font-bold text-lg sm:text-2xl text-sky-700 dark:text-sky-300 mt-0.5">
+                                {totalInteractionsAll.toLocaleString('vi-VN')}
+                              </div>
+                            </div>
+                            <div className="rounded-2xl p-2.5 sm:p-3.5 border border-pink-200 dark:border-pink-800 bg-white/85 dark:bg-slate-900/65">
+                              <div className="text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
+                                Ghé &amp; dạo vườn
+                              </div>
+                              <div className="font-mono-num font-bold text-lg sm:text-2xl text-pink-700 dark:text-pink-300 mt-0.5">
+                                {totalVisitsAll.toLocaleString('vi-VN')}
+                              </div>
+                            </div>
+                            <div className="rounded-2xl p-2.5 sm:p-3.5 border border-emerald-200 dark:border-emerald-800 bg-white/85 dark:bg-slate-900/65">
+                              <div className="text-[11px] font-semibold text-[var(--tbgm-muted)] truncate">
+                                Đang vui vẻ
+                              </div>
+                              <div className="font-mono-num font-bold text-lg sm:text-2xl text-emerald-700 dark:text-emerald-300 mt-0.5">
+                                {happyCount}/{entertainment.spirits.length}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Detailed Spirit Stats List (responsive, zero horizontal clipping) */}
+                          <div className="rounded-2xl border border-sky-200/90 dark:border-sky-800/80 bg-white/85 dark:bg-slate-900/65 overflow-hidden">
+                            <div className="px-3.5 sm:px-4 py-2.5 border-b border-sky-200/70 dark:border-sky-800/60 flex items-center justify-between gap-2">
+                              <h3 className="font-bold text-xs sm:text-sm text-[var(--tbgm-text)] truncate">
+                                📊 Thống Kê Tương Tác &amp; Cảm Xúc Linh Thú
+                              </h3>
+                              <span className="shrink-0 text-[11px] font-mono-num text-[var(--tbgm-muted)]">
+                                {entertainment.spirits.length} bé
+                              </span>
+                            </div>
+                            <div className="divide-y divide-sky-100 dark:divide-sky-900/50">
+                              {entertainment.spirits.map((sp) => {
+                                const st = spiritJournal.statsBySpiritId[sp.id];
+                                const emotion = getSpiritEmotionInfo(
+                                  sp,
+                                  entertainment.gardenSpiritId === sp.id
+                                );
+                                const visitsCount = (st?.visitCount || 0) + (st?.gardenCount || 0);
+                                const lastVisitedLabel = st?.lastVisitedAt
+                                  ? new Date(st.lastVisitedAt).toLocaleString('vi-VN', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                      day: '2-digit',
+                                      month: '2-digit',
+                                    })
+                                  : 'Chưa ghi nhận';
+
+                                return (
+                                  <div
+                                    key={sp.id}
+                                    className="px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-sky-50/55 dark:hover:bg-slate-800/40 transition-colors space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <span className="text-xl shrink-0">{sp.emoji}</span>
+                                        <div className="min-w-0">
+                                          <div className="font-bold text-xs sm:text-sm text-[var(--tbgm-text)] truncate">
+                                            {sp.name}
+                                          </div>
+                                          <div className="text-[10px] font-mono-num text-[var(--tbgm-muted)] truncate">
+                                            Lv.{sp.level} · {sp.species}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      <span
+                                        className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-bold ${emotion.badgeClass}`}
+                                      >
+                                        <span>{emotion.emoji}</span>
+                                        <span>{emotion.label}</span>
+                                      </span>
+                                    </div>
+
+                                    <div className="pl-7 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono-num">
+                                      <span className="text-[var(--tbgm-muted)] whitespace-nowrap">
+                                        Vui {sp.mood}% · No {sp.hunger}%
+                                      </span>
+                                      <span className="font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap">
+                                        {st?.totalInteractions || 0} lần (🍰{st?.feedCount || 0} · 💕
+                                        {st?.careCount || 0} · ✨{st?.trainCount || 0} · 🎀
+                                        {st?.playCount || 0})
+                                      </span>
+                                      <span className="text-[var(--tbgm-muted)] whitespace-nowrap">
+                                        {visitsCount} lượt · {lastVisitedLabel}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Chronological Visit & Activity History */}
+                          <div className="rounded-2xl border border-sky-200/90 dark:border-sky-800/80 bg-white/85 dark:bg-slate-900/65 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <h3 className="font-bold text-sm text-[var(--tbgm-text)]">
+                                📜 Lịch Sử Ghé Thăm &amp; Tương Tác Gần Đây
+                              </h3>
+                              <span className="text-[11px] font-mono-num text-[var(--tbgm-muted)]">
+                                {spiritJournal.visitHistory.length} nhật ký
+                              </span>
+                            </div>
+                            {spiritJournal.visitHistory.length === 0 ? (
+                              <div className="text-xs text-[var(--tbgm-muted)] py-4 text-center">
+                                Chưa có nhật ký ghé thăm nào. Hãy mở góc Linh Thú hoặc chăm sóc các bé nhé!
+                              </div>
+                            ) : (
+                              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                                {spiritJournal.visitHistory.map((log) => (
+                                  <div
+                                    key={log.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 dark:border-sky-900/60 bg-white/90 dark:bg-slate-950/50 px-3 py-2 text-xs"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="text-lg shrink-0">{log.spiritEmoji}</span>
+                                      <div className="min-w-0">
+                                        <span className="font-bold text-[var(--tbgm-text)]">
+                                          {log.spiritName}
+                                        </span>{' '}
+                                        <span className="text-[var(--tbgm-text)]/85">
+                                          — {log.actionLabel}
+                                        </span>
+                                        <span className="ml-2 text-[10px] font-semibold text-pink-700 dark:text-pink-300">
+                                          ({log.emotionEmoji} {log.emotionLabel})
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <span className="text-[11px] font-mono-num text-[var(--tbgm-muted)] shrink-0">
+                                      {new Date(log.timestamp).toLocaleString('vi-VN', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                      })}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : sanctuarySubTab === 'owned' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {entertainment.spirits.map((sp) => {
                     const prof = getSpiritProfile(sp);
@@ -3751,7 +4231,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                     return (
                       <div
                         key={sp.id}
-                        className="rounded-2xl p-4 border border-sky-200/90 dark:border-sky-800/80 bg-white/68 dark:bg-slate-900/45 backdrop-blur-xs space-y-3 shadow-xs"
+                        className="tbgm-perf-grid-card rounded-2xl p-4 border border-sky-200/90 dark:border-sky-800/80 bg-white/80 dark:bg-slate-900/60 space-y-3 shadow-xs"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -3943,7 +4423,7 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       return (
                         <div
                           key={entry.id}
-                          className="rounded-2xl p-4 border border-sky-200/90 dark:border-sky-800/80 bg-white/70 dark:bg-slate-900/48 backdrop-blur-xs flex flex-col justify-between gap-3 shadow-xs"
+                          className="tbgm-perf-grid-card rounded-2xl p-4 border border-sky-200/90 dark:border-sky-800/80 bg-white/82 dark:bg-slate-900/60 flex flex-col justify-between gap-3 shadow-xs"
                         >
                           <div className="space-y-2.5">
                             <div className="flex items-start justify-between gap-2">
@@ -4020,7 +4500,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                                     ...prev,
                                     activeSpiritId: adoptedSpirit.id,
                                   }));
-                                  setHandbookTab('owned');
+                                  setHandbookTab('sanctuary');
+                                  setSanctuarySubTab('owned');
                                 }}
                                 className="h-9 px-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/90 dark:bg-emerald-950/50 tbgm-permanent-black text-xs font-bold shrink-0 cursor-pointer hover:bg-emerald-100/90 dark:hover:bg-emerald-900/60 transition-colors"
                               >
@@ -4062,6 +4543,8 @@ export const FloatingBubbles: React.FC = React.memo(() => {
                       );
                     })}
                   </div>
+                </div>
+                  )}
                 </div>
               )}
             </div>

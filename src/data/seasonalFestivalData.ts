@@ -4,6 +4,38 @@ export const FESTIVAL_CORNER_DISTRICT = 'Lễ Hội & Mùa Yêu Thương' as con
 
 export const FESTIVAL_CORNER_LOCATIONS: EntertainmentLocation[] = [
   {
+    id: 'chuoi-su-kien-giang-sinh',
+    name: 'Chuỗi Sự Kiện Giáng Sinh 25/12',
+    district: FESTIVAL_CORNER_DISTRICT,
+    emoji: '🎄',
+    tagline: 'Giới hạn đến hết 25/12 · 4 minigame Noel, nhiệm vụ sự kiện, rương mốc & shop quà Tuyết Vàng',
+    description:
+      'Chuỗi hoạt động Giáng Sinh giới hạn đến hết 23:59:59 ngày 25/12/2026: Đại Chiến Ném Bóng Tuyết, Tiệm Bánh Gừng & Cacao, Phân Loại Quà Xe Trượt Tuyết, Lật Thẻ Ký Ức Đêm Thánh cùng 5 rương mốc quà và bảng xếp hạng Đua Top Giáng Sinh.',
+    activities: ['Đại Chiến Ném Bóng Tuyết', '3 Minigame Noel Giới Hạn', 'Shop Quà & Đua Top 25/12'],
+    rewards: ['Dream', 'Candy', 'Star', 'Bông Tuyết Vàng', 'Quà Noel Giới Hạn'],
+    accentColor: '#dcfce7',
+    mode: 'christmas-event-2026',
+    baseCoins: 550,
+    baseExp: 400,
+    dropPool: [],
+  },
+  {
+    id: 'minigame-nem-bong-tuyet',
+    name: 'Đại Chiến Ném Bóng Tuyết Noel',
+    district: FESTIVAL_CORNER_DISTRICT,
+    emoji: '☃️',
+    tagline: 'Minigame ném bóng tuyết 2D tốc độ cao · Phá tuyết địch, combo Bão Tuyết Mega-Ball & ghi điểm Đua Top 25/12',
+    description:
+      'Đấu trường ném bóng tuyết sân vườn Giáng Sinh tương tác trực tiếp trên Canvas: nhắm ném bóng tuyết hạ Người Tuyết, Yêu Tinh Nghịch, Tuần Lộc Mũi Đỏ, chặn bóng địch bay tới, tích combo 5x phóng Bão Tuyết Mega-Ball!',
+    activities: ['Ngắm bắn Canvas 2D mượt mà', 'Chặn bóng địch & nạp tuyết', 'Combo 5x Bão Tuyết Mega-Ball'],
+    rewards: ['Dream', 'Candy', 'Star', 'Điểm Sự Kiện Noel'],
+    accentColor: '#e0f2fe',
+    mode: 'snowball-fight-game',
+    baseCoins: 520,
+    baseExp: 380,
+    dropPool: [],
+  },
+  {
     id: 'boc-que-socola-14-2',
     name: 'Bốc Quẻ Socola 14/2',
     district: FESTIVAL_CORNER_DISTRICT,

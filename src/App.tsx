@@ -12,6 +12,7 @@ import {
   runWithMagicOven,
 } from './components/MagicOvenLoader';
 import type { AppRoute } from './types';
+import { bakeryAudio } from './utils/helpers';
 
 function lazyWithRetry<T extends React.ComponentType<{}>>(
   importer: () => Promise<{ default: T }>
@@ -19,7 +20,11 @@ function lazyWithRetry<T extends React.ComponentType<{}>>(
   return lazy(async () => {
     for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
-        return await importer();
+        const mod = await importer();
+        if (mod && typeof mod === 'object' && 'default' in mod && mod.default) {
+          return mod;
+        }
+        throw new Error('Lazy route module loaded without default export');
       } catch {
         if (attempt < 3) {
           await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
@@ -214,6 +219,11 @@ const AppShell: React.FC = () => {
     userAccountModalOpen,
     luckyGiftModalOpen,
     isAdmin,
+    cloudAuthReady,
+    isCloudOwner,
+    entertainment,
+    settings,
+    activeUserAccount,
   } = useBakery();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [bubblesReady, setBubblesReady] = useState(false);
@@ -260,7 +270,35 @@ const AppShell: React.FC = () => {
       ambientTimer = window.setTimeout(() => setAmbientOverlaysReady(true), 380);
     }
 
+    const onInteractiveBellClick = (event: MouseEvent) => {
+      if (!event.isTrusted) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const trigger = target.closest('button, [role="button"], a[href], summary');
+      if (!trigger) return;
+      if (
+        trigger.matches(':disabled') ||
+        trigger.getAttribute('aria-disabled') === 'true' ||
+        trigger.closest('[data-no-christmas-bell="true"]')
+      ) {
+        return;
+      }
+
+      const explicitVariant = trigger.getAttribute('data-christmas-bell');
+      const variant: 'soft' | 'bright' | 'festive' =
+        explicitVariant === 'festive' || trigger.classList.contains('bakery-btn-primary')
+          ? 'festive'
+          : explicitVariant === 'bright' ||
+              (trigger.tagName === 'BUTTON' && !trigger.closest('aside, nav'))
+            ? 'bright'
+            : 'soft';
+
+      bakeryAudio.playChristmasButtonBell(variant);
+    };
+    document.addEventListener('click', onInteractiveBellClick, { capture: true, passive: true });
+
     return () => {
+      document.removeEventListener('click', onInteractiveBellClick, { capture: true });
       document.removeEventListener('visibilitychange', syncVisibility);
       window.removeEventListener('scroll', onScrollStart);
       window.clearTimeout(scrollEndTimer);

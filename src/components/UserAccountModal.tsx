@@ -1349,31 +1349,12 @@ export const UserAccountModal: React.FC = () => {
         aria-hidden="true"
       />
 
-      {/* Delicate Pastel Hairline Vertical Lines & Luminous Center Spine */}
+      {/* Soft Ambient Center Highlight Behind Seal & Caption */}
       <div
         className="fixed inset-0 pointer-events-none overflow-hidden"
         style={{ contain: 'layout style paint' }}
         aria-hidden="true"
       >
-        {/* Left Hairline Pair */}
-        <div className="absolute top-0 bottom-0 left-[4%] sm:left-[4.5%] w-px bg-white/45" />
-        <div className="absolute top-0 bottom-0 left-[7%] sm:left-[7.2%] w-px bg-purple-300/25" />
-
-        {/* Right Hairline Pair */}
-        <div className="absolute top-0 bottom-0 right-[4%] sm:right-[4.5%] w-px bg-white/45" />
-        <div className="absolute top-0 bottom-0 right-[7%] sm:right-[7.2%] w-px bg-purple-300/25" />
-
-        {/* Center Subtle Editorial Box Behind Upper Frame */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[min(640px,84vw)] h-[34vh] border-x border-b border-white/40" />
-
-        {/* Luminous Center Vertical Light Beam Behind Seal & Caption */}
-        <div
-          className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[1.5px]"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.55) 38%, rgba(216,180,254,0.85) 66%, rgba(255,255,255,0.55) 88%, rgba(255,255,255,0.1) 100%)',
-          }}
-        />
         <div
           className="absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 w-40 h-64 rounded-full opacity-45"
           style={{
@@ -1381,20 +1362,6 @@ export const UserAccountModal: React.FC = () => {
               'radial-gradient(circle, rgba(255,255,255,0.52) 0%, rgba(216,180,254,0.22) 48%, transparent 72%)',
           }}
         />
-
-        {/* Ambient Floating Pearl Bokeh Dots & Delicate X Sparkles */}
-        <span className="absolute top-[50%] left-[20%] w-2.5 h-2.5 rounded-full bg-white/90 shadow-[0_0_12px_rgba(255,255,255,0.95)]" />
-        <span className="absolute top-[18%] left-[28%] w-2 h-2 rounded-full bg-purple-200/90 shadow-[0_0_10px_rgba(192,132,252,0.75)]" />
-        <span className="absolute bottom-[16%] right-[19%] w-2.5 h-2.5 rounded-full bg-white/90 shadow-[0_0_12px_rgba(192,132,252,0.8)]" />
-        <span className="absolute top-[33%] right-[10%] text-purple-400/70 text-base font-light select-none">
-          ×
-        </span>
-        <span className="absolute bottom-[25%] right-[26%] text-purple-400/60 text-sm font-light select-none">
-          ×
-        </span>
-        <span className="absolute bottom-[6%] left-[6.5%] text-purple-400/65 text-sm font-light select-none">
-          ×
-        </span>
       </div>
 
       {/* Top-Left Con Dấu Controls Stack: Nhạc Con Dấu + Bảng màu, Vòng phép & Font chữ */}

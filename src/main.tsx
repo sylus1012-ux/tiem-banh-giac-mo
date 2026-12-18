@@ -5,7 +5,6 @@ import { initPwaLiveSync } from './utils/pwaUpdate';
 import './index.css';
 
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault();
   try {
     const inIframe = (() => {
       try {
@@ -17,6 +16,7 @@ window.addEventListener('vite:preloadError', (event) => {
     if (inIframe) return;
     const last = Number(window.sessionStorage.getItem('tbgm_preload_reload_at') || 0);
     if (!Number.isFinite(last) || Date.now() - last > 20000) {
+      event.preventDefault();
       window.sessionStorage.setItem('tbgm_preload_reload_at', String(Date.now()));
       window.location.reload();
     }

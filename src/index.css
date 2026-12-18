@@ -865,7 +865,10 @@ html.tbgm-is-scrolling .animate-ping,
 html.tbgm-is-scrolling .animate-bounce,
 html.tbgm-is-scrolling .tbgm-float-gentle,
 html.tbgm-is-scrolling .tbgm-windchime-sway,
-html.tbgm-is-scrolling .tbgm-carousel-waltz {
+html.tbgm-is-scrolling .tbgm-carousel-waltz,
+html.tbgm-is-scrolling .tbgm-spirit-avatar-float,
+html.tbgm-is-scrolling .tbgm-gacha-box-idle,
+html.tbgm-is-scrolling .tbgm-spirit-cta-pulse {
   animation-play-state: paused !important;
 }
 
@@ -5372,4 +5375,190 @@ main {
   animation: tbgm-gacha-burst-ray 0.78s ease-out both;
   will-change: transform, opacity;
 }
+
+/* ============================================================================
+ * SPIRIT GACHA KAWAII EGG HATCH ANIMATIONS
+ * ============================================================================ */
+@keyframes tbgm-egg-wobble {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  20% {
+    transform: translate3d(-5px, -3px, 0) rotate(-8deg) scale(1.04, 0.96);
+  }
+  40% {
+    transform: translate3d(6px, -6px, 0) rotate(9deg) scale(0.96, 1.05);
+  }
+  60% {
+    transform: translate3d(-7px, -5px, 0) rotate(-10deg) scale(1.06, 0.94);
+  }
+  80% {
+    transform: translate3d(5px, -8px, 0) rotate(7deg) scale(1.02, 1.04);
+  }
+}
+
+@keyframes tbgm-egg-cap-pop {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(-10px, -36px, 0) rotate(-22deg) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-18px, -48px, 0) rotate(-32deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes tbgm-egg-crack-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.tbgm-egg-wobble {
+  animation: tbgm-egg-wobble 0.68s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  will-change: transform;
+}
+
+.tbgm-egg-cap-pop {
+  animation: tbgm-egg-cap-pop 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tbgm-egg-crack-pulse {
+  animation: tbgm-egg-crack-pulse 0.52s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbgm-gacha-box-idle,
+  .tbgm-gacha-box-shake,
+  .tbgm-gacha-lid-fly,
+  .tbgm-gacha-card-reveal,
+  .tbgm-gacha-burst-ray,
+  .tbgm-egg-wobble,
+  .tbgm-egg-cap-pop,
+  .tbgm-egg-crack-pulse,
+  .tbgm-spirit-popup-enter,
+  .tbgm-spirit-modal-enter,
+  .tbgm-spirit-backdrop-enter,
+  .tbgm-spirit-avatar-float,
+  .tbgm-spirit-reaction-pop,
+  .tbgm-spirit-cta-pulse {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+ * BOTTOM-LEFT KHU LINH THÚ GPU-COMPOSITED MICRO-INTERACTIONS & TRANSITIONS
+ * ============================================================================ */
+@keyframes tbgm-spirit-popup-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale3d(0.94, 0.94, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes tbgm-spirit-modal-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale3d(0.97, 0.97, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes tbgm-spirit-backdrop-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes tbgm-spirit-avatar-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes tbgm-spirit-reaction-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale3d(0.7, 0.7, 1);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale3d(1.18, 1.18, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale3d(0.92, 0.92, 1);
+  }
+}
+
+@keyframes tbgm-spirit-cta-pulse {
+  0%,
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+  50% {
+    transform: scale3d(1.035, 1.035, 1);
+  }
+}
+
+.tbgm-spirit-popup-enter {
+  transform-origin: bottom left;
+  animation: tbgm-spirit-popup-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  contain: layout paint;
+}
+
+.tbgm-spirit-modal-enter {
+  animation: tbgm-spirit-modal-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.tbgm-spirit-backdrop-enter {
+  animation: tbgm-spirit-backdrop-enter 0.18s ease-out both;
+  will-change: opacity;
+}
+
+.tbgm-spirit-avatar-float {
+  animation: tbgm-spirit-avatar-float 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tbgm-spirit-reaction-pop {
+  animation: tbgm-spirit-reaction-pop 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tbgm-spirit-cta-pulse {
+  animation: tbgm-spirit-cta-pulse 1.15s ease-in-out infinite;
+  will-change: transform;
+}
+
+
 

@@ -192,7 +192,7 @@ const AvatarFrameCard: React.FC<AvatarFrameCardProps> = React.memo(
   }
 );
 
-export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'shop-item' }) => {
+export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'shop-magic' }) => {
   const {
     entertainment,
     settings,
@@ -202,7 +202,9 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
     adoptSpirit,
     pushToast,
   } = useBakery();
-  const [activeShop, setActiveShop] = useState<ShopCategoryId>(initialShop);
+  const [activeShop, setActiveShop] = useState<ShopCategoryId>(() =>
+    SHOP_TABS.some((t) => t.id === initialShop) ? initialShop : SHOP_TABS[0].id
+  );
   const [showVault, setShowVault] = useState(false);
 
   const [payCurrency, setPayCurrency] = useState<ShopPayCurrency>('dream');
@@ -244,7 +246,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ onBack, initialShop = 'sho
   };
 
   useEffect(() => {
-    setActiveShop(initialShop);
+    setActiveShop(SHOP_TABS.some((t) => t.id === initialShop) ? initialShop : SHOP_TABS[0].id);
   }, [initialShop]);
 
   useEffect(() => {

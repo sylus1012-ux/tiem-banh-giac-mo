@@ -58,6 +58,9 @@ const TwelveMinigamesView = React.lazy(() =>
 const TanNhiFishingGameView = React.lazy(() =>
   import('./TanNhiFishingGameView').then((m) => ({ default: m.TanNhiFishingGameView }))
 );
+const MiniCasinoGrindZone = React.lazy(() =>
+  import('./coingrind/MiniCasinoGrindZone').then((m) => ({ default: m.MiniCasinoGrindZone }))
+);
 import { HauntedMusicArchiveBar } from '../../components/HauntedMusicArchiveBar';
 const HauntedStreetVaultBar = React.lazy(() =>
   import('../../components/HauntedStreetVaultBar').then((m) => ({
@@ -253,10 +256,6 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   const [recentLog, setRecentLog] = useState<string[]>([]);
   const [selectedForestSpotId, setSelectedForestSpotId] = useState<string | null>(null);
   const [fishingModeTab, setFishingModeTab] = useState<'tannhi' | 'gemstone'>('tannhi');
-
-  // Casino state (Internal Dream only, 15/day cap)
-  const [slotReels, setSlotReels] = useState<string[]>(['🍓', '🧁', '🍒']);
-  const [casinoMsg, setCasinoMsg] = useState('');
 
   // Tarot state
   const [selectedTarotDeckId, setSelectedTarotDeckId] = useState<'deck-candy' | 'deck-gem' | 'deck-floral'>('deck-candy');
@@ -771,129 +770,22 @@ export const ActivityLocationView: React.FC<ActivityLocationViewProps> = ({
   );
 
   // ============================================================================
-  // 1. SÒNG BẠC (INTERNAL KONPEITO ONLY, 15 PLAYS/DAY)
+  // 1. SÒNG BẠC MINI (Slots · Xúc Xắc Tài Xỉu · Mở Rương 3×3 — 100% Xu Ảo)
   // ============================================================================
   if (location.mode === 'casino') {
-    const today = getLocalDateKey(new Date(nowTick));
-    const playsToday = entertainment.casinoDate === today ? entertainment.casinoPlaysToday : 0;
-    const limit = 15;
-    const symbols = ['🍓', '🧁', '🍒', '🌟', '🎀', '🍰'];
-
-    const spinSlots = () => {
-      const nextPlaysToday = playsToday >= limit ? 1 : playsToday + 1;
-
-      const r1 = symbols[Math.floor(Math.random() * symbols.length)];
-      const r2 = symbols[Math.floor(Math.random() * symbols.length)];
-      const r3 = symbols[Math.floor(Math.random() * symbols.length)];
-      setSlotReels([r1, r2, r3]);
-
-      let dreamRoll = rollRandomDreamRewards(350 + Math.floor(Math.random() * 51));
-      let candyTotal = 150 + Math.floor(Math.random() * 21);
-      let starTotal = 150 + Math.floor(Math.random() * 21);
-      if (r1 === r2 && r2 === r3) {
-        dreamRoll = rollRandomDreamRewards(470 + Math.floor(Math.random() * 31));
-        candyTotal = 185 + Math.floor(Math.random() * 16);
-        starTotal = 185 + Math.floor(Math.random() * 16);
-      } else if (r1 === r2 || r2 === r3 || r1 === r3) {
-        dreamRoll = rollRandomDreamRewards(410 + Math.floor(Math.random() * 51));
-        candyTotal = 165 + Math.floor(Math.random() * 21);
-        starTotal = 165 + Math.floor(Math.random() * 21);
-      }
-      const candyReward = rollRandomCandyRewards(candyTotal);
-      const starReward = rollRandomStarRewards(starTotal);
-      const gainedExp = rollFeatureGrindExp();
-
-      updateEntertainment((prev) => {
-        const nextExp = prev.exp + gainedExp;
-        const nextLevel = getLevelFromExp(nextExp);
-        const nextDreamBalances = mergeDreamDrops(
-          prev.dreamBalances,
-          prev.coins,
-          prev.konpeitoS,
-          prev.konpeitoSPlus,
-          {
-            ...dreamRoll.drops,
-            A: (dreamRoll.drops.A || 0) - 20,
-          }
-        );
-        const nextCandyBalances = mergeCandyDrops(
-          prev.candyBalances,
-          prev.secondaryHeartCoins,
-          candyReward.drops
-        );
-        const nextStarBalances = mergeStarDrops(prev.starBalances, starReward.drops);
-        const nextQuests = prev.dailyQuests.map((q) =>
-          q.locationId === location.id
-            ? { ...q, progress: Math.min(q.target, q.progress + 1), isNew: false }
-            : q
-        );
-        return {
-          ...prev,
-          coins: nextDreamBalances.A,
-          konpeitoS: nextDreamBalances.S,
-          konpeitoSPlus: nextDreamBalances['S+'],
-          dreamBalances: nextDreamBalances,
-          secondaryHeartCoins: nextCandyBalances.F,
-          candyBalances: nextCandyBalances,
-          starBalances: nextStarBalances,
-          exp: nextExp,
-          level: nextLevel,
-          dailyQuests: nextQuests,
-          activityStats: {
-            ...prev.activityStats,
-            [location.id]: (prev.activityStats[location.id] || 0) + 1,
-          },
-          casinoDate: today,
-          casinoPlaysToday: nextPlaysToday,
-        };
-      });
-      const msg =
-        r1 === r2 && r2 === r3
-          ? `🎉 NỔ HŨ NGỌT NGÀO! Trúng +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy, +${starTotal} Star & +${gainedExp} EXP!`
-          : r1 === r2 || r2 === r3 || r1 === r3
-            ? `✨ Trùng 2 biểu tượng! Nhận +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy, +${starTotal} Star & +${gainedExp} EXP.`
-            : `🧁 Lượt quay may mắn! Nhận +${dreamRoll.totalCount} Dream 🍬, +${candyTotal} Candy, +${starTotal} Star & +${gainedExp} EXP.`;
-      setCasinoMsg(msg);
-      pushToast(msg, 'sparkle');
-    };
-
     return (
       <div className="space-y-6 pb-16">
         {HeaderBar}
-        <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200">
-          ⚠️ Quy định an toàn: Sòng Bạc chỉ sử dụng 3 loại tiền ảo (Dream, Candy và Star) của Tiệm Bánh Giấc Mơ, hoàn toàn không dùng tiền thật và không quy đổi thành tiền thật. Lượt hôm nay: {playsToday}/{limit} · Tự động làm mới khi đủ lượt hoặc lúc 00:00 (còn <span className="font-mono-num font-bold"><MidnightCountdownText /></span>). Thưởng mỗi lượt: +350~500 Dream (F → UR), +150~200 Candy (F → S+), +150~200 Star (F → S+) &amp; +350~400 EXP.
-        </div>
-
-        <div className="bakery-card rounded-3xl p-8 text-center max-w-xl mx-auto space-y-6">
-          <div className="text-sm font-bold text-[var(--tbgm-muted)]">
-            Máy Quay Bánh Ngọt (20 Dream / lượt · Thưởng +350~500 Dream, +150~200 Candy, +150~200 Star &amp; +350~400 EXP)
-          </div>
-          <div className="flex items-center justify-center gap-4">
-            {slotReels.map((sym, idx) => (
-              <div
-                key={idx}
-                className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50/90 dark:bg-rose-950/50 flex items-center justify-center text-4xl sm:text-5xl shadow-inner"
-              >
-                {sym}
+        <div className="bakery-card rounded-3xl p-4 sm:p-6">
+          <Suspense
+            fallback={
+              <div className="p-8 text-center text-xs font-bold text-[var(--tbgm-muted)]">
+                Đang mở Sòng Bạc Mini...
               </div>
-            ))}
-          </div>
-
-          {casinoMsg && (
-            <p className="text-sm font-bold text-[var(--tbgm-primary)] flex items-center justify-center gap-1 flex-wrap">
-              <KonpeitoText text={casinoMsg} size="sm" />
-              <CandyIcon size="xs" />
-              <StarIcon size="xs" />
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={spinSlots}
-            className="h-12 px-8 rounded-full text-sm font-bold bakery-btn-primary cursor-pointer"
+            }
           >
-            Quay May Mắn &amp; Cày EXP ({Math.max(1, limit - playsToday)} lượt chu kỳ) 🎰
-          </button>
+            <MiniCasinoGrindZone hideDeepLink />
+          </Suspense>
         </div>
       </div>
     );

@@ -33,6 +33,7 @@ export interface BakeryAnnouncementsState {
   deletedCharNoticeIds: string[];
   ownerNotices: OwnerAppNotice[];
   deletedOwnerNoticeIds: string[];
+  dismissedReleaseVersions: string[];
   updatedAt: number;
 }
 
@@ -80,6 +81,7 @@ function createDefaultAnnouncementsState(): BakeryAnnouncementsState {
     deletedCharNoticeIds: [],
     ownerNotices: [],
     deletedOwnerNoticeIds: [],
+    dismissedReleaseVersions: [],
     updatedAt: 0,
   };
 }
@@ -92,6 +94,15 @@ export function normalizeAnnouncementsState(raw: unknown): BakeryAnnouncementsSt
     : [];
   const deletedOwnerNoticeIds = Array.isArray(obj.deletedOwnerNoticeIds)
     ? obj.deletedOwnerNoticeIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+    : [];
+  const dismissedReleaseVersions = Array.isArray(obj.dismissedReleaseVersions)
+    ? Array.from(
+        new Set(
+          obj.dismissedReleaseVersions
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((x) => x.trim())
+        )
+      )
     : [];
   const delCharSet = new Set(deletedCharNoticeIds);
   const delOwnerSet = new Set(deletedOwnerNoticeIds);
@@ -183,6 +194,7 @@ export function normalizeAnnouncementsState(raw: unknown): BakeryAnnouncementsSt
     deletedCharNoticeIds,
     ownerNotices,
     deletedOwnerNoticeIds,
+    dismissedReleaseVersions,
     updatedAt: Number(obj.updatedAt) || 0,
   };
 }
@@ -197,6 +209,10 @@ export function mergeAnnouncementsStates(
   const deletedOwnerNoticeIds = Array.from(
     new Set([...(a.deletedOwnerNoticeIds || []), ...(b.deletedOwnerNoticeIds || [])])
   );
+  const dismissedReleaseVersions =
+    (a.updatedAt || 0) >= (b.updatedAt || 0)
+      ? Array.from(new Set(a.dismissedReleaseVersions || []))
+      : Array.from(new Set(b.dismissedReleaseVersions || []));
   const delCharSet = new Set(deletedCharNoticeIds);
   const delOwnerSet = new Set(deletedOwnerNoticeIds);
 
@@ -227,6 +243,7 @@ export function mergeAnnouncementsStates(
       .sort((x, y) => y.updatedAt - x.updatedAt)
       .slice(0, 60),
     deletedOwnerNoticeIds,
+    dismissedReleaseVersions,
     updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0),
   };
 }
@@ -455,3 +472,63 @@ export async function deleteOwnerAppNotice(
   };
   return pushServerAnnouncements(nextState, adminToken);
 }
+
+export async function clearOldCharacterNotices(
+  idsToDelete: string[],
+  adminToken?: string | HeadersInit | null
+): Promise<BakeryAnnouncementsState> {
+  const cleanIds = idsToDelete.map((id) => id.trim()).filter(Boolean);
+  const local = readLocalAnnouncementsState();
+  if (cleanIds.length === 0) return local;
+  const now = Date.now();
+  const delSet = new Set(cleanIds);
+  const nextState: BakeryAnnouncementsState = {
+    ...local,
+    charNotices: local.charNotices.filter((c) => !delSet.has(c.id)),
+    deletedCharNoticeIds: Array.from(new Set([...local.deletedCharNoticeIds, ...cleanIds])).slice(-500),
+    updatedAt: now,
+  };
+  return pushServerAnnouncements(nextState, adminToken);
+}
+
+export async function clearOldOwnerNotices(
+  keepLatestCount = 1,
+  adminToken?: string | HeadersInit | null
+): Promise<BakeryAnnouncementsState> {
+  const now = Date.now();
+  const local = readLocalAnnouncementsState();
+  const sorted = [...local.ownerNotices].sort((a, b) => b.updatedAt - a.updatedAt);
+  const kept = keepLatestCount > 0 ? sorted.slice(0, keepLatestCount) : [];
+  const removedIds = sorted.slice(Math.max(0, keepLatestCount)).map((n) => n.id);
+  if (removedIds.length === 0) return local;
+  const nextState: BakeryAnnouncementsState = {
+    ...local,
+    ownerNotices: kept,
+    deletedOwnerNoticeIds: Array.from(new Set([...local.deletedOwnerNoticeIds, ...removedIds])).slice(-500),
+    updatedAt: now,
+  };
+  return pushServerAnnouncements(nextState, adminToken);
+}
+
+export async function dismissReleaseHistoryVersions(
+  versionsToHide: string[],
+  syncToServer = false,
+  adminToken?: string | HeadersInit | null
+): Promise<BakeryAnnouncementsState> {
+  const cleanVersions = versionsToHide.map((v) => v.trim()).filter(Boolean);
+  const local = readLocalAnnouncementsState();
+  if (cleanVersions.length === 0) return local;
+  const now = Date.now();
+  const nextState: BakeryAnnouncementsState = {
+    ...local,
+    dismissedReleaseVersions: Array.from(
+      new Set([...(local.dismissedReleaseVersions || []), ...cleanVersions])
+    ).slice(-500),
+    updatedAt: now,
+  };
+  if (syncToServer) {
+    return pushServerAnnouncements(nextState, adminToken);
+  }
+  return writeLocalAnnouncementsState(nextState, true);
+}
+

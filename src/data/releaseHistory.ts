@@ -6,14 +6,24 @@ export interface AppReleaseNote {
   highlights: string[];
 }
 
-export const CURRENT_RELEASE_VERSION = 'v4.32.89';
+export const CURRENT_RELEASE_VERSION = 'v4.32.90';
 
 export const APP_RELEASE_HISTORY: AppReleaseNote[] = [
+  {
+    version: 'v4.32.90',
+    date: '11/12/2026',
+    title: 'Mở Rộng 100 Idea Góc Riêng & Khu Ma Ám, Mini-Game Làm Bánh Ngọt & Nút Xoá Thông Báo Cũ',
+    badge: 'Mới nhất',
+    highlights: [
+      'Bổ sung thêm 100 tính năng & ý tưởng mới (50 mục cho Góc Riêng Chủ Tiệm và 50 mục cho Khu Ma Ám) kèm đồng bộ đầy đủ Web & App.',
+      'Ra mắt Mini-Game mới Tiệm Nướng Bánh Ngọt Thần Kỳ ngay trong Góc Giải Trí (3 độ khó, canh nhiệt lò nướng 60fps, phủ kem & trang trí bánh, nhận trọn Dream · Candy · Star · EXP).',
+      'Khắc phục triệt để tình trạng thông báo nhật ký bị kẹt ở mốc 89 và bổ sung nút Xoá thông báo cũ trên cả 3 tab thông báo.',
+    ],
+  },
   {
     version: 'v4.32.89',
     date: '09/12/2026',
     title: 'Ra Mắt 13 Hoạt Ảnh Ghế Tiệm Cổ Tích Mới (Xoá Nền & Watermark + Chuyển Động) & Nút Bật/Tắt Lời Chúc',
-    badge: 'Mới nhất',
     highlights: [
       'Bổ sung 13 hoạt ảnh ghé tiệm chuyển động mới đã được tách nền trong suốt & xoá sạch watermark: Hộp Bánh Quy Thỏ Đầu Bếp, Quả Cầu Tuyết Thỏ Ánh Trăng, Đu Quay Kỳ Lân Twin Stars, Lâu Đài Thác Mây Cổ Tích, Đu Quay Hoa Hồng Ngọc Trai, Đảo Lễ Hội Vòng Quay Pháo Hoa, Hộp Quà Gấu Phù Thủy Nhỏ, Bánh Kem Đu Quay Macaron, Quả Cầu Tuyết Thỏ Mùa Đông, Đu Quay Thỏ Cưỡi Kỳ Lân, Hộp Nhạc Bé Ma Váy Xòe, Đu Quay Gấu Công Chúa Vương Miện & Đảo Bánh Ngọt Croissant Trên Mây.',
       'Thêm nút Bật / Tắt hiển thị Lời chúc ngay trong Nhật ký hiệu ứng và tab Hoạt ảnh (đồng bộ Web & App).',

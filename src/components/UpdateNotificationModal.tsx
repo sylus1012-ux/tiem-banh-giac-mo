@@ -26,8 +26,11 @@ import {
 } from '../data/releaseHistory';
 import {
   ANNOUNCEMENTS_UPDATED_EVENT,
+  clearOldCharacterNotices,
+  clearOldOwnerNotices,
   deleteCharacterReleaseNotice,
   deleteOwnerAppNotice,
+  dismissReleaseHistoryVersions,
   fetchServerAnnouncements,
   formatVnDateLabel,
   getPlatformSeenCharNoticeKey,
@@ -264,6 +267,16 @@ export const UpdateNotificationModal: React.FC = () => {
 
     return [...enrichedExplicit, ...autoCharNotices];
   }, [announcements.charNotices, announcements.deletedCharNoticeIds, characters, sortedCharacters]);
+
+  const dismissedReleaseSet = useMemo(
+    () => new Set(announcements.dismissedReleaseVersions || []),
+    [announcements.dismissedReleaseVersions]
+  );
+
+  const visibleReleases = useMemo(
+    () => releases.filter((rel) => !dismissedReleaseSet.has(rel.version)),
+    [releases, dismissedReleaseSet]
+  );
 
   const fireCuteEffectsAndMusic = useCallback(
     (playBgm: boolean, randomizeEffect = true) => {
@@ -663,6 +676,64 @@ export const UpdateNotificationModal: React.FC = () => {
     pushToast('Đã xoá thông báo chỉnh sửa Web & App!', 'info');
   };
 
+  const handleClearOldCharNotices = async (keepLatestCount = 1) => {
+    if (!isAdmin) return;
+    const idsToDelete = combinedCharNotices.slice(keepLatestCount).map((item) => item.id);
+    if (idsToDelete.length === 0) return;
+    const next = await clearOldCharacterNotices(idsToDelete, getAdminRequestHeaders());
+    setAnnouncements(next);
+    pushToast(
+      keepLatestCount > 0
+        ? `Đã xoá ${idsToDelete.length} thông báo nhân vật cũ (giữ lại ${keepLatestCount} mới nhất)!`
+        : `Đã xoá sạch ${idsToDelete.length} thông báo nhân vật!`,
+      'info'
+    );
+  };
+
+  const handleClearOldOwnerNotices = async (keepLatestCount = 1) => {
+    if (!isAdmin) return;
+    const removedCount = Math.max(0, announcements.ownerNotices.length - keepLatestCount);
+    if (removedCount === 0) return;
+    const next = await clearOldOwnerNotices(keepLatestCount, getAdminRequestHeaders());
+    setAnnouncements(next);
+    if (editingOwnerNoticeId && !next.ownerNotices.some((n) => n.id === editingOwnerNoticeId)) {
+      setEditingOwnerNoticeId(null);
+      setOwnerTitle('');
+      setOwnerHighlightsText('');
+    }
+    pushToast(
+      keepLatestCount > 0
+        ? `Đã xoá ${removedCount} thông báo Web & App cũ!`
+        : `Đã xoá sạch ${removedCount} thông báo Web & App!`,
+      'info'
+    );
+  };
+
+  const handleClearOldReleases = async (keepLatestCount = 1) => {
+    const versionsToHide = visibleReleases.slice(keepLatestCount).map((rel) => rel.version);
+    if (versionsToHide.length === 0) return;
+    const next = await dismissReleaseHistoryVersions(
+      versionsToHide,
+      isAdmin,
+      isAdmin ? getAdminRequestHeaders() : undefined
+    );
+    setAnnouncements(next);
+    pushToast(
+      `Đã xoá ${versionsToHide.length} thông báo cập nhật cũ (giữ lại bản mới nhất)!`,
+      'info'
+    );
+  };
+
+  const handleDismissSingleRelease = async (version: string) => {
+    const next = await dismissReleaseHistoryVersions(
+      [version],
+      isAdmin,
+      isAdmin ? getAdminRequestHeaders() : undefined
+    );
+    setAnnouncements(next);
+    pushToast(`Đã xoá thông báo phiên bản ${version} khỏi danh sách!`, 'info');
+  };
+
   if (!open) return null;
 
   return (
@@ -820,7 +891,7 @@ export const UpdateNotificationModal: React.FC = () => {
             }`}
           >
             <ScrollText className="w-3.5 h-3.5 text-black shrink-0" />
-            <span className="truncate">📜 Nhật Ký ({releases.length})</span>
+            <span className="truncate">📜 Nhật Ký ({visibleReleases.length})</span>
           </button>
         </div>
 
@@ -991,6 +1062,33 @@ export const UpdateNotificationModal: React.FC = () => {
                     </div>
                   </form>
                 )}
+              </div>
+            )}
+
+            {isAdmin && combinedCharNotices.length > 0 && (
+              <div className="rounded-2xl border border-black/20 bg-white/75 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-black/80">
+                  Hiện có {combinedCharNotices.length} thông báo nhân vật
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {combinedCharNotices.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleClearOldCharNotices(1)}
+                      className="h-7 px-3 rounded-full text-[11px] font-extrabold bg-rose-100 hover:bg-rose-200 border border-black/25 text-red-700 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Xoá thông báo cũ</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleClearOldCharNotices(0)}
+                    className="h-7 px-2.5 rounded-full text-[11px] font-bold bg-white hover:bg-red-50 border border-black/20 text-black/80 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Xoá hết</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1227,6 +1325,33 @@ export const UpdateNotificationModal: React.FC = () => {
               </form>
             )}
 
+            {isAdmin && announcements.ownerNotices.length > 0 && (
+              <div className="rounded-2xl border border-black/20 bg-white/75 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-black/80">
+                  Hiện có {announcements.ownerNotices.length} thông báo Web &amp; App
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {announcements.ownerNotices.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleClearOldOwnerNotices(1)}
+                      className="h-7 px-3 rounded-full text-[11px] font-extrabold bg-rose-100 hover:bg-rose-200 border border-black/25 text-red-700 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Xoá thông báo cũ</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleClearOldOwnerNotices(0)}
+                    className="h-7 px-2.5 rounded-full text-[11px] font-bold bg-white hover:bg-red-50 border border-black/20 text-black/80 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Xoá hết</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {announcements.ownerNotices.length === 0 ? (
               <div className="rounded-2xl border border-black/20 bg-white/75 p-6 text-center space-y-1.5">
                 <div className="text-base font-extrabold text-black">
@@ -1313,73 +1438,113 @@ export const UpdateNotificationModal: React.FC = () => {
         {/* TAB 3: NHẬT KÝ PHIÊN BẢN HỆ THỐNG */}
         {activeTab === 'system-history' && (
           <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-5 py-3.5 space-y-3">
-            {releases.map((rel, index) => {
-              const isLatest = index === 0;
-              const isExpanded = expandedOlder[rel.version] ?? isLatest;
-
-              return (
-                <div
-                  key={rel.version}
-                  className={`rounded-2xl border ${
-                    isLatest
-                      ? 'border-black/30 bg-white/74 shadow-sm'
-                      : 'border-black/20 bg-white/62'
-                  } p-3.5 transition-colors`}
-                >
+            <div className="rounded-2xl border border-black/20 bg-white/78 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-black/85">
+                Đang hiển thị {visibleReleases.length} thông báo cập nhật
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {visibleReleases.length > 1 && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setExpandedOlder((prev) => ({
-                        ...prev,
-                        [rel.version]: !isExpanded,
-                      }))
-                    }
-                    className="w-full flex items-start justify-between gap-2 text-left cursor-pointer"
+                    onClick={() => void handleClearOldReleases(1)}
+                    className="h-7 px-3 rounded-full text-[11px] font-extrabold bg-rose-100 hover:bg-rose-200 border border-black/25 text-red-700 inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-pink-200/90 border border-black/25 text-black">
-                          {rel.version}
+                    <Trash2 className="w-3 h-3" />
+                    <span>Xoá thông báo cũ</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {visibleReleases.length === 0 ? (
+              <div className="rounded-2xl border border-black/20 bg-white/75 p-6 text-center">
+                <p className="text-xs font-bold text-black">
+                  Đã xoá toàn bộ thông báo cập nhật cũ khỏi danh sách.
+                </p>
+              </div>
+            ) : (
+              visibleReleases.map((rel, index) => {
+                const isLatest = index === 0;
+                const isExpanded = expandedOlder[rel.version] ?? isLatest;
+
+                return (
+                  <div
+                    key={rel.version}
+                    className={`rounded-2xl border ${
+                      isLatest
+                        ? 'border-black/30 bg-white/74 shadow-sm'
+                        : 'border-black/20 bg-white/62'
+                    } p-3.5 transition-colors`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedOlder((prev) => ({
+                            ...prev,
+                            [rel.version]: !isExpanded,
+                          }))
+                        }
+                        className="flex-1 min-w-0 flex items-start justify-between gap-2 text-left cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-pink-200/90 border border-black/25 text-black">
+                              {rel.version}
+                            </span>
+                            <span className="text-[11px] font-bold text-black">
+                              📅 {rel.date}
+                            </span>
+                            {rel.badge && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200/90 border border-black/25 text-black">
+                                ✨ {rel.badge}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="font-display font-extrabold text-sm text-black mt-1.5 leading-snug">
+                            {rel.title}
+                          </h3>
+                        </div>
+
+                        <span className="w-7 h-7 rounded-lg bg-white/80 border border-black/20 inline-flex items-center justify-center text-black shrink-0 mt-0.5">
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4 text-black" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-black" />
+                          )}
                         </span>
-                        <span className="text-[11px] font-bold text-black">
-                          📅 {rel.date}
-                        </span>
-                        {rel.badge && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200/90 border border-black/25 text-black">
-                            ✨ {rel.badge}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-display font-extrabold text-sm text-black mt-1.5 leading-snug">
-                        {rel.title}
-                      </h3>
+                      </button>
+
+                      {!isLatest && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDismissSingleRelease(rel.version)}
+                          title={`Xoá thông báo ${rel.version}`}
+                          aria-label={`Xoá thông báo ${rel.version}`}
+                          className="w-7 h-7 rounded-lg bg-white/85 hover:bg-red-100 border border-black/20 inline-flex items-center justify-center text-red-700 shrink-0 mt-0.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
-                    <span className="w-7 h-7 rounded-lg bg-white/80 border border-black/20 inline-flex items-center justify-center text-black shrink-0 mt-0.5">
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-black" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-black" />
-                      )}
-                    </span>
-                  </button>
-
-                  {isExpanded && (
-                    <ul className="mt-2.5 pt-2 border-t border-black/15 space-y-1.5">
-                      {rel.highlights.map((line, i) => (
-                        <li
-                          key={i}
-                          className="flex items-start gap-2 text-xs sm:text-[13px] font-semibold text-black leading-relaxed"
-                        >
-                          <span className="text-black font-extrabold shrink-0 mt-0.5">•</span>
-                          <span className="text-black">{line}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
+                    {isExpanded && (
+                      <ul className="mt-2.5 pt-2 border-t border-black/15 space-y-1.5">
+                        {rel.highlights.map((line, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-2 text-xs sm:text-[13px] font-semibold text-black leading-relaxed"
+                          >
+                            <span className="text-black font-extrabold shrink-0 mt-0.5">•</span>
+                            <span className="text-black">{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
 

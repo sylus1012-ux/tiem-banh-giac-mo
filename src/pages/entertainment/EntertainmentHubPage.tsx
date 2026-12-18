@@ -96,7 +96,11 @@ function lazyHubWithRetry<T extends React.ComponentType<any>>(
   return lazy(async () => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        return await importer();
+        const mod = await importer();
+        if (mod && typeof mod === 'object' && 'default' in mod && mod.default) {
+          return mod;
+        }
+        throw new Error('Lazy hub module loaded without default export');
       } catch {
         if (attempt < 2) {
           await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
@@ -253,6 +257,21 @@ const StarlightKingdomView = lazyHubWithRetry(() =>
 );
 const KawaiiGachaPavilionView = lazyHubWithRetry(() =>
   import('./KawaiiGachaPavilionView').then((m) => ({ default: m.KawaiiGachaPavilionView }))
+);
+const SpiritGachaView = lazyHubWithRetry(() =>
+  import('./SpiritGachaView').then((m) => ({ default: m.SpiritGachaView }))
+);
+const PastryBakingMiniGameView = lazyHubWithRetry(() =>
+  import('./PastryBakingMiniGameView').then((m) => ({ default: m.PastryBakingMiniGameView }))
+);
+const ChristmasEventHubView = lazyHubWithRetry(() =>
+  import('./ChristmasEventHubView').then((m) => ({ default: m.ChristmasEventHubView }))
+);
+const SnowballFightMiniGameView = lazyHubWithRetry(() =>
+  import('./SnowballFightMiniGameView').then((m) => ({ default: m.SnowballFightMiniGameView }))
+);
+const CoinGrindHubView = lazyHubWithRetry(() =>
+  import('./CoinGrindHubView').then((m) => ({ default: m.CoinGrindHubView }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -448,6 +467,7 @@ interface EntertainmentDistrictsSectionProps {
   quizAutoResetMidnight: boolean;
   casinoPlaysToday: number;
   onSelectLocation: (id: string) => void;
+  onOpenCoinGrindZone: (zone: 'farm' | 'fishing' | 'candy' | 'casino') => void;
 }
 
 const SWEET_DIARY_OUTER_DEFAULT_URL =
@@ -544,6 +564,7 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
     quizAutoResetMidnight,
     casinoPlaysToday,
     onSelectLocation,
+    onOpenCoinGrindZone,
   }) => {
     const [sweetDiaryOuterStyle, setSweetDiaryOuterStyle] = useState<React.CSSProperties>(() =>
       readSweetDiaryOuterCardStyle()
@@ -649,6 +670,51 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
               )}
             </div>
 
+            {district === 'Khu Minigame May Mắn & Trí Tuệ' && (
+              <div className="relative z-10 rounded-3xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-rose-50 to-emerald-50 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-slate-900">
+                <button
+                  type="button"
+                  onClick={() => onSelectLocation('trung-tam-cay-xu')}
+                  className="flex items-start sm:items-center gap-4 min-w-0 text-left cursor-pointer group"
+                >
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border-2 border-amber-300 flex items-center justify-center text-3xl sm:text-4xl shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                    🪙
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">
+                      HỆ THỐNG MINIGAME &amp; CÀY XU LIÊN HOÀN
+                    </div>
+                    <h3 className="font-display font-bold text-lg sm:text-xl text-slate-900 group-hover:text-amber-700 transition-colors">
+                      Trung Tâm Cày Xu 4 Khu Vực — Trang Trại · Hồ Cá · Tiệm Kẹo · Sòng Bạc Mini
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                      Gieo trồng thu hoạch nhanh, giật cần Perfect săn cá quý, pha chế đơn kẹo tích chuỗi Fever ×1.35 và thử vận may tại Máy Xèng · Tài Xỉu · Rương Kho Báu để hoàn thành 8 nhiệm vụ cày xu mỗi ngày!
+                    </p>
+                  </div>
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {(
+                    [
+                      { zone: 'farm', label: '🌾 Trang Trại' },
+                      { zone: 'fishing', label: '🎣 Hồ Cá' },
+                      { zone: 'candy', label: '🍬 Tiệm Kẹo' },
+                      { zone: 'casino', label: '🎰 Sòng Bạc' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.zone}
+                      type="button"
+                      onClick={() => onOpenCoinGrindZone(item.zone)}
+                      className="h-10 px-3.5 rounded-2xl bg-white hover:bg-amber-100 border border-amber-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1 shadow-xs cursor-pointer whitespace-nowrap transition-colors"
+                    >
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div
               className={`relative z-10 ${
                 isSweetDiaryFolder ||
@@ -662,7 +728,15 @@ const EntertainmentDistrictsSection: React.FC<EntertainmentDistrictsSectionProps
                     : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
               }`}
             >
-              {locations.map((loc) => {
+              {locations
+                .filter(
+                  (loc) =>
+                    !(
+                      district === 'Khu Minigame May Mắn & Trí Tuệ' &&
+                      loc.id === 'trung-tam-cay-xu'
+                    )
+                )
+                .map((loc) => {
                 const isHalloweenCard = loc.id === 'dem-halloween-ma-quai';
                 const isHorrorCard = loc.id === 'goc-kinh-di-trinh-tham';
                 const isCircusCard = loc.id === 'rap-xiec-quy-am';
@@ -1245,7 +1319,7 @@ export const EntertainmentHubPage: React.FC = () => {
 
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showShops, setShowShops] = useState(false);
-  const [shopsInitialTab, setShopsInitialTab] = useState<ShopCategoryId>('shop-item');
+  const [shopsInitialTab, setShopsInitialTab] = useState<ShopCategoryId>('shop-magic');
   const [showBag, setShowBag] = useState(false);
   const [bagGiftBoxId, setBagGiftBoxId] = useState<string | null>(null);
   const [showLevelRoadmap, setShowLevelRoadmap] = useState(false);
@@ -1253,6 +1327,7 @@ export const EntertainmentHubPage: React.FC = () => {
   const [statsCurrencyTab, setStatsCurrencyTab] = useState<'dream' | 'candy' | 'star'>('dream');
   const [buffTarget, setBuffTarget] = useState<QuickBuffTarget | null>(null);
   const [buffAmountDraft, setBuffAmountDraft] = useState<string>('10000');
+  const [coinGrindInitialZone, setCoinGrindInitialZone] = useState<'farm' | 'fishing' | 'candy' | 'casino'>('farm');
 
   const unopenedGiftBoxCount = useMemo(
     () =>
@@ -1645,6 +1720,46 @@ export const EntertainmentHubPage: React.FC = () => {
             onBack={() => setActiveEntertainmentLocation(null)}
           />
         );
+      } else if (loc.mode === 'spirit-gacha' || loc.id === 'gacha-linh-thu') {
+        content = (
+          <SpiritGachaView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'pastry-baking-game' || loc.id === 'minigame-lam-banh-ngot') {
+        content = (
+          <PastryBakingMiniGameView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'christmas-event-2026' || loc.id === 'chuoi-su-kien-giang-sinh') {
+        content = (
+          <ChristmasEventHubView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'snowball-fight-game' || loc.id === 'minigame-nem-bong-tuyet') {
+        content = (
+          <SnowballFightMiniGameView
+            onBack={() => setActiveEntertainmentLocation(null)}
+          />
+        );
+      } else if (loc.mode === 'coin-grind-hub' || loc.id === 'trung-tam-cay-xu') {
+        content = (
+          <CoinGrindHubView
+            initialZone={coinGrindInitialZone}
+            onBack={() => setActiveEntertainmentLocation(null)}
+            onOpenLocation={(locId) => setActiveEntertainmentLocation(locId)}
+          />
+        );
+      } else if (loc.mode === 'candy-shop-grind' || loc.id === 'tiem-keo-ngot') {
+        content = (
+          <CoinGrindHubView
+            initialZone="candy"
+            onBack={() => setActiveEntertainmentLocation(null)}
+            onOpenLocation={(locId) => setActiveEntertainmentLocation(locId)}
+          />
+        );
       } else if (loc.mode === 'aikatsu-world') {
         content = (
           <AikatsuWorldView
@@ -1790,13 +1905,22 @@ export const EntertainmentHubPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setShopsInitialTab('shop-item');
+                setShopsInitialTab('shop-magic');
                 setShowShops(true);
               }}
               className="h-11 px-3 sm:px-5 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/25 hover:border-rose-400 inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
             >
               <ShoppingBag className="w-4 h-4 text-[var(--tbgm-primary)] shrink-0" />
               <span className="truncate">Candy Store</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveEntertainmentLocation('minigame-lam-banh-ngot')}
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold border border-rose-300 bg-rose-50/90 dark:bg-rose-950/45 text-[var(--tbgm-text)] hover:border-rose-500 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0 whitespace-nowrap"
+              title="Chơi mini-game Tiệm Nướng Bánh Ngọt Thần Kỳ"
+            >
+              <span className="shrink-0">🍰</span>
+              <span className="truncate">Làm Bánh Ngọt</span>
             </button>
             <button
               type="button"
@@ -1979,6 +2103,44 @@ export const EntertainmentHubPage: React.FC = () => {
               <span>Mở Sảnh Gacha Ngay</span>
               <ChevronRight className="w-4 h-4" />
             </span>
+          </div>
+        </div>
+
+        {/* FEATURED LIMITED-TIME CHRISTMAS 25/12 EVENT & SNOWBALL FIGHT BANNER */}
+        <div className="rounded-3xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-sky-50 to-rose-50 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-slate-900">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border-2 border-emerald-300 flex items-center justify-center text-3xl sm:text-4xl shrink-0 shadow-xs">
+              🎄
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                CHUỖI SỰ KIỆN GIỚI HẠN ĐẾN HẾT 25/12/2026
+              </div>
+              <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                Chuỗi Sự Kiện Giáng Sinh Giới Hạn
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                Chơi ngay <strong>Ném Bóng Tuyết 2D</strong>, <strong>Tiệm Bánh Gừng</strong>, <strong>Phân Loại Quà Xe Trượt</strong>, <strong>Lật Thẻ Đêm Thánh</strong>, nhận Bông Tuyết Vàng đổi quà &amp; đua top Bảng Vàng Noel!
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveEntertainmentLocation('minigame-nem-bong-tuyet')}
+              className="h-11 px-4 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+            >
+              <span>☃️ Ném Bóng Tuyết</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveEntertainmentLocation('chuoi-su-kien-giang-sinh')}
+              className="h-11 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 to-rose-600 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-sm cursor-pointer whitespace-nowrap hover:brightness-105"
+            >
+              <span>Mở Chuỗi Event 25/12</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </section>
@@ -2851,6 +3013,10 @@ export const EntertainmentHubPage: React.FC = () => {
             : 0
         }
         onSelectLocation={setActiveEntertainmentLocation}
+        onOpenCoinGrindZone={(zone) => {
+          setCoinGrindInitialZone(zone);
+          setActiveEntertainmentLocation('trung-tam-cay-xu');
+        }}
       />
 
       {/* MONTHLY CHECK-IN MODAL */}

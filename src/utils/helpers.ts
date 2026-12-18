@@ -1393,6 +1393,150 @@ class BakerySynthEngine {
   isUpdateNoticeBgmPlaying(): boolean {
     return this.updateNoticePlaying;
   }
+
+  // ============================================================================
+  // CHRISTMAS SLEIGH BELL INTERACTIVE BUTTON SFX
+  // ============================================================================
+  private christmasBellEnabled = true;
+  private lastChristmasBellAt = 0;
+  private christmasBellSeq = 0;
+  private sleighNoiseBuffer: AudioBuffer | null = null;
+
+  setChristmasBellEnabled(enabled: boolean) {
+    this.christmasBellEnabled = enabled;
+  }
+
+  isChristmasBellEnabled(): boolean {
+    return this.christmasBellEnabled;
+  }
+
+  private getSleighNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+    if (this.sleighNoiseBuffer && this.sleighNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.sleighNoiseBuffer;
+    }
+    try {
+      const frameCount = Math.max(256, Math.floor(ctx.sampleRate * 0.055));
+      const buffer = ctx.createBuffer(1, frameCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < frameCount; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.sleighNoiseBuffer = buffer;
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  private playSleighJingleShimmer(
+    ctx: AudioContext,
+    delaySec: number,
+    peakGain: number,
+    durationSec = 0.042
+  ) {
+    const buffer = this.getSleighNoiseBuffer(ctx);
+    if (!buffer) return;
+    try {
+      const start = ctx.currentTime + delaySec;
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(6400, start);
+      bandpass.Q.setValueAtTime(2.6, start);
+
+      const gain = ctx.createGain();
+      const scaled = Math.max(0.004, peakGain * (0.35 + this.volume * 0.85));
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(scaled, start + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
+
+      noise.connect(bandpass);
+      bandpass.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(start);
+      noise.stop(start + durationSec + 0.015);
+    } catch {
+      // Ignore WebAudio errors
+    }
+  }
+
+  private playChristmasButtonBellNow(
+    ctx: AudioContext,
+    variant: 'soft' | 'bright' | 'festive' = 'soft'
+  ) {
+    // Festive Jingle Bells / C-major sparkle scale notes in high register
+    const jingleScale = [1318.51, 1567.98, 2093.0, 1760.0, 1975.53, 2349.32];
+    const baseFreq = jingleScale[this.christmasBellSeq % jingleScale.length];
+    this.christmasBellSeq = (this.christmasBellSeq + 1) % 1000;
+
+    if (variant === 'festive') {
+      // Crisp double Christmas sleigh-bell chime for primary CTA buttons
+      this.playBellPartial(ctx, baseFreq, 0, 0.042, 0.24, 'triangle');
+      this.playBellPartial(ctx, baseFreq * 2.0, 0, 0.024, 0.19, 'sine');
+      this.playBellPartial(ctx, baseFreq * 3.02, 0.004, 0.011, 0.14, 'sine');
+      this.playSleighJingleShimmer(ctx, 0, 0.024, 0.042);
+
+      const secondFreq = baseFreq * 1.25; // Major 3rd uplift
+      this.playBellPartial(ctx, secondFreq, 0.055, 0.046, 0.28, 'triangle');
+      this.playBellPartial(ctx, secondFreq * 2.0, 0.055, 0.026, 0.22, 'sine');
+      this.playBellPartial(ctx, secondFreq * 3.01, 0.06, 0.012, 0.15, 'sine');
+      this.playSleighJingleShimmer(ctx, 0.055, 0.022, 0.046);
+      return;
+    }
+
+    if (variant === 'bright') {
+      // Sparkling brass-crystal Christmas chime
+      this.playBellPartial(ctx, baseFreq, 0, 0.038, 0.22, 'triangle');
+      this.playBellPartial(ctx, baseFreq * 2.0, 0.004, 0.022, 0.18, 'sine');
+      this.playBellPartial(ctx, baseFreq * 3.02, 0.008, 0.01, 0.13, 'sine');
+      this.playSleighJingleShimmer(ctx, 0, 0.02, 0.038);
+      return;
+    }
+
+    // 'soft': Gentle, light sleigh-bell tick-chime for everyday buttons & nav tabs
+    this.playBellPartial(ctx, baseFreq, 0, 0.032, 0.19, 'sine');
+    this.playBellPartial(ctx, baseFreq * 2.01, 0.003, 0.018, 0.15, 'triangle');
+    this.playBellPartial(ctx, baseFreq * 3.03, 0.006, 0.009, 0.11, 'sine');
+    this.playSleighJingleShimmer(ctx, 0, 0.016, 0.034);
+  }
+
+  playChristmasButtonBell(
+    variant: 'soft' | 'bright' | 'festive' = 'soft',
+    options?: { force?: boolean }
+  ) {
+    const force = Boolean(options?.force);
+    if (!force && !this.christmasBellEnabled) return;
+
+    const nowMs = Date.now();
+    if (!force && nowMs - this.lastChristmasBellAt < 65) {
+      return;
+    }
+    this.lastChristmasBellAt = nowMs;
+
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'running') {
+        this.playChristmasButtonBellNow(ctx, variant);
+      } else {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              this.notifyUnlock(true);
+              this.playChristmasButtonBellNow(ctx, variant);
+            }
+          })
+          .catch(() => {
+            // AudioContext awaiting user gesture
+          });
+      }
+    } catch {
+      // Ignore WebAudio restriction errors
+    }
+  }
 }
 
 export const bakeryAudio = new BakerySynthEngine();

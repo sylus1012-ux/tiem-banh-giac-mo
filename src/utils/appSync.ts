@@ -11,6 +11,10 @@ import {
 } from '../components/KonpeitoIcon';
 import { getLocalDateKey } from './dateKey';
 import { getCheckInMonthKey } from '../data/entertainmentData';
+import {
+  mergePastryCategoriesStates,
+  normalizePastryCategoriesState,
+} from '../data/pastryCategoriesData';
 import { mergeMovieLists, normalizeEntertainmentState, sanitizeIdList } from '../services/db';
 
 export const REALTIME_SYNC_CHANNEL_NAME = 'tbgm_realtime_sync_v1';
@@ -66,6 +70,10 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_pokemon_15_maps_v1',
   'tbgm_owner_50_hub_v1',
   'tbgm_haunted_50_hub_v1',
+  'tbgm_pastry_minigame_best_v1',
+  'tbgm_christmas_event_v1',
+  'tbgm_coin_grind_hub_v1',
+  'tbgm_pastry_categories_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -230,6 +238,8 @@ export function dispatchExternalLocalModulesSynced(keys: string[]): void {
         window.dispatchEvent(new CustomEvent('tbgm:announcements-updated'));
       } else if (key === 'tbgm_sweet_mailbox_v1') {
         window.dispatchEvent(new CustomEvent('tbgm:sweet-mailbox-updated'));
+      } else if (key === 'tbgm_pastry_categories_v1') {
+        window.dispatchEvent(new CustomEvent('tbgm:pastry-categories-updated'));
       }
     }
   });
@@ -328,6 +338,15 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
       if (dateB === todayKey) return remoteRaw;
       if (dateA === todayKey) return localRaw;
       return preferRemote ? remoteRaw : localRaw;
+    }
+
+    if (key === 'tbgm_pastry_categories_v1') {
+      const merged = mergePastryCategoriesStates(
+        normalizePastryCategoriesState(objA),
+        normalizePastryCategoriesState(objB),
+        preferRemote
+      );
+      return JSON.stringify(merged);
     }
 
     if (key === 'tbgm_sweet_corner_v1') {
@@ -1016,6 +1035,77 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
           Number(objB.totalExplorations) || 0
         ),
         updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
+      });
+    }
+
+    if (key === 'tbgm_coin_grind_hub_v1') {
+      const tsA = Number(objA.updatedAt) || 0;
+      const tsB = Number(objB.updatedAt) || 0;
+      const useRemoteAsPrimary = tsB !== tsA ? tsB > tsA : preferRemote;
+      const p = useRemoteAsPrimary ? objB : objA;
+      const s = useRemoteAsPrimary ? objA : objB;
+      const mergeNumMap = (k: string) => {
+        const mP = (p[k] && typeof p[k] === 'object' ? p[k] : {}) as Record<string, number>;
+        const mS = (s[k] && typeof s[k] === 'object' ? s[k] : {}) as Record<string, number>;
+        const out: Record<string, number> = {};
+        for (const id of new Set([...Object.keys(mP), ...Object.keys(mS)])) {
+          const val = Math.max(Number(mP[id]) || 0, Number(mS[id]) || 0);
+          if (val > 0) out[id] = val;
+        }
+        return out;
+      };
+      const sameDayP = typeof p.missionProgressDate === 'string' ? p.missionProgressDate : '';
+      const sameDayS = typeof s.missionProgressDate === 'string' ? s.missionProgressDate : '';
+      const targetDate = sameDayP >= sameDayS ? sameDayP : sameDayS;
+      const lifeP = (p.lifetimeEarned && typeof p.lifetimeEarned === 'object' ? p.lifetimeEarned : {}) as Record<string, number>;
+      const lifeS = (s.lifetimeEarned && typeof s.lifetimeEarned === 'object' ? s.lifetimeEarned : {}) as Record<string, number>;
+      const casP = (p.casinoStats && typeof p.casinoStats === 'object' ? p.casinoStats : {}) as Record<string, number>;
+      const casS = (s.casinoStats && typeof s.casinoStats === 'object' ? s.casinoStats : {}) as Record<string, number>;
+
+      return JSON.stringify({
+        ...s,
+        ...p,
+        farmLevel: Math.max(Number(p.farmLevel) || 1, Number(s.farmLevel) || 1),
+        totalFarmHarvests: Math.max(Number(p.totalFarmHarvests) || 0, Number(s.totalFarmHarvests) || 0),
+        fishingRodTier: Math.max(Number(p.fishingRodTier) || 1, Number(s.fishingRodTier) || 1),
+        fishCatchCounts: mergeNumMap('fishCatchCounts'),
+        totalFishCaught: Math.max(Number(p.totalFishCaught) || 0, Number(s.totalFishCaught) || 0),
+        bestFishStreak: Math.max(Number(p.bestFishStreak) || 0, Number(s.bestFishStreak) || 0),
+        candyShopLevel: Math.max(Number(p.candyShopLevel) || 1, Number(s.candyShopLevel) || 1),
+        candyOrdersServed: Math.max(Number(p.candyOrdersServed) || 0, Number(s.candyOrdersServed) || 0),
+        candyBestStreak: Math.max(Number(p.candyBestStreak) || 0, Number(s.candyBestStreak) || 0),
+        unlockedCandyIds: Array.from(
+          new Set([
+            ...(Array.isArray(p.unlockedCandyIds) ? (p.unlockedCandyIds as string[]) : []),
+            ...(Array.isArray(s.unlockedCandyIds) ? (s.unlockedCandyIds as string[]) : []),
+          ])
+        ).slice(0, 60),
+        casinoStats: {
+          spins: Math.max(Number(casP.spins) || 0, Number(casS.spins) || 0),
+          wins: Math.max(Number(casP.wins) || 0, Number(casS.wins) || 0),
+          jackpots: Math.max(Number(casP.jackpots) || 0, Number(casS.jackpots) || 0),
+          bestPayout: Math.max(Number(casP.bestPayout) || 0, Number(casS.bestPayout) || 0),
+        },
+        missionProgressDate: targetDate,
+        missionCounts: sameDayP === sameDayS ? mergeNumMap('missionCounts') : (p.missionCounts || {}),
+        missionClaimedCounts: sameDayP === sameDayS ? mergeNumMap('missionClaimedCounts') : (p.missionClaimedCounts || {}),
+        dailyVisitedZones:
+          sameDayP === sameDayS
+            ? Array.from(
+                new Set([
+                  ...(Array.isArray(p.dailyVisitedZones) ? (p.dailyVisitedZones as string[]) : []),
+                  ...(Array.isArray(s.dailyVisitedZones) ? (s.dailyVisitedZones as string[]) : []),
+                ])
+              )
+            : p.dailyVisitedZones || [],
+        lifetimeEarned: {
+          dream: Math.max(Number(lifeP.dream) || 0, Number(lifeS.dream) || 0),
+          candy: Math.max(Number(lifeP.candy) || 0, Number(lifeS.candy) || 0),
+          star: Math.max(Number(lifeP.star) || 0, Number(lifeS.star) || 0),
+          exp: Math.max(Number(lifeP.exp) || 0, Number(lifeS.exp) || 0),
+        },
+        recentRewardLog: mergeArrayById(s.recentRewardLog, p.recentRewardLog, 15),
+        updatedAt: Math.max(tsA, tsB),
       });
     }
 

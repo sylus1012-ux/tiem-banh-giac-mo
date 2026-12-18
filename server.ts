@@ -1527,6 +1527,8 @@ interface SharedCatalogData {
   worlds: Array<Record<string, unknown>>;
   tags: Array<Record<string, unknown>>;
   deletedTagNames: string[];
+  pastryCategories: Array<Record<string, unknown>>;
+  deletedPastryCategoryIds: string[];
   prompts: Array<Record<string, unknown>>;
   deletedPromptIds: string[];
   customCharacterImages: Array<Record<string, unknown>>;
@@ -1611,6 +1613,8 @@ function buildCatalogPayloadCache(store: SharedCatalogData) {
     worlds: store.worlds,
     tags: store.tags,
     deletedTagNames: store.deletedTagNames,
+    pastryCategories: store.pastryCategories,
+    deletedPastryCategoryIds: store.deletedPastryCategoryIds,
     prompts: store.prompts,
     deletedPromptIds: store.deletedPromptIds,
     customCharacterImages: store.customCharacterImages,
@@ -1626,6 +1630,8 @@ function buildCatalogPayloadCache(store: SharedCatalogData) {
     worlds: store.worlds,
     tags: store.tags,
     deletedTagNames: store.deletedTagNames,
+    pastryCategories: store.pastryCategories,
+    deletedPastryCategoryIds: store.deletedPastryCategoryIds,
     prompts: store.prompts,
     deletedPromptIds: store.deletedPromptIds,
     customCharacterImages: store.customCharacterImages,
@@ -1714,6 +1720,18 @@ function readSharedCatalog(): SharedCatalogData {
         worlds: Array.isArray(parsed.worlds) ? parsed.worlds : [],
         tags: cleanedTags,
         deletedTagNames: parsedDeletedTagNames,
+        pastryCategories: Array.isArray(parsed.pastryCategories)
+          ? parsed.pastryCategories.filter(
+              (cat) =>
+                Boolean(
+                  cat &&
+                    typeof cat === 'object' &&
+                    typeof cat.id === 'string' &&
+                    !sanitizeIdList(parsed.deletedPastryCategoryIds, 400).includes(cat.id.trim())
+                )
+            )
+          : [],
+        deletedPastryCategoryIds: sanitizeIdList(parsed.deletedPastryCategoryIds, 400),
         prompts: rawPrompts.filter(
           (p) => Boolean(p && typeof p === 'object' && typeof p.id === 'string' && !deletedPromptSet.has(p.id.trim()))
         ),
@@ -1739,6 +1757,8 @@ function readSharedCatalog(): SharedCatalogData {
     worlds: [],
     tags: [],
     deletedTagNames: [],
+    pastryCategories: [],
+    deletedPastryCategoryIds: [],
     prompts: [],
     deletedPromptIds: [],
     customCharacterImages: [],
@@ -1975,6 +1995,36 @@ app.put('/api/public/catalog', (req, res) => {
     );
   }
 
+  let mergedPastryCategories = existing.pastryCategories;
+  let mergedDeletedPastryCategoryIds = existing.deletedPastryCategoryIds;
+  if (Array.isArray(body.pastryCategories) || Array.isArray(body.deletedPastryCategoryIds)) {
+    const incomingPastryCats = Array.isArray(body.pastryCategories)
+      ? body.pastryCategories
+          .filter(
+            (cat): cat is Record<string, unknown> =>
+              Boolean(cat && typeof cat === 'object' && typeof cat.id === 'string')
+          )
+          .slice(0, 200)
+      : [];
+    const incomingPastryIds = new Set(incomingPastryCats.map((cat) => String(cat.id).trim()));
+    const incomingDeletedPastry = sanitizeIdList(body.deletedPastryCategoryIds, 400);
+    const incomingDeletedPastrySet = new Set(incomingDeletedPastry);
+    mergedDeletedPastryCategoryIds = sanitizeIdList(
+      [
+        ...existing.deletedPastryCategoryIds.filter((id) => !incomingPastryIds.has(id)),
+        ...incomingDeletedPastry,
+      ],
+      400
+    );
+    mergedPastryCategories = mergeRecordsWithTombstones(
+      existing.pastryCategories,
+      incomingPastryCats.filter((cat) => !incomingDeletedPastrySet.has(String(cat.id).trim())),
+      new Set(mergedDeletedPastryCategoryIds),
+      200,
+      true
+    );
+  }
+
   const next: SharedCatalogData = {
     initialized: true,
     updatedAt: Date.now(),
@@ -1985,6 +2035,8 @@ app.put('/api/public/catalog', (req, res) => {
     worlds,
     tags,
     deletedTagNames,
+    pastryCategories: mergedPastryCategories,
+    deletedPastryCategoryIds: mergedDeletedPastryCategoryIds,
     prompts: mergedPrompts,
     deletedPromptIds: mergedDeletedPromptIds,
     customCharacterImages: mergedCustomImages,
@@ -2072,6 +2124,7 @@ interface ServerAnnouncementsData {
   deletedCharNoticeIds: string[];
   ownerNotices: Array<Record<string, unknown>>;
   deletedOwnerNoticeIds: string[];
+  dismissedReleaseVersions: string[];
   updatedAt: number;
 }
 
@@ -2086,6 +2139,7 @@ function readAnnouncementsStore(): ServerAnnouncementsData {
         deletedCharNoticeIds: sanitizeIdList(raw.deletedCharNoticeIds, 500),
         ownerNotices: Array.isArray(raw.ownerNotices) ? raw.ownerNotices : [],
         deletedOwnerNoticeIds: sanitizeIdList(raw.deletedOwnerNoticeIds, 500),
+        dismissedReleaseVersions: sanitizeIdList(raw.dismissedReleaseVersions, 500),
         updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
       };
     }
@@ -2097,6 +2151,7 @@ function readAnnouncementsStore(): ServerAnnouncementsData {
     deletedCharNoticeIds: [],
     ownerNotices: [],
     deletedOwnerNoticeIds: [],
+    dismissedReleaseVersions: [],
     updatedAt: 0,
   };
 }
@@ -2136,6 +2191,9 @@ app.put('/api/announcements', (req, res) => {
     [...(existing.deletedOwnerNoticeIds || []), ...(body.deletedOwnerNoticeIds || [])],
     500
   );
+  const dismissedReleaseVersions = Array.isArray(body.dismissedReleaseVersions)
+    ? sanitizeIdList(body.dismissedReleaseVersions, 500)
+    : sanitizeIdList(existing.dismissedReleaseVersions, 500);
 
   const incomingChar = Array.isArray(body.charNotices)
     ? body.charNotices.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && typeof x.id === 'string'))
@@ -2177,6 +2235,7 @@ app.put('/api/announcements', (req, res) => {
     deletedCharNoticeIds: finalDelCharIds,
     ownerNotices: mergedOwnerNotices,
     deletedOwnerNoticeIds: finalDelOwnerIds,
+    dismissedReleaseVersions,
     updatedAt: Date.now(),
   };
   writeAnnouncementsStore(next);
@@ -2392,6 +2451,114 @@ app.delete('/api/sweet-garden/wishes/:id', (req, res) => {
   const nextWishes = store.wishes.filter((w) => w.id !== id);
   writeSweetGardenStore({ ...store, updatedAt: Date.now(), wishes: nextWishes });
   return res.json({ ok: true });
+});
+
+// ============================================================================
+// Christmas Event 25/12 Server-Backed Leaderboard
+// ============================================================================
+function clampHallNum(v: unknown, max = 999_999_999_999): number {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(max, Math.floor(n));
+}
+
+export interface ServerChristmasLeaderboardEntry {
+  visitorId: string;
+  role: 'owner' | 'guest';
+  name: string;
+  avatarEmoji: string;
+  avatarUrl: string;
+  frameId: string;
+  eventPoints: number;
+  snowflakes: number;
+  snowballBestScore: number;
+  gingerbreadBestScore: number;
+  giftSorterBestScore: number;
+  memoryBestMoves: number;
+  minigamesCleared: number;
+  updatedAt: number;
+}
+
+const CHRISTMAS_LEADERBOARD_PATH = path.resolve(SHARED_MUSIC_DATA_DIR, 'christmas-event-leaderboard.json');
+let christmasLeaderboardCache: { updatedAt: number; entries: ServerChristmasLeaderboardEntry[] } | null = null;
+
+function readChristmasLeaderboardStore(): { updatedAt: number; entries: ServerChristmasLeaderboardEntry[] } {
+  if (christmasLeaderboardCache) return christmasLeaderboardCache;
+  try {
+    if (fs.existsSync(CHRISTMAS_LEADERBOARD_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CHRISTMAS_LEADERBOARD_PATH, 'utf8')) as {
+        updatedAt?: number;
+        entries?: ServerChristmasLeaderboardEntry[];
+      };
+      christmasLeaderboardCache = {
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        entries: Array.isArray(parsed.entries) ? parsed.entries.slice(0, 400) : [],
+      };
+      return christmasLeaderboardCache;
+    }
+  } catch {
+    // Fallback cleanly
+  }
+  christmasLeaderboardCache = { updatedAt: Date.now(), entries: [] };
+  return christmasLeaderboardCache;
+}
+
+function writeChristmasLeaderboardStore(next: { updatedAt: number; entries: ServerChristmasLeaderboardEntry[] }): void {
+  christmasLeaderboardCache = next;
+  try {
+    fs.mkdirSync(SHARED_MUSIC_DATA_DIR, { recursive: true });
+    const tmpPath = `${CHRISTMAS_LEADERBOARD_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(next), 'utf8');
+    fs.renameSync(tmpPath, CHRISTMAS_LEADERBOARD_PATH);
+  } catch (err) {
+    console.warn('Could not persist christmas leaderboard:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+app.get('/api/christmas-event/leaderboard', (_req, res) => {
+  const store = readChristmasLeaderboardStore();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(store);
+});
+
+app.post('/api/christmas-event/leaderboard', (req, res) => {
+  const body = (req.body || {}) as Partial<ServerChristmasLeaderboardEntry>;
+  const rawId = String(body.visitorId || '').trim().slice(0, 64);
+  const isOwnerId = rawId === 'owner-bakery';
+  const isValidGuestId = /^guest-[a-zA-Z0-9_\-]{4,56}$/.test(rawId);
+  if (!isOwnerId && !isValidGuestId) {
+    return res.status(400).json({ error: 'visitorId không hợp lệ.' });
+  }
+  const store = readChristmasLeaderboardStore();
+  const prev = store.entries.find((e) => e.visitorId === rawId);
+  const now = Date.now();
+  const nextMemoryMoves = clampHallNum(body.memoryBestMoves, 9999);
+  const mergedMemoryMoves =
+    prev && prev.memoryBestMoves > 0 && nextMemoryMoves > 0
+      ? Math.min(prev.memoryBestMoves, nextMemoryMoves)
+      : nextMemoryMoves || prev?.memoryBestMoves || 0;
+
+  const entry: ServerChristmasLeaderboardEntry = {
+    visitorId: rawId,
+    role: isOwnerId ? 'owner' : 'guest',
+    name: String(body.name || (isOwnerId ? 'Chủ Tiệm Bánh' : 'Khách Giáng Sinh')).trim().slice(0, 40) || 'Khách Giáng Sinh',
+    avatarEmoji: String(body.avatarEmoji || '🎅').trim().slice(0, 16) || '🎅',
+    avatarUrl: String(body.avatarUrl || '').trim().slice(0, 500000),
+    frameId: /^[a-zA-Z0-9_\-]+$/.test(String(body.frameId || '')) ? String(body.frameId) : '',
+    eventPoints: Math.max(prev?.eventPoints || 0, clampHallNum(body.eventPoints)),
+    snowflakes: clampHallNum(body.snowflakes),
+    snowballBestScore: Math.max(prev?.snowballBestScore || 0, clampHallNum(body.snowballBestScore)),
+    gingerbreadBestScore: Math.max(prev?.gingerbreadBestScore || 0, clampHallNum(body.gingerbreadBestScore)),
+    giftSorterBestScore: Math.max(prev?.giftSorterBestScore || 0, clampHallNum(body.giftSorterBestScore)),
+    memoryBestMoves: mergedMemoryMoves,
+    minigamesCleared: Math.max(prev?.minigamesCleared || 0, clampHallNum(body.minigamesCleared)),
+    updatedAt: now,
+  };
+  const nextEntries = [entry, ...store.entries.filter((e) => e.visitorId !== rawId)]
+    .sort((a, b) => b.eventPoints - a.eventPoints || b.snowballBestScore - a.snowballBestScore)
+    .slice(0, 400);
+  writeChristmasLeaderboardStore({ updatedAt: now, entries: nextEntries });
+  return res.json({ ok: true, entry, updatedAt: now });
 });
 
 // ============================================================================
@@ -4100,6 +4267,12 @@ const ALLOWED_LOCAL_MODULE_KEYS = new Set([
   'tbgm_char_hover_fx_mode_v1',
   'tbgm_bakery_recipe_book_v1',
   'tbgm_starlight_kitchen_v1',
+  'tbgm_pokemon_ultimate_world_v1',
+  'tbgm_pokemon_15_maps_v1',
+  'tbgm_owner_50_hub_v1',
+  'tbgm_haunted_50_hub_v1',
+  'tbgm_pastry_minigame_best_v1',
+  'tbgm_christmas_event_v1',
 ]);
 
 interface OwnerFullSyncStore {

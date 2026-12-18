@@ -18,7 +18,7 @@ import {
   readSweetGardenLocalState,
 } from '../../services/sweetGardenStore';
 import { bakeryAudio } from '../../utils/helpers';
-import { triggerSparkleMagicBurst } from '../../utils/confetti';
+import { triggerCandyFireworksConfetti, triggerSparkleMagicBurst } from '../../utils/confetti';
 import type { SweetViewProps } from './sweetCornerStore';
 
 export type MagicGiftAuraId = 'sparkle-stars' | 'floating-hearts' | 'fairy-dust' | 'crystal-snow';
@@ -547,6 +547,10 @@ export const MagicGiftLibraryView: React.FC<SweetViewProps> = ({ onReward }) => 
     setSpotlightGift(newRecord);
     bakeryAudio.playSparkleMagicChime();
     triggerSparkleMagicBurst();
+    triggerCandyFireworksConfetti({
+      variant: 'gift',
+      extraEmojis: [activeCatalogGift.emoji, '🎁', '🍬', '🍭'],
+    });
     onReward(
       410,
       26,
@@ -871,6 +875,10 @@ export const MagicGiftLibraryView: React.FC<SweetViewProps> = ({ onReward }) => 
                   onClick={() => {
                     setSpotlightGift(record);
                     bakeryAudio.playChime(1046.5);
+                    triggerCandyFireworksConfetti({
+                      variant: 'quick',
+                      extraEmojis: [record.giftEmoji, '🎁', '🍬', '🍭'],
+                    });
                   }}
                   className="bakery-card tbgm-sweet-dust-card rounded-3xl p-4 border border-[var(--tbgm-border)] hover:-translate-y-1 transition-all cursor-pointer flex flex-col justify-between gap-3 group"
                 >

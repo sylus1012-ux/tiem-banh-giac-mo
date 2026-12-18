@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Compass,
   Copy,
   Download,
@@ -29,6 +30,11 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { SweetMiniMusicBar } from '../components/SweetMiniMusicBar';
 import { runWithMagicOven } from '../components/MagicOvenLoader';
+import { CharacterCreationRevealModal } from '../components/CharacterCreationRevealModal';
+import {
+  getEditorOvenStyleForChar,
+  parseBatchGgaiLinks,
+} from '../utils/characterShareUtils';
 import { createDefaultOpenWorldData, createEmptyCharacter } from '../data/presets';
 import { dbService } from '../services/db';
 import {
@@ -329,6 +335,7 @@ export const CharacterEditorPage: React.FC = () => {
     characters,
     selectedCharacterId,
     tags,
+    pastryCategories,
     worlds,
     isAdmin,
     setRoute,
@@ -371,6 +378,12 @@ export const CharacterEditorPage: React.FC = () => {
   const [tagsExpanded, setTagsExpanded] = useState(true);
   const [tagDeleteMode, setTagDeleteMode] = useState(false);
   const [previewPromptOpen, setPreviewPromptOpen] = useState(false);
+  const [revealModalState, setRevealModalState] = useState<{
+    char: Character;
+    isNew: boolean;
+  } | null>(null);
+  const [batchPasteOpen, setBatchPasteOpen] = useState(false);
+  const [batchPasteText, setBatchPasteText] = useState('');
 
   // Opening Scene AI Story Generator state
   const [openingTone, setOpeningTone] = useState(OPENING_TONE_PRESETS[0]);
@@ -503,6 +516,70 @@ export const CharacterEditorPage: React.FC = () => {
       },
     }));
   };
+
+  const handlePasteClipboardToSlot = async (key: keyof GgaiRoleLinks, label: string) => {
+    try {
+      const clipText = await navigator.clipboard.readText();
+      if (!clipText || !clipText.trim()) {
+        pushToast('Khay nhớ tạm đang trống, bạn copy link trước rồi bấm dán nhé!', 'info');
+        return;
+      }
+      const trimmed = clipText.trim();
+      updateGgaiLink(key, trimmed);
+      pushToast(`Đã dán link vào ô ${label}! 🔗`, 'sparkle');
+    } catch {
+      pushToast('Trình duyệt chưa cấp quyền đọc khay nhớ tạm — bạn dùng Ctrl+V vào ô giúp mình nhé.', 'info');
+    }
+  };
+
+  const handleApplyBatchPaste = () => {
+    const allowedKeys = visibleGgaiSlots.map((s) => s.key);
+    const { parsed, matchedCount } = parseBatchGgaiLinks(batchPasteText, allowedKeys);
+    if (matchedCount === 0) {
+      pushToast('Chưa tìm thấy đường dẫn https://... hợp lệ nào trong đoạn vừa dán.', 'error');
+      return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      ggaiLinks: {
+        bl: '',
+        bg: '',
+        gl: '',
+        gb: '',
+        ...(prev.ggaiLinks || {}),
+        ...parsed,
+      },
+    }));
+    setBatchPasteText('');
+    setBatchPasteOpen(false);
+    pushToast(`Đã tự động tách & điền ${matchedCount} link GGAI vào đúng tuyến! ✨`, 'sparkle');
+  };
+
+  const bakingCompleteness = useMemo(() => {
+    const hasLink = visibleGgaiSlots.some((s) =>
+      Boolean(sanitizeExternalHttpUrl(form.ggaiLinks?.[s.key]))
+    );
+    const checks = [
+      { label: 'Tên nhân vật', done: Boolean(form.name.trim()), weight: 20 },
+      { label: 'Ảnh bìa / Avatar', done: Boolean(form.avatar), weight: 18 },
+      { label: 'Thể loại & Tag', done: form.tags.length > 0, weight: 12 },
+      { label: 'Mô tả / Tiểu sử', done: Boolean(form.description.trim() || form.notes.trim()), weight: 15 },
+      { label: 'Link GGAI', done: hasLink, weight: 15 },
+      { label: 'Linh hồn / Prompt', done: Boolean(form.soul.systemPrompt.trim() || form.soul.characterDefinition.trim()), weight: 10 },
+      { label: 'Tin mở đầu', done: form.greetings.some((g) => Boolean(g.content.trim())), weight: 10 },
+    ];
+    const score = checks.reduce((sum, item) => sum + (item.done ? item.weight : 0), 0);
+    const missing = checks.filter((c) => !c.done).map((c) => c.label);
+    const stage =
+      score >= 90
+        ? 'Vàng Ươm Hoàn Hảo ✨'
+        : score >= 65
+          ? 'Thơm Lừng Sắp Ra Lò 🧁'
+          : score >= 35
+            ? 'Đang Ủ Bột Dậy Hương 🥐'
+            : 'Mới Nhào Bột Khởi Đầu 🥣';
+    return { score, missing, stage };
+  }, [form, visibleGgaiSlots]);
 
   const handleGenerateOpeningScene = async (targetGreetingId?: string) => {
     if (generatingGreetingTarget) return;
@@ -843,6 +920,7 @@ export const CharacterEditorPage: React.FC = () => {
             charMode: 'single',
           };
 
+    const ovenStyle = getEditorOvenStyleForChar(payload);
     const ok = await runWithMagicOven(
       editingExisting
         ? `Đang hâm nóng & cập nhật hồ sơ "${payload.name}"...`
@@ -864,12 +942,18 @@ export const CharacterEditorPage: React.FC = () => {
         return saved;
       },
       {
-        title: 'Lò Nướng Phép Thuật',
-        minDurationMs: 850,
+        title: ovenStyle.title,
+        subtitle: ovenStyle.subtitle,
+        shadowMode: ovenStyle.shadowMode,
+        minDurationMs: 950,
       }
     );
     if (ok) {
-      openCharacterDetail(payload.id);
+      if (!editingExisting) {
+        setRevealModalState({ char: payload, isNew: true });
+      } else {
+        openCharacterDetail(payload.id);
+      }
     }
   }, [form, activeMode, isNpAudioChar, editingExisting, saveCharacter, openCharacterDetail]);
 
@@ -1018,6 +1102,155 @@ export const CharacterEditorPage: React.FC = () => {
         ? NP_AUDIO_SECTIONS
         : SINGLE_SECTIONS;
 
+  const renderGgaiLinksSection = (compact = false) => (
+    <div
+      className={`${
+        compact ? 'p-3.5 sm:p-4 space-y-3' : 'p-4 sm:p-5 space-y-3.5'
+      } rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div>
+          <h3 className={`font-display font-bold ${compact ? 'text-sm' : 'text-base'} flex items-center gap-2`}>
+            <Link2 className="w-4 h-4 text-[var(--tbgm-primary)]" />
+            <span>Link Truy Cập GGAI</span>
+          </h3>
+          {!compact && (
+            <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
+              Số ô khung link tự động hiển thị theo tuyến đã chọn (Only BL / GL / GB / BG → 1 ô · BL &amp; BG → 2 ô).
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['BL', 'BG', 'GL', 'GB'] as const).map((rt) => {
+            const active =
+              characterHasTag(form.tags, rt) ||
+              characterHasTag(form.tags, `Only ${rt}`);
+            return (
+              <button
+                key={rt}
+                type="button"
+                onClick={() => toggleRouteTagForLinks(rt)}
+                className={`px-2.5 h-7 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                    : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-[var(--tbgm-muted)] hover:border-[var(--tbgm-primary)]'
+                }`}
+              >
+                {rt}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setBatchPasteOpen((v) => !v)}
+            className={`px-2.5 h-7 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              batchPasteOpen
+                ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-400 text-[var(--tbgm-primary)]'
+                : 'border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 text-[var(--tbgm-text)] hover:border-[var(--tbgm-primary)]'
+            }`}
+          >
+            <Wand2 className="w-3 h-3" />
+            <span>Dán Hàng Loạt</span>
+          </button>
+        </div>
+      </div>
+
+      {batchPasteOpen && (
+        <div className="p-3 rounded-2xl border border-rose-300/80 dark:border-rose-800 bg-rose-50/75 dark:bg-rose-950/30 space-y-2">
+          <div className="text-[11px] font-bold text-[var(--tbgm-primary)]">
+            ✨ Dán nhiều link cùng lúc (hỗ trợ dạng `BL: https://...`, `BG: https://...` hoặc mỗi dòng 1 link)
+          </div>
+          <textarea
+            rows={3}
+            value={batchPasteText}
+            onChange={(e) => setBatchPasteText(e.target.value)}
+            placeholder={'BL: https://...\nBG: https://...'}
+            className="w-full p-2.5 rounded-xl border border-[var(--tbgm-border)] bg-white/95 dark:bg-black/45 text-xs focus:outline-none focus:border-[var(--tbgm-primary)]"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setBatchPasteOpen(false)}
+              className="h-7 px-3 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 cursor-pointer"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              onClick={handleApplyBatchPaste}
+              className="h-7 px-3.5 rounded-full text-[11px] font-bold bakery-btn-primary cursor-pointer"
+            >
+              Tự Động Điền Link
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`grid grid-cols-1 ${
+          visibleGgaiSlots.length === 1 ? '' : 'sm:grid-cols-2'
+        } ${compact ? 'gap-2.5' : 'gap-3'}`}
+      >
+        {visibleGgaiSlots.map((slot, idx) => {
+          const rawVal = ggaiLinks[slot.key] || '';
+          const safeUrl = sanitizeExternalHttpUrl(rawVal);
+          const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
+          const spanFull = visibleGgaiSlots.length === 3 && idx === 2;
+          return (
+            <div key={slot.key} className={spanFull ? 'sm:col-span-2' : ''}>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-xs font-bold text-[var(--tbgm-text)] inline-flex items-center gap-1.5">
+                  <span>{slot.emoji}</span>
+                  <span>{slot.label}</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handlePasteClipboardToSlot(slot.key, slot.tag)}
+                    className="text-[11px] font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] inline-flex items-center gap-1 cursor-pointer"
+                    title="Dán nhanh từ khay nhớ tạm"
+                  >
+                    <ClipboardPaste className="w-3 h-3" />
+                    <span>Dán</span>
+                  </button>
+                  {safeUrl && (
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>Mở thử</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              <input
+                type="url"
+                value={rawVal}
+                onChange={(e) => updateGgaiLink(slot.key, e.target.value)}
+                placeholder={slot.placeholder}
+                className={`w-full ${compact ? 'h-9 px-3 rounded-xl text-xs' : 'h-10 px-3.5 rounded-2xl text-sm'} border bg-white/90 dark:bg-black/30 focus:outline-none ${
+                  hasInvalid
+                    ? 'border-rose-500 focus:border-rose-600'
+                    : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
+                }`}
+              />
+              {hasInvalid && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">
+                  Link chưa hợp lệ — vui lòng dán đường dẫn dạng https://...
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-5 pb-20">
       {/* Top Action Header */}
@@ -1045,6 +1278,22 @@ export const CharacterEditorPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() =>
+              setRevealModalState({
+                char: {
+                  ...form,
+                  charMode: activeMode,
+                },
+                isNew: !editingExisting,
+              })
+            }
+            className="h-9 sm:h-10 px-4 rounded-full text-xs sm:text-sm font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:border-[var(--tbgm-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 text-[var(--tbgm-primary)]" />
+            <span>Xem Ra Lò 3D</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void handleSave()}
             className="h-9 sm:h-10 px-5 sm:px-6 rounded-full text-xs sm:text-sm font-bold bakery-btn-primary inline-flex items-center gap-2 cursor-pointer"
           >
@@ -1058,6 +1307,58 @@ export const CharacterEditorPage: React.FC = () => {
 
       {/* Mini Sweet Melody Player right inside Character Editor */}
       <SweetMiniMusicBar variant="editor" />
+
+      {/* Live Mini Preview & Baking Completeness Meter */}
+      <div className="bakery-card rounded-3xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-[var(--tbgm-border)]">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-rose-300/70 bg-rose-50 dark:bg-black/40 shrink-0 flex items-center justify-center">
+            {form.avatar ? (
+              <img
+                src={form.avatar}
+                alt={form.name || 'Preview'}
+                style={{ objectPosition: form.avatarPosition || 'center top' }}
+                className={`w-full h-full object-${form.avatarFit || 'cover'}`}
+              />
+            ) : (
+              <span className="text-2xl">{form.emoji || '🧁'}</span>
+            )}
+          </div>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-display font-bold text-sm sm:text-base truncate max-w-[220px]">
+                {form.name.trim() || 'Nhân vật chưa đặt tên'}
+              </span>
+              <span className="px-2 py-0.5 rounded-lg bg-rose-100/90 dark:bg-rose-950/60 text-[10px] font-extrabold text-[var(--tbgm-primary)] inline-flex items-center gap-1">
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>{form.status || 'Sẵn sàng'}</span>
+              </span>
+            </div>
+            <div className="text-[11px] text-[var(--tbgm-muted)] truncate">
+              {form.genre} · {visibleGgaiSlots.filter((s) => sanitizeExternalHttpUrl(ggaiLinks[s.key])).length}/{visibleGgaiSlots.length} link GGAI · {form.tags.slice(0, 3).join(' · ') || 'Chưa gắn tag'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 max-w-md space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs font-bold">
+            <span className="text-[var(--tbgm-primary)]">
+              Độ chín của bánh: {bakingCompleteness.stage}
+            </span>
+            <span className="font-mono-num">{bakingCompleteness.score}%</span>
+          </div>
+          <div className="h-2.5 rounded-full bg-rose-100 dark:bg-rose-950/60 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-rose-400 via-pink-500 to-amber-400 transition-all duration-300"
+              style={{ width: `${bakingCompleteness.score}%` }}
+            />
+          </div>
+          {bakingCompleteness.missing.length > 0 && (
+            <div className="text-[10px] text-[var(--tbgm-muted)] truncate">
+              Gợi ý bổ sung: {bakingCompleteness.missing.slice(0, 3).join(', ')}
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* 3 PRIMARY TABS: CHAR LẺ vs CHAR NP / AUDIO vs OPEN WORLD */}
       <div
@@ -1510,79 +1811,7 @@ export const CharacterEditorPage: React.FC = () => {
           </div>
 
           {/* GGAI Roleplay Links */}
-          <div className="p-3.5 sm:p-4 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-display font-bold text-sm flex items-center gap-1.5">
-                <Link2 className="w-4 h-4 text-[var(--tbgm-primary)]" />
-                <span>Link Truy Cập GGAI</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(['BL', 'BG', 'GL', 'GB'] as const).map((rt) => {
-                  const active =
-                    characterHasTag(form.tags, rt) ||
-                    characterHasTag(form.tags, `Only ${rt}`);
-                  return (
-                    <button
-                      key={rt}
-                      type="button"
-                      onClick={() => toggleRouteTagForLinks(rt)}
-                      className={`px-2.5 h-7 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
-                          : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-[var(--tbgm-muted)] hover:border-[var(--tbgm-primary)]'
-                      }`}
-                    >
-                      {rt}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div
-              className={`grid grid-cols-1 ${
-                visibleGgaiSlots.length === 1 ? '' : 'sm:grid-cols-2'
-              } gap-2.5`}
-            >
-              {visibleGgaiSlots.map((slot, idx) => {
-                const rawVal = ggaiLinks[slot.key] || '';
-                const safeUrl = sanitizeExternalHttpUrl(rawVal);
-                const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
-                const spanFull = visibleGgaiSlots.length === 3 && idx === 2;
-                return (
-                  <div key={slot.key} className={spanFull ? 'sm:col-span-2' : ''}>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label className="text-xs font-bold text-[var(--tbgm-text)] inline-flex items-center gap-1">
-                        <span>{slot.emoji}</span>
-                        <span>{slot.label}</span>
-                      </label>
-                      {safeUrl && (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1"
-                        >
-                          <span>Mở thử</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
-                    <input
-                      type="url"
-                      value={rawVal}
-                      onChange={(e) => updateGgaiLink(slot.key, e.target.value)}
-                      placeholder={slot.placeholder}
-                      className={`w-full h-9 px-3 rounded-xl border bg-white/90 dark:bg-black/30 text-xs focus:outline-none ${
-                        hasInvalid
-                          ? 'border-rose-500 focus:border-rose-600'
-                          : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
-                      }`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {renderGgaiLinksSection(true)}
         </div>
       )}
 
@@ -1713,6 +1942,81 @@ export const CharacterEditorPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Pastry Category & Sub-types */}
+              <div className="rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/20 p-3.5 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="text-xs font-bold">
+                    Danh mục bánh ngọt &amp; Dòng bánh chi tiết
+                  </label>
+                  <select
+                    value={form.pastryCategoryId || ''}
+                    onChange={(e) => {
+                      const nextCatId = e.target.value || undefined;
+                      const nextCat = nextCatId
+                        ? pastryCategories.find((c) => c.id === nextCatId)
+                        : null;
+                      setForm({
+                        ...form,
+                        pastryCategoryId: nextCatId,
+                        pastrySubTypes: nextCat
+                          ? (form.pastrySubTypes || []).filter((st) =>
+                              nextCat.subTypes.includes(st)
+                            )
+                          : [],
+                      });
+                    }}
+                    className="sm:w-72 h-9 px-3 rounded-xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-xs font-semibold"
+                  >
+                    <option value="">📦 Chưa phân loại danh mục bánh</option>
+                    {pastryCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.emoji} {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {(() => {
+                  const selectedCat = form.pastryCategoryId
+                    ? pastryCategories.find((c) => c.id === form.pastryCategoryId) || null
+                    : null;
+                  if (!selectedCat || selectedCat.subTypes.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--tbgm-border)]">
+                      <span className="text-[11px] font-semibold text-[var(--tbgm-muted)] mr-1">
+                        Dòng bánh:
+                      </span>
+                      {selectedCat.subTypes.map((st) => {
+                        const active = (form.pastrySubTypes || []).includes(st);
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() =>
+                              setForm((prev) => {
+                                const cur = prev.pastrySubTypes || [];
+                                return {
+                                  ...prev,
+                                  pastrySubTypes: active
+                                    ? cur.filter((x) => x !== st)
+                                    : [...cur, st],
+                                };
+                              })
+                            }
+                            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              active
+                                ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                                : 'border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FieldInput
                   label="Vai trò của người dùng (User Role)"
@@ -1735,90 +2039,8 @@ export const CharacterEditorPage: React.FC = () => {
                 placeholder="Một đoạn mô tả dễ thương, ấn tượng về nhân vật..."
               />
 
-              {/* Direct GGAI Roleplay Links (auto-sized: Only BL/GL/GB/BG -> 1 box, BL+BG -> 2 boxes, etc.) */}
-              <div className="p-4 sm:p-5 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 space-y-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-2.5">
-                  <div>
-                    <h3 className="font-display font-bold text-base flex items-center gap-2">
-                      <Link2 className="w-4 h-4 text-[var(--tbgm-primary)]" />
-                      <span>Link Truy Cập GGAI</span>
-                    </h3>
-                    <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
-                      Số ô khung link tự động hiển thị theo tuyến đã chọn (Only BL / GL / GB / BG → 1 ô · BL &amp; BG → 2 ô).
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(['BL', 'BG', 'GL', 'GB'] as const).map((rt) => {
-                      const active =
-                        characterHasTag(form.tags, rt) ||
-                        characterHasTag(form.tags, `Only ${rt}`);
-                      return (
-                        <button
-                          key={rt}
-                          type="button"
-                          onClick={() => toggleRouteTagForLinks(rt)}
-                          className={`px-2.5 h-7 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                            active
-                              ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
-                              : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-[var(--tbgm-muted)] hover:border-[var(--tbgm-primary)]'
-                          }`}
-                        >
-                          {rt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div
-                  className={`grid grid-cols-1 ${
-                    visibleGgaiSlots.length === 1 ? '' : 'sm:grid-cols-2'
-                  } gap-3`}
-                >
-                  {visibleGgaiSlots.map((slot, idx) => {
-                    const rawVal = ggaiLinks[slot.key] || '';
-                    const safeUrl = sanitizeExternalHttpUrl(rawVal);
-                    const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
-                    const spanFull = visibleGgaiSlots.length === 3 && idx === 2;
-                    return (
-                      <div key={slot.key} className={spanFull ? 'sm:col-span-2' : ''}>
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <label className="text-xs font-bold text-[var(--tbgm-text)] inline-flex items-center gap-1.5">
-                            <span>{slot.emoji}</span>
-                            <span>{slot.label}</span>
-                          </label>
-                          {safeUrl && (
-                            <a
-                              href={safeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1"
-                            >
-                              <span>Mở thử</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
-                        <input
-                          type="url"
-                          value={rawVal}
-                          onChange={(e) => updateGgaiLink(slot.key, e.target.value)}
-                          placeholder={slot.placeholder}
-                          className={`w-full h-10 px-3.5 rounded-2xl border bg-white/90 dark:bg-black/30 text-sm focus:outline-none ${
-                            hasInvalid
-                              ? 'border-rose-500 focus:border-rose-600'
-                              : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
-                          }`}
-                        />
-                        {hasInvalid && (
-                          <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">
-                            Link chưa hợp lệ — vui lòng dán đường dẫn dạng https://...
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Direct GGAI Roleplay Links */}
+              {renderGgaiLinksSection(false)}
             </div>
           )}
 
@@ -2388,6 +2610,81 @@ export const CharacterEditorPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Pastry Category & Sub-types (Open World) */}
+              <div className="rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/20 p-3.5 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="text-xs font-bold">
+                    Danh mục bánh ngọt &amp; Dòng bánh chi tiết
+                  </label>
+                  <select
+                    value={form.pastryCategoryId || ''}
+                    onChange={(e) => {
+                      const nextCatId = e.target.value || undefined;
+                      const nextCat = nextCatId
+                        ? pastryCategories.find((c) => c.id === nextCatId)
+                        : null;
+                      setForm({
+                        ...form,
+                        pastryCategoryId: nextCatId,
+                        pastrySubTypes: nextCat
+                          ? (form.pastrySubTypes || []).filter((st) =>
+                              nextCat.subTypes.includes(st)
+                            )
+                          : [],
+                      });
+                    }}
+                    className="sm:w-72 h-9 px-3 rounded-xl border border-[var(--tbgm-border)] bg-white dark:bg-black/30 text-xs font-semibold"
+                  >
+                    <option value="">📦 Chưa phân loại danh mục bánh</option>
+                    {pastryCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.emoji} {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {(() => {
+                  const selectedCat = form.pastryCategoryId
+                    ? pastryCategories.find((c) => c.id === form.pastryCategoryId) || null
+                    : null;
+                  if (!selectedCat || selectedCat.subTypes.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--tbgm-border)]">
+                      <span className="text-[11px] font-semibold text-[var(--tbgm-muted)] mr-1">
+                        Dòng bánh:
+                      </span>
+                      {selectedCat.subTypes.map((st) => {
+                        const active = (form.pastrySubTypes || []).includes(st);
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() =>
+                              setForm((prev) => {
+                                const cur = prev.pastrySubTypes || [];
+                                return {
+                                  ...prev,
+                                  pastrySubTypes: active
+                                    ? cur.filter((x) => x !== st)
+                                    : [...cur, st],
+                                };
+                              })
+                            }
+                            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              active
+                                ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
+                                : 'border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+
               <AutoTextarea
                 label="Mô tả tổng quan hiển thị trên thẻ bánh"
                 value={form.description}
@@ -2395,90 +2692,8 @@ export const CharacterEditorPage: React.FC = () => {
                 placeholder="Giới thiệu bối cảnh cuốn hút của thế giới mở này..."
               />
 
-              {/* Direct GGAI Roleplay Links (auto-sized: Only BL/GL/GB/BG -> 1 box, BL+BG -> 2 boxes, etc.) */}
-              <div className="p-4 sm:p-5 rounded-2xl border border-[var(--tbgm-border)] bg-white/75 dark:bg-black/25 space-y-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-2.5">
-                  <div>
-                    <h3 className="font-display font-bold text-base flex items-center gap-2">
-                      <Link2 className="w-4 h-4 text-[var(--tbgm-primary)]" />
-                      <span>Link Truy Cập GGAI</span>
-                    </h3>
-                    <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
-                      Số ô khung link tự động hiển thị theo tuyến đã chọn (Only BL / GL / GB / BG → 1 ô · BL &amp; BG → 2 ô).
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(['BL', 'BG', 'GL', 'GB'] as const).map((rt) => {
-                      const active =
-                        characterHasTag(form.tags, rt) ||
-                        characterHasTag(form.tags, `Only ${rt}`);
-                      return (
-                        <button
-                          key={rt}
-                          type="button"
-                          onClick={() => toggleRouteTagForLinks(rt)}
-                          className={`px-2.5 h-7 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                            active
-                              ? 'bg-[var(--tbgm-primary)] text-white border-transparent'
-                              : 'border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-[var(--tbgm-muted)] hover:border-[var(--tbgm-primary)]'
-                          }`}
-                        >
-                          {rt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div
-                  className={`grid grid-cols-1 ${
-                    visibleGgaiSlots.length === 1 ? '' : 'sm:grid-cols-2'
-                  } gap-3`}
-                >
-                  {visibleGgaiSlots.map((slot, idx) => {
-                    const rawVal = ggaiLinks[slot.key] || '';
-                    const safeUrl = sanitizeExternalHttpUrl(rawVal);
-                    const hasInvalid = Boolean(rawVal.trim()) && !safeUrl;
-                    const spanFull = visibleGgaiSlots.length === 3 && idx === 2;
-                    return (
-                      <div key={slot.key} className={spanFull ? 'sm:col-span-2' : ''}>
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <label className="text-xs font-bold text-[var(--tbgm-text)] inline-flex items-center gap-1.5">
-                            <span>{slot.emoji}</span>
-                            <span>{slot.label}</span>
-                          </label>
-                          {safeUrl && (
-                            <a
-                              href={safeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-1"
-                            >
-                              <span>Mở thử</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
-                        <input
-                          type="url"
-                          value={rawVal}
-                          onChange={(e) => updateGgaiLink(slot.key, e.target.value)}
-                          placeholder={slot.placeholder}
-                          className={`w-full h-10 px-3.5 rounded-2xl border bg-white/90 dark:bg-black/30 text-sm focus:outline-none ${
-                            hasInvalid
-                              ? 'border-rose-500 focus:border-rose-600'
-                              : 'border-[var(--tbgm-border)] focus:border-[var(--tbgm-primary)]'
-                          }`}
-                        />
-                        {hasInvalid && (
-                          <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">
-                            Link chưa hợp lệ — vui lòng dán đường dẫn dạng https://...
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Direct GGAI Roleplay Links */}
+              {renderGgaiLinksSection(false)}
             </div>
           )}
 
@@ -3717,6 +3932,18 @@ export const CharacterEditorPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <CharacterCreationRevealModal
+        isOpen={Boolean(revealModalState)}
+        character={revealModalState?.char || null}
+        isNewCharacter={revealModalState?.isNew ?? true}
+        onClose={() => setRevealModalState(null)}
+        onOpenDetail={(id) => {
+          setRevealModalState(null);
+          openCharacterDetail(id);
+        }}
+        onPushToast={pushToast}
+      />
     </div>
   );
 };

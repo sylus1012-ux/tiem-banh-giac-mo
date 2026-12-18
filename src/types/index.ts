@@ -255,6 +255,8 @@ export interface Character {
   rules: string[];
   genre: string;
   tags: string[];
+  pastryCategoryId?: string;
+  pastrySubTypes?: string[];
   sweetness: number; // 1 - 5
   status: CharacterStatus;
   visibility: CharacterVisibility;
@@ -278,6 +280,26 @@ export interface TagItem {
   color: string;
   icon: string;
   isGenre?: boolean;
+}
+
+export interface PastryCategoryItem {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  description: string;
+  flavorTagline: string;
+  subTypes: string[];
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+  isPreset?: boolean;
+}
+
+export interface PastryCategoriesVaultState {
+  categories: PastryCategoryItem[];
+  deletedIds: string[];
+  updatedAt: number;
 }
 
 export interface CollectionItem {
@@ -451,6 +473,7 @@ export interface AppSettings {
   density: 'compact' | 'comfortable' | 'spacious';
   animationsEnabled: boolean;
   ambientHorrorAudioEnabled?: boolean;
+  christmasBellEnabled?: boolean;
   layout: ViewLayout;
   avatarSize: 'sm' | 'md' | 'lg';
   cardSize: 'sm' | 'md' | 'lg';
@@ -503,6 +526,8 @@ export interface ExportPayload {
   favoriteTrackIds?: string[];
   collections: CollectionItem[];
   tags: TagItem[];
+  pastryCategories?: PastryCategoryItem[];
+  deletedPastryCategoryIds?: string[];
   worlds: WorldItem[];
   templates: CharacterTemplate[];
   settings: AppSettings;

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   ArrowLeft,
   BookOpen,
+  ClipboardPaste,
   Copy,
   Download,
   Edit3,
@@ -11,8 +13,10 @@ import {
   Link2,
   Loader2,
   Moon,
+  QrCode,
   RotateCcw,
   Save,
+  Share2,
   Sparkles,
   Star,
   Sun,
@@ -22,6 +26,11 @@ import {
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
 import { MagicOvenLoader } from '../components/MagicOvenLoader';
+import {
+  buildCharacterInviteCopyText,
+  buildCharacterWebShareUrl,
+  parseBatchGgaiLinks,
+} from '../utils/characterShareUtils';
 import { useDreamNightState } from '../utils/dreamNightStore';
 import {
   buildFullCharacterPrompt,
@@ -82,6 +91,7 @@ function isNpOrAudioChar(char?: Pick<Character, 'charMode' | 'genre' | 'tags'> |
 export const CharacterDetailPage: React.FC = () => {
   const {
     characters,
+    pastryCategories,
     selectedCharacterId,
     isAdmin,
     setRoute,
@@ -108,6 +118,10 @@ export const CharacterDetailPage: React.FC = () => {
   const [editingNote, setEditingNote] = useState(false);
   const [editingGgaiLinks, setEditingGgaiLinks] = useState(false);
   const [draftGgaiLinks, setDraftGgaiLinks] = useState<GgaiRoleLinks>({});
+  const [showBatchPaste, setShowBatchPaste] = useState(false);
+  const [batchPasteText, setBatchPasteText] = useState('');
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [dreamNightState, updateDreamNightState] = useDreamNightState();
   const [darkPersonaFlipped, setDarkPersonaFlipped] = useState(false);
   const [editingDarkLore, setEditingDarkLore] = useState(false);
@@ -130,6 +144,9 @@ export const CharacterDetailPage: React.FC = () => {
   useEffect(() => {
     setTab(char?.charMode === 'open_world' || isNpOrAudioChar(char) ? 'world' : 'profile');
     setEditingGgaiLinks(false);
+    setShowBatchPaste(false);
+    setBatchPasteText('');
+    setQrModalOpen(false);
     setDarkPersonaFlipped(false);
     setEditingDarkLore(false);
     setShowIdeaPanel(false);
@@ -206,6 +223,62 @@ export const CharacterDetailPage: React.FC = () => {
       pushToast('Đã sao chép toàn bộ Prompt! ♡', 'sparkle');
     } catch {
       pushToast('Không thể sao chép tự động, bạn có thể bôi đen sao chép nhé.', 'error');
+    }
+  };
+
+  const handleCopyWebShareLink = () => {
+    const shareUrl = buildCharacterWebShareUrl(char.id);
+    void navigator.clipboard.writeText(shareUrl);
+    pushToast(`Đã sao chép Link Web của "${char.name}"! 🔗`, 'sparkle');
+  };
+
+  const handleCopyInviteCard = () => {
+    void navigator.clipboard.writeText(buildCharacterInviteCopyText(char));
+    pushToast(`Đã sao chép Thiệp Mời kèm Link của "${char.name}"! 💌`, 'sparkle');
+  };
+
+  const handleOpenQrModal = async () => {
+    const shareUrl = buildCharacterWebShareUrl(char.id);
+    setQrModalOpen(true);
+    try {
+      const url = await QRCode.toDataURL(shareUrl, {
+        width: 260,
+        margin: 2,
+        color: { dark: '#4a1d32', light: '#fff9fb' },
+      });
+      setQrDataUrl(url);
+    } catch {
+      setQrDataUrl('');
+    }
+  };
+
+  const handleApplyBatchPaste = () => {
+    const allowedKeys = visibleGgaiSlots.map((s) => s.key);
+    const { parsed, matchedCount } = parseBatchGgaiLinks(batchPasteText, allowedKeys);
+    if (matchedCount === 0) {
+      pushToast('Chưa tìm thấy đường dẫn https://... hợp lệ nào trong đoạn vừa dán.', 'error');
+      return;
+    }
+    setDraftGgaiLinks((prev) => ({
+      ...prev,
+      ...parsed,
+    }));
+    setBatchPasteText('');
+    setShowBatchPaste(false);
+    pushToast(`Đã tự động điền ${matchedCount} link GGAI vào khung! ✨`, 'sparkle');
+  };
+
+  const handlePasteSlot = async (key: keyof GgaiRoleLinks, tag: string) => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        pushToast('Khay nhớ tạm đang trống.', 'info');
+        return;
+      }
+      setDraftGgaiLinks((prev) => ({ ...prev, [key]: text }));
+      pushToast(`Đã dán link vào tuyến ${tag}! 🔗`, 'sparkle');
+    } catch {
+      pushToast('Bạn dùng Ctrl+V trực tiếp vào ô giúp mình nhé.', 'info');
     }
   };
 
@@ -358,6 +431,30 @@ export const CharacterDetailPage: React.FC = () => {
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopyWebShareLink}
+            className="h-9 px-3.5 rounded-full text-xs font-bold border border-rose-300/80 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/50 text-[var(--tbgm-primary)] inline-flex items-center gap-1.5 cursor-pointer hover:border-[var(--tbgm-primary)]"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Lấy Link Web</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyInviteCard}
+            className="h-9 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Heart className="w-3.5 h-3.5 text-rose-500" />
+            <span>Thiệp Mời</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleOpenQrModal()}
+            className="h-9 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/25 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+            <span>Mã QR</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -641,37 +738,58 @@ export const CharacterDetailPage: React.FC = () => {
         </section>
       )}
 
-      {/* PROMINENT FULL-WIDTH GGAI DIRECT CHAT ROLE ACCESS FRAME (ALWAYS VISIBLE FOR GUESTS & ADMIN) */}
+      {/* PROMINENT FULL-WIDTH GGAI DIRECT CHAT ROLE ACCESS FRAME */}
       <section className="bakery-card char-feature-card rounded-3xl p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display font-bold text-base sm:text-lg flex items-center gap-2 text-[var(--tbgm-text)]">
-              <Link2 className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--tbgm-primary)] shrink-0" />
-              <span>Link Truy Cập GGAI</span>
-            </h2>
-            <p className="text-xs text-[var(--tbgm-muted)] mt-0.5">
-              Chọn tuyến tương ứng để mở thẳng giao diện chat role của <strong>{char.name}</strong> trong GGAI.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-full border border-[var(--tbgm-border)] bg-white/80 dark:bg-black/30 text-xs font-bold text-[var(--tbgm-muted)]">
-              {configuredGgaiCount}/{visibleGgaiSlots.length} tuyến sẵn sàng
-            </span>
-            {isAdmin && !editingGgaiLinks && (
+        {editingGgaiLinks && isAdmin ? (
+          <div className="space-y-3.5 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display font-bold text-base sm:text-lg flex items-center gap-2 text-[var(--tbgm-text)]">
+                  <Link2 className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--tbgm-primary)] shrink-0" />
+                  <span>Gắn / Sửa Link GGAI ({configuredGgaiCount}/{visibleGgaiSlots.length})</span>
+                </h2>
+              </div>
               <button
                 type="button"
-                onClick={openGgaiQuickEditor}
-                className="h-9 px-3.5 rounded-full text-xs font-bold bakery-btn-primary inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={() => setShowBatchPaste((v) => !v)}
+                className="h-8 px-3 rounded-xl border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:border-[var(--tbgm-primary)]"
               >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Gắn / Sửa link GGAI</span>
+                <Wand2 className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+                <span>Dán Hàng Loạt Thông Minh</span>
               </button>
-            )}
-          </div>
-        </div>
+            </div>
 
-        {editingGgaiLinks && isAdmin ? (
-          <div className="space-y-3 pt-1">
+            {showBatchPaste && (
+              <div className="p-3 rounded-2xl border border-rose-300/80 dark:border-rose-800 bg-rose-50/75 dark:bg-rose-950/30 space-y-2">
+                <div className="text-[11px] font-bold text-[var(--tbgm-primary)]">
+                  ✨ Dán nhiều link cùng lúc (VD: `BL: https://...`, `BG: https://...` hoặc mỗi dòng 1 link)
+                </div>
+                <textarea
+                  rows={3}
+                  value={batchPasteText}
+                  onChange={(e) => setBatchPasteText(e.target.value)}
+                  placeholder={'BL: https://...\nBG: https://...'}
+                  className="w-full p-2.5 rounded-xl border border-[var(--tbgm-border)] bg-white/95 dark:bg-black/45 text-xs focus:outline-none"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowBatchPaste(false)}
+                    className="h-7 px-3 rounded-full text-[11px] font-bold border border-[var(--tbgm-border)] cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApplyBatchPaste}
+                    className="h-7 px-3.5 rounded-full text-[11px] font-bold bakery-btn-primary cursor-pointer"
+                  >
+                    Tự Động Điền
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div
               className={`grid grid-cols-1 ${
                 visibleGgaiSlots.length === 1
@@ -697,17 +815,27 @@ export const CharacterDetailPage: React.FC = () => {
                         <span>{slot.emoji}</span>
                         <span>Tuyến {slot.tag}</span>
                       </span>
-                      {safeUrl && (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-0.5"
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handlePasteSlot(slot.key, slot.tag)}
+                          className="text-[11px] font-bold text-[var(--tbgm-muted)] hover:text-[var(--tbgm-primary)] inline-flex items-center gap-0.5 cursor-pointer"
                         >
-                          <span>Mở thử</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
+                          <ClipboardPaste className="w-3 h-3" />
+                          <span>Dán</span>
+                        </button>
+                        {safeUrl && (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-bold text-[var(--tbgm-primary)] hover:underline inline-flex items-center gap-0.5"
+                          >
+                            <span>Mở thử</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
                     </label>
                     <input
                       type="url"
@@ -759,92 +887,98 @@ export const CharacterDetailPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div
-            className={`grid grid-cols-1 ${
-              visibleGgaiSlots.length === 1
-                ? 'max-w-md'
-                : visibleGgaiSlots.length === 2
-                  ? 'sm:grid-cols-2'
-                  : visibleGgaiSlots.length === 4
-                    ? 'sm:grid-cols-2 lg:grid-cols-4'
-                    : 'sm:grid-cols-2 lg:grid-cols-3'
-            } gap-2.5`}
-          >
-            {visibleGgaiSlots.map((slot) => {
-              const safeUrl = sanitizeExternalHttpUrl(char.ggaiLinks?.[slot.key]);
-              if (safeUrl) {
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-rose-100/90 dark:bg-rose-950/60 text-[var(--tbgm-primary)] inline-flex items-center justify-center shrink-0">
+                  <Link2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-display font-bold text-base sm:text-lg leading-tight">
+                    Vào Chat Role GGAI ({configuredGgaiCount}/{visibleGgaiSlots.length} tuyến sẵn sàng)
+                  </h2>
+                  <p className="text-xs text-[var(--tbgm-muted)]">
+                    Chọn tuyến bạn yêu thích để mở thẳng trang nhập vai GGAI hoặc sao chép link nhanh.
+                  </p>
+                </div>
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={openGgaiQuickEditor}
+                  className="h-8 px-3.5 rounded-full text-xs font-bold border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 hover:border-[var(--tbgm-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Gắn / Sửa link GGAI</span>
+                </button>
+              )}
+            </div>
+
+            <div
+              className={`grid grid-cols-1 ${
+                visibleGgaiSlots.length === 1
+                  ? 'max-w-md'
+                  : visibleGgaiSlots.length === 2
+                    ? 'sm:grid-cols-2'
+                    : visibleGgaiSlots.length === 4
+                      ? 'sm:grid-cols-2 lg:grid-cols-4'
+                      : 'sm:grid-cols-2 lg:grid-cols-3'
+              } gap-3`}
+            >
+              {visibleGgaiSlots.map((slot) => {
+                const safeUrl = sanitizeExternalHttpUrl(char.ggaiLinks?.[slot.key]);
                 return (
                   <div
                     key={slot.key}
-                    className={`p-3 rounded-2xl border flex flex-col justify-between gap-2.5 transition-colors ${slot.badgeClass}`}
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                      safeUrl
+                        ? 'border-rose-300/80 dark:border-rose-800/80 bg-rose-50/75 dark:bg-rose-950/30'
+                        : 'border-dashed border-[var(--tbgm-border)] bg-white/50 dark:bg-black/20'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold inline-flex items-center gap-1.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold flex items-center gap-1.5">
                         <span>{slot.emoji}</span>
                         <span>Tuyến {slot.tag}</span>
+                      </div>
+                      <div className="text-[11px] text-[var(--tbgm-muted)] truncate mt-0.5">
+                        {safeUrl ? 'Đã gắn link sẵn sàng' : 'Chưa gắn link GGAI'}
+                      </div>
+                    </div>
+
+                    {safeUrl ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(safeUrl);
+                            pushToast(`Đã sao chép link GGAI tuyến ${slot.tag}! 🔗`, 'sparkle');
+                          }}
+                          className="w-8 h-8 rounded-xl border border-[var(--tbgm-border)] bg-white/90 dark:bg-black/40 hover:border-[var(--tbgm-primary)] inline-flex items-center justify-center cursor-pointer"
+                          title={`Sao chép link tuyến ${slot.tag}`}
+                          aria-label={`Sao chép link tuyến ${slot.tag}`}
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-8 px-3 rounded-xl bakery-btn-primary text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <span>Vào Chat</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-[var(--tbgm-muted)] px-2.5 py-1 rounded-xl bg-white/70 dark:bg-black/30 border border-[var(--tbgm-border)] shrink-0">
+                        Trống
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(safeUrl);
-                          pushToast(`Đã sao chép link GGAI tuyến ${slot.tag}! ✨`, 'sparkle');
-                        }}
-                        className="w-7 h-7 rounded-lg bg-white/70 dark:bg-black/30 inline-flex items-center justify-center hover:scale-105 transition-transform cursor-pointer"
-                        title={`Sao chép link ${slot.tag}`}
-                        aria-label={`Sao chép link ${slot.tag}`}
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <a
-                      href={safeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="h-9 px-3 rounded-xl bg-white/90 dark:bg-black/45 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-95 transition-opacity"
-                      title={`Mở thẳng Chat Role ${slot.tag} trong GGAI`}
-                    >
-                      <span>Vào Chat Role {slot.tag}</span>
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    </a>
+                    )}
                   </div>
                 );
-              }
-
-              if (isAdmin) {
-                return (
-                  <button
-                    key={slot.key}
-                    type="button"
-                    onClick={openGgaiQuickEditor}
-                    className="p-3 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/65 dark:bg-black/25 hover:border-[var(--tbgm-primary)] text-left flex flex-col justify-between gap-2 transition-colors cursor-pointer"
-                  >
-                    <div className="text-xs font-extrabold text-[var(--tbgm-text)] inline-flex items-center gap-1.5">
-                      <span>{slot.emoji}</span>
-                      <span>Tuyến {slot.tag}</span>
-                    </div>
-                    <div className="h-9 px-3 rounded-xl border border-dashed border-[var(--tbgm-border)] text-xs font-bold text-[var(--tbgm-primary)] inline-flex items-center justify-center gap-1.5">
-                      <Link2 className="w-3.5 h-3.5" />
-                      <span>Gắn link GGAI {slot.tag}</span>
-                    </div>
-                  </button>
-                );
-              }
-
-              return (
-                <div
-                  key={slot.key}
-                  className="p-3 rounded-2xl border border-dashed border-[var(--tbgm-border)] bg-white/50 dark:bg-black/20 flex flex-col justify-between gap-2 opacity-80"
-                >
-                  <div className="text-xs font-extrabold text-[var(--tbgm-muted)] inline-flex items-center gap-1.5">
-                    <span>{slot.emoji}</span>
-                    <span>Tuyến {slot.tag}</span>
-                  </div>
-                  <div className="h-9 px-3 rounded-xl bg-white/50 dark:bg-black/20 text-xs font-semibold text-[var(--tbgm-muted)] inline-flex items-center justify-center">
-                    Chưa gắn link GGAI
-                  </div>
-                </div>
-              );
-            })}
+              })}
+            </div>
           </div>
         )}
       </section>
@@ -1059,6 +1193,34 @@ export const CharacterDetailPage: React.FC = () => {
                 ))}
               </span>
             </div>
+
+            {(() => {
+              const cat = char.pastryCategoryId
+                ? pastryCategories.find((c) => c.id === char.pastryCategoryId) || null
+                : null;
+              if (!cat) return null;
+              return (
+                <div className="space-y-1.5 border-b border-[var(--tbgm-border)] pb-3">
+                  <div className="text-xs font-bold text-[var(--tbgm-text)]">Danh mục bánh ngọt</div>
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <span>{cat.emoji}</span>
+                    <span>{cat.name}</span>
+                  </div>
+                  {Array.isArray(char.pastrySubTypes) && char.pastrySubTypes.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {char.pastrySubTypes.map((st) => (
+                        <span
+                          key={st}
+                          className="px-2 py-0.5 rounded-lg border border-[var(--tbgm-border)] bg-rose-50/75 dark:bg-rose-950/35 text-[11px] font-semibold"
+                        >
+                          {st}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="space-y-1.5">
               <div className="text-xs font-bold text-[var(--tbgm-text)]">Tags</div>
@@ -1525,6 +1687,66 @@ export const CharacterDetailPage: React.FC = () => {
           if (ok) setRoute('vault');
         }}
       />
+
+      {/* Character Web Share QR Modal */}
+      {qrModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+          <div className="bakery-card rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl border border-[var(--tbgm-border)] text-center">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display font-bold text-lg flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-[var(--tbgm-primary)]" />
+                <span>Mã QR Hồ Sơ {char.name}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setQrModalOpen(false)}
+                className="w-8 h-8 rounded-full border border-[var(--tbgm-border)] inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {qrDataUrl ? (
+              <div className="inline-block p-3 rounded-2xl bg-white border-2 border-rose-200 shadow-sm mx-auto">
+                <img src={qrDataUrl} alt={`QR ${char.name}`} className="w-52 h-52 rounded-xl" />
+              </div>
+            ) : (
+              <div className="py-10 text-xs text-[var(--tbgm-muted)]">Đang tạo mã QR...</div>
+            )}
+
+            <div className="p-2.5 rounded-xl bg-rose-50/80 dark:bg-black/35 border border-[var(--tbgm-border)] text-[11px] font-mono break-all select-all text-left">
+              {buildCharacterWebShareUrl(char.id)}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleCopyWebShareLink}
+                className="h-10 px-3 rounded-full bakery-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Link Web</span>
+              </button>
+              {qrDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = document.createElement('a');
+                    a.href = qrDataUrl;
+                    a.download = `${slugifyFilename(char.name)}-qr.png`;
+                    a.click();
+                    pushToast('Đã tải ảnh Mã QR! 📱', 'sparkle');
+                  }}
+                  className="h-10 px-3 rounded-full border border-[var(--tbgm-border)] bg-white/85 dark:bg-black/30 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Tải Ảnh QR</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
