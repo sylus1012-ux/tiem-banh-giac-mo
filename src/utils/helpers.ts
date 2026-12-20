@@ -1,4 +1,8 @@
 import type { Character, GgaiRoleLinks } from '../types';
+import {
+  CHRISTMAS_MELODY_TRACKS,
+  type ChristmasMelodyTrack,
+} from '../data/christmasMusicData';
 
 export function formatDateVi(ts?: number): string {
   if (!ts) return 'Chưa cập nhật';
@@ -550,6 +554,8 @@ class BakerySynthEngine {
       this.playNextUpdateNoticeBgmStep();
     } else if (unlocked && this.sealPlaying) {
       this.playNextSealBgmStep();
+    } else if (unlocked && this.christmasBgmPlaying) {
+      this.playNextChristmasBgmStep();
     } else if (unlocked && this.playing) {
       this.playNextScheduledNote();
     }
@@ -774,6 +780,7 @@ class BakerySynthEngine {
       void this.unlock();
       return;
     }
+    this.stopChristmasBgm();
     this.stop();
     this.playing = true;
     this.currentPreset = normalizedPreset;
@@ -1535,6 +1542,167 @@ class BakerySynthEngine {
       }
     } catch {
       // Ignore WebAudio restriction errors
+    }
+  }
+
+  // ============================================================================
+  // CHRISTMAS BACKGROUND MUSIC PLAYER ENGINE (Góc Giải Trí)
+  // ============================================================================
+  private christmasBgmPlaying = false;
+  private christmasBgmTimer: number | null = null;
+  private christmasBgmStep = 0;
+  private christmasBgmTrackId = CHRISTMAS_MELODY_TRACKS[0].id;
+  private christmasBgmVolume = 0.55;
+  private onChristmasTrackEnd: (() => void) | null = null;
+  private christmasBgmListeners = new Set<() => void>();
+
+  private notifyChristmasBgmChange() {
+    this.christmasBgmListeners.forEach((fn) => {
+      try {
+        fn();
+      } catch {
+        // Ignore subscriber error
+      }
+    });
+  }
+
+  onChristmasBgmChange(listener: () => void): () => void {
+    this.christmasBgmListeners.add(listener);
+    return () => {
+      this.christmasBgmListeners.delete(listener);
+    };
+  }
+
+  getChristmasBgmState() {
+    return {
+      playing: this.christmasBgmPlaying,
+      trackId: this.christmasBgmTrackId,
+      volume: this.christmasBgmVolume,
+      step: this.christmasBgmStep,
+    };
+  }
+
+  setChristmasBgmVolume(v: number) {
+    this.christmasBgmVolume = Math.max(0, Math.min(1, v));
+    this.notifyChristmasBgmChange();
+  }
+
+  private getActiveChristmasTrack(): ChristmasMelodyTrack {
+    return (
+      CHRISTMAS_MELODY_TRACKS.find((t) => t.id === this.christmasBgmTrackId) ||
+      CHRISTMAS_MELODY_TRACKS[0]
+    );
+  }
+
+  private playChristmasMelodyTone(
+    ctx: AudioContext,
+    freq: number,
+    peakGain: number,
+    durationSec: number,
+    type: OscillatorType = 'sine',
+    delaySec = 0
+  ) {
+    if (this.christmasBgmVolume <= 0.01) return;
+    const start = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    const scaled = Math.max(0.002, peakGain * this.christmasBgmVolume);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(scaled, start + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + durationSec + 0.04);
+  }
+
+  private playNextChristmasBgmStep() {
+    if (!this.christmasBgmPlaying) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const track = this.getActiveChristmasTrack();
+    if (this.christmasBgmStep >= track.notes.length) {
+      this.christmasBgmStep = 0;
+      const endCb = this.onChristmasTrackEnd;
+      if (endCb) {
+        try {
+          endCb();
+        } catch {
+          // Ignore callback error
+        }
+        return;
+      }
+    }
+
+    const note = track.notes[this.christmasBgmStep % track.notes.length];
+    if (note.freq > 0) {
+      // Warm celesta + sparkling bell harmonic
+      this.playChristmasMelodyTone(ctx, note.freq, 0.072, 0.56, 'sine', 0);
+      this.playChristmasMelodyTone(ctx, note.freq * 2, 0.018, 0.34, 'triangle', 0.006);
+    }
+    if (note.harmonyFreq && note.harmonyFreq > 0) {
+      // Cozy lower accompaniment
+      this.playChristmasMelodyTone(ctx, note.harmonyFreq, 0.036, 0.85, 'sine', 0);
+      this.playChristmasMelodyTone(ctx, note.harmonyFreq * 1.5, 0.016, 0.72, 'triangle', 0.01);
+    }
+    if (note.jingle && this.christmasBgmVolume > 0.05) {
+      this.playSleighJingleShimmer(ctx, 0, 0.012 * Math.max(0.3, this.christmasBgmVolume), 0.036);
+    }
+
+    this.christmasBgmStep += 1;
+  }
+
+  startChristmasBgm(trackId?: string, onTrackEnd?: () => void) {
+    const resolvedId =
+      trackId && CHRISTMAS_MELODY_TRACKS.some((t) => t.id === trackId)
+        ? trackId
+        : this.christmasBgmTrackId;
+
+    this.onChristmasTrackEnd = onTrackEnd || null;
+    if (
+      this.christmasBgmPlaying &&
+      this.christmasBgmTrackId === resolvedId &&
+      this.christmasBgmTimer !== null
+    ) {
+      void this.unlock();
+      return;
+    }
+
+    this.stop(); // Pause default synth BGM so two melodies never clash
+    this.stopChristmasBgm();
+    this.christmasBgmPlaying = true;
+    this.christmasBgmTrackId = resolvedId;
+    this.christmasBgmStep = 0;
+    this.onChristmasTrackEnd = onTrackEnd || null;
+
+    const track = this.getActiveChristmasTrack();
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      this.playNextChristmasBgmStep();
+    } else {
+      void this.unlock();
+    }
+
+    this.christmasBgmTimer = window.setInterval(() => {
+      this.playNextChristmasBgmStep();
+    }, track.stepMs);
+
+    this.notifyChristmasBgmChange();
+  }
+
+  stopChristmasBgm() {
+    const wasPlaying = this.christmasBgmPlaying || this.christmasBgmTimer !== null;
+    this.christmasBgmPlaying = false;
+    this.onChristmasTrackEnd = null;
+    if (this.christmasBgmTimer !== null) {
+      window.clearInterval(this.christmasBgmTimer);
+      this.christmasBgmTimer = null;
+    }
+    if (wasPlaying) {
+      this.notifyChristmasBgmChange();
     }
   }
 }

@@ -39,7 +39,50 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, uptime: Math.round(process.uptime()) });
 });
 
+function getNewestMtimeMs(dirPath: string): number {
+  let newest = 0;
+  try {
+    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const fullPath = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        const sub = getNewestMtimeMs(fullPath);
+        if (sub > newest) newest = sub;
+      } else if (entry.isFile()) {
+        const st = fs.statSync(fullPath);
+        if (st.mtimeMs > newest) newest = st.mtimeMs;
+      }
+    }
+  } catch {
+    // Ignore unreadable paths
+  }
+  return newest;
+}
+
+function isDistFreshForServing(distIndexPath: string): boolean {
+  try {
+    if (!fs.existsSync(distIndexPath)) return false;
+    const distMtime = fs.statSync(distIndexPath).mtimeMs;
+    const rootIndexPath = path.resolve(__dirname, 'index.html');
+    if (fs.existsSync(rootIndexPath) && fs.statSync(rootIndexPath).mtimeMs > distMtime + 1000) {
+      return false;
+    }
+    const srcNewest = getNewestMtimeMs(path.resolve(__dirname, 'src'));
+    return distMtime + 1000 >= srcNewest;
+  } catch {
+    return false;
+  }
+}
+
+function shouldUseDistMetadata(): boolean {
+  const isProd = process.env.NODE_ENV === 'production';
+  const distIndexPath = path.resolve(__dirname, 'dist', 'index.html');
+  return (isProd && fs.existsSync(distIndexPath)) || isDistFreshForServing(distIndexPath);
+}
+
 function readDistBuildVersion(): string | null {
+  if (!shouldUseDistMetadata()) return null;
   try {
     const versionFile = path.resolve(__dirname, 'dist', 'build-version.json');
     if (fs.existsSync(versionFile)) {
@@ -60,18 +103,20 @@ function getLiveAppVersion(): string {
   const releaseVer = readReleaseHistory().currentVersion;
   const buildVer = readDistBuildVersion();
   if (buildVer) {
-    return `${releaseVer}-${buildVer}`;
+    return buildVer.startsWith(releaseVer) ? buildVer : `${releaseVer}-${buildVer}`;
   }
-  try {
-    const distIdx = path.resolve(__dirname, 'dist', 'index.html');
-    if (fs.existsSync(distIdx)) {
-      const stat = fs.statSync(distIdx);
-      return `${releaseVer}-${Math.floor(stat.mtimeMs)}-${stat.size}`;
+  if (shouldUseDistMetadata()) {
+    try {
+      const distIdx = path.resolve(__dirname, 'dist', 'index.html');
+      if (fs.existsSync(distIdx)) {
+        const stat = fs.statSync(distIdx);
+        return `${releaseVer}-${Math.floor(stat.mtimeMs)}-${stat.size}`;
+      }
+    } catch {
+      // Fallback to dev boot version
     }
-  } catch {
-    // Fallback to release version
   }
-  return releaseVer;
+  return `${releaseVer}-dev-${SERVER_BOOT_VERSION}`;
 }
 
 function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
@@ -86,14 +131,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.73',
+            : 'v4.32.91',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.73', releases: [] };
+  return { currentVersion: 'v4.32.91', releases: [] };
 }
 
 function applyNoStoreHeaders(req: express.Request, res: express.Response) {
@@ -124,7 +169,7 @@ app.get('/build-version.json', (req, res) => {
   applyNoStoreHeaders(req, res);
   const releaseInfo = readReleaseHistory();
   res.json({
-    buildVersion: readDistBuildVersion() || releaseInfo.currentVersion,
+    buildVersion: readDistBuildVersion() || getLiveAppVersion(),
     releaseVersion: releaseInfo.currentVersion,
     builtAt: Date.now(),
   });
@@ -266,6 +311,14 @@ self.addEventListener('activate', (event) => {
       } catch (e) {}
       try {
         await self.clients.claim();
+        const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clientList) {
+          client.postMessage({
+            type: 'TBGM_SW_ACTIVATED',
+            version: RELEASE_VERSION,
+            buildVersion: LIVE_VERSION,
+          });
+        }
       } catch (e) {}
     })()
   );
@@ -4929,48 +4982,11 @@ process.on('uncaughtException', (err) => {
 // ============================================================================
 // Vite Dev Middleware / Static Production Assets
 // ============================================================================
-function getNewestMtimeMs(dirPath: string): number {
-  let newest = 0;
-  try {
-    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
-      const fullPath = path.join(dirPath, entry.name);
-      if (entry.isDirectory()) {
-        const sub = getNewestMtimeMs(fullPath);
-        if (sub > newest) newest = sub;
-      } else if (entry.isFile()) {
-        const st = fs.statSync(fullPath);
-        if (st.mtimeMs > newest) newest = st.mtimeMs;
-      }
-    }
-  } catch {
-    // Ignore unreadable paths
-  }
-  return newest;
-}
-
-function isDistFreshForServing(distIndexPath: string): boolean {
-  try {
-    if (!fs.existsSync(distIndexPath)) return false;
-    const distMtime = fs.statSync(distIndexPath).mtimeMs;
-    const rootIndexPath = path.resolve(__dirname, 'index.html');
-    if (fs.existsSync(rootIndexPath) && fs.statSync(rootIndexPath).mtimeMs > distMtime + 1000) {
-      return false;
-    }
-    const srcNewest = getNewestMtimeMs(path.resolve(__dirname, 'src'));
-    return distMtime + 1000 >= srcNewest;
-  } catch {
-    return false;
-  }
-}
-
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const distPath = path.resolve(__dirname, 'dist');
   const distIndexPath = path.join(distPath, 'index.html');
-  const useProdStatic =
-    (isProd && fs.existsSync(distIndexPath)) || isDistFreshForServing(distIndexPath);
+  const useProdStatic = shouldUseDistMetadata();
 
   if (!useProdStatic) {
     if (isProd && !fs.existsSync(distIndexPath)) {

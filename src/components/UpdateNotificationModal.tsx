@@ -47,6 +47,7 @@ import { triggerSparkleMagicBurst } from '../utils/confetti';
 import { bakeryAudio } from '../utils/helpers';
 import {
   applyUpdateReloadNow,
+  compareReleaseVersions,
   getPlatformSeenReleaseKey,
   getPwaUpdateStatus,
   JUST_UPDATED_FORCE_KEY,
@@ -431,13 +432,17 @@ export const UpdateNotificationModal: React.FC = () => {
       }
 
       const pwa = getPwaUpdateStatus();
-      if (forcedAfterReload || pwa.updateAvailable || seenVersion !== CURRENT_RELEASE_VERSION) {
+      const serverHasNewerRelease =
+        Boolean(pwa.latestReleaseVersion) &&
+        compareReleaseVersions(pwa.latestReleaseVersion, CURRENT_RELEASE_VERSION) > 0;
+      const shouldShowUpdateAvailable = pwa.updateAvailable || serverHasNewerRelease;
+      if (forcedAfterReload || shouldShowUpdateAvailable || seenVersion !== CURRENT_RELEASE_VERSION) {
         openNoticeModal({
-          mode: pwa.updateAvailable ? 'update-available' : 'just-updated',
+          mode: shouldShowUpdateAvailable ? 'update-available' : 'just-updated',
           initialTab: 'system-history',
-          targetVersion: pwa.pendingTargetVersion || undefined,
-          releaseVersion: pwa.updateAvailable ? pwa.latestReleaseVersion : CURRENT_RELEASE_VERSION,
-          releases: pwa.updateAvailable ? pwa.latestReleases : APP_RELEASE_HISTORY,
+          targetVersion: pwa.pendingTargetVersion || (serverHasNewerRelease ? pwa.latestReleaseVersion : undefined),
+          releaseVersion: shouldShowUpdateAvailable ? pwa.latestReleaseVersion : CURRENT_RELEASE_VERSION,
+          releases: shouldShowUpdateAvailable ? pwa.latestReleases : APP_RELEASE_HISTORY,
           buildVersion: pwa.appVersion,
         });
       }
@@ -473,6 +478,14 @@ export const UpdateNotificationModal: React.FC = () => {
       if (next.latestReleases.length > 0) {
         setReleases(next.latestReleases);
         setReleaseVersion(next.latestReleaseVersion);
+      }
+      if (
+        next.updateAvailable ||
+        (next.latestReleaseVersion &&
+          compareReleaseVersions(next.latestReleaseVersion, CURRENT_RELEASE_VERSION) > 0)
+      ) {
+        setMode('update-available');
+        setTargetVersion(next.pendingTargetVersion || next.latestReleaseVersion);
       }
     });
   }, [open]);

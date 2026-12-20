@@ -75,6 +75,35 @@ let lastCheckStartedAt = 0;
 let initialRuntimeVersion: string | null = null;
 let notifiedTargetVersionInSession: string | null = null;
 
+function parseReleaseVersionParts(version: string): number[] | null {
+  const match = version.trim().match(/^v?(\d+(?:\.\d+)+)/i);
+  if (!match) return null;
+  const parts = match[1].split('.').map((n) => Number.parseInt(n, 10));
+  return parts.every((n) => Number.isFinite(n)) ? parts : null;
+}
+
+export function compareReleaseVersions(a: string, b: string): number {
+  const pa = parseReleaseVersionParts(a);
+  const pb = parseReleaseVersionParts(b);
+  if (!pa || !pb) {
+    return a.trim().localeCompare(b.trim());
+  }
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+function isReleaseNewerThanCurrent(candidate: string): boolean {
+  const trimmed = candidate.trim();
+  if (!trimmed || !/^v?\d+\.\d+/i.test(trimmed)) return false;
+  return compareReleaseVersions(trimmed, CURRENT_RELEASE_VERSION) > 0;
+}
+
 function isUserActivelyTyping(): boolean {
   if (typeof document === 'undefined') return false;
   const el = document.activeElement as HTMLElement | null;
@@ -207,19 +236,29 @@ function safeReloadOnce(
     status.latestReleaseVersion ||
     CURRENT_RELEASE_VERSION
   ).trim();
-  const isReleaseTarget = /^v\d+\.\d+/i.test(effectiveTarget);
-  const stillOnOlderRelease = isReleaseTarget && effectiveTarget !== CURRENT_RELEASE_VERSION;
+  const stillOnOlderRelease = isReleaseNewerThanCurrent(effectiveTarget);
 
   try {
     if (!bypassThrottle) {
       const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_THROTTLE_KEY) || 0);
-      const cooldownMs = stillOnOlderRelease ? 10_000 : 18_000;
+      const cooldownMs = stillOnOlderRelease ? 8_000 : 18_000;
       if (Number.isFinite(lastReload) && Date.now() - lastReload < cooldownMs) {
         return;
       }
       if (effectiveTarget && window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === effectiveTarget) {
         const attemptsRaw = Number(window.sessionStorage.getItem(AUTO_RELOAD_ATTEMPTS_KEY) || 0);
-        if (!stillOnOlderRelease || attemptsRaw >= 1) {
+        if (!stillOnOlderRelease || attemptsRaw >= 2) {
+          if (stillOnOlderRelease && notifiedTargetVersionInSession !== effectiveTarget) {
+            notifiedTargetVersionInSession = effectiveTarget;
+            triggerOpenUpdateNotice({
+              mode: 'update-available',
+              initialTab: 'system-history',
+              targetVersion: effectiveTarget,
+              releaseVersion: status.latestReleaseVersion || effectiveTarget,
+              releases: status.latestReleases,
+              buildVersion: status.appVersion,
+            });
+          }
           return;
         }
         window.sessionStorage.setItem(AUTO_RELOAD_ATTEMPTS_KEY, String(attemptsRaw + 1));
@@ -233,6 +272,9 @@ function safeReloadOnce(
     if (effectiveTarget) {
       window.sessionStorage.setItem(RELOADED_FOR_VERSION_KEY, effectiveTarget);
     }
+    if (stillOnOlderRelease) {
+      window.sessionStorage.setItem(JUST_UPDATED_FORCE_KEY, '1');
+    }
   } catch {
     // Proceed even if sessionStorage is unavailable
   }
@@ -241,7 +283,7 @@ function safeReloadOnce(
     isReloading = false;
   }, 4_000);
 
-  const shouldUnregisterSw = forceUnregisterSw;
+  const shouldUnregisterSw = forceUnregisterSw || stillOnOlderRelease;
   const cleanupTimeoutMs = shouldUnregisterSw ? 3_200 : 1_500;
   const cacheCleanupWithTimeout = Promise.race([
     Promise.all([clearStalePwaCachesAndSw(shouldUnregisterSw), purgeRootHtmlHttpCache()]),
@@ -436,7 +478,7 @@ async function checkServerVersionChange(
       });
 
       // 1. Live release version mismatch (server released a newer changelog version than this loaded JS bundle)
-      if (serverReleaseVersion && serverReleaseVersion !== CURRENT_RELEASE_VERSION) {
+      if (isReleaseNewerThanCurrent(serverReleaseVersion)) {
         try {
           const prevReloadedTarget = window.sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) || '';
           if (prevReloadedTarget && prevReloadedTarget !== serverReleaseVersion) {
@@ -461,15 +503,23 @@ async function checkServerVersionChange(
         return { changed: true, targetVersion: serverBuildVersion };
       }
 
-      // 3. Per-runtime memory check (only tracks actual release+build version, never random restarts)
+      // 3. Per-runtime memory check (only tracks actual release+build version, never downgrading)
       if (!initialRuntimeVersion) {
         initialRuntimeVersion = nextVersion;
-      } else if (initialRuntimeVersion !== nextVersion) {
+      } else if (
+        initialRuntimeVersion !== nextVersion &&
+        compareReleaseVersions(serverReleaseVersion, CURRENT_RELEASE_VERSION) >= 0
+      ) {
         setStatus({ updateAvailable: true, pendingTargetVersion: nextVersion });
         return { changed: true, targetVersion: nextVersion };
       }
 
-      if (prevSessionVersion && prevSessionVersion !== nextVersion && !import.meta.env.DEV) {
+      if (
+        prevSessionVersion &&
+        prevSessionVersion !== nextVersion &&
+        !import.meta.env.DEV &&
+        compareReleaseVersions(serverReleaseVersion, CURRENT_RELEASE_VERSION) >= 0
+      ) {
         setStatus({ updateAvailable: true, pendingTargetVersion: nextVersion });
         return { changed: true, targetVersion: nextVersion };
       }
@@ -532,37 +582,43 @@ export function initPwaLiveSync(): void {
 
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           if (hadInitialController) {
+            const hasNewerRelease = isReleaseNewerThanCurrent(status.latestReleaseVersion);
+            if (!import.meta.env.PROD && !hasNewerRelease) {
+              return;
+            }
             const nextTag =
               status.pendingTargetVersion ||
-              (status.latestReleaseVersion !== CURRENT_RELEASE_VERSION
-                ? status.latestReleaseVersion
-                : `sw-${Date.now()}`);
-            safeReloadOnce(false, nextTag, false);
+              (hasNewerRelease ? status.latestReleaseVersion : `sw-${Date.now()}`);
+            safeReloadOnce(true, nextTag, hasNewerRelease);
           } else {
             hadInitialController = true;
           }
         });
 
         navigator.serviceWorker.addEventListener('message', (event) => {
-          if (event.data && event.data.type === 'TBGM_FORCE_RELOAD') {
+          const msgType = event.data && event.data.type;
+          if (msgType === 'TBGM_FORCE_RELOAD' || msgType === 'TBGM_SW_ACTIVATED') {
             const buildVer =
               typeof event.data.buildVersion === 'string' &&
               event.data.buildVersion &&
               !event.data.buildVersion.includes('__TBGM_SW_')
-                ? event.data.buildVersion
+                ? event.data.buildVersion.trim()
                 : '';
             const ver =
               typeof event.data.version === 'string' &&
               event.data.version &&
               !event.data.version.includes('__TBGM_SW_')
-                ? event.data.version
+                ? event.data.version.trim()
                 : '';
-            const target = buildVer || ver;
-            const isBuildOrReleaseDiff =
-              (Boolean(ver) && ver !== CURRENT_RELEASE_VERSION) ||
-              (Boolean(buildVer) && Boolean(RUNNING_BUILD_VERSION) && buildVer !== RUNNING_BUILD_VERSION);
-            if (isBuildOrReleaseDiff) {
-              safeReloadOnce(true, target, false);
+            const target = ver || buildVer;
+            const isReleaseDiff = Boolean(ver) && isReleaseNewerThanCurrent(ver);
+            const isProdBuildDiff =
+              import.meta.env.PROD &&
+              Boolean(buildVer) &&
+              Boolean(RUNNING_BUILD_VERSION) &&
+              buildVer !== RUNNING_BUILD_VERSION;
+            if (isReleaseDiff || isProdBuildDiff) {
+              safeReloadOnce(true, target, isReleaseDiff);
             }
           }
         });
@@ -600,14 +656,30 @@ export function initPwaLiveSync(): void {
     const runLiveVersionCheck = (force = false) => {
       if (document.visibilityState === 'hidden' || isUserActivelyTyping()) return;
       void checkServerVersionChange(force).then(({ changed, targetVersion }) => {
-        if (changed && !inIframe) {
-          const isMajorReleaseJump =
-            (/^v\d+\.\d+/i.test(targetVersion) && targetVersion !== CURRENT_RELEASE_VERSION) ||
-            (import.meta.env.PROD &&
-              Boolean(RUNNING_BUILD_VERSION) &&
-              Boolean(targetVersion) &&
-              targetVersion !== RUNNING_BUILD_VERSION);
-          safeReloadOnce(isMajorReleaseJump, targetVersion || status.latestReleaseVersion);
+        if (!changed) return;
+        const effectiveTarget = targetVersion || status.latestReleaseVersion;
+        const isMajorReleaseJump = isReleaseNewerThanCurrent(effectiveTarget);
+        const isProdBuildChange =
+          import.meta.env.PROD &&
+          Boolean(RUNNING_BUILD_VERSION) &&
+          Boolean(targetVersion) &&
+          targetVersion !== RUNNING_BUILD_VERSION;
+
+        if (!inIframe) {
+          safeReloadOnce(isMajorReleaseJump, effectiveTarget, isMajorReleaseJump || isProdBuildChange);
+        } else if (
+          (isMajorReleaseJump || isProdBuildChange) &&
+          notifiedTargetVersionInSession !== effectiveTarget
+        ) {
+          notifiedTargetVersionInSession = effectiveTarget;
+          triggerOpenUpdateNotice({
+            mode: 'update-available',
+            initialTab: 'system-history',
+            targetVersion: effectiveTarget,
+            releaseVersion: status.latestReleaseVersion,
+            releases: status.latestReleases,
+            buildVersion: status.appVersion,
+          });
         }
       });
     };

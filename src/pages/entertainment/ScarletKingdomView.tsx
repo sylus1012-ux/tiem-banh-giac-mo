@@ -58,6 +58,7 @@ import {
 } from '../../utils/scarletKingdomStore';
 import { LOCAL_MODULES_SYNCED_EVENT } from '../../utils/appSync';
 import { bakeryAudio } from '../../utils/helpers';
+import { triggerCandyFireworksConfetti } from '../../utils/confetti';
 import { ScarletKingdomGameModal } from '../../components/ScarletKingdomGameModal';
 import { SCARLET_ITEMS_BY_ID } from '../../data/scarletEconomyData';
 import {
@@ -783,6 +784,7 @@ export const ScarletKingdomView: React.FC<ScarletKingdomViewProps> = React.memo(
                         setState(res.state);
                         grantBakeryReward(80, 70);
                         bakeryAudio.playChime(880);
+                        triggerCandyFireworksConfetti({ variant: 'mission' });
                         pushToast(`Hoàn thành nhiệm vụ: +${q.rewardCoins} Horror Coins!`, 'sparkle');
                       }
                     }}

@@ -110,6 +110,14 @@ self.addEventListener('activate', (event) => {
       } catch {}
       try {
         await self.clients.claim();
+        const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clientList) {
+          client.postMessage({
+            type: 'TBGM_SW_ACTIVATED',
+            version: TBGM_SW_RELEASE_VERSION,
+            buildVersion: TBGM_SW_BUILD_VERSION,
+          });
+        }
       } catch {}
     })()
   );

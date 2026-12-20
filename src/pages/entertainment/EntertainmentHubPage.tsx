@@ -89,6 +89,11 @@ import {
   StarIcon,
 } from '../../components/KonpeitoIcon';
 import { bakeryAudio } from '../../utils/helpers';
+import {
+  ChristmasBgmPlayerCard,
+  ChristmasBgmSubViewBar,
+} from '../../components/ChristmasBgmPlayer';
+import { SweetGiftBoxes50BannerCard } from './SweetGiftBoxes50View';
 
 function lazyHubWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
@@ -272,6 +277,9 @@ const SnowballFightMiniGameView = lazyHubWithRetry(() =>
 );
 const CoinGrindHubView = lazyHubWithRetry(() =>
   import('./CoinGrindHubView').then((m) => ({ default: m.CoinGrindHubView }))
+);
+const SweetGiftBoxes50View = lazyHubWithRetry(() =>
+  import('./SweetGiftBoxes50View').then((m) => ({ default: m.SweetGiftBoxes50View }))
 );
 
 const SubViewFallback: React.FC = () => (
@@ -1329,6 +1337,12 @@ export const EntertainmentHubPage: React.FC = () => {
   const [buffAmountDraft, setBuffAmountDraft] = useState<string>('10000');
   const [coinGrindInitialZone, setCoinGrindInitialZone] = useState<'farm' | 'fishing' | 'candy' | 'casino'>('farm');
 
+  useEffect(() => {
+    return () => {
+      bakeryAudio.stopChristmasBgm();
+    };
+  }, []);
+
   const unopenedGiftBoxCount = useMemo(
     () =>
       entertainment.inventory.reduce(
@@ -1531,6 +1545,17 @@ export const EntertainmentHubPage: React.FC = () => {
   }
 
   if (activeEntertainmentLocation) {
+    if (activeEntertainmentLocation === 'hop-qua-ngot-ngao-50') {
+      return (
+        <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <ChristmasBgmSubViewBar />
+          <Suspense fallback={<SubViewFallback />}>
+            <SweetGiftBoxes50View onBack={() => setActiveEntertainmentLocation(null)} />
+          </Suspense>
+        </SubViewErrorBoundary>
+      );
+    }
+
     // 1. Original Super Center ("Siêu Trung Tâm Pokémon")
     if (activeEntertainmentLocation === 'pokemon-world') {
       return (
@@ -1794,6 +1819,7 @@ export const EntertainmentHubPage: React.FC = () => {
       }
       return (
         <SubViewErrorBoundary onBack={() => setActiveEntertainmentLocation(null)}>
+          <ChristmasBgmSubViewBar />
           <Suspense fallback={<SubViewFallback />}>{content}</Suspense>
         </SubViewErrorBoundary>
       );
@@ -1948,6 +1974,15 @@ export const EntertainmentHubPage: React.FC = () => {
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveEntertainmentLocation('hop-qua-ngot-ngao-50')}
+              className="h-11 px-3 sm:px-4 rounded-full text-xs sm:text-sm font-bold border border-pink-300 dark:border-pink-700 bg-pink-50/90 dark:bg-pink-950/45 hover:border-pink-500 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs min-w-0 whitespace-nowrap"
+              title="Mở Hệ Thống 54 Hộp Quà Đáng Yêu Ngọt Ngào Random"
+            >
+              <Gift className="w-4 h-4 text-pink-600 shrink-0" />
+              <span className="truncate">54 Hộp Quà Random</span>
+            </button>
             <button
               type="button"
               onClick={() => setActiveEntertainmentLocation('thu-vien-qua-tang-phep-thuat')}
@@ -2144,6 +2179,14 @@ export const EntertainmentHubPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* CHRISTMAS BACKGROUND MUSIC PLAYER WHEN VISITING GÓC GIẢI TRÍ */}
+      <ChristmasBgmPlayerCard enableAutoVisitStart />
+
+      {/* 54 ADORABLE SWEET RANDOM GIFT BOXES SHOWCASE */}
+      <SweetGiftBoxes50BannerCard
+        onOpenFullView={() => setActiveEntertainmentLocation('hop-qua-ngot-ngao-50')}
+      />
 
       {/* DEDICATED ENLARGED CURRENCY BALANCES SECTION (Dream / Candy / Star) */}
       {(() => {

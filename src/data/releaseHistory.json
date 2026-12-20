@@ -1,6 +1,17 @@
 {
-  "currentVersion": "v4.32.90",
+  "currentVersion": "v4.32.91",
   "releases": [
+    {
+      "version": "v4.32.91",
+      "date": "20/12/2026",
+      "title": "Pháo Hoa Kẹo Ngọt Lấp Lánh Khi Hoàn Thành Nhiệm Vụ, Làm Gọn Trang Chủ & Sửa Kẹt Version 90 Web/App",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Tích hợp hiệu ứng Pháo Hoa Kẹo Ngọt Lấp Lánh (canvas-confetti) trên toàn bộ luồng hoàn thành & nhận thưởng nhiệm vụ trong tiệm (Daily Mission, Xưởng Đơn Bánh, Nhiệm Vụ Cày Xu, Scarlet & Starlight).",
+        "Gỡ bỏ 3 mục Hồ Sơ Chủ Tiệm, Chuỗi Giáng Sinh & Ném Bóng Tuyết và Tủ Trang Bị Nhanh khỏi giao diện Trang Chủ cho gọn đẹp hơn.",
+        "Nâng cấp cơ chế đồng bộ phiên bản & dọn Service Worker/cache tự động, sửa triệt để lỗi kẹt ở mốc v4.32.90 trên cả Web và App PWA."
+      ]
+    },
     {
       "version": "v4.32.90",
       "date": "11/12/2026",

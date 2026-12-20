@@ -8,7 +8,7 @@ import {defineConfig} from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
-  let releaseTag = 'v4.32.73';
+  let releaseTag = 'v4.32.91';
   let releaseNotes: unknown[] = [];
   try {
     const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'releaseHistory.json'), 'utf8');
@@ -117,7 +117,7 @@ export default defineConfig(() => {
             fs.writeFileSync(
               path.join(distDir, 'version.json'),
               JSON.stringify({
-                version: `${releaseTag}-${APP_BUILD_VERSION}`,
+                version: APP_BUILD_VERSION,
                 releaseVersion: releaseTag,
                 buildVersion: APP_BUILD_VERSION,
                 builtAt: String(builtAt),

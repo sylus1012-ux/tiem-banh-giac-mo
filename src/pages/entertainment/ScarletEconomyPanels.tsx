@@ -45,6 +45,7 @@ import {
   type ScarletShopZoneId,
 } from '../../data/scarletEconomyData';
 import { getLocalDateKey } from '../../data/entertainmentData';
+import { triggerCandyFireworksConfetti } from '../../utils/confetti';
 import type { ScarletKingdomState } from '../../utils/scarletKingdomStore';
 import {
   applyEquipmentLoadoutPreset,
@@ -303,7 +304,10 @@ const ScarletRewardCenterPanel: React.FC<{
                 disabled={economy.dailyCompletionChestClaimed || !allDailyQuestsClaimed}
                 onClick={() => {
                   const res = claimDailyCompletionChest();
-                  if (res.ok) onFeedback('Đã nhận Daily Completion Chest vào kho!', 'ok');
+                  if (res.ok) {
+                    triggerCandyFireworksConfetti({ variant: 'gift' });
+                    onFeedback('Đã nhận Daily Completion Chest vào kho!', 'ok');
+                  }
                   else onFeedback(res.reason || 'Chưa đủ điều kiện.', 'err');
                 }}
                 className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
@@ -340,7 +344,10 @@ const ScarletRewardCenterPanel: React.FC<{
                       disabled={!ready}
                       onClick={() => {
                         const res = claimEcoDailyQuest(q.id);
-                        if (res.ok) onFeedback(`Đã nhận thưởng nhiệm vụ "${q.title}"!`, 'ok');
+                        if (res.ok) {
+                          triggerCandyFireworksConfetti({ variant: 'mission' });
+                          onFeedback(`Đã nhận thưởng nhiệm vụ "${q.title}"!`, 'ok');
+                        }
                         else onFeedback(res.reason || 'Chưa hoàn thành.', 'err');
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
@@ -389,7 +396,10 @@ const ScarletRewardCenterPanel: React.FC<{
                         disabled={!ready}
                         onClick={() => {
                           const res = claimEcoWeeklyQuest(q.id);
-                          if (res.ok) onFeedback(`Đã nhận thưởng tuần: ${q.title}!`, 'ok');
+                          if (res.ok) {
+                            triggerCandyFireworksConfetti({ variant: 'mission' });
+                            onFeedback(`Đã nhận thưởng tuần: ${q.title}!`, 'ok');
+                          }
                           else onFeedback(res.reason || 'Chưa đạt yêu cầu.', 'err');
                         }}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${

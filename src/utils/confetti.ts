@@ -677,23 +677,23 @@ export function triggerSweetMissionEffect(
 
   try {
     fireThemedConfetti(theme, input.extraColors);
-    // Layer staggered sweet candy firework starbursts in the upper sky for every mission/gift celebration
+    // Layer staggered sparkling sweet candy firework starbursts in the upper sky for every mission/gift celebration
     const fireworkEmojis =
       input.celebrationType === 'gift'
-        ? ['🎁', '🍬', '🍭', '🧁', '🍓']
-        : ['🍬', '🍭', '🧁', '🍰', '⭐'];
+        ? ['🎁', '🍬', '🍭', '✨', '🌟']
+        : ['🍬', '🍭', '🧁', '✨', '🌟'];
     const crownEmojis = buildEmojiShapes(fireworkEmojis);
     const crownShapes: confetti.Shape[] =
-      crownEmojis.length > 0 ? ['circle', ...crownEmojis] : ['circle', 'square'];
+      crownEmojis.length > 0 ? ['star', 'circle', ...crownEmojis] : ['star', 'circle', 'square'];
 
     scheduleBurst(180, () => {
       safeConfettiFire({
-        particleCount: 24,
+        particleCount: 28,
         spread: 360,
-        startVelocity: 29,
+        startVelocity: 30,
         decay: 0.92,
-        gravity: 0.62,
-        ticks: 195,
+        gravity: 0.6,
+        ticks: 205,
         origin: { x: 0.28, y: 0.34 },
         colors: CANDY_FIREWORKS_COLORS,
         shapes: crownShapes,
@@ -703,12 +703,12 @@ export function triggerSweetMissionEffect(
 
     scheduleBurst(320, () => {
       safeConfettiFire({
-        particleCount: 24,
+        particleCount: 28,
         spread: 360,
-        startVelocity: 29,
+        startVelocity: 30,
         decay: 0.92,
-        gravity: 0.62,
-        ticks: 195,
+        gravity: 0.6,
+        ticks: 205,
         origin: { x: 0.72, y: 0.32 },
         colors: CANDY_FIREWORKS_COLORS,
         shapes: crownShapes,
@@ -718,16 +718,16 @@ export function triggerSweetMissionEffect(
 
     scheduleBurst(460, () => {
       safeConfettiFire({
-        particleCount: 30,
+        particleCount: 36,
         spread: 360,
-        startVelocity: 33,
+        startVelocity: 34,
         decay: 0.91,
-        gravity: 0.58,
-        ticks: 210,
+        gravity: 0.56,
+        ticks: 220,
         origin: { x: 0.5, y: 0.28 },
         colors: CANDY_FIREWORKS_COLORS,
         shapes: crownShapes,
-        scalar: 1.35,
+        scalar: 1.36,
       });
     });
   } catch {
@@ -758,6 +758,7 @@ export const CANDY_FIREWORKS_COLORS = [
   '#ff6b9d',
   '#ff9ecd',
   '#fde047',
+  '#fffbeb',
   '#6ee7b7',
   '#7dd3fc',
   '#c084fc',
@@ -773,8 +774,8 @@ export interface CandyFireworksOptions {
 }
 
 /**
- * Fires a dedicated multi-wave Sweet Candy Fireworks (`Pháo hoa kẹo ngọt`) sequence
- * powered by `canvas-confetti` when completing daily missions or opening gifts.
+ * Fires a dedicated multi-wave Sparkling Sweet Candy Fireworks (`Pháo hoa kẹo ngọt lấp lánh`) sequence
+ * powered by `canvas-confetti` when completing shop missions or opening gifts.
  */
 export function triggerCandyFireworksConfetti(options: CandyFireworksOptions = {}): void {
   if (typeof window === 'undefined') return;
@@ -787,15 +788,15 @@ export function triggerCandyFireworksConfetti(options: CandyFireworksOptions = {
 
   const baseEmojis =
     variant === 'gift'
-      ? ['🎁', '🍬', '🍭', '🧁', '🍰', '🍓', '✨', '⭐']
-      : ['🍬', '🍭', '🧁', '🍓', '🍰', '⭐', '✨', '💖'];
+      ? ['🎁', '🍬', '🍭', '✨', '🌟', '🧁', '🍓', '💫']
+      : ['🍬', '🍭', '✨', '🌟', '🧁', '🍓', '💫', '⭐'];
   const mergedEmojis = Array.from(
     new Set([...(options.extraEmojis || []), ...baseEmojis])
   ).slice(0, 6);
 
   const emojiShapes = buildEmojiShapes(mergedEmojis);
   const mixedShapes: confetti.Shape[] =
-    emojiShapes.length > 0 ? ['circle', 'square', ...emojiShapes] : ['circle', 'square'];
+    emojiShapes.length > 0 ? ['star', 'circle', ...emojiShapes] : ['star', 'circle', 'square'];
 
   const fire = (opts: confetti.Options) => {
     safeConfettiFire({
@@ -810,72 +811,72 @@ export function triggerCandyFireworksConfetti(options: CandyFireworksOptions = {
     if (variant === 'quick') {
       const spot = options.origin || { x: 0.5, y: 0.45 };
       fire({
-        particleCount: 34,
+        particleCount: 38,
         spread: 360,
-        startVelocity: 30,
+        startVelocity: 31,
         decay: 0.91,
-        gravity: 0.65,
-        ticks: 180,
+        gravity: 0.62,
+        ticks: 190,
         origin: spot,
         shapes: mixedShapes,
         scalar: 1.25,
       });
       scheduleBurst(130, () => {
         fire({
-          particleCount: 18,
+          particleCount: 20,
           angle: 65,
-          spread: 52,
-          startVelocity: 38,
+          spread: 54,
+          startVelocity: 39,
           origin: { x: Math.max(0.12, spot.x - 0.14), y: Math.min(0.85, spot.y + 0.12) },
-          shapes: emojiShapes.length > 0 ? emojiShapes : ['circle'],
+          shapes: emojiShapes.length > 0 ? ['star', ...emojiShapes] : ['star', 'circle'],
           scalar: 1.32,
         });
         fire({
-          particleCount: 18,
+          particleCount: 20,
           angle: 115,
-          spread: 52,
-          startVelocity: 38,
+          spread: 54,
+          startVelocity: 39,
           origin: { x: Math.min(0.88, spot.x + 0.14), y: Math.min(0.85, spot.y + 0.12) },
-          shapes: emojiShapes.length > 0 ? emojiShapes : ['circle'],
+          shapes: emojiShapes.length > 0 ? ['star', ...emojiShapes] : ['star', 'circle'],
           scalar: 1.32,
         });
       });
       return;
     }
 
-    // Wave 1: Twin diagonal pastel candy launchers
+    // Wave 1: Twin diagonal pastel candy & star launchers
     fire({
-      particleCount: 40,
+      particleCount: 44,
       angle: 64,
-      spread: 60,
-      startVelocity: 54,
-      gravity: 0.85,
-      ticks: 210,
+      spread: 62,
+      startVelocity: 55,
+      gravity: 0.84,
+      ticks: 215,
       origin: { x: 0.14, y: 0.84 },
       shapes: mixedShapes,
-      scalar: 1.2,
+      scalar: 1.22,
     });
     fire({
-      particleCount: 40,
+      particleCount: 44,
       angle: 116,
-      spread: 60,
-      startVelocity: 54,
-      gravity: 0.85,
-      ticks: 210,
+      spread: 62,
+      startVelocity: 55,
+      gravity: 0.84,
+      ticks: 215,
       origin: { x: 0.86, y: 0.84 },
       shapes: mixedShapes,
-      scalar: 1.2,
+      scalar: 1.22,
     });
 
     // Wave 2: Left & right upper-sky candy firework starbursts
     scheduleBurst(160, () => {
       fire({
-        particleCount: 36,
+        particleCount: 38,
         spread: 360,
         startVelocity: 32,
         decay: 0.92,
-        gravity: 0.62,
-        ticks: 205,
+        gravity: 0.6,
+        ticks: 210,
         origin: { x: 0.28, y: 0.34 },
         shapes: mixedShapes,
         scalar: 1.3,
@@ -884,30 +885,46 @@ export function triggerCandyFireworksConfetti(options: CandyFireworksOptions = {
 
     scheduleBurst(300, () => {
       fire({
-        particleCount: 36,
+        particleCount: 38,
         spread: 360,
         startVelocity: 32,
         decay: 0.92,
-        gravity: 0.62,
-        ticks: 205,
+        gravity: 0.6,
+        ticks: 210,
         origin: { x: 0.72, y: 0.32 },
         shapes: mixedShapes,
         scalar: 1.3,
       });
     });
 
-    // Wave 3: Grand center candy crown detonation
+    // Wave 3: Grand center sparkling candy crown detonation
     scheduleBurst(460, () => {
       fire({
-        particleCount: variant === 'gift' ? 52 : 44,
+        particleCount: variant === 'gift' ? 54 : 46,
         spread: 360,
         startVelocity: 36,
         decay: 0.91,
-        gravity: 0.56,
-        ticks: 225,
+        gravity: 0.54,
+        ticks: 230,
         origin: options.origin || { x: 0.5, y: 0.28 },
-        shapes: emojiShapes.length > 0 ? ['circle', ...emojiShapes] : mixedShapes,
+        shapes: emojiShapes.length > 0 ? ['star', 'circle', ...emojiShapes] : mixedShapes,
         scalar: 1.38,
+      });
+    });
+
+    // Wave 4: Soft golden-pastel sparkle shimmer cascade
+    scheduleBurst(620, () => {
+      fire({
+        particleCount: 28,
+        angle: 270,
+        spread: 140,
+        startVelocity: 14,
+        gravity: 0.36,
+        ticks: 210,
+        origin: { x: 0.5, y: 0.16 },
+        colors: ['#fde047', '#fffbeb', '#fbcfe8', '#7dd3fc', '#c084fc'],
+        shapes: ['star', 'circle'],
+        scalar: 1.05,
       });
     });
   } catch {

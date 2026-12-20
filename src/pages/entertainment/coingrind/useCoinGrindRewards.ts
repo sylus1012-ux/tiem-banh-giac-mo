@@ -12,6 +12,7 @@ import {
 import { rollRandomDreamRewards } from '../../../data/entertainmentData';
 import { getLevelFromExp } from '../../../utils/levelSystem';
 import { bakeryAudio } from '../../../utils/helpers';
+import { triggerCandyFireworksConfetti, triggerSealMagicEffect } from '../../../utils/confetti';
 import {
   COIN_GRIND_MISSIONS,
   type CoinGrindZoneId,
@@ -107,6 +108,7 @@ export function useCoinGrindRewards() {
       const candyRoll = candyAmt > 0 ? rollRandomCandyRewards(candyAmt) : null;
       const starRoll = starAmt > 0 ? rollRandomStarRewards(starAmt) : null;
 
+      let newlyCompletedQuestTitle: string | null = null;
       updateEntertainment((prev) => {
         const nextDream = dreamRoll
           ? mergeDreamDrops(
@@ -128,11 +130,14 @@ export function useCoinGrindRewards() {
         const questLocSet = new Set(params.dailyQuestLocationIds || []);
         const nextQuests =
           questLocSet.size > 0
-            ? prev.dailyQuests.map((q) =>
-                questLocSet.has(q.locationId)
-                  ? { ...q, progress: Math.min(q.target, q.progress + 1), isNew: false }
-                  : q
-              )
+            ? prev.dailyQuests.map((q) => {
+                if (!questLocSet.has(q.locationId)) return q;
+                const nextProgress = Math.min(q.target, q.progress + 1);
+                if (!q.claimed && q.progress < q.target && nextProgress >= q.target && !newlyCompletedQuestTitle) {
+                  newlyCompletedQuestTitle = q.title;
+                }
+                return { ...q, progress: nextProgress, isNew: false };
+              })
             : prev.dailyQuests;
 
         const nextStats = { ...prev.activityStats };
@@ -203,7 +208,11 @@ export function useCoinGrindRewards() {
         };
       });
 
-      if (params.sound === 'bell') {
+      if (newlyCompletedQuestTitle) {
+        triggerSealMagicEffect(newlyCompletedQuestTitle);
+        triggerCandyFireworksConfetti({ variant: 'mission' });
+        bakeryAudio.playBakeryBell('mission');
+      } else if (params.sound === 'bell') {
         bakeryAudio.playBakeryBell('mission');
       } else if (params.sound === 'magic') {
         bakeryAudio.playSparkleMagicChime();
@@ -251,6 +260,10 @@ export function useCoinGrindRewards() {
         exp: snap.expReward,
         sound: 'bell',
         toastText: `Nhận thưởng ${def.title}: +${snap.dreamReward} Dream, +${snap.candyReward} Candy, +${snap.starReward} Star & +${snap.expReward} EXP!`,
+      });
+      triggerCandyFireworksConfetti({
+        variant: 'mission',
+        extraEmojis: ['🪙', '🍬', '🍭', '✨', '🌟'],
       });
 
       return true;

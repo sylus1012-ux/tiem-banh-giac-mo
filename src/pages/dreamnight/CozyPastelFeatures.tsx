@@ -17,6 +17,7 @@ import {
 import { useBakery } from '../../context/BakeryContext';
 import { runWithMagicOven } from '../../components/MagicOvenLoader';
 import { triggerClickSparkleAt } from '../../utils/sparkleMagicBus';
+import { triggerCandyFireworksConfetti } from '../../utils/confetti';
 import {
   type BedtimeAmbienceHandle,
   playMusicBoxNote,
@@ -296,6 +297,10 @@ const SweetBakeryOrders: React.FC = () => {
     if (nextCompleted === 1) {
       pushToast('Đã mở khóa Sticker Đầu Bếp Nhí trong Sổ Sticker! 👩‍🍳', 'sparkle');
     }
+    triggerCandyFireworksConfetti({
+      variant: matchCount === 3 ? 'mission' : 'quick',
+      extraEmojis: ['🍰', '🧁', '🍬', '✨', '🌟'],
+    });
     setOrderIdx((prev) => (prev + 1) % MYSTERY_CUSTOMERS.length);
   };
 

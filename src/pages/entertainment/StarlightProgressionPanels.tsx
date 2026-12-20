@@ -72,6 +72,7 @@ import {
   type QuestCategory,
   type StarlightKingdomState,
 } from '../../utils/starlightKingdomStore';
+import { triggerCandyFireworksConfetti } from '../../utils/confetti';
 
 interface PanelCommonProps {
   state: StarlightKingdomState;
@@ -270,6 +271,9 @@ export const StarlightQuestsPanel: React.FC<PanelCommonProps> = ({
                     onClick={() => {
                       const res = claimStarlightQuest(q.id);
                       onStateChange(res.nextState);
+                      if (res.ok) {
+                        triggerCandyFireworksConfetti({ variant: 'mission' });
+                      }
                       onNotify(res.message, res.ok ? 'ok' : 'err');
                     }}
                     className={`px-3.5 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
