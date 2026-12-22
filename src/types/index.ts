@@ -446,6 +446,7 @@ export interface SealAppearanceConfig {
     | 'seal'
     | 'random';
   entryBgId?: string;
+  entryBgScope?: 'sweet2d' | 'gothic2d' | 'animated' | 'all';
   entryAutoRandomBg?: boolean;
   entryAutoRandomWish?: boolean;
   entryShowWish?: boolean;

@@ -15,6 +15,10 @@ import {
   mergePastryCategoriesStates,
   normalizePastryCategoriesState,
 } from '../data/pastryCategoriesData';
+import {
+  mergeHiddenRecipeBookStates,
+  normalizeHiddenRecipeBookState,
+} from './hiddenRecipeBookStore';
 import { mergeMovieLists, normalizeEntertainmentState, sanitizeIdList } from '../services/db';
 
 export const REALTIME_SYNC_CHANNEL_NAME = 'tbgm_realtime_sync_v1';
@@ -74,6 +78,7 @@ export const ALLOWLISTED_LOCAL_MODULE_KEYS = [
   'tbgm_christmas_event_v1',
   'tbgm_coin_grind_hub_v1',
   'tbgm_pastry_categories_v1',
+  'tbgm_hidden_recipe_book_v1',
 ] as const;
 
 const ALLOWLISTED_LOCAL_MODULE_SET = new Set<string>(ALLOWLISTED_LOCAL_MODULE_KEYS);
@@ -240,6 +245,8 @@ export function dispatchExternalLocalModulesSynced(keys: string[]): void {
         window.dispatchEvent(new CustomEvent('tbgm:sweet-mailbox-updated'));
       } else if (key === 'tbgm_pastry_categories_v1') {
         window.dispatchEvent(new CustomEvent('tbgm:pastry-categories-updated'));
+      } else if (key === 'tbgm_hidden_recipe_book_v1') {
+        window.dispatchEvent(new CustomEvent('tbgm:hidden-recipe-book-updated'));
       }
     }
   });
@@ -344,6 +351,15 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
       const merged = mergePastryCategoriesStates(
         normalizePastryCategoriesState(objA),
         normalizePastryCategoriesState(objB),
+        preferRemote
+      );
+      return JSON.stringify(merged);
+    }
+
+    if (key === 'tbgm_hidden_recipe_book_v1') {
+      const merged = mergeHiddenRecipeBookStates(
+        normalizeHiddenRecipeBookState(objA),
+        normalizeHiddenRecipeBookState(objB),
         preferRemote
       );
       return JSON.stringify(merged);
@@ -494,6 +510,43 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
           ...(Array.isArray(objB.deletedOwnerNoticeIds) ? (objB.deletedOwnerNoticeIds as string[]) : []),
         ])
       );
+      const stickyDismissed = (() => {
+        if (typeof window === 'undefined') return [];
+        try {
+          const rawSticky = window.localStorage.getItem('tbgm_dismissed_releases_sticky_v1');
+          const parsed = rawSticky ? JSON.parse(rawSticky) : [];
+          return Array.isArray(parsed)
+            ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            : [];
+        } catch {
+          return [];
+        }
+      })();
+      const dismissedReleaseVersions = Array.from(
+        new Set([
+          ...(Array.isArray(objA.dismissedReleaseVersions)
+            ? (objA.dismissedReleaseVersions as string[]).filter((x) => typeof x === 'string' && x.trim().length > 0)
+            : []),
+          ...(Array.isArray(objB.dismissedReleaseVersions)
+            ? (objB.dismissedReleaseVersions as string[]).filter((x) => typeof x === 'string' && x.trim().length > 0)
+            : []),
+          ...stickyDismissed,
+        ])
+      ).slice(-1000);
+      const settingsTsA = Number(objA.autoClearSettingsUpdatedAt) || 0;
+      const settingsTsB = Number(objB.autoClearSettingsUpdatedAt) || 0;
+      const useSettingsA = settingsTsA !== settingsTsB ? settingsTsA > settingsTsB : !preferRemote;
+      const autoClearOldUpdatesEnabled = useSettingsA
+        ? typeof objA.autoClearOldUpdatesEnabled === 'boolean'
+          ? objA.autoClearOldUpdatesEnabled
+          : true
+        : typeof objB.autoClearOldUpdatesEnabled === 'boolean'
+          ? objB.autoClearOldUpdatesEnabled
+          : true;
+      const autoClearOldOwnerNoticesEnabled = useSettingsA
+        ? Boolean(objA.autoClearOldOwnerNoticesEnabled)
+        : Boolean(objB.autoClearOldOwnerNoticesEnabled);
+      const autoClearSettingsUpdatedAt = Math.max(settingsTsA, settingsTsB);
       const delCharSet = new Set(delCharIds);
       const delOwnerSet = new Set(delOwnerIds);
       const charNotices = mergeArrayById<{ id?: string; updatedAt?: number }>(
@@ -515,6 +568,10 @@ function mergeTwoLocalModuleValues(key: string, localRaw: string, remoteRaw: str
         deletedCharNoticeIds: delCharIds,
         ownerNotices,
         deletedOwnerNoticeIds: delOwnerIds,
+        dismissedReleaseVersions,
+        autoClearOldUpdatesEnabled,
+        autoClearOldOwnerNoticesEnabled,
+        autoClearSettingsUpdatedAt,
         updatedAt: Math.max(Number(objA.updatedAt) || 0, Number(objB.updatedAt) || 0),
       });
     }

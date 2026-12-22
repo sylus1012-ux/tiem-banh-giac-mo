@@ -11,6 +11,8 @@ import {
 import { useBakery } from '../context/BakeryContext';
 import { Logo } from './Logo';
 import { ThemePalettePopover } from './ThemePalettePopover';
+import { useMidnightCursedMode } from '../utils/dreamNightStore';
+import { GOTHIC_FEATURE_WALLPAPERS } from '../data/gothicFeatureWallpapers';
 import type { AppRoute } from '../types';
 
 interface HeaderProps {
@@ -40,6 +42,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
     connectCloudSync,
     syncOwnerNow,
   } = useBakery();
+  const midnightMode = useMidnightCursedMode();
 
   const newDailyQuestCount = useMemo(
     () => entertainment.dailyQuests.filter((q) => q.isNew && !q.claimed).length,
@@ -56,7 +59,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
   return (
     <header
       style={{
-        backgroundImage: `url('/assets/aistudio/9354c35418b020dc3af2b2ba615e99d0_d82a724b.jpg')`,
+        backgroundImage: midnightMode
+          ? `linear-gradient(90deg, rgba(20, 10, 42, 0.28), rgba(26, 12, 54, 0.24)), url('${GOTHIC_FEATURE_WALLPAPERS.forgottenLibrary}')`
+          : `linear-gradient(90deg, rgba(16, 8, 34, 0.22), rgba(20, 10, 42, 0.18)), url('${GOTHIC_FEATURE_WALLPAPERS.forgottenLibrary}')`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }}

@@ -375,9 +375,9 @@ export const ThemePalettePopover: React.FC = () => {
               ? 'bg-[#2a0f3d] border-fuchsia-400 text-amber-200 hover:bg-[#3a1554]'
               : 'border-[var(--tbgm-border)] bg-white/75 dark:bg-blue-50/85 text-[var(--tbgm-text)] hover:border-[var(--tbgm-primary)]'
         }`}
-        aria-label="Chế độ Sáng, Tối, Ngọn Lửa 00:00 và bảng màu vô hạn"
+        aria-label="Chế độ Sáng, Tối, Đêm và bảng màu vô hạn"
         aria-expanded={open}
-        title="Chế độ Sáng / Tối / Ngọn lửa 00:00 & Bảng màu vô hạn tùy chỉnh"
+        title="Chế độ Sáng / Tối / Đêm & Bảng màu vô hạn tùy chỉnh"
       >
         {isMidnight ? (
           <Flame className="w-3.5 h-3.5 text-fuchsia-300" />
@@ -410,8 +410,8 @@ export const ThemePalettePopover: React.FC = () => {
           {/* Header */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 font-display font-bold text-xs">
-              <Palette className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
-              <span>Sáng Tối · Ngọn Lửa & Màu Vô Hạn</span>
+              <Flame className="w-3.5 h-3.5 text-[var(--tbgm-primary)]" />
+              <span>Sáng · Tối · Đêm & Màu Vô Hạn</span>
             </div>
             <button
               type="button"
@@ -423,7 +423,7 @@ export const ThemePalettePopover: React.FC = () => {
             </button>
           </div>
 
-          {/* Light / Dark / Flame 00:00 Mode Switch Bar */}
+          {/* Light / Dark / Night Mode Switch Bar */}
           <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--tbgm-border)] bg-black/[0.03] dark:bg-blue-50/75">
             <button
               type="button"
@@ -455,8 +455,8 @@ export const ThemePalettePopover: React.FC = () => {
               aria-pressed={isMidnight}
               title={
                 isMidnight
-                  ? 'Tắt Chế độ Ngọn Lửa 00:00 (Tiệm Bánh Nửa Đêm)'
-                  : 'Bật Chế độ Ngọn Lửa 00:00 (Tiệm Bánh Nửa Đêm & Lò Bánh Bóng Đêm)'
+                  ? 'Tắt Chế độ Đêm (tối toàn Web & App)'
+                  : 'Bật Chế độ Đêm (giao diện tối hoàn toàn toàn Web & App)'
               }
               className={`h-7 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
                 isMidnight
@@ -467,7 +467,7 @@ export const ThemePalettePopover: React.FC = () => {
               <Flame
                 className={`w-3 h-3 shrink-0 ${isMidnight ? 'text-fuchsia-300' : 'text-purple-600'}`}
               />
-              <span className="font-mono-num">00:00</span>
+              <span>Đêm</span>
             </button>
           </div>
 

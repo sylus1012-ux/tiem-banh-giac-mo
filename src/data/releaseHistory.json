@@ -1,11 +1,91 @@
 {
-  "currentVersion": "v4.32.91",
+  "currentVersion": "v4.33.0",
   "releases": [
+    {
+      "version": "v4.33.0",
+      "date": "22/12/2026",
+      "title": "Bộ Ảnh Nền 2D Anime Ma Ám Riêng Cho Từng Khu Web & App + Kho 185 Ảnh 2D Ma Ám/Gothic Mới",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Áp dụng trọn bộ 10 bức họa 2D Anime Ma Ám/Gothic làm ảnh nền riêng biệt cho từng khu vực tính năng trên toàn bộ Web & App (Trang chủ, Thanh đầu trang, Menu, Kho Nhân Vật, Góc Trà Ngọt, Tiệm Gà Rán Pha Lê, Sách Công Thức, Góc Giải Trí, Hòm Thư, Khu Kinh Dị & Máy Nghe Nhạc).",
+        "Bổ sung kho 185 ảnh vẽ tay 2D Anime Ma Ám/Gothic hoàn toàn mới tách tab riêng (2D Ngọt 120 · 2D Ma Ám 185 · Nền Động 62) trong giao diện Ghé Tiệm Mua Bánh, đồng bộ Web & App kèm đổi ngẫu nhiên và tự đổi 8 giây.",
+        "Cân chỉnh độ tương phản chữ trắng/tối tự động trên từng lớp nền và khung kính nổi để toàn bộ nội dung đều sắc nét dễ đọc ở cả chế độ thường lẫn Chế độ Đêm."
+      ]
+    },
+    {
+      "version": "v4.32.99",
+      "date": "22/12/2026",
+      "title": "Sửa Triệt Để Lỗi Cắt Đầu Ảnh Nhân Vật & Khung Phủ Tím Che Mặt Trên Thẻ Nhân Vật",
+      "highlights": [
+        "Chuyển khung ảnh đại diện thẻ nhân vật sang tỷ lệ vuông 1:1 kèm căn chuẩn từ trên xuống (center top) để hiển thị trọn vẹn khuôn mặt và mái tóc nhân vật không còn bị cắt đầu.",
+        "Gỡ bỏ dải phủ tím cứng ngang mặt trên ảnh nhân vật trong Chế độ Đêm, thay bằng dải mờ mềm sát mép dưới với chữ trắng nổi bật dễ đọc."
+      ]
+    },
+    {
+      "version": "v4.32.98",
+      "date": "21/12/2026",
+      "title": "Khôi Phục Đúng Kích Thước Rộng Lớn Của Khung Nền Hero Trang Chủ (Hết Bị Thu Nhỏ)",
+      "highlights": [
+        "Khắc phục lỗi khung ảnh nền Hero trang chủ bị co lùn chiều dọc trên điện thoại khi bật Chế độ Đêm, giữ nguyên chiều cao 600px–660px đầy đủ tiêu đề và toàn bộ nút bấm ở cả Web & App."
+      ]
+    },
+    {
+      "version": "v4.32.97",
+      "date": "21/12/2026",
+      "title": "Tăng Độ Sáng Bộ Ảnh Nền 2D Anime Kinh Dị Ma Ám & Khung Kính Tím Chế Độ Đêm",
+      "highlights": [
+        "Nâng độ sáng và làm trong veo toàn bộ 5 bức ảnh nền 2D Anime kinh dị ma ám trên nền trang, Hero trang chủ, thanh đầu trang, menu và từng thẻ tính năng (giảm lớp phủ tối, tăng độ rực nét vẽ & ánh sáng trăng tím).",
+        "Làm sáng các khung kính và viền màn hình trong Chế độ Đêm trên cả Web lẫn App để mọi chi tiết ma ám nổi bật rõ ràng mà chữ vẫn dễ đọc."
+      ]
+    },
+    {
+      "version": "v4.32.96",
+      "date": "21/12/2026",
+      "title": "Bộ Ảnh Nền 2D Anime Kinh Dị Ma Ám Toàn Giao Diện & Nút Tím Tương Phản Cao",
+      "highlights": [
+        "Thiết kế & áp dụng trọn bộ 5 bức ảnh nền 2D Anime kinh dị ma ám cho toàn bộ Web & App khi bật Chế độ Đêm (toàn cảnh biệt thự ma ám, tiệm bánh cổ điển trăng tím, hành lang kính màu nhà thờ, phòng trà phù thủy & hành lang gương vỡ).",
+        "Chuyển toàn bộ nút bấm và khung gradient sáng (như Ghé Tiệm Gà Rán Ngay và các nút chức năng) sang tông tím hoàng gia nổi bật với chữ trắng dễ đọc trên nền tối."
+      ]
+    },
+    {
+      "version": "v4.32.95",
+      "date": "21/12/2026",
+      "title": "Thu Gọn Nút Chế Độ Đêm (Xoá 00:00) & Giao Diện Tối Hoàn Toàn Web/App",
+      "highlights": [
+        "Thu gọn khung nút thông báo Chế độ Đêm thành pill siêu gọn nhẹ và xoá ký tự 00:00 khỏi nút đêm & bảng chọn chế độ.",
+        "Kích hoạt Chế độ Đêm tự động chuyển toàn bộ giao diện Web & App (nền, thanh đầu trang, menu, thẻ tính năng, hộp thoại và chữ) sang tông tối hoàn toàn dịu mắt."
+      ]
+    },
+    {
+      "version": "v4.32.94",
+      "date": "21/12/2026",
+      "title": "Sửa Triệt Để Lỗi Hiện Lại Thông Báo Update Web Cũ & Bật Tự Động Xoá Sau 5 Giây",
+      "highlights": [
+        "Khắc phục triệt để lỗi thông báo update web cũ bị hiển thị lại sau khi đã xoá khi đồng bộ Web, App và Cloud/Server (giữ trọn danh sách đã xoá vĩnh viễn).",
+        "Bổ sung tính năng Tự động xoá thông báo update web cũ sau 5 giây (kèm đếm ngược trực tiếp và nút Bật/Tắt đồng bộ Web & App)."
+      ]
+    },
+    {
+      "version": "v4.32.93",
+      "date": "21/12/2026",
+      "title": "Nâng Cấp Trọn Bộ 120 Ảnh 2D Ngọt Ngào Đáng Yêu Vẽ Tay Thuần Anime (Xóa Sạch Hình Vector)",
+      "highlights": [
+        "Thay thế toàn bộ các ảnh dựng khối vector bằng trọn bộ 120 tác phẩm vẽ tay 2D Anime ngọt ngào đáng yêu sắc nét cho giao diện Ghé Tiệm Mua Bánh, đồng bộ Web & App."
+      ]
+    },
+    {
+      "version": "v4.32.92",
+      "date": "20/12/2026",
+      "title": "Ra Mắt Sách Công Thức Ẩn & Kho 120 Ảnh Nền 2D Ngọt Ngào Đáng Yêu (Tách Tab Riêng)",
+      "highlights": [
+        "Ra mắt Sách Công Thức Ẩn trong Góc Giải Trí (Phố Ẩm Thực): kết hợp 18 nguyên liệu kẹo ngọt trong Bát Trộn Phép Thuật để mở khóa 16 công thức ẩn, nhận kỷ vật và đọc câu chuyện nhân vật độc quyền đồng bộ Web & App.",
+        "Bổ sung Kho 120 Ảnh 2D Ngọt Ngào Đáng Yêu cho giao diện Ghé Tiệm Mua Bánh, tách thành 2 tab riêng biệt rõ ràng với Kho 62 Ảnh Nền Động & phân loại theo 6 chủ đề."
+      ]
+    },
     {
       "version": "v4.32.91",
       "date": "20/12/2026",
       "title": "Pháo Hoa Kẹo Ngọt Lấp Lánh Khi Hoàn Thành Nhiệm Vụ, Làm Gọn Trang Chủ & Sửa Kẹt Version 90 Web/App",
-      "badge": "Mới nhất",
       "highlights": [
         "Tích hợp hiệu ứng Pháo Hoa Kẹo Ngọt Lấp Lánh (canvas-confetti) trên toàn bộ luồng hoàn thành & nhận thưởng nhiệm vụ trong tiệm (Daily Mission, Xưởng Đơn Bánh, Nhiệm Vụ Cày Xu, Scarlet & Starlight).",
         "Gỡ bỏ 3 mục Hồ Sơ Chủ Tiệm, Chuỗi Giáng Sinh & Ném Bóng Tuyết và Tủ Trang Bị Nhanh khỏi giao diện Trang Chủ cho gọn đẹp hơn.",

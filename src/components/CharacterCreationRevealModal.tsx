@@ -153,8 +153,13 @@ export const CharacterCreationRevealModal: React.FC<CharacterCreationRevealModal
                       src={character.avatar}
                       alt={character.name}
                       referrerPolicy="no-referrer"
-                      style={{ objectPosition: character.avatarPosition || 'center top' }}
-                      className={`w-full h-full object-${character.avatarFit || 'cover'}`}
+                      style={{
+                        objectPosition:
+                          !character.avatarPosition || character.avatarPosition.trim().toLowerCase() === 'center'
+                            ? 'center top'
+                            : character.avatarPosition,
+                      }}
+                      className={`w-full h-full ${character.avatarFit === 'contain' ? 'object-contain' : 'object-cover'}`}
                     />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-rose-200 via-pink-100 to-amber-100 flex items-center justify-center text-6xl">

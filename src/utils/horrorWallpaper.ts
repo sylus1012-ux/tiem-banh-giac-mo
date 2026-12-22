@@ -14,8 +14,9 @@ export interface HorrorWallpaperState {
   cardVeilOpacity: number;
 }
 
-export const HORROR_DEFAULT_WALLPAPER_URL =
-  '/assets/aistudio/f5b486545950030dc1695ca327cb54e5_31ea13aa.jpg';
+import { GOTHIC_FEATURE_WALLPAPERS } from '../data/gothicFeatureWallpapers';
+
+export const HORROR_DEFAULT_WALLPAPER_URL = GOTHIC_FEATURE_WALLPAPERS.eternalGraveyard;
 
 export const HORROR_WALLPAPER_STORAGE_KEY = 'tbgm_horror_custom_bg_v3';
 export const HORROR_WALLPAPER_CHANGE_EVENT = 'tbgm-horror-bg-change';
@@ -28,12 +29,13 @@ const REMOVED_OLD_SVG_IDS = new Set([
   'gothic-violet-crypt',
   'gothic-mirror-hall',
   'gothic-crimson-ink',
+  'gothic-maple-lantern-manor',
 ]);
 
 export const BUILTIN_HORROR_WALLPAPERS: HorrorWallpaperItem[] = [
   {
-    id: 'gothic-maple-lantern-manor',
-    name: '🏮 Con Đường Đèn Lồng Lá Phong & Lâu Đài Đêm',
+    id: 'gothic-eternal-graveyard',
+    name: '⛪ Thánh Đường Nghĩa Trang Vĩnh Hằng',
     url: HORROR_DEFAULT_WALLPAPER_URL,
   },
 ];

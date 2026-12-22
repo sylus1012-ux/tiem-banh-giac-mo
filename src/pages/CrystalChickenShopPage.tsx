@@ -843,7 +843,7 @@ export const CrystalChickenShopPage: React.FC = () => {
     'bg-gradient-to-r from-amber-200 via-orange-200 to-rose-200 border-2 border-amber-500 tbgm-permanent-black font-extrabold hover:brightness-95 shadow-xs cursor-pointer';
 
   return (
-    <div className="space-y-6 tbgm-permanent-black">
+    <div className="space-y-6 tbgm-permanent-black tbgm-blackthorn-dining-scope">
       {/* HERO BANNER — TIỆM GÀ RÁN PHA LÊ XANH */}
       <section className="bakery-card rounded-3xl p-4 sm:p-6 border-2 border-sky-400/90 shadow-lg">
         <div className={crystalPanelClass}>

@@ -212,6 +212,7 @@ import { resolveKuromiSafeAvatar } from '../components/KuromiFaceLogo';
 import { CurrencyVisualContext, type CurrencyVisualContextValue } from './CurrencyVisualContext';
 import { publishCharacterReleaseNotice } from '../services/announcementsStore';
 import { triggerOpenUpdateNotice } from '../utils/pwaUpdate';
+import { useMidnightCursedMode } from '../utils/dreamNightStore';
 
 export type { ToastMessage };
 
@@ -643,6 +644,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Start ready immediately so guests get instant 0ms first paint while storage & server sync in background
   const [loading, setLoading] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
+  const midnightMode = useMidnightCursedMode();
 
   const [route, setRouteState] = useState<AppRoute>('home');
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
@@ -5058,92 +5060,128 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? normalizeHex(settings.customText.textHex)
         : null;
 
-    let activePrimaryHex = '#d93b68';
-    let activeBgHex = isDark ? '#141c30' : '#fff8fa';
-    let activeBgGradient = '';
-    let activeGlowHex = '#ff8fb1';
-    let activeDot1 = '#ffd6e7';
-    let activeDot2 = '#d93b68';
-
-    if (settings.customTheme?.enabled && settings.customTheme.primaryHex) {
-      const derived = deriveCustomThemeVars(
-        settings.customTheme.primaryHex,
-        isDark,
-        settings.customTheme.customBgHex
+    if (midnightMode) {
+      root.style.setProperty('--tbgm-primary', '#a855f7');
+      root.style.setProperty('--tbgm-primary-hover', '#c084fc');
+      root.style.setProperty('--tbgm-secondary', '#7e22ce');
+      root.style.setProperty('--tbgm-bg', '#05030a');
+      root.style.setProperty('--tbgm-card', 'rgba(14, 10, 24, 0.94)');
+      root.style.setProperty('--tbgm-border', 'rgba(167, 139, 250, 0.30)');
+      root.style.setProperty('--tbgm-text', '#f3ecff');
+      root.style.setProperty('--tbgm-muted', '#c4b5e3');
+      root.style.setProperty(
+        '--tbgm-bg-gradient',
+        'radial-gradient(circle at 18% 15%, rgba(124, 58, 237, 0.14) 0%, transparent 48%), radial-gradient(circle at 82% 80%, rgba(192, 38, 211, 0.12) 0%, transparent 52%), linear-gradient(135deg, #05030a 0%, #090613 52%, #040208 100%)'
       );
-      activePrimaryHex = derived.primary;
-      activeBgHex = derived.bg;
-      activeBgGradient = derived.bgGradient;
-      root.style.setProperty('--tbgm-primary', derived.primary);
-      root.style.setProperty('--tbgm-primary-hover', derived.primaryHover);
-      root.style.setProperty('--tbgm-secondary', derived.secondary);
-      root.style.setProperty('--tbgm-bg', derived.bg);
-      root.style.setProperty('--tbgm-card', derived.card);
-      root.style.setProperty('--tbgm-border', derived.border);
-      root.style.setProperty('--tbgm-text', customTextHex || (isDark ? '#1e40af' : derived.text));
-      root.style.setProperty('--tbgm-muted', customTextHex || (isDark ? '#1d4ed8' : derived.muted));
-    } else {
-      const preset = ACCENT_PRESETS[settings.accent] || ACCENT_PRESETS.strawberry;
-      const derivedPreset = deriveCustomThemeVars(
-        preset.primary,
-        isDark,
-        isDark ? preset.bgDark : preset.bgLight
+      root.style.setProperty(
+        '--tbgm-surface-gradient',
+        'linear-gradient(145deg, rgba(17, 12, 29, 0.96) 0%, rgba(10, 7, 18, 0.96) 100%)'
       );
-      activePrimaryHex = preset.primary;
-      activeBgHex = isDark ? preset.bgDark : preset.bgLight;
-      activeBgGradient = derivedPreset.bgGradient;
-      activeGlowHex = preset.secondary;
-      activeDot1 = preset.secondary;
-      activeDot2 = preset.primary;
-      root.style.setProperty('--tbgm-primary', preset.primary);
-      root.style.setProperty('--tbgm-primary-hover', preset.primaryHover);
-      root.style.setProperty('--tbgm-secondary', preset.secondary);
-      root.style.setProperty('--tbgm-bg', activeBgHex);
-      root.style.setProperty('--tbgm-card', isDark ? preset.cardDark : preset.cardLight);
-      root.style.setProperty('--tbgm-border', isDark ? preset.borderDark : preset.borderLight);
-      root.style.setProperty('--tbgm-text', customTextHex || (isDark ? '#1e40af' : preset.textLight));
-      root.style.setProperty('--tbgm-muted', customTextHex || (isDark ? '#1d4ed8' : '#6c4654'));
-    }
-
-    const { h, s } = hexToHsl(activePrimaryHex);
-    const softS = Math.min(82, Math.max(18, Math.round(s * 0.78)));
-    const darkS = Math.min(40, Math.max(14, Math.round(s * 0.48)));
-
-    const fullPageBgGradient = isDark
-      ? `radial-gradient(circle at 16% 18%, ${activeGlowHex}28 0%, transparent 48%), radial-gradient(circle at 84% 78%, ${activePrimaryHex}2e 0%, transparent 52%), linear-gradient(135deg, ${activeBgHex} 0%, hsl(${h}, ${darkS}%, 14%) 52%, hsl(${(h + 24) % 360}, ${darkS}%, 10%) 100%)`
-      : `radial-gradient(circle at 16% 18%, ${activeGlowHex}42 0%, transparent 50%), radial-gradient(circle at 84% 78%, ${activeDot1}4a 0%, transparent 54%), linear-gradient(135deg, ${activeBgHex} 0%, hsl(${h}, ${softS}%, 95%) 52%, hsl(${(h + 20) % 360}, ${softS}%, 98%) 100%)`;
-
-    const surfaceGradient = isDark
-      ? `linear-gradient(145deg, rgba(235, 244, 255, 0.90) 0%, rgba(224, 237, 255, 0.86) 55%, ${activeGlowHex}36 100%)`
-      : `linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, ${activeBgHex}eb 55%, ${activeGlowHex}33 100%)`;
-
-    const headerGradient = isDark
-      ? `linear-gradient(90deg, rgba(226, 238, 255, 0.92) 0%, rgba(234, 243, 255, 0.90) 50%, ${activeGlowHex}38 100%)`
-      : `linear-gradient(90deg, rgba(255, 255, 255, 0.92) 0%, ${activeBgHex}f2 50%, ${activeGlowHex}35 100%)`;
-
-    const sidebarGradient = isDark
-      ? `linear-gradient(180deg, rgba(230, 241, 255, 0.92) 0%, rgba(220, 235, 255, 0.88) 58%, ${activeGlowHex}34 100%)`
-      : `linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, ${activeBgHex}f0 58%, ${activeGlowHex}30 100%)`;
-
-    const heroGradient = isDark
-      ? `radial-gradient(circle at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 52%), radial-gradient(circle at 78% 74%, ${activeGlowHex}48 0%, transparent 55%), linear-gradient(135deg, rgba(236, 245, 255, 0.94) 0%, rgba(222, 236, 255, 0.90) 52%, ${activeDot1}42 100%)`
-      : `radial-gradient(circle at 22% 24%, rgba(255, 255, 255, 0.85) 0%, transparent 52%), radial-gradient(circle at 78% 74%, ${activeGlowHex}48 0%, transparent 55%), linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, ${activeBgHex}f5 52%, ${activeDot1}45 100%)`;
-
-    root.style.setProperty('--tbgm-bg-gradient', fullPageBgGradient || activeBgGradient);
-    root.style.setProperty('--tbgm-surface-gradient', surfaceGradient);
-    root.style.setProperty('--tbgm-header-bg', headerGradient);
-    root.style.setProperty('--tbgm-sidebar-bg', sidebarGradient);
-    root.style.setProperty('--tbgm-hero-bg', heroGradient);
-    root.style.setProperty('--tbgm-accent-glow', activeGlowHex);
-    root.style.setProperty('--tbgm-dot-1', activeDot1);
-    root.style.setProperty('--tbgm-dot-2', activeDot2);
-
-    if (customTextHex) {
-      root.classList.add('custom-text-active');
-      root.style.setProperty('--tbgm-custom-text', customTextHex);
-    } else {
+      root.style.setProperty(
+        '--tbgm-header-bg',
+        'linear-gradient(90deg, rgba(8, 5, 16, 0.97) 0%, rgba(15, 10, 28, 0.97) 100%)'
+      );
+      root.style.setProperty(
+        '--tbgm-sidebar-bg',
+        'linear-gradient(180deg, rgba(8, 5, 16, 0.97) 0%, rgba(12, 8, 22, 0.97) 100%)'
+      );
+      root.style.setProperty(
+        '--tbgm-hero-bg',
+        'linear-gradient(135deg, rgba(12, 8, 22, 0.96) 0%, rgba(7, 4, 14, 0.96) 100%)'
+      );
+      root.style.setProperty('--tbgm-accent-glow', '#9333ea');
+      root.style.setProperty('--tbgm-dot-1', '#a855f7');
+      root.style.setProperty('--tbgm-dot-2', '#6d28d9');
       root.classList.remove('custom-text-active');
       root.style.removeProperty('--tbgm-custom-text');
+    } else {
+      let activePrimaryHex = '#d93b68';
+      let activeBgHex = isDark ? '#141c30' : '#fff8fa';
+      let activeBgGradient = '';
+      let activeGlowHex = '#ff8fb1';
+      let activeDot1 = '#ffd6e7';
+      let activeDot2 = '#d93b68';
+
+      if (settings.customTheme?.enabled && settings.customTheme.primaryHex) {
+        const derived = deriveCustomThemeVars(
+          settings.customTheme.primaryHex,
+          isDark,
+          settings.customTheme.customBgHex
+        );
+        activePrimaryHex = derived.primary;
+        activeBgHex = derived.bg;
+        activeBgGradient = derived.bgGradient;
+        root.style.setProperty('--tbgm-primary', derived.primary);
+        root.style.setProperty('--tbgm-primary-hover', derived.primaryHover);
+        root.style.setProperty('--tbgm-secondary', derived.secondary);
+        root.style.setProperty('--tbgm-bg', derived.bg);
+        root.style.setProperty('--tbgm-card', derived.card);
+        root.style.setProperty('--tbgm-border', derived.border);
+        root.style.setProperty('--tbgm-text', customTextHex || (isDark ? '#1e40af' : derived.text));
+        root.style.setProperty('--tbgm-muted', customTextHex || (isDark ? '#1d4ed8' : derived.muted));
+      } else {
+        const preset = ACCENT_PRESETS[settings.accent] || ACCENT_PRESETS.strawberry;
+        const derivedPreset = deriveCustomThemeVars(
+          preset.primary,
+          isDark,
+          isDark ? preset.bgDark : preset.bgLight
+        );
+        activePrimaryHex = preset.primary;
+        activeBgHex = isDark ? preset.bgDark : preset.bgLight;
+        activeBgGradient = derivedPreset.bgGradient;
+        activeGlowHex = preset.secondary;
+        activeDot1 = preset.secondary;
+        activeDot2 = preset.primary;
+        root.style.setProperty('--tbgm-primary', preset.primary);
+        root.style.setProperty('--tbgm-primary-hover', preset.primaryHover);
+        root.style.setProperty('--tbgm-secondary', preset.secondary);
+        root.style.setProperty('--tbgm-bg', activeBgHex);
+        root.style.setProperty('--tbgm-card', isDark ? preset.cardDark : preset.cardLight);
+        root.style.setProperty('--tbgm-border', isDark ? preset.borderDark : preset.borderLight);
+        root.style.setProperty('--tbgm-text', customTextHex || (isDark ? '#1e40af' : preset.textLight));
+        root.style.setProperty('--tbgm-muted', customTextHex || (isDark ? '#1d4ed8' : '#6c4654'));
+      }
+
+      const { h, s } = hexToHsl(activePrimaryHex);
+      const softS = Math.min(82, Math.max(18, Math.round(s * 0.78)));
+      const darkS = Math.min(40, Math.max(14, Math.round(s * 0.48)));
+
+      const fullPageBgGradient = isDark
+        ? `radial-gradient(circle at 16% 18%, ${activeGlowHex}28 0%, transparent 48%), radial-gradient(circle at 84% 78%, ${activePrimaryHex}2e 0%, transparent 52%), linear-gradient(135deg, ${activeBgHex} 0%, hsl(${h}, ${darkS}%, 14%) 52%, hsl(${(h + 24) % 360}, ${darkS}%, 10%) 100%)`
+        : `radial-gradient(circle at 16% 18%, ${activeGlowHex}42 0%, transparent 50%), radial-gradient(circle at 84% 78%, ${activeDot1}4a 0%, transparent 54%), linear-gradient(135deg, ${activeBgHex} 0%, hsl(${h}, ${softS}%, 95%) 52%, hsl(${(h + 20) % 360}, ${softS}%, 98%) 100%)`;
+
+      const surfaceGradient = isDark
+        ? `linear-gradient(145deg, rgba(235, 244, 255, 0.90) 0%, rgba(224, 237, 255, 0.86) 55%, ${activeGlowHex}36 100%)`
+        : `linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, ${activeBgHex}eb 55%, ${activeGlowHex}33 100%)`;
+
+      const headerGradient = isDark
+        ? `linear-gradient(90deg, rgba(226, 238, 255, 0.92) 0%, rgba(234, 243, 255, 0.90) 50%, ${activeGlowHex}38 100%)`
+        : `linear-gradient(90deg, rgba(255, 255, 255, 0.92) 0%, ${activeBgHex}f2 50%, ${activeGlowHex}35 100%)`;
+
+      const sidebarGradient = isDark
+        ? `linear-gradient(180deg, rgba(230, 241, 255, 0.92) 0%, rgba(220, 235, 255, 0.88) 58%, ${activeGlowHex}34 100%)`
+        : `linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, ${activeBgHex}f0 58%, ${activeGlowHex}30 100%)`;
+
+      const heroGradient = isDark
+        ? `radial-gradient(circle at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 52%), radial-gradient(circle at 78% 74%, ${activeGlowHex}48 0%, transparent 55%), linear-gradient(135deg, rgba(236, 245, 255, 0.94) 0%, rgba(222, 236, 255, 0.90) 52%, ${activeDot1}42 100%)`
+        : `radial-gradient(circle at 22% 24%, rgba(255, 255, 255, 0.85) 0%, transparent 52%), radial-gradient(circle at 78% 74%, ${activeGlowHex}48 0%, transparent 55%), linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, ${activeBgHex}f5 52%, ${activeDot1}45 100%)`;
+
+      root.style.setProperty('--tbgm-bg-gradient', fullPageBgGradient || activeBgGradient);
+      root.style.setProperty('--tbgm-surface-gradient', surfaceGradient);
+      root.style.setProperty('--tbgm-header-bg', headerGradient);
+      root.style.setProperty('--tbgm-sidebar-bg', sidebarGradient);
+      root.style.setProperty('--tbgm-hero-bg', heroGradient);
+      root.style.setProperty('--tbgm-accent-glow', activeGlowHex);
+      root.style.setProperty('--tbgm-dot-1', activeDot1);
+      root.style.setProperty('--tbgm-dot-2', activeDot2);
+
+      if (customTextHex) {
+        root.classList.add('custom-text-active');
+        root.style.setProperty('--tbgm-custom-text', customTextHex);
+      } else {
+        root.classList.remove('custom-text-active');
+        root.style.removeProperty('--tbgm-custom-text');
+      }
     }
 
     const activeFont = getWebFontById(settings.customText?.fontId);
@@ -5153,6 +5191,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const fontMap = { sm: '14px', md: '15.5px', lg: '17px' };
     root.style.fontSize = fontMap[settings.fontSize] || '15.5px';
   }, [
+    midnightMode,
     settings.theme,
     settings.accent,
     settings.customTheme,
@@ -5163,7 +5202,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     settings.customSquirrelThemes,
   ]);
 
-  const activeDynamicBg = settings.theme === 'dark' ? '#141c30' : '#fff8fa';
+  const activeDynamicBg = midnightMode
+    ? '#05030a'
+    : settings.theme === 'dark'
+      ? '#141c30'
+      : '#fff8fa';
 
   // Global Keyboard Shortcuts (Ctrl/Cmd + K, Esc)
   useEffect(() => {

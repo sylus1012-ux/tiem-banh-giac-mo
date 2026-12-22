@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Edit3,
   Megaphone,
   MessageSquareHeart,
@@ -38,6 +39,7 @@ import {
   publishCharacterReleaseNotice,
   publishOwnerAppNotice,
   readLocalAnnouncementsState,
+  updateAnnouncementsAutoClearSettings,
   type BakeryAnnouncementsState,
   type CharacterReleaseNotice,
   type OwnerAppNotice,
@@ -278,6 +280,20 @@ export const UpdateNotificationModal: React.FC = () => {
     () => releases.filter((rel) => !dismissedReleaseSet.has(rel.version)),
     [releases, dismissedReleaseSet]
   );
+
+  const autoClearOldUpdatesEnabled = announcements.autoClearOldUpdatesEnabled !== false;
+  const autoClearOldOwnerNoticesEnabled = Boolean(announcements.autoClearOldOwnerNoticesEnabled);
+  const [releaseAutoClearLeft, setReleaseAutoClearLeft] = useState<number | null>(null);
+  const [ownerAutoClearLeft, setOwnerAutoClearLeft] = useState<number | null>(null);
+  const oldReleaseVersionsToAutoClear = useMemo(
+    () => visibleReleases.slice(1).map((rel) => rel.version),
+    [visibleReleases]
+  );
+  const oldReleaseVersionsKey = useMemo(
+    () => oldReleaseVersionsToAutoClear.join('|'),
+    [oldReleaseVersionsToAutoClear]
+  );
+  const oldOwnerNoticeCount = Math.max(0, announcements.ownerNotices.length - 1);
 
   const fireCuteEffectsAndMusic = useCallback(
     (playBgm: boolean, randomizeEffect = true) => {
@@ -703,39 +719,51 @@ export const UpdateNotificationModal: React.FC = () => {
     );
   };
 
-  const handleClearOldOwnerNotices = async (keepLatestCount = 1) => {
-    if (!isAdmin) return;
-    const removedCount = Math.max(0, announcements.ownerNotices.length - keepLatestCount);
-    if (removedCount === 0) return;
-    const next = await clearOldOwnerNotices(keepLatestCount, getAdminRequestHeaders());
-    setAnnouncements(next);
-    if (editingOwnerNoticeId && !next.ownerNotices.some((n) => n.id === editingOwnerNoticeId)) {
-      setEditingOwnerNoticeId(null);
-      setOwnerTitle('');
-      setOwnerHighlightsText('');
-    }
-    pushToast(
-      keepLatestCount > 0
-        ? `Đã xoá ${removedCount} thông báo Web & App cũ!`
-        : `Đã xoá sạch ${removedCount} thông báo Web & App!`,
-      'info'
-    );
-  };
+  const handleClearOldOwnerNotices = useCallback(
+    async (keepLatestCount = 1, isAutoClear = false) => {
+      if (!isAdmin) return;
+      const removedCount = Math.max(0, announcements.ownerNotices.length - keepLatestCount);
+      if (removedCount === 0) return;
+      const next = await clearOldOwnerNotices(keepLatestCount, getAdminRequestHeaders());
+      setAnnouncements(next);
+      if (editingOwnerNoticeId && !next.ownerNotices.some((n) => n.id === editingOwnerNoticeId)) {
+        setEditingOwnerNoticeId(null);
+        setOwnerTitle('');
+        setOwnerHighlightsText('');
+      }
+      pushToast(
+        isAutoClear
+          ? `⏱️ Đã tự động xoá ${removedCount} thông báo Web & App cũ sau 5 giây!`
+          : keepLatestCount > 0
+            ? `Đã xoá ${removedCount} thông báo Web & App cũ!`
+            : `Đã xoá sạch ${removedCount} thông báo Web & App!`,
+        'info'
+      );
+    },
+    [announcements.ownerNotices.length, editingOwnerNoticeId, getAdminRequestHeaders, isAdmin, pushToast]
+  );
 
-  const handleClearOldReleases = async (keepLatestCount = 1) => {
-    const versionsToHide = visibleReleases.slice(keepLatestCount).map((rel) => rel.version);
-    if (versionsToHide.length === 0) return;
-    const next = await dismissReleaseHistoryVersions(
-      versionsToHide,
-      isAdmin,
-      isAdmin ? getAdminRequestHeaders() : undefined
-    );
-    setAnnouncements(next);
-    pushToast(
-      `Đã xoá ${versionsToHide.length} thông báo cập nhật cũ (giữ lại bản mới nhất)!`,
-      'info'
-    );
-  };
+  const handleClearOldReleases = useCallback(
+    async (keepLatestCount = 1, isAutoClear = false, silent = false) => {
+      const versionsToHide = visibleReleases.slice(keepLatestCount).map((rel) => rel.version);
+      if (versionsToHide.length === 0) return;
+      const next = await dismissReleaseHistoryVersions(
+        versionsToHide,
+        isAdmin,
+        isAdmin ? getAdminRequestHeaders() : undefined
+      );
+      setAnnouncements(next);
+      if (!silent) {
+        pushToast(
+          isAutoClear
+            ? `⏱️ Đã tự động xoá ${versionsToHide.length} thông báo update web cũ sau 5 giây (giữ lại bản mới nhất)!`
+            : `Đã xoá ${versionsToHide.length} thông báo cập nhật cũ (giữ lại bản mới nhất)!`,
+          'info'
+        );
+      }
+    },
+    [getAdminRequestHeaders, isAdmin, pushToast, visibleReleases]
+  );
 
   const handleDismissSingleRelease = async (version: string) => {
     const next = await dismissReleaseHistoryVersions(
@@ -746,6 +774,98 @@ export const UpdateNotificationModal: React.FC = () => {
     setAnnouncements(next);
     pushToast(`Đã xoá thông báo phiên bản ${version} khỏi danh sách!`, 'info');
   };
+
+  const handleToggleAutoClearOldUpdates = async () => {
+    const nextVal = !autoClearOldUpdatesEnabled;
+    const next = await updateAnnouncementsAutoClearSettings({
+      autoClearOldUpdatesEnabled: nextVal,
+      syncToServer: isAdmin,
+      adminToken: isAdmin ? getAdminRequestHeaders() : undefined,
+    });
+    setAnnouncements(next);
+    pushToast(
+      nextVal
+        ? '⏱️ Đã BẬT tự động xoá thông báo update web cũ sau 5 giây!'
+        : '⏸️ Đã TẮT tự động xoá thông báo update web cũ sau 5 giây.',
+      'info'
+    );
+  };
+
+  const handleToggleAutoClearOldOwnerNotices = async () => {
+    if (!isAdmin) return;
+    const nextVal = !autoClearOldOwnerNoticesEnabled;
+    const next = await updateAnnouncementsAutoClearSettings({
+      autoClearOldOwnerNoticesEnabled: nextVal,
+      syncToServer: true,
+      adminToken: getAdminRequestHeaders(),
+    });
+    setAnnouncements(next);
+    pushToast(
+      nextVal
+        ? '⏱️ Đã BẬT tự động xoá thông báo Web & App cũ sau 5 giây!'
+        : '⏸️ Đã TẮT tự động xoá thông báo Web & App cũ sau 5 giây.',
+      'info'
+    );
+  };
+
+  // Auto-delete old web update notifications after 5 seconds when enabled
+  useEffect(() => {
+    if (!autoClearOldUpdatesEnabled || !oldReleaseVersionsKey) {
+      setReleaseAutoClearLeft(null);
+      return;
+    }
+
+    if (open) {
+      let remaining = 5;
+      setReleaseAutoClearLeft(remaining);
+      const timerId = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          window.clearInterval(timerId);
+          setReleaseAutoClearLeft(null);
+          void handleClearOldReleases(1, true, false);
+        } else {
+          setReleaseAutoClearLeft(remaining);
+        }
+      }, 1000);
+      return () => {
+        window.clearInterval(timerId);
+      };
+    }
+
+    // Even when modal is closed (e.g. already seen version or closed early before 5s),
+    // wait 5 seconds and clean up any leftover old web update notifications silently.
+    setReleaseAutoClearLeft(null);
+    const bgTimer = window.setTimeout(() => {
+      void handleClearOldReleases(1, true, true);
+    }, 5000);
+    return () => {
+      window.clearTimeout(bgTimer);
+    };
+  }, [autoClearOldUpdatesEnabled, handleClearOldReleases, oldReleaseVersionsKey, open]);
+
+  // Optional 5-second auto-delete for Tab 2 Owner Web & App Notices when enabled by Admin
+  useEffect(() => {
+    if (!open || !isAdmin || !autoClearOldOwnerNoticesEnabled || oldOwnerNoticeCount <= 0) {
+      setOwnerAutoClearLeft(null);
+      return;
+    }
+    let remaining = 5;
+    setOwnerAutoClearLeft(remaining);
+    const timerId = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(timerId);
+        setOwnerAutoClearLeft(null);
+        void handleClearOldOwnerNotices(1, true);
+      } else {
+        setOwnerAutoClearLeft(remaining);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [autoClearOldOwnerNoticesEnabled, handleClearOldOwnerNotices, isAdmin, oldOwnerNoticeCount, open]);
 
   if (!open) return null;
 
@@ -940,9 +1060,17 @@ export const UpdateNotificationModal: React.FC = () => {
             </button>
           </div>
 
-          <span className="text-[11px] font-bold text-black [text-shadow:0_1px_0_rgba(255,255,255,0.9)]">
-            Đồng bộ cả Web &amp; App trên máy
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {releaseAutoClearLeft !== null && (
+              <span className="h-6 px-2.5 rounded-full text-[10px] font-extrabold bg-amber-200/95 border border-black/25 text-black inline-flex items-center gap-1 animate-pulse">
+                <Clock className="w-3 h-3 text-black" />
+                <span>Tự xoá update cũ sau {releaseAutoClearLeft}s</span>
+              </span>
+            )}
+            <span className="text-[11px] font-bold text-black [text-shadow:0_1px_0_rgba(255,255,255,0.9)]">
+              Đồng bộ cả Web &amp; App trên máy
+            </span>
+          </div>
         </div>
 
         {peerReleaseVersion && peerReleaseVersion !== releaseVersion && (
@@ -1344,6 +1472,24 @@ export const UpdateNotificationModal: React.FC = () => {
                   Hiện có {announcements.ownerNotices.length} thông báo Web &amp; App
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleAutoClearOldOwnerNotices()}
+                    className={`h-7 px-2.5 rounded-full text-[11px] font-extrabold border border-black/25 inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      autoClearOldOwnerNoticesEnabled
+                        ? 'bg-amber-200 hover:bg-amber-300 text-black'
+                        : 'bg-white hover:bg-pink-50 text-black/75'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>
+                      {autoClearOldOwnerNoticesEnabled
+                        ? ownerAutoClearLeft !== null
+                          ? `Tự xoá 5s: Bật (${ownerAutoClearLeft}s)`
+                          : 'Tự xoá 5s: Bật'
+                        : 'Tự xoá 5s: Tắt'}
+                    </span>
+                  </button>
                   {announcements.ownerNotices.length > 1 && (
                     <button
                       type="button"
@@ -1456,6 +1602,24 @@ export const UpdateNotificationModal: React.FC = () => {
                 Đang hiển thị {visibleReleases.length} thông báo cập nhật
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleAutoClearOldUpdates()}
+                  className={`h-7 px-2.5 rounded-full text-[11px] font-extrabold border border-black/25 inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    autoClearOldUpdatesEnabled
+                      ? 'bg-amber-200 hover:bg-amber-300 text-black'
+                      : 'bg-white hover:bg-pink-50 text-black/75'
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>
+                    {autoClearOldUpdatesEnabled
+                      ? releaseAutoClearLeft !== null
+                        ? `Tự xoá cũ 5s: Bật (${releaseAutoClearLeft}s)`
+                        : 'Tự xoá cũ 5s: Bật'
+                      : 'Tự xoá cũ 5s: Tắt'}
+                  </span>
+                </button>
                 {visibleReleases.length > 1 && (
                   <button
                     type="button"

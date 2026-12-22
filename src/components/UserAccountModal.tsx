@@ -57,6 +57,7 @@ import {
   LOCAL_ENTRY_ANIMATION_STORAGE_KEY,
   LOCAL_ENTRY_AUTO_BG_STORAGE_KEY,
   LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY,
+  LOCAL_ENTRY_BG_SCOPE_KEY,
   LOCAL_ENTRY_BG_STORAGE_KEY,
   LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY,
   LOCAL_ENTRY_SPIRIT_MOTION_KEY,
@@ -69,7 +70,14 @@ import {
   SPIRIT_MOTION_OPTIONS,
   type SpiritMotionStyle,
   WELCOME_ENTRY_MODES,
+  WELCOME_GATE_2D_CATEGORIES,
+  WELCOME_GATE_2D_SWEET_BACKGROUNDS,
+  type WelcomeGate2dCategory,
+  WELCOME_GATE_GOTHIC_2D_CATEGORIES,
+  WELCOME_GATE_GOTHIC_2D_BACKGROUNDS,
+  type WelcomeGateGothic2dCategory,
   WELCOME_GATE_BACKGROUNDS,
+  type WelcomeGateBgScope,
   type WelcomeEntryAnimationMode,
 } from '../data/welcomeEntryAnimationsData';
 import {
@@ -127,6 +135,11 @@ const DEFAULT_TITLE_TEXT_SWATCHES = [
 
 const DEFAULT_SEAL_CAPTION = 'GHÉ TIỆM MUA BÁNH';
 const OWNED_FRAME_PAGE_SIZE = 24;
+const SWEET_2D_BG_PAGE_SIZE = 24;
+
+function isValidBgScope(raw: unknown): raw is WelcomeGateBgScope {
+  return raw === 'sweet2d' || raw === 'gothic2d' || raw === 'animated' || raw === 'all';
+}
 
 const SealPaletteDot: React.FC<{ autoEnabled: boolean; fallbackHex: string }> = React.memo(
   ({ autoEnabled, fallbackHex }) => {
@@ -327,6 +340,33 @@ export const UserAccountModal: React.FC = () => {
     return 'random';
   });
 
+  const syncedEntryBgScope: WelcomeGateBgScope | null = isValidBgScope(sealAppearance.entryBgScope)
+    ? sealAppearance.entryBgScope
+    : null;
+  const [localEntryBgScope, setLocalEntryBgScope] = useState<WelcomeGateBgScope>(() => {
+    if (syncedEntryBgScope) return syncedEntryBgScope;
+    try {
+      const saved = window.localStorage.getItem(LOCAL_ENTRY_BG_SCOPE_KEY);
+      if (isValidBgScope(saved)) return saved;
+    } catch {
+      // Ignore
+    }
+    return 'all';
+  });
+
+  const [bgGalleryTab, setBgGalleryTab] = useState<'sweet2d' | 'gothic2d' | 'animated'>(() => {
+    const curScope = syncedEntryBgScope || localEntryBgScope;
+    const curId = syncedEntryBgId || localEntryBgId || '';
+    if (curScope === 'gothic2d' || curId.startsWith('gate-gothic2d-')) return 'gothic2d';
+    if (curScope === 'sweet2d' || curId.startsWith('gate-2d-')) return 'sweet2d';
+    if (curScope === 'animated') return 'animated';
+    return 'gothic2d';
+  });
+  const [sweet2dCategory, setSweet2dCategory] = useState<'Tất cả' | WelcomeGate2dCategory>('Tất cả');
+  const [sweet2dPage, setSweet2dPage] = useState(0);
+  const [gothic2dCategory, setGothic2dCategory] = useState<'Tất cả' | WelcomeGateGothic2dCategory>('Tất cả');
+  const [gothic2dPage, setGothic2dPage] = useState(0);
+
   const [localAutoRandomBg, setLocalAutoRandomBg] = useState<boolean>(() => {
     if (typeof sealAppearance.entryAutoRandomBg === 'boolean') {
       return sealAppearance.entryAutoRandomBg;
@@ -421,6 +461,17 @@ export const UserAccountModal: React.FC = () => {
       }
     }
   }, [syncedEntryBgId]);
+
+  useEffect(() => {
+    if (syncedEntryBgScope) {
+      setLocalEntryBgScope(syncedEntryBgScope);
+      try {
+        window.localStorage.setItem(LOCAL_ENTRY_BG_SCOPE_KEY, syncedEntryBgScope);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [syncedEntryBgScope]);
 
   useEffect(() => {
     if (typeof sealAppearance.entryAutoRandomBg === 'boolean') {
@@ -664,6 +715,7 @@ export const UserAccountModal: React.FC = () => {
   }, [syncedSpiritMotion]);
 
   const activeEntryBgId = syncedEntryBgId || localEntryBgId;
+  const activeEntryBgScope: WelcomeGateBgScope = syncedEntryBgScope || localEntryBgScope;
   const autoRandomBgEnabled =
     typeof sealAppearance.entryAutoRandomBg === 'boolean'
       ? sealAppearance.entryAutoRandomBg
@@ -679,7 +731,7 @@ export const UserAccountModal: React.FC = () => {
 
   const [displayedGateBg, setDisplayedGateBg] = useState(() => {
     const fixed = findWelcomeGateBackground(activeEntryBgId);
-    return fixed || pickRandomGateBackground();
+    return fixed || pickRandomGateBackground(undefined, activeEntryBgScope);
   });
 
   useEffect(() => {
@@ -688,35 +740,58 @@ export const UserAccountModal: React.FC = () => {
     if (fixed) {
       setDisplayedGateBg(fixed);
     } else {
-      setDisplayedGateBg((prev) => prev || pickRandomGateBackground());
+      setDisplayedGateBg((prev) => {
+        if (
+          prev &&
+          (activeEntryBgScope === 'all' ||
+            (activeEntryBgScope === 'sweet2d' && prev.id.startsWith('gate-2d-')) ||
+            (activeEntryBgScope === 'gothic2d' && prev.id.startsWith('gate-gothic2d-')) ||
+            (activeEntryBgScope === 'animated' && !prev.isStatic2d))
+        ) {
+          return prev;
+        }
+        return pickRandomGateBackground(prev?.id, activeEntryBgScope);
+      });
     }
-  }, [activeEntryBgId]);
+  }, [activeEntryBgId, activeEntryBgScope]);
 
-  // Auto-cycle smoothly across all 17 uploaded pastel backgrounds when enabled & in random mode
+  // Auto-cycle smoothly across selected background pool (2D sweet / 2D gothic / animated / all) when enabled & in random mode
   useEffect(() => {
     if (!autoRandomBgEnabled || activeEntryBgId !== 'random') return;
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id));
+      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id, activeEntryBgScope));
     }, 8000);
     return () => window.clearInterval(id);
-  }, [autoRandomBgEnabled, activeEntryBgId]);
+  }, [autoRandomBgEnabled, activeEntryBgId, activeEntryBgScope]);
 
   const activeGateBgUrl =
     activeEntryBgId === 'classic-room' ? THEME_ROOM_BG_PATH : displayedGateBg.url;
 
-  const handleSelectGateBg = (nextBgId: string) => {
-    setLocalEntryBgId(nextBgId);
+  const handleSelectGateBg = (nextBgId: string, scopeOverride?: WelcomeGateBgScope) => {
     const fixed = findWelcomeGateBackground(nextBgId);
+    const resolvedScope: WelcomeGateBgScope =
+      scopeOverride ||
+      (fixed
+        ? fixed.id.startsWith('gate-gothic2d-')
+          ? 'gothic2d'
+          : fixed.isStatic2d
+            ? 'sweet2d'
+            : 'animated'
+        : activeEntryBgScope);
+
+    setLocalEntryBgId(nextBgId);
+    setLocalEntryBgScope(resolvedScope);
     if (fixed) {
       setDisplayedGateBg(fixed);
     } else if (nextBgId === 'random') {
-      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id));
+      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id, resolvedScope));
     }
     const nextAutoBg = nextBgId === 'random' ? autoRandomBgEnabled : false;
     setLocalAutoRandomBg(nextAutoBg);
     try {
       window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, nextBgId);
+      window.localStorage.setItem(LOCAL_ENTRY_BG_SCOPE_KEY, resolvedScope);
       window.localStorage.setItem(LOCAL_ENTRY_AUTO_BG_STORAGE_KEY, String(nextAutoBg));
     } catch {
       // Ignore
@@ -726,30 +801,45 @@ export const UserAccountModal: React.FC = () => {
       sealAppearance: {
         ...(prev.sealAppearance || {}),
         entryBgId: nextBgId,
+        entryBgScope: resolvedScope,
         entryAutoRandomBg: nextAutoBg,
       },
     }));
     if (fixed) {
+      bakeryAudio.playBakeryBell('gate');
       pushToast(`Đã đặt nền ghé tiệm: ${fixed.name} ✨`, 'sparkle');
     } else if (nextBgId === 'random') {
-      pushToast(
-        `Đã chuyển sang nền ngẫu nhiên từ ${WELCOME_GATE_BACKGROUNDS.length} nền lung linh! ✨`,
-        'sparkle'
-      );
+      bakeryAudio.playBakeryBell('gate');
+      const countLabel =
+        resolvedScope === 'sweet2d'
+          ? `${WELCOME_GATE_2D_SWEET_BACKGROUNDS.length} ảnh 2D ngọt ngào`
+          : resolvedScope === 'gothic2d'
+            ? `${WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length} ảnh 2D Anime ma ám`
+            : resolvedScope === 'animated'
+              ? `${WELCOME_GATE_BACKGROUNDS.length} ảnh nền động`
+              : `${
+                  WELCOME_GATE_BACKGROUNDS.length +
+                  WELCOME_GATE_2D_SWEET_BACKGROUNDS.length +
+                  WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length
+                } nền lung linh`;
+      pushToast(`Đã chuyển sang nền ngẫu nhiên từ ${countLabel}! ✨`, 'sparkle');
     } else {
       pushToast('Đã chuyển về nền phòng sao cổ điển.', 'info');
     }
   };
 
-  const handleToggleAutoRandomBg = (nextEnabled?: boolean) => {
+  const handleToggleAutoRandomBg = (nextEnabled?: boolean, scopeOverride?: WelcomeGateBgScope) => {
     const target = typeof nextEnabled === 'boolean' ? nextEnabled : !autoRandomBgEnabled;
+    const resolvedScope: WelcomeGateBgScope = scopeOverride || activeEntryBgScope;
     setLocalAutoRandomBg(target);
+    setLocalEntryBgScope(resolvedScope);
     if (target) {
       setLocalEntryBgId('random');
-      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id));
+      setDisplayedGateBg((prev) => pickRandomGateBackground(prev?.id, resolvedScope));
     }
     try {
       window.localStorage.setItem(LOCAL_ENTRY_AUTO_BG_STORAGE_KEY, String(target));
+      window.localStorage.setItem(LOCAL_ENTRY_BG_SCOPE_KEY, resolvedScope);
       if (target) window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, 'random');
     } catch {
       // Ignore
@@ -759,35 +849,54 @@ export const UserAccountModal: React.FC = () => {
       sealAppearance: {
         ...(prev.sealAppearance || {}),
         entryAutoRandomBg: target,
+        entryBgScope: resolvedScope,
         ...(target ? { entryBgId: 'random' } : {}),
       },
     }));
+    const countLabel =
+      resolvedScope === 'sweet2d'
+        ? `${WELCOME_GATE_2D_SWEET_BACKGROUNDS.length} ảnh 2D ngọt`
+        : resolvedScope === 'gothic2d'
+          ? `${WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length} ảnh 2D ma ám`
+          : resolvedScope === 'animated'
+            ? `${WELCOME_GATE_BACKGROUNDS.length} nền động`
+            : `${
+                WELCOME_GATE_BACKGROUNDS.length +
+                WELCOME_GATE_2D_SWEET_BACKGROUNDS.length +
+                WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length
+              } nền`;
     pushToast(
       target
-        ? `Đã bật tự động đổi nền ngẫu nhiên mỗi 8 giây (${WELCOME_GATE_BACKGROUNDS.length} nền)! ✨`
+        ? `Đã bật tự động đổi nền ngẫu nhiên mỗi 8 giây (${countLabel})! ✨`
         : 'Đã tắt tự động đổi nền.',
       target ? 'sparkle' : 'info'
     );
   };
 
-  const handleRollGateBgNow = () => {
-    const picked = pickRandomGateBackground(displayedGateBg?.id);
+  const handleRollGateBgNow = (scopeOverride?: WelcomeGateBgScope) => {
+    const resolvedScope: WelcomeGateBgScope = scopeOverride || activeEntryBgScope;
+    const picked = pickRandomGateBackground(displayedGateBg?.id, resolvedScope);
     setDisplayedGateBg(picked);
+    setLocalEntryBgScope(resolvedScope);
     if (activeEntryBgId !== 'random') {
       setLocalEntryBgId(picked.id);
-      try {
-        window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, picked.id);
-      } catch {
-        // Ignore
-      }
-      updateSettings((prev) => ({
-        ...prev,
-        sealAppearance: {
-          ...(prev.sealAppearance || {}),
-          entryBgId: picked.id,
-        },
-      }));
     }
+    try {
+      window.localStorage.setItem(LOCAL_ENTRY_BG_SCOPE_KEY, resolvedScope);
+      if (activeEntryBgId !== 'random') {
+        window.localStorage.setItem(LOCAL_ENTRY_BG_STORAGE_KEY, picked.id);
+      }
+    } catch {
+      // Ignore
+    }
+    updateSettings((prev) => ({
+      ...prev,
+      sealAppearance: {
+        ...(prev.sealAppearance || {}),
+        entryBgScope: resolvedScope,
+        ...(activeEntryBgId !== 'random' ? { entryBgId: picked.id } : {}),
+      },
+    }));
     bakeryAudio.playBakeryBell('gate');
   };
 
@@ -1610,109 +1719,586 @@ export const UserAccountModal: React.FC = () => {
               </div>
             ) : sealStyleTab === 'background' ? (
               <div className="space-y-2.5">
-                {/* Auto Random Background Control (34 Curated Animated & Pastel Backgrounds) */}
-                <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-extrabold text-[#3b1d68]">
-                        Tự đổi nền ngẫu nhiên ({WELCOME_GATE_BACKGROUNDS.length} nền)
-                      </div>
-                      <div className="text-[10px] text-[#6b4d8a] truncate">
-                        Đang hiện:{' '}
-                        {activeEntryBgId === 'classic-room'
-                          ? 'Nền phòng sao cổ điển'
-                          : displayedGateBg.name}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleAutoRandomBg()}
-                      className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 ${
-                        autoRandomBgEnabled && activeEntryBgId === 'random'
-                          ? 'bg-[#6d28d9] text-white shadow-xs'
-                          : 'bg-white border border-purple-200 text-[#4c1d95]'
-                      }`}
-                    >
-                      {autoRandomBgEnabled && activeEntryBgId === 'random' ? 'Đang bật' : 'Đã tắt'}
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleRollGateBgNow}
-                      className="h-7 px-2 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[10px] font-bold text-[#4c1d95] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                    >
-                      <Dices className="w-3 h-3 shrink-0" />
-                      <span className="truncate">Đổi nền ngay</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectGateBg('random')}
-                      className={`h-7 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-                        activeEntryBgId === 'random'
-                          ? 'bg-[#6d28d9] border-purple-500 text-white'
-                          : 'bg-white hover:bg-purple-50 border-purple-200 text-[#4c1d95]'
-                      }`}
-                    >
-                      <Sparkles className="w-3 h-3 shrink-0" />
-                      <span className="truncate">
-                        Ngẫu nhiên {WELCOME_GATE_BACKGROUNDS.length} nền
-                      </span>
-                    </button>
-                  </div>
+                {/* Separate Sub-Tabs: 120 Sweet 2D vs 185 Gothic 2D vs 62 Animated Backgrounds */}
+                <div
+                  className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-pink-50/90 border border-pink-200/80"
+                  role="tablist"
+                  aria-label="Phân loại kho ảnh nền ghé tiệm"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={bgGalleryTab === 'sweet2d'}
+                    onClick={() => {
+                      setBgGalleryTab('sweet2d');
+                      bakeryAudio.playBakeryBell('gate');
+                    }}
+                    className={`h-8 px-1.5 rounded-xl text-[10px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      bgGalleryTab === 'sweet2d'
+                        ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-xs'
+                        : 'text-[#7a2856] hover:bg-white/75'
+                    }`}
+                  >
+                    <span aria-hidden="true">🌸</span>
+                    <span className="truncate">
+                      2D Ngọt ({WELCOME_GATE_2D_SWEET_BACKGROUNDS.length})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={bgGalleryTab === 'gothic2d'}
+                    onClick={() => {
+                      setBgGalleryTab('gothic2d');
+                      bakeryAudio.playBakeryBell('gate');
+                    }}
+                    className={`h-8 px-1.5 rounded-xl text-[10px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      bgGalleryTab === 'gothic2d'
+                        ? 'bg-gradient-to-r from-purple-800 via-fuchsia-800 to-rose-900 text-white shadow-xs'
+                        : 'text-[#4c1d95] hover:bg-white/75'
+                    }`}
+                  >
+                    <span aria-hidden="true">🦇</span>
+                    <span className="truncate">
+                      2D Ma Ám ({WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={bgGalleryTab === 'animated'}
+                    onClick={() => {
+                      setBgGalleryTab('animated');
+                      bakeryAudio.playBakeryBell('gate');
+                    }}
+                    className={`h-8 px-1.5 rounded-xl text-[10px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      bgGalleryTab === 'animated'
+                        ? 'bg-[#6d28d9] text-white shadow-xs'
+                        : 'text-[#4c1d95] hover:bg-white/75'
+                    }`}
+                  >
+                    <span aria-hidden="true">✨</span>
+                    <span className="truncate">
+                      Nền Động ({WELCOME_GATE_BACKGROUNDS.length})
+                    </span>
+                  </button>
                 </div>
 
-                {/* 34 Curated Animated & Pastel Gate Backgrounds Grid (Fast Lightweight Thumbnails) */}
-                <div className="text-[10.5px] font-semibold text-[#5b21b6] px-1">
-                  Bộ sưu tập {WELCOME_GATE_BACKGROUNDS.length} nền ghé tiệm (chạm để chọn cố định):
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {WELCOME_GATE_BACKGROUNDS.map((bg, idx) => {
-                    const isFixedSelected = activeEntryBgId === bg.id;
-                    const isCurrentlyShowing =
-                      activeEntryBgId === 'random' && displayedGateBg.id === bg.id;
-                    const hasMotion = Boolean(bg.effect && bg.effect !== 'none');
+                {bgGalleryTab === 'sweet2d' ? (
+                  (() => {
+                    const filteredSweet2d =
+                      sweet2dCategory === 'Tất cả'
+                        ? WELCOME_GATE_2D_SWEET_BACKGROUNDS
+                        : WELCOME_GATE_2D_SWEET_BACKGROUNDS.filter(
+                            (bg) => bg.category === sweet2dCategory
+                          );
+                    const totalPages = Math.max(
+                      1,
+                      Math.ceil(filteredSweet2d.length / SWEET_2D_BG_PAGE_SIZE)
+                    );
+                    const safePage = Math.min(sweet2dPage, totalPages - 1);
+                    const pageSlice = filteredSweet2d.slice(
+                      safePage * SWEET_2D_BG_PAGE_SIZE,
+                      (safePage + 1) * SWEET_2D_BG_PAGE_SIZE
+                    );
+                    const isRandomSweet2dActive =
+                      activeEntryBgId === 'random' && activeEntryBgScope === 'sweet2d';
+                    const isAutoRandomSweet2d =
+                      autoRandomBgEnabled && isRandomSweet2dActive;
+
                     return (
-                      <button
-                        key={bg.id}
-                        type="button"
-                        onClick={() => handleSelectGateBg(bg.id)}
-                        title={bg.name}
-                        className={`group relative rounded-2xl overflow-hidden border-2 text-left transition-transform cursor-pointer aspect-[3/4] ${
-                          isFixedSelected
-                            ? 'border-[#6d28d9] ring-2 ring-purple-300/60 scale-[1.02] shadow-md'
-                            : isCurrentlyShowing
-                              ? 'border-pink-400 shadow-sm'
-                              : 'border-purple-100 hover:border-purple-300'
-                        }`}
-                        style={{ contain: 'layout style paint' }}
-                      >
-                        <img
-                          src={bg.thumbUrl}
-                          alt={bg.name}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover"
-                        />
-                        {hasMotion && !isFixedSelected && (
-                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-full bg-[#24113d]/75 text-[8px] font-extrabold text-amber-200 leading-none">
-                            ✨ Động
-                          </span>
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 bg-gradient-to-t from-[#24113d]/85 via-[#24113d]/50 to-transparent">
-                          <div className="text-[9px] font-bold text-white leading-tight line-clamp-2 drop-shadow-xs">
-                            {idx + 1}. {bg.name}
+                      <div className="space-y-2.5">
+                        {/* Sweet 2D Auto-Rotate & Quick Randomizer */}
+                        <div className="p-2.5 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 border border-pink-200/90 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-extrabold text-[#7a2856]">
+                                Kho {WELCOME_GATE_2D_SWEET_BACKGROUNDS.length} Ảnh 2D Ngọt Ngào Đáng Yêu
+                              </div>
+                              <div className="text-[10px] text-[#9d4474] truncate">
+                                Đang hiện:{' '}
+                                {activeEntryBgId === 'classic-room'
+                                  ? 'Nền phòng sao cổ điển'
+                                  : displayedGateBg.name}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleAutoRandomBg(!isAutoRandomSweet2d, 'sweet2d')
+                              }
+                              className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
+                                isAutoRandomSweet2d
+                                  ? 'bg-rose-500 text-white shadow-xs'
+                                  : 'bg-white border border-pink-200 text-[#7a2856]'
+                              }`}
+                            >
+                              {isAutoRandomSweet2d ? 'Đang bật' : 'Tự đổi 8s'}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleRollGateBgNow('sweet2d')}
+                              className="h-8 px-2 rounded-xl bg-white hover:bg-rose-50 border border-pink-200 text-[10px] font-bold text-[#7a2856] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              <Dices className="w-3 h-3 shrink-0" />
+                              <span className="truncate">Đổi ảnh 2D ngay</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectGateBg('random', 'sweet2d')}
+                              className={`h-8 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                                isRandomSweet2dActive
+                                  ? 'bg-rose-500 border-rose-500 text-white'
+                                  : 'bg-white hover:bg-rose-50 border-pink-200 text-[#7a2856]'
+                              }`}
+                            >
+                              <Sparkles className="w-3 h-3 shrink-0" />
+                              <span className="truncate">
+                                Ngẫu nhiên {WELCOME_GATE_2D_SWEET_BACKGROUNDS.length} ảnh 2D
+                              </span>
+                            </button>
                           </div>
                         </div>
-                        {isFixedSelected && (
-                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#6d28d9] text-white flex items-center justify-center shadow-sm">
-                            <Check className="w-3 h-3" />
-                          </span>
+
+                        {/* Category Filter Strip */}
+                        <div className="flex items-center gap-1 overflow-x-auto pb-1 tbgm-no-scrollbar">
+                          {(['Tất cả', ...WELCOME_GATE_2D_CATEGORIES] as const).map((cat) => {
+                            const active = sweet2dCategory === cat;
+                            return (
+                              <button
+                                key={`2d-cat-${cat}`}
+                                type="button"
+                                onClick={() => {
+                                  setSweet2dCategory(cat);
+                                  setSweet2dPage(0);
+                                }}
+                                className={`h-7 px-2.5 rounded-lg text-[10px] font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-rose-500 border-rose-500 text-white shadow-2xs'
+                                    : 'bg-white border-pink-200/80 text-[#7a2856] hover:bg-rose-50'
+                                }`}
+                              >
+                                {cat === 'Tất cả'
+                                  ? `Tất cả (${WELCOME_GATE_2D_SWEET_BACKGROUNDS.length})`
+                                  : cat}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* 2D Sweet Images Paginated Grid */}
+                        <div className="grid grid-cols-3 gap-2">
+                          {pageSlice.map((bg, localIdx) => {
+                            const globalIdx = safePage * SWEET_2D_BG_PAGE_SIZE + localIdx;
+                            const isFixedSelected = activeEntryBgId === bg.id;
+                            const isCurrentlyShowing =
+                              activeEntryBgId === 'random' && displayedGateBg.id === bg.id;
+                            return (
+                              <button
+                                key={bg.id}
+                                type="button"
+                                onClick={() => handleSelectGateBg(bg.id, 'sweet2d')}
+                                title={`${bg.name} · ${bg.category}`}
+                                className={`group relative rounded-2xl overflow-hidden border-2 text-left transition-transform cursor-pointer aspect-[3/4] ${
+                                  isFixedSelected
+                                    ? 'border-rose-500 ring-2 ring-pink-300/70 scale-[1.02] shadow-md'
+                                    : isCurrentlyShowing
+                                      ? 'border-pink-400 shadow-sm'
+                                      : 'border-pink-100 hover:border-pink-300'
+                                }`}
+                                style={{
+                                  contain: 'layout style paint',
+                                  backgroundColor: '#fdf2f8',
+                                  backgroundImage:
+                                    'linear-gradient(155deg, #fff1f2 0%, #fce7f3 50%, #f3e8ff 100%)',
+                                }}
+                              >
+                                <img
+                                  src={bg.thumbUrl}
+                                  alt={bg.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                                <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 bg-gradient-to-t from-[#3b1230]/85 via-[#3b1230]/45 to-transparent">
+                                  <div className="text-[9px] font-bold text-white leading-tight line-clamp-2 drop-shadow-xs">
+                                    {globalIdx + 1}. {bg.name}
+                                  </div>
+                                </div>
+                                {isFixedSelected && (
+                                  <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white flex items-center justify-center shadow-sm">
+                                    <Check className="w-3 h-3" />
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Pagination Controls */}
+                        {totalPages > 1 && (
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-pink-100">
+                            <button
+                              type="button"
+                              onClick={() => setSweet2dPage((p) => Math.max(0, p - 1))}
+                              disabled={safePage <= 0}
+                              className="h-7 px-2.5 rounded-lg border border-pink-200 bg-white hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed text-[10px] font-bold text-[#7a2856] cursor-pointer whitespace-nowrap"
+                            >
+                              ‹ Trước
+                            </button>
+                            <div className="flex items-center gap-1">
+                              {Array.from({ length: totalPages }, (_, pageNum) => (
+                                <button
+                                  key={`2d-pg-${pageNum}`}
+                                  type="button"
+                                  onClick={() => setSweet2dPage(pageNum)}
+                                  className={`w-6 h-7 rounded-lg text-[10px] font-bold tabular-nums cursor-pointer transition-colors ${
+                                    pageNum === safePage
+                                      ? 'bg-rose-500 text-white'
+                                      : 'bg-pink-50 text-[#7a2856] hover:bg-pink-100'
+                                  }`}
+                                >
+                                  {pageNum + 1}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSweet2dPage((p) => Math.min(totalPages - 1, p + 1))
+                              }
+                              disabled={safePage >= totalPages - 1}
+                              className="h-7 px-2.5 rounded-lg border border-pink-200 bg-white hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed text-[10px] font-bold text-[#7a2856] cursor-pointer whitespace-nowrap"
+                            >
+                              Sau ›
+                            </button>
+                          </div>
                         )}
-                      </button>
+                      </div>
                     );
-                  })}
-                </div>
+                  })()
+                ) : bgGalleryTab === 'gothic2d' ? (
+                  (() => {
+                    const filteredGothic2d =
+                      gothic2dCategory === 'Tất cả'
+                        ? WELCOME_GATE_GOTHIC_2D_BACKGROUNDS
+                        : WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.filter(
+                            (bg) => bg.category === gothic2dCategory
+                          );
+                    const totalPages = Math.max(
+                      1,
+                      Math.ceil(filteredGothic2d.length / SWEET_2D_BG_PAGE_SIZE)
+                    );
+                    const safePage = Math.min(gothic2dPage, totalPages - 1);
+                    const pageSlice = filteredGothic2d.slice(
+                      safePage * SWEET_2D_BG_PAGE_SIZE,
+                      (safePage + 1) * SWEET_2D_BG_PAGE_SIZE
+                    );
+                    const isRandomGothic2dActive =
+                      activeEntryBgId === 'random' && activeEntryBgScope === 'gothic2d';
+                    const isAutoRandomGothic2d =
+                      autoRandomBgEnabled && isRandomGothic2dActive;
+
+                    return (
+                      <div className="space-y-2.5">
+                        {/* Gothic 2D Auto-Rotate & Quick Randomizer */}
+                        <div className="p-2.5 rounded-2xl bg-gradient-to-r from-[#1a0b2e] via-[#281242] to-[#321238] border border-purple-400/50 text-white space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-extrabold text-purple-100">
+                                Kho {WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length} Ảnh 2D Anime Ma Ám &amp; Gothic
+                              </div>
+                              <div className="text-[10px] text-purple-200/85 truncate">
+                                Đang hiện:{' '}
+                                {activeEntryBgId === 'classic-room'
+                                  ? 'Nền phòng sao cổ điển'
+                                  : displayedGateBg.name}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleAutoRandomBg(!isAutoRandomGothic2d, 'gothic2d')
+                              }
+                              className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
+                                isAutoRandomGothic2d
+                                  ? 'bg-purple-500 text-white shadow-xs'
+                                  : 'bg-[#120722] border border-purple-300/60 text-purple-100 hover:bg-purple-900/60'
+                              }`}
+                            >
+                              {isAutoRandomGothic2d ? 'Đang bật' : 'Tự đổi 8s'}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleRollGateBgNow('gothic2d')}
+                              className="h-8 px-2 rounded-xl bg-[#120722]/90 hover:bg-purple-900/80 border border-purple-300/50 text-[10px] font-bold text-purple-100 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              <Dices className="w-3 h-3 shrink-0" />
+                              <span className="truncate">Đổi ảnh ma ám ngay</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectGateBg('random', 'gothic2d')}
+                              className={`h-8 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                                isRandomGothic2dActive
+                                  ? 'bg-purple-600 border-purple-300 text-white'
+                                  : 'bg-[#120722]/90 hover:bg-purple-900/80 border-purple-300/50 text-purple-100'
+                              }`}
+                            >
+                              <Sparkles className="w-3 h-3 shrink-0" />
+                              <span className="truncate">
+                                Ngẫu nhiên {WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length} ảnh ma ám
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Gothic Category Filter Strip */}
+                        <div className="flex items-center gap-1 overflow-x-auto pb-1 tbgm-no-scrollbar">
+                          {(['Tất cả', ...WELCOME_GATE_GOTHIC_2D_CATEGORIES] as const).map((cat) => {
+                            const active = gothic2dCategory === cat;
+                            return (
+                              <button
+                                key={`gothic-2d-cat-${cat}`}
+                                type="button"
+                                onClick={() => {
+                                  setGothic2dCategory(cat);
+                                  setGothic2dPage(0);
+                                }}
+                                className={`h-7 px-2.5 rounded-lg text-[10px] font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-purple-700 border-purple-500 text-white shadow-2xs'
+                                    : 'bg-purple-50/90 border-purple-200 text-[#3b1d68] hover:bg-purple-100'
+                                }`}
+                              >
+                                {cat === 'Tất cả'
+                                  ? `Tất cả (${WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.length})`
+                                  : cat}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Gothic 2D Images Paginated Grid */}
+                        <div className="grid grid-cols-3 gap-2">
+                          {pageSlice.map((bg, localIdx) => {
+                            const globalIdx = safePage * SWEET_2D_BG_PAGE_SIZE + localIdx;
+                            const isFixedSelected = activeEntryBgId === bg.id;
+                            const isCurrentlyShowing =
+                              activeEntryBgId === 'random' && displayedGateBg.id === bg.id;
+                            return (
+                              <button
+                                key={bg.id}
+                                type="button"
+                                onClick={() => handleSelectGateBg(bg.id, 'gothic2d')}
+                                title={`${bg.name} · ${bg.category}`}
+                                className={`group relative rounded-2xl overflow-hidden border-2 text-left transition-transform cursor-pointer aspect-[3/4] ${
+                                  isFixedSelected
+                                    ? 'border-purple-600 ring-2 ring-purple-400/75 scale-[1.02] shadow-md'
+                                    : isCurrentlyShowing
+                                      ? 'border-fuchsia-500 shadow-sm'
+                                      : 'border-purple-200/80 hover:border-purple-400'
+                                }`}
+                                style={{
+                                  contain: 'layout style paint',
+                                  backgroundColor: '#0e071c',
+                                  backgroundImage:
+                                    'linear-gradient(155deg, #160a28 0%, #24103a 55%, #0c0618 100%)',
+                                }}
+                              >
+                                <img
+                                  src={bg.thumbUrl}
+                                  alt={bg.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                                <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 bg-gradient-to-t from-[#090412]/90 via-[#090412]/55 to-transparent">
+                                  <div className="text-[9px] font-bold text-white leading-tight line-clamp-2 drop-shadow-xs">
+                                    {globalIdx + 1}. {bg.name}
+                                  </div>
+                                </div>
+                                {isFixedSelected && (
+                                  <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-sm">
+                                    <Check className="w-3 h-3" />
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Pagination Controls */}
+                        {totalPages > 1 && (
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-purple-200">
+                            <button
+                              type="button"
+                              onClick={() => setGothic2dPage((p) => Math.max(0, p - 1))}
+                              disabled={safePage <= 0}
+                              className="h-7 px-2.5 rounded-lg border border-purple-200 bg-white hover:bg-purple-50 disabled:opacity-45 disabled:cursor-not-allowed text-[10px] font-bold text-[#3b1d68] cursor-pointer whitespace-nowrap"
+                            >
+                              ‹ Trước
+                            </button>
+                            <div className="flex items-center gap-1 flex-wrap justify-center">
+                              {Array.from({ length: totalPages }, (_, pageNum) => (
+                                <button
+                                  key={`gothic-2d-pg-${pageNum}`}
+                                  type="button"
+                                  onClick={() => setGothic2dPage(pageNum)}
+                                  className={`w-6 h-7 rounded-lg text-[10px] font-bold tabular-nums cursor-pointer transition-colors ${
+                                    pageNum === safePage
+                                      ? 'bg-purple-700 text-white'
+                                      : 'bg-purple-50 text-[#3b1d68] hover:bg-purple-100'
+                                  }`}
+                                >
+                                  {pageNum + 1}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setGothic2dPage((p) => Math.min(totalPages - 1, p + 1))
+                              }
+                              disabled={safePage >= totalPages - 1}
+                              className="h-7 px-2.5 rounded-lg border border-purple-200 bg-white hover:bg-purple-50 disabled:opacity-45 disabled:cursor-not-allowed text-[10px] font-bold text-[#3b1d68] cursor-pointer whitespace-nowrap"
+                            >
+                              Sau ›
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="space-y-2.5">
+                    {/* Auto Random Animated Background Control (62 Curated Animated Backgrounds) */}
+                    <div className="p-2.5 rounded-2xl bg-gradient-to-r from-violet-50 via-purple-50 to-pink-50 border border-purple-200/90 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-extrabold text-[#3b1d68]">
+                            Tự đổi nền động ngẫu nhiên ({WELCOME_GATE_BACKGROUNDS.length} nền)
+                          </div>
+                          <div className="text-[10px] text-[#6b4d8a] truncate">
+                            Đang hiện:{' '}
+                            {activeEntryBgId === 'classic-room'
+                              ? 'Nền phòng sao cổ điển'
+                              : displayedGateBg.name}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleAutoRandomBg(
+                              !(
+                                autoRandomBgEnabled &&
+                                activeEntryBgId === 'random' &&
+                                (activeEntryBgScope === 'animated' || activeEntryBgScope === 'all')
+                              ),
+                              'animated'
+                            )
+                          }
+                          className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-colors shrink-0 ${
+                            autoRandomBgEnabled &&
+                            activeEntryBgId === 'random' &&
+                            (activeEntryBgScope === 'animated' || activeEntryBgScope === 'all')
+                              ? 'bg-[#6d28d9] text-white shadow-xs'
+                              : 'bg-white border border-purple-200 text-[#4c1d95]'
+                          }`}
+                        >
+                          {autoRandomBgEnabled &&
+                          activeEntryBgId === 'random' &&
+                          (activeEntryBgScope === 'animated' || activeEntryBgScope === 'all')
+                            ? 'Đang bật'
+                            : 'Đã tắt'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleRollGateBgNow('animated')}
+                          className="h-8 px-2 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[10px] font-bold text-[#4c1d95] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                        >
+                          <Dices className="w-3 h-3 shrink-0" />
+                          <span className="truncate">Đổi nền động ngay</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectGateBg('random', 'animated')}
+                          className={`h-8 px-2 rounded-xl border text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                            activeEntryBgId === 'random' && activeEntryBgScope === 'animated'
+                              ? 'bg-[#6d28d9] border-purple-500 text-white'
+                              : 'bg-white hover:bg-purple-50 border-purple-200 text-[#4c1d95]'
+                          }`}
+                        >
+                          <Sparkles className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            Ngẫu nhiên {WELCOME_GATE_BACKGROUNDS.length} nền động
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 62 Curated Animated Backgrounds Grid */}
+                    <div className="text-[10.5px] font-semibold text-[#5b21b6] px-1">
+                      Bộ sưu tập {WELCOME_GATE_BACKGROUNDS.length} nền động chuyển động (chạm để chọn cố định):
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {WELCOME_GATE_BACKGROUNDS.map((bg, idx) => {
+                        const isFixedSelected = activeEntryBgId === bg.id;
+                        const isCurrentlyShowing =
+                          activeEntryBgId === 'random' && displayedGateBg.id === bg.id;
+                        const hasMotion = Boolean(bg.effect && bg.effect !== 'none');
+                        return (
+                          <button
+                            key={bg.id}
+                            type="button"
+                            onClick={() => handleSelectGateBg(bg.id, 'animated')}
+                            title={bg.name}
+                            className={`group relative rounded-2xl overflow-hidden border-2 text-left transition-transform cursor-pointer aspect-[3/4] ${
+                              isFixedSelected
+                                ? 'border-[#6d28d9] ring-2 ring-purple-300/60 scale-[1.02] shadow-md'
+                                : isCurrentlyShowing
+                                  ? 'border-pink-400 shadow-sm'
+                                  : 'border-purple-100 hover:border-purple-300'
+                            }`}
+                            style={{ contain: 'layout style paint' }}
+                          >
+                            <img
+                              src={bg.thumbUrl}
+                              alt={bg.name}
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                            {hasMotion && !isFixedSelected && (
+                              <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-full bg-[#24113d]/75 text-[8px] font-extrabold text-amber-200 leading-none">
+                                ✨ Động
+                              </span>
+                            )}
+                            <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 bg-gradient-to-t from-[#24113d]/85 via-[#24113d]/50 to-transparent">
+                              <div className="text-[9px] font-bold text-white leading-tight line-clamp-2 drop-shadow-xs">
+                                {idx + 1}. {bg.name}
+                              </div>
+                            </div>
+                            {isFixedSelected && (
+                              <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#6d28d9] text-white flex items-center justify-center shadow-sm">
+                                <Check className="w-3 h-3" />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : sealStyleTab === 'color' ? (
               <div className="space-y-3">

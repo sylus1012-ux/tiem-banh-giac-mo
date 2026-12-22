@@ -80,16 +80,32 @@ const FAST_TWINKLING_STARS = [
  */
 export const WelcomeGateLiveBackground: React.FC<WelcomeGateLiveBackgroundProps> = React.memo(
   ({ bgId, bgUrl, effect, enabled }) => {
-    if (!enabled) {
+    if (
+      !enabled ||
+      effect === 'static2d' ||
+      bgId.startsWith('gate-2d-') ||
+      bgId.startsWith('gate-gothic2d-')
+    ) {
+      const isGothic = bgId.startsWith('gate-gothic2d-');
       return (
         <div
-          className="fixed inset-0 bg-cover bg-center opacity-100 pointer-events-none"
+          className="fixed inset-0 pointer-events-none"
           style={{
-            backgroundImage: `url('${bgUrl}')`,
+            backgroundColor: isGothic ? '#090512' : '#fdf2f8',
+            backgroundImage: isGothic
+              ? 'linear-gradient(155deg, #090512 0%, #140826 52%, #06030d 100%)'
+              : 'linear-gradient(155deg, #fff1f2 0%, #fce7f3 48%, #f3e8ff 100%)',
             contain: 'strict',
           }}
           aria-hidden="true"
-        />
+        >
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-100"
+            style={{
+              backgroundImage: `url('${bgUrl}')`,
+            }}
+          />
+        </div>
       );
     }
 

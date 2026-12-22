@@ -131,14 +131,14 @@ function readReleaseHistory(): { currentVersion: string; releases: unknown[] } {
         currentVersion:
           typeof parsed.currentVersion === 'string' && parsed.currentVersion.trim()
             ? parsed.currentVersion.trim()
-            : 'v4.32.91',
+            : 'v4.33.0',
         releases: Array.isArray(parsed.releases) ? parsed.releases : [],
       };
     }
   } catch {
     // Fallback to default release version if file read fails
   }
-  return { currentVersion: 'v4.32.91', releases: [] };
+  return { currentVersion: 'v4.33.0', releases: [] };
 }
 
 function applyNoStoreHeaders(req: express.Request, res: express.Response) {
@@ -2178,6 +2178,9 @@ interface ServerAnnouncementsData {
   ownerNotices: Array<Record<string, unknown>>;
   deletedOwnerNoticeIds: string[];
   dismissedReleaseVersions: string[];
+  autoClearOldUpdatesEnabled: boolean;
+  autoClearOldOwnerNoticesEnabled: boolean;
+  autoClearSettingsUpdatedAt: number;
   updatedAt: number;
 }
 
@@ -2192,7 +2195,15 @@ function readAnnouncementsStore(): ServerAnnouncementsData {
         deletedCharNoticeIds: sanitizeIdList(raw.deletedCharNoticeIds, 500),
         ownerNotices: Array.isArray(raw.ownerNotices) ? raw.ownerNotices : [],
         deletedOwnerNoticeIds: sanitizeIdList(raw.deletedOwnerNoticeIds, 500),
-        dismissedReleaseVersions: sanitizeIdList(raw.dismissedReleaseVersions, 500),
+        dismissedReleaseVersions: sanitizeIdList(raw.dismissedReleaseVersions, 1000),
+        autoClearOldUpdatesEnabled:
+          typeof raw.autoClearOldUpdatesEnabled === 'boolean' ? raw.autoClearOldUpdatesEnabled : true,
+        autoClearOldOwnerNoticesEnabled:
+          typeof raw.autoClearOldOwnerNoticesEnabled === 'boolean'
+            ? raw.autoClearOldOwnerNoticesEnabled
+            : false,
+        autoClearSettingsUpdatedAt:
+          typeof raw.autoClearSettingsUpdatedAt === 'number' ? raw.autoClearSettingsUpdatedAt : 0,
         updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
       };
     }
@@ -2205,6 +2216,9 @@ function readAnnouncementsStore(): ServerAnnouncementsData {
     ownerNotices: [],
     deletedOwnerNoticeIds: [],
     dismissedReleaseVersions: [],
+    autoClearOldUpdatesEnabled: true,
+    autoClearOldOwnerNoticesEnabled: false,
+    autoClearSettingsUpdatedAt: 0,
     updatedAt: 0,
   };
 }
@@ -2244,9 +2258,28 @@ app.put('/api/announcements', (req, res) => {
     [...(existing.deletedOwnerNoticeIds || []), ...(body.deletedOwnerNoticeIds || [])],
     500
   );
-  const dismissedReleaseVersions = Array.isArray(body.dismissedReleaseVersions)
-    ? sanitizeIdList(body.dismissedReleaseVersions, 500)
-    : sanitizeIdList(existing.dismissedReleaseVersions, 500);
+  const dismissedReleaseVersions = sanitizeIdList(
+    [
+      ...(existing.dismissedReleaseVersions || []),
+      ...(Array.isArray(body.dismissedReleaseVersions) ? body.dismissedReleaseVersions : []),
+    ],
+    1000
+  );
+
+  const existingSettingsTs = existing.autoClearSettingsUpdatedAt || 0;
+  const incomingSettingsTs =
+    typeof body.autoClearSettingsUpdatedAt === 'number' && Number.isFinite(body.autoClearSettingsUpdatedAt)
+      ? body.autoClearSettingsUpdatedAt
+      : 0;
+  const useIncomingSettings = incomingSettingsTs >= existingSettingsTs;
+  const autoClearOldUpdatesEnabled = useIncomingSettings && typeof body.autoClearOldUpdatesEnabled === 'boolean'
+    ? body.autoClearOldUpdatesEnabled
+    : existing.autoClearOldUpdatesEnabled;
+  const autoClearOldOwnerNoticesEnabled =
+    useIncomingSettings && typeof body.autoClearOldOwnerNoticesEnabled === 'boolean'
+      ? body.autoClearOldOwnerNoticesEnabled
+      : existing.autoClearOldOwnerNoticesEnabled;
+  const autoClearSettingsUpdatedAt = Math.max(existingSettingsTs, incomingSettingsTs);
 
   const incomingChar = Array.isArray(body.charNotices)
     ? body.charNotices.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && typeof x.id === 'string'))
@@ -2255,17 +2288,36 @@ app.put('/api/announcements', (req, res) => {
     ? body.ownerNotices.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && typeof x.id === 'string'))
     : [];
 
-  // Un-delete if explicitly re-published with a newer timestamp
-  const incomingCharIds = new Set(incomingChar.map((c) => String(c.id).trim()));
-  const incomingOwnerIds = new Set(incomingOwner.map((n) => String(n.id).trim()));
+  // Only un-delete if explicitly re-published AFTER the deletion (newer updatedAt than existing store)
+  const existingDelCharSet = new Set(sanitizeIdList(existing.deletedCharNoticeIds, 500));
+  const existingDelOwnerSet = new Set(sanitizeIdList(existing.deletedOwnerNoticeIds, 500));
   const bodyDelCharSet = new Set(sanitizeIdList(body.deletedCharNoticeIds, 500));
   const bodyDelOwnerSet = new Set(sanitizeIdList(body.deletedOwnerNoticeIds, 500));
 
+  const rePublishedCharIds = new Set(
+    incomingChar
+      .filter((c) => {
+        const id = String(c.id).trim();
+        const ts = typeof c.updatedAt === 'number' ? c.updatedAt : 0;
+        return !bodyDelCharSet.has(id) && (!existingDelCharSet.has(id) || ts > (existing.updatedAt || 0));
+      })
+      .map((c) => String(c.id).trim())
+  );
+  const rePublishedOwnerIds = new Set(
+    incomingOwner
+      .filter((n) => {
+        const id = String(n.id).trim();
+        const ts = typeof n.updatedAt === 'number' ? n.updatedAt : 0;
+        return !bodyDelOwnerSet.has(id) && (!existingDelOwnerSet.has(id) || ts > (existing.updatedAt || 0));
+      })
+      .map((n) => String(n.id).trim())
+  );
+
   const finalDelCharIds = deletedCharNoticeIds.filter(
-    (id) => bodyDelCharSet.has(id) || !incomingCharIds.has(id)
+    (id) => bodyDelCharSet.has(id) || !rePublishedCharIds.has(id)
   );
   const finalDelOwnerIds = deletedOwnerNoticeIds.filter(
-    (id) => bodyDelOwnerSet.has(id) || !incomingOwnerIds.has(id)
+    (id) => bodyDelOwnerSet.has(id) || !rePublishedOwnerIds.has(id)
   );
 
   const mergedCharNotices = mergeRecordsWithTombstones(
@@ -2289,6 +2341,9 @@ app.put('/api/announcements', (req, res) => {
     ownerNotices: mergedOwnerNotices,
     deletedOwnerNoticeIds: finalDelOwnerIds,
     dismissedReleaseVersions,
+    autoClearOldUpdatesEnabled,
+    autoClearOldOwnerNoticesEnabled,
+    autoClearSettingsUpdatedAt,
     updatedAt: Date.now(),
   };
   writeAnnouncementsStore(next);

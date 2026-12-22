@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useBakery } from '../context/BakeryContext';
 import { GLOBAL_SITE_BG_IMAGE } from '../data/presets';
+import { GOTHIC_FEATURE_WALLPAPERS } from '../data/gothicFeatureWallpapers';
 import hauntedCircusStageImg from '../assets/images/haunted_circus_stage_1795933752478.jpg';
 import {
   HORROR_WALLPAPER_CHANGE_EVENT,
@@ -8,33 +9,45 @@ import {
   resolveActiveHorrorWallpaper,
   type HorrorWallpaperState,
 } from '../utils/horrorWallpaper';
+import { useMidnightCursedMode } from '../utils/dreamNightStore';
 
 interface SparkleBackgroundLayerProps {
   viewportBgSrc: string;
   isHorrorOrCircus: boolean;
   isHalloweenCorner: boolean;
+  isMidnight: boolean;
   showMotifs: boolean;
   animationsEnabled: boolean;
 }
 
 const SparkleBackgroundLayer: React.FC<SparkleBackgroundLayerProps> = React.memo(
-  ({ viewportBgSrc, isHorrorOrCircus, isHalloweenCorner, showMotifs, animationsEnabled }) => (
+  ({ viewportBgSrc, isHorrorOrCircus, isHalloweenCorner, isMidnight, showMotifs, animationsEnabled }) => (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
+      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none bg-[#05030a]"
       style={{ contain: 'strict', transform: 'translateZ(0)' }}
     >
-      {/* Crisp full-viewport edge-to-edge wallpaper on an isolated compositor layer (zero filter repaints) */}
+      {/* Crisp full-viewport edge-to-edge wallpaper on an isolated compositor layer */}
       <img
         src={viewportBgSrc}
         alt=""
         decoding="async"
         fetchPriority="high"
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-center"
+        className={`absolute inset-0 w-full h-full object-cover object-center ${
+          isMidnight ? 'brightness-125 contrast-105 saturate-110' : ''
+        }`}
       />
 
-      {isHorrorOrCircus ? (
+      {isMidnight ? (
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 28%, rgba(20, 10, 42, 0.04) 0%, rgba(10, 5, 24, 0.18) 100%)',
+          }}
+        />
+      ) : isHorrorOrCircus ? (
         /* Soft Gothic vignette keeping the Horror / Circus wallpaper bright and atmospheric */
         <div
           className="absolute inset-0"
@@ -58,7 +71,11 @@ const SparkleBackgroundLayer: React.FC<SparkleBackgroundLayerProps> = React.memo
 
       {/* Subtle decorative motifs — gothic candles/moon in Horror Corner, bakery motifs elsewhere */}
       {showMotifs && !isHorrorOrCircus && !isHalloweenCorner && (
-        <div className="absolute inset-0 opacity-[0.14] dark:opacity-[0.10] select-none text-rose-400">
+        <div
+          className={`absolute inset-0 select-none ${
+            isMidnight ? 'opacity-[0.06] text-purple-300' : 'opacity-[0.14] dark:opacity-[0.10] text-rose-400'
+          }`}
+        >
           <span
             className={`absolute top-[12%] left-[8%] text-2xl ${animationsEnabled ? 'animate-tbgm-float' : ''}`}
             style={{ animationDelay: '0s' }}
@@ -109,6 +126,7 @@ const SparkleBackgroundLayer: React.FC<SparkleBackgroundLayerProps> = React.memo
 
 export const SparkleBackground: React.FC = React.memo(() => {
   const { settings, route, activeEntertainmentLocation, entertainment } = useBakery();
+  const midnightMode = useMidnightCursedMode();
   const { randomBg, animationsEnabled } = settings;
 
   const isHorrorCorner =
@@ -143,7 +161,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
       : isHauntedCircus
         ? hauntedCircusStageImg
         : isHalloweenCorner
-          ? '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
+          ? GOTHIC_FEATURE_WALLPAPERS.eternalGraveyard
           : GLOBAL_SITE_BG_IMAGE;
 
   return (
@@ -151,6 +169,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
       viewportBgSrc={viewportBgSrc}
       isHorrorOrCircus={isHorrorCorner || isHauntedCircus}
       isHalloweenCorner={isHalloweenCorner}
+      isMidnight={midnightMode}
       showMotifs={showMotifs}
       animationsEnabled={animationsEnabled}
     />

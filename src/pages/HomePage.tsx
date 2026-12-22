@@ -19,6 +19,7 @@ import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { getCharacterModeBadgeLabel } from '../utils/helpers';
 import { CandyIcon, KonpeitoIcon, StarIcon } from '../components/KonpeitoIcon';
+import { useMidnightCursedMode } from '../utils/dreamNightStore';
 import type { Character } from '../types';
 
 const CharacterCatcherGame = lazy(() =>
@@ -45,6 +46,7 @@ export const HomePage: React.FC = () => {
     claimDailyQuest,
   } = useBakery();
 
+  const midnightMode = useMidnightCursedMode();
   const [deletingChar, setDeletingChar] = useState<Character | null>(null);
   const [selectedRecentTab, setSelectedRecentTab] = useState<RecentCharTab | null>(null);
 
@@ -104,10 +106,10 @@ export const HomePage: React.FC = () => {
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          className="hidden lg:block absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none select-none"
+          className="hidden lg:block absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none select-none"
         />
 
-        {/* Full-size artwork covering the entire hero frame */}
+        {/* Full-size artwork covering the entire hero frame without shrinking on mobile portrait */}
         <img
           src={HERO_BAKERY_IMAGE}
           alt="Nền Tiệm Bánh Giấc Mơ"
@@ -117,18 +119,18 @@ export const HomePage: React.FC = () => {
           className="relative z-0 block w-full h-auto lg:w-auto lg:h-[660px] lg:mx-auto"
         />
 
-        {/* Soft translucent white mist so hero text is effortlessly readable without a hard box */}
+        {/* Soft translucent dark-plum mist so white hero text shines cleanly over the Midnight Café artwork */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.62)_0%,rgba(255,255,255,0.28)_52%,rgba(255,255,255,0.06)_100%)] pointer-events-none"
+          className="tbgm-hero-mist-overlay absolute inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(12,6,26,0.54)_0%,rgba(12,6,26,0.26)_54%,rgba(10,4,20,0.06)_100%)] pointer-events-none"
         />
 
         {/* Direct text & buttons overlaid cleanly onto the full frame */}
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-6 py-8 sm:px-10 text-center">
-          <h1 className="font-display font-extrabold text-[1.8rem] sm:text-4xl lg:text-[2.75rem] leading-[1.2] tracking-tight text-neutral-950 max-w-lg">
+          <h1 className="tbgm-permanent-white font-display font-extrabold text-[1.8rem] sm:text-4xl lg:text-[2.75rem] leading-[1.2] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(6,2,16,0.92)] max-w-lg">
             Chào mừng đến với Tiệm Bánh Giấc Mơ ♡
           </h1>
-          <p className="mt-3.5 text-sm sm:text-lg font-bold text-neutral-950 leading-relaxed max-w-md lg:max-w-lg">
+          <p className="tbgm-permanent-white mt-3.5 text-sm sm:text-lg font-bold text-white/95 drop-shadow-[0_2px_8px_rgba(6,2,16,0.9)] leading-relaxed max-w-md lg:max-w-lg">
             “Nơi những giấc mơ được nướng thành câu chuyện.”
           </p>
 
@@ -199,13 +201,13 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* FEATURED NEW HUB: VƯỜN NGỌT NGÀO & BÁNH TÌNH BẠN */}
-      <section className="bakery-card rounded-3xl p-5 sm:p-6 border border-rose-300/80 dark:border-rose-900/60 bg-gradient-to-r from-rose-50/90 via-pink-50/80 to-sky-50/80 dark:from-rose-950/35 dark:via-pink-950/25 dark:to-zinc-900/70 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <section className="bakery-card tbgm-love-dream-card rounded-3xl p-5 sm:p-6 border border-purple-300/80 shadow-sm">
+        <div className="rounded-2xl bg-white/80 border border-purple-300/85 p-4 sm:p-5 tbgm-permanent-black flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <h2 className="font-display font-extrabold text-xl sm:text-2xl text-[var(--tbgm-text)]">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl">
               🌸 Vườn Ngọt Ngào &amp; Bánh Tình Bạn ♡
             </h2>
-            <p className="text-xs sm:text-sm text-[var(--tbgm-muted)] leading-relaxed max-w-2xl">
+            <p className="text-xs sm:text-sm font-semibold leading-relaxed max-w-2xl">
               🎂 Bánh Tình Bạn · 💌 Hộp Thư Tình &amp; Bưu Điện Bồ Câu PNG · 🧁 Thiết Kế Bánh · 🎀 Sổ Sticker Tự Do · ☁️ Bình Nuôi Mây Kẹo Bông · 🥀 Vườn Ngày &amp; Đêm · 👗 Tủ Đồ Linh Thú · 📅 Lịch Kỷ Niệm · 🌸 Cây Ước Nguyện · 🫙 Hũ Tâm Trạng.
             </p>
           </div>
@@ -221,8 +223,9 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* FEATURED NEW HUB: TIỆM GÀ RÁN PHA LÊ XANH */}
-      <section className="bakery-card rounded-3xl p-5 sm:p-6 border-2 border-sky-400/90 shadow-sm">
-        <div className="rounded-2xl bg-white/85 border border-sky-300/90 p-4 sm:p-5 tbgm-permanent-black flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <section className="tbgm-blackthorn-dining-scope">
+        <div className="bakery-card rounded-3xl p-5 sm:p-6 border-2 border-sky-400/90 shadow-sm">
+          <div className="rounded-2xl bg-white/85 border border-sky-300/90 p-4 sm:p-5 tbgm-permanent-black flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <h2 className="font-display font-extrabold text-xl sm:text-2xl">
               🍗💎 Tiệm Gà Rán Pha Lê Xanh · Pizza &amp; Quán Ăn Đêm ♡
@@ -234,11 +237,16 @@ export const HomePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setRoute('crystal-chicken')}
-            className="min-h-[44px] px-6 rounded-full text-sm font-extrabold bg-gradient-to-r from-sky-200 via-cyan-200 to-amber-200 border-2 border-sky-500 tbgm-permanent-black hover:brightness-95 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-sm"
+            className={`min-h-[44px] px-6 rounded-full text-sm font-extrabold border-2 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-sm ${
+              midnightMode
+                ? 'bg-gradient-to-r from-[#4c1d95] via-[#6d28d9] to-[#7e22ce] border-purple-400 text-white hover:brightness-110'
+                : 'bg-gradient-to-r from-sky-200 via-cyan-200 to-amber-200 border-sky-500 tbgm-permanent-black hover:brightness-95'
+            }`}
           >
             <span>Ghé Tiệm Gà Rán Ngay</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+          </div>
         </div>
       </section>
 
@@ -680,7 +688,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* SIMPLE BAKERY FOOTER */}
-      <footer className="pt-8 border-t border-[var(--tbgm-border)] flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[var(--tbgm-muted)]">
+      <footer className="bakery-card rounded-3xl px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[var(--tbgm-muted)]">
         <div className="text-center sm:text-left">
           <div className="font-display font-bold text-base text-[var(--tbgm-text)]">
             Tiệm Bánh Giấc Mơ ♡

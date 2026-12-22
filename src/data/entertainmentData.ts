@@ -115,6 +115,7 @@ export interface EntertainmentLocation {
     | 'scarlet-kingdom'
     | 'starlight-kingdom'
     | 'recipe-book'
+    | 'hidden-recipe-book'
     | 'kawaii-gacha'
     | 'spirit-gacha'
     | 'pastry-baking-game'
@@ -581,6 +582,23 @@ const RAW_ENTERTAINMENT_LOCATIONS: EntertainmentLocation[] = [
     baseExp: 32,
     dropPool: [
       { id: 'recipe-golden-bookmark', name: 'Thẻ Đánh Dấu Công Thức Hoàng Kim', emoji: '📖', category: 'item', rarity: 'Hiếm', description: 'Lưu giữ những công thức làm bánh tâm đắc nhất của Chủ Tiệm.' },
+    ],
+  },
+  {
+    id: 'sach-cong-thuc-an',
+    name: 'Sách Công Thức Ẩn',
+    district: 'Phố Ẩm Thực',
+    emoji: '🔮',
+    tagline: 'Kết hợp 18 nguyên liệu kẹo ngọt mở khóa 16 bí kíp bánh ẩn & câu chuyện nhân vật độc quyền',
+    description: 'Xưởng phép thuật kẹo ngọt ngay tại Phố Ẩm Thực: chọn và phối hợp 18 loại nguyên liệu kẹo ngọt trong Bát Trộn Phép Thuật để khám phá 16 công thức ẩn, nhận kỷ vật Túi Đồ cùng câu chuyện nhân vật độc quyền.',
+    activities: ['Nhận rổ nguyên liệu kẹo ngọt mỗi ngày', 'Phối hợp 18 nguyên liệu tìm 16 công thức ẩn', 'Đọc câu chuyện nhân vật độc quyền & mở gợi ý'],
+    rewards: ['Dream', 'Candy', 'Star', 'EXP', '16 Kỷ Vật Truyện Ẩn'],
+    accentColor: '#fce7f3',
+    mode: 'hidden-recipe-book',
+    baseCoins: 520,
+    baseExp: 350,
+    dropPool: [
+      { id: 'hidden-candy-ribbon', name: 'Huy Hiệu Sách Công Thức Ẩn', emoji: '🔮', category: 'item', rarity: 'Huyền Thoại', description: 'Chứng nhận Chủ Tiệm giải mã bí kíp kẹo ngọt độc quyền.' },
     ],
   },
   {

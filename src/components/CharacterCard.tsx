@@ -361,6 +361,12 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
   };
 
   const renderAvatar = (className: string) => {
+    const resolvedPos =
+      !character.avatarPosition || character.avatarPosition.trim().toLowerCase() === 'center'
+        ? 'center top'
+        : character.avatarPosition;
+    const fitClass = character.avatarFit === 'contain' ? 'object-contain' : 'object-cover';
+
     if (character.avatar && !imgFailed) {
       return (
         <img
@@ -370,8 +376,8 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          style={{ objectPosition: character.avatarPosition || 'center top' }}
-          className={`${className} object-${character.avatarFit || 'cover'}`}
+          style={{ objectPosition: resolvedPos }}
+          className={`${className} ${fitClass}`}
         />
       );
     }
@@ -563,20 +569,18 @@ export const CharacterCard: React.FC<CharacterCardProps> = React.memo(({
       {/* Top Avatar Showcase */}
       <div
         onClick={() => openCharacterDetail(character.id)}
-        className={`relative z-[4] w-full ${
-          isCompact ? 'aspect-square' : 'aspect-[4/3]'
-        } overflow-hidden cursor-pointer`}
+        className="relative z-[4] w-full aspect-square overflow-hidden cursor-pointer"
       >
         {renderAvatar('w-full h-full transition-transform duration-300 group-hover:scale-105')}
         <div
-          className={`absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t pointer-events-none ${
+          className={`tbgm-char-img-scrim absolute inset-x-0 bottom-0 h-14 sm:h-16 bg-gradient-to-t pointer-events-none ${
             settings.theme === 'dark'
-              ? 'from-black/80 via-black/42 to-transparent'
-              : 'from-white/88 via-white/50 to-transparent'
+              ? 'from-black/80 via-black/38 to-transparent'
+              : 'from-white/88 via-white/45 to-transparent'
           }`}
         />
         <div
-          className={`absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2 ${
+          className={`tbgm-char-img-caption absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2 ${
             settings.theme === 'dark' ? 'tbgm-img-text-white' : 'tbgm-img-text-black'
           }`}
         >

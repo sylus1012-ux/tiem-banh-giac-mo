@@ -1007,8 +1007,13 @@ export const CharacterDetailPage: React.FC = () => {
                           src={char.avatar}
                           alt={char.name}
                           referrerPolicy="no-referrer"
-                          style={{ objectPosition: char.avatarPosition || 'center top' }}
-                          className={`w-full h-full object-${char.avatarFit || 'cover'}`}
+                          style={{
+                            objectPosition:
+                              !char.avatarPosition || char.avatarPosition.trim().toLowerCase() === 'center'
+                                ? 'center top'
+                                : char.avatarPosition,
+                          }}
+                          className={`w-full h-full ${char.avatarFit === 'contain' ? 'object-contain' : 'object-cover'}`}
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center">

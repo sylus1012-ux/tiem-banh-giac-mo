@@ -1,4 +1,14 @@
 import { hexToHsl, hslToHex, normalizeHex } from '../utils/colorTheme';
+import {
+  WELCOME_GATE_2D_CATEGORIES,
+  WELCOME_GATE_2D_SWEET_BACKGROUNDS,
+  type WelcomeGate2dCategory,
+} from './welcomeGate2dGalleryData';
+import {
+  WELCOME_GATE_GOTHIC_2D_CATEGORIES,
+  WELCOME_GATE_GOTHIC_2D_BACKGROUNDS,
+  type WelcomeGateGothic2dCategory,
+} from './welcomeGateGothic2dGalleryData';
 
 export type ConcreteEntryAnimationMode =
   | 'envelope'
@@ -118,6 +128,7 @@ export const FOUR_NEW_MODES: ConcreteEntryAnimationMode[] = FIVE_NEW_MODES;
 
 export const LOCAL_ENTRY_ANIMATION_STORAGE_KEY = 'tbgm_entry_animation_pref_v1';
 export const LOCAL_ENTRY_BG_STORAGE_KEY = 'tbgm_entry_bg_pref_v1';
+export const LOCAL_ENTRY_BG_SCOPE_KEY = 'tbgm_entry_bg_scope_v1';
 export const LOCAL_ENTRY_AUTO_BG_STORAGE_KEY = 'tbgm_entry_auto_bg_v1';
 export const LOCAL_ENTRY_AUTO_WISH_STORAGE_KEY = 'tbgm_entry_auto_wish_v1';
 export const LOCAL_ENTRY_SHOW_WISH_STORAGE_KEY = 'tbgm_entry_show_wish_v1';
@@ -257,6 +268,7 @@ export function getSpiritMotionAnimClass(motion?: SpiritMotionStyle | null): str
 
 export type WelcomeGateBgEffect =
   | 'none'
+  | 'static2d'
   | 'butterfly'
   | 'stars'
   | 'fish'
@@ -266,13 +278,26 @@ export type WelcomeGateBgEffect =
   | 'feathers'
   | 'petals';
 
+export type WelcomeGateBgScope = 'sweet2d' | 'gothic2d' | 'animated' | 'all';
+
 export interface WelcomeGateBackgroundItem {
   id: string;
   name: string;
   url: string;
   thumbUrl: string;
   effect?: WelcomeGateBgEffect;
+  isStatic2d?: boolean;
+  category?: string;
 }
+
+export {
+  WELCOME_GATE_2D_CATEGORIES,
+  WELCOME_GATE_2D_SWEET_BACKGROUNDS,
+  type WelcomeGate2dCategory,
+  WELCOME_GATE_GOTHIC_2D_CATEGORIES,
+  WELCOME_GATE_GOTHIC_2D_BACKGROUNDS,
+  type WelcomeGateGothic2dCategory,
+};
 
 export const WELCOME_GATE_BACKGROUNDS: readonly WelcomeGateBackgroundItem[] = [
   {
@@ -715,17 +740,36 @@ export const WELCOME_GATE_BACKGROUNDS: readonly WelcomeGateBackgroundItem[] = [
 
 export function findWelcomeGateBackground(id?: string | null): WelcomeGateBackgroundItem | null {
   if (!id || id === 'random') return null;
-  return WELCOME_GATE_BACKGROUNDS.find((bg) => bg.id === id) || null;
+  return (
+    WELCOME_GATE_BACKGROUNDS.find((bg) => bg.id === id) ||
+    WELCOME_GATE_2D_SWEET_BACKGROUNDS.find((bg) => bg.id === id) ||
+    WELCOME_GATE_GOTHIC_2D_BACKGROUNDS.find((bg) => bg.id === id) ||
+    null
+  );
 }
 
-export function pickRandomGateBackground(excludeId?: string): WelcomeGateBackgroundItem {
-  if (WELCOME_GATE_BACKGROUNDS.length <= 1) return WELCOME_GATE_BACKGROUNDS[0];
-  let idx = Math.floor(Math.random() * WELCOME_GATE_BACKGROUNDS.length);
-  if (excludeId && WELCOME_GATE_BACKGROUNDS[idx].id === excludeId) {
-    idx = (idx + 1 + Math.floor(Math.random() * (WELCOME_GATE_BACKGROUNDS.length - 1))) %
-      WELCOME_GATE_BACKGROUNDS.length;
+export function pickRandomGateBackground(
+  excludeId?: string,
+  scope: WelcomeGateBgScope = 'all'
+): WelcomeGateBackgroundItem {
+  const pool: readonly WelcomeGateBackgroundItem[] =
+    scope === 'sweet2d'
+      ? WELCOME_GATE_2D_SWEET_BACKGROUNDS
+      : scope === 'gothic2d'
+        ? WELCOME_GATE_GOTHIC_2D_BACKGROUNDS
+        : scope === 'animated'
+          ? WELCOME_GATE_BACKGROUNDS
+          : [
+              ...WELCOME_GATE_BACKGROUNDS,
+              ...WELCOME_GATE_2D_SWEET_BACKGROUNDS,
+              ...WELCOME_GATE_GOTHIC_2D_BACKGROUNDS,
+            ];
+  if (pool.length <= 1) return pool[0];
+  let idx = Math.floor(Math.random() * pool.length);
+  if (excludeId && pool[idx].id === excludeId) {
+    idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
   }
-  return WELCOME_GATE_BACKGROUNDS[idx];
+  return pool[idx];
 }
 
 export function isValidEntryAnimationMode(val: unknown): val is WelcomeEntryAnimationMode {

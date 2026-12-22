@@ -44,6 +44,7 @@ import {
 
 interface BakingRecipeBookViewProps {
   onBack: () => void;
+  onOpenHiddenRecipeBook?: () => void;
 }
 
 const DIFFICULTIES: BakingRecipeDifficulty[] = ['Dễ', 'Vừa', 'Khó', 'Nghệ Nhân'];
@@ -245,7 +246,8 @@ function draftFromRecipe(r: BakingRecipeItem): RecipeDraftForm {
 /* ============================================================================
    Main View: Sổ Tay Công Thức
    ============================================================================ */
-export const BakingRecipeBookView: React.FC<BakingRecipeBookViewProps> = React.memo(({ onBack }) => {
+export const BakingRecipeBookView: React.FC<BakingRecipeBookViewProps> = React.memo(
+  ({ onBack, onOpenHiddenRecipeBook }) => {
   const { updateEntertainment, pushToast } = useBakery();
 
   const [book, setBook] = useState<BakingRecipeBookState>(() => readBakingRecipeBookState());
@@ -500,7 +502,7 @@ export const BakingRecipeBookView: React.FC<BakingRecipeBookViewProps> = React.m
   }, [checkedSteps, openedRecipe]);
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6 pb-16 tbgm-blackthorn-dining-scope">
       {/* Top Cozy Bakery Header */}
       <section className="bakery-card rounded-3xl p-5 sm:p-7 border-2 border-amber-300/80 dark:border-amber-500/35 relative overflow-hidden">
         <div
@@ -519,6 +521,19 @@ export const BakingRecipeBookView: React.FC<BakingRecipeBookViewProps> = React.m
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Quay lại Góc Giải Trí</span>
               </button>
+              {onOpenHiddenRecipeBook && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    bakeryAudio.playBakeryBell();
+                    onOpenHiddenRecipeBook();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-300/80 dark:border-rose-600/40 text-rose-700 dark:text-rose-200 hover:border-rose-500 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+                >
+                  <span>🔮</span>
+                  <span>Sách Công Thức Ẩn</span>
+                </button>
+              )}
               <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                 <ChefHat className="w-3.5 h-3.5" />
                 Phố Ẩm Thực · Kho Lưu Công Thức Bánh

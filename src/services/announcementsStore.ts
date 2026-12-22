@@ -1,6 +1,7 @@
 import { notifyLocalModuleMutated } from '../utils/appSync';
 
 export const ANNOUNCEMENTS_STORAGE_KEY = 'tbgm_bakery_announcements_v1';
+export const STICKY_DISMISSED_RELEASES_KEY = 'tbgm_dismissed_releases_sticky_v1';
 export const ANNOUNCEMENTS_UPDATED_EVENT = 'tbgm:announcements-updated';
 
 export interface CharacterReleaseNotice {
@@ -34,6 +35,9 @@ export interface BakeryAnnouncementsState {
   ownerNotices: OwnerAppNotice[];
   deletedOwnerNoticeIds: string[];
   dismissedReleaseVersions: string[];
+  autoClearOldUpdatesEnabled: boolean;
+  autoClearOldOwnerNoticesEnabled: boolean;
+  autoClearSettingsUpdatedAt: number;
   updatedAt: number;
 }
 
@@ -75,13 +79,51 @@ export function getPlatformSeenOwnerNoticeKey(): string {
   }
 }
 
+function readStickyDismissedReleases(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STICKY_DISMISSED_RELEASES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim())
+      )
+    ).slice(-1000);
+  } catch {
+    return [];
+  }
+}
+
+function writeStickyDismissedReleases(versions: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = Array.from(
+      new Set(
+        versions
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim())
+      )
+    ).slice(-1000);
+    window.localStorage.setItem(STICKY_DISMISSED_RELEASES_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function createDefaultAnnouncementsState(): BakeryAnnouncementsState {
   return {
     charNotices: [],
     deletedCharNoticeIds: [],
     ownerNotices: [],
     deletedOwnerNoticeIds: [],
-    dismissedReleaseVersions: [],
+    dismissedReleaseVersions: readStickyDismissedReleases(),
+    autoClearOldUpdatesEnabled: true,
+    autoClearOldOwnerNoticesEnabled: false,
+    autoClearSettingsUpdatedAt: 0,
     updatedAt: 0,
   };
 }
@@ -95,15 +137,15 @@ export function normalizeAnnouncementsState(raw: unknown): BakeryAnnouncementsSt
   const deletedOwnerNoticeIds = Array.isArray(obj.deletedOwnerNoticeIds)
     ? obj.deletedOwnerNoticeIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
     : [];
-  const dismissedReleaseVersions = Array.isArray(obj.dismissedReleaseVersions)
-    ? Array.from(
-        new Set(
-          obj.dismissedReleaseVersions
+  const dismissedReleaseVersions = Array.from(
+    new Set([
+      ...(Array.isArray(obj.dismissedReleaseVersions)
+        ? obj.dismissedReleaseVersions
             .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
             .map((x) => x.trim())
-        )
-      )
-    : [];
+        : []),
+    ])
+  ).slice(-1000);
   const delCharSet = new Set(deletedCharNoticeIds);
   const delOwnerSet = new Set(deletedOwnerNoticeIds);
 
@@ -189,12 +231,23 @@ export function normalizeAnnouncementsState(raw: unknown): BakeryAnnouncementsSt
         .slice(0, 60)
     : [];
 
+  const autoClearOldUpdatesEnabled =
+    typeof obj.autoClearOldUpdatesEnabled === 'boolean' ? obj.autoClearOldUpdatesEnabled : true;
+  const autoClearOldOwnerNoticesEnabled =
+    typeof obj.autoClearOldOwnerNoticesEnabled === 'boolean'
+      ? obj.autoClearOldOwnerNoticesEnabled
+      : false;
+  const autoClearSettingsUpdatedAt = Number(obj.autoClearSettingsUpdatedAt) || 0;
+
   return {
     charNotices,
     deletedCharNoticeIds,
     ownerNotices,
     deletedOwnerNoticeIds,
     dismissedReleaseVersions,
+    autoClearOldUpdatesEnabled,
+    autoClearOldOwnerNoticesEnabled,
+    autoClearSettingsUpdatedAt,
     updatedAt: Number(obj.updatedAt) || 0,
   };
 }
@@ -209,10 +262,27 @@ export function mergeAnnouncementsStates(
   const deletedOwnerNoticeIds = Array.from(
     new Set([...(a.deletedOwnerNoticeIds || []), ...(b.deletedOwnerNoticeIds || [])])
   );
-  const dismissedReleaseVersions =
-    (a.updatedAt || 0) >= (b.updatedAt || 0)
-      ? Array.from(new Set(a.dismissedReleaseVersions || []))
-      : Array.from(new Set(b.dismissedReleaseVersions || []));
+  const dismissedReleaseVersions = Array.from(
+    new Set([
+      ...(a.dismissedReleaseVersions || []),
+      ...(b.dismissedReleaseVersions || []),
+      ...readStickyDismissedReleases(),
+    ])
+  ).slice(-1000);
+  const aSettingsTs = a.autoClearSettingsUpdatedAt || 0;
+  const bSettingsTs = b.autoClearSettingsUpdatedAt || 0;
+  const useASettings = aSettingsTs >= bSettingsTs;
+  const autoClearOldUpdatesEnabled = useASettings
+    ? typeof a.autoClearOldUpdatesEnabled === 'boolean'
+      ? a.autoClearOldUpdatesEnabled
+      : true
+    : typeof b.autoClearOldUpdatesEnabled === 'boolean'
+      ? b.autoClearOldUpdatesEnabled
+      : true;
+  const autoClearOldOwnerNoticesEnabled = useASettings
+    ? Boolean(a.autoClearOldOwnerNoticesEnabled)
+    : Boolean(b.autoClearOldOwnerNoticesEnabled);
+  const autoClearSettingsUpdatedAt = Math.max(aSettingsTs, bSettingsTs);
   const delCharSet = new Set(deletedCharNoticeIds);
   const delOwnerSet = new Set(deletedOwnerNoticeIds);
 
@@ -244,16 +314,26 @@ export function mergeAnnouncementsStates(
       .slice(0, 60),
     deletedOwnerNoticeIds,
     dismissedReleaseVersions,
+    autoClearOldUpdatesEnabled,
+    autoClearOldOwnerNoticesEnabled,
+    autoClearSettingsUpdatedAt,
     updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0),
   };
 }
 
 export function readLocalAnnouncementsState(): BakeryAnnouncementsState {
   if (typeof window === 'undefined') return createDefaultAnnouncementsState();
+  const stickyDismissed = readStickyDismissedReleases();
   try {
     const raw = window.localStorage.getItem(ANNOUNCEMENTS_STORAGE_KEY);
     if (!raw) return createDefaultAnnouncementsState();
-    return normalizeAnnouncementsState(JSON.parse(raw));
+    const normalized = normalizeAnnouncementsState(JSON.parse(raw));
+    if (stickyDismissed.length > 0) {
+      normalized.dismissedReleaseVersions = Array.from(
+        new Set([...normalized.dismissedReleaseVersions, ...stickyDismissed])
+      ).slice(-1000);
+    }
+    return normalized;
   } catch {
     return createDefaultAnnouncementsState();
   }
@@ -264,7 +344,12 @@ export function writeLocalAnnouncementsState(
   notifySync = true
 ): BakeryAnnouncementsState {
   const normalized = normalizeAnnouncementsState(state);
+  const stickyMerged = Array.from(
+    new Set([...normalized.dismissedReleaseVersions, ...readStickyDismissedReleases()])
+  ).slice(-1000);
+  normalized.dismissedReleaseVersions = stickyMerged;
   if (typeof window !== 'undefined') {
+    writeStickyDismissedReleases(stickyMerged);
     try {
       // Strip giant data:image base64 avatars (> 18KB) down to compact or keep URLs/small thumbnails so localStorage stays super fast
       const compact: BakeryAnnouncementsState = {
@@ -519,15 +604,44 @@ export async function dismissReleaseHistoryVersions(
   const local = readLocalAnnouncementsState();
   if (cleanVersions.length === 0) return local;
   const now = Date.now();
+  const mergedDismissed = Array.from(
+    new Set([...(local.dismissedReleaseVersions || []), ...cleanVersions])
+  ).slice(-1000);
+  writeStickyDismissedReleases(mergedDismissed);
   const nextState: BakeryAnnouncementsState = {
     ...local,
-    dismissedReleaseVersions: Array.from(
-      new Set([...(local.dismissedReleaseVersions || []), ...cleanVersions])
-    ).slice(-500),
+    dismissedReleaseVersions: mergedDismissed,
     updatedAt: now,
   };
   if (syncToServer) {
     return pushServerAnnouncements(nextState, adminToken);
+  }
+  return writeLocalAnnouncementsState(nextState, true);
+}
+
+export async function updateAnnouncementsAutoClearSettings(params: {
+  autoClearOldUpdatesEnabled?: boolean;
+  autoClearOldOwnerNoticesEnabled?: boolean;
+  syncToServer?: boolean;
+  adminToken?: string | HeadersInit | null;
+}): Promise<BakeryAnnouncementsState> {
+  const now = Date.now();
+  const local = readLocalAnnouncementsState();
+  const nextState: BakeryAnnouncementsState = {
+    ...local,
+    autoClearOldUpdatesEnabled:
+      typeof params.autoClearOldUpdatesEnabled === 'boolean'
+        ? params.autoClearOldUpdatesEnabled
+        : local.autoClearOldUpdatesEnabled,
+    autoClearOldOwnerNoticesEnabled:
+      typeof params.autoClearOldOwnerNoticesEnabled === 'boolean'
+        ? params.autoClearOldOwnerNoticesEnabled
+        : local.autoClearOldOwnerNoticesEnabled,
+    autoClearSettingsUpdatedAt: now,
+    updatedAt: now,
+  };
+  if (params.syncToServer) {
+    return pushServerAnnouncements(nextState, params.adminToken);
   }
   return writeLocalAnnouncementsState(nextState, true);
 }
