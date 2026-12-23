@@ -16,7 +16,8 @@ export interface HorrorWallpaperState {
 
 import { GOTHIC_FEATURE_WALLPAPERS } from '../data/gothicFeatureWallpapers';
 
-export const HORROR_DEFAULT_WALLPAPER_URL = GOTHIC_FEATURE_WALLPAPERS.eternalGraveyard;
+export const HORROR_DEFAULT_WALLPAPER_URL = '/assets/aistudio/3a224c27b46b7ae0954f6684967764fc_b17e626e.jpg';
+export const HORROR_MIDNIGHT_WALLPAPER_URL = GOTHIC_FEATURE_WALLPAPERS.eternalGraveyard;
 
 export const HORROR_WALLPAPER_STORAGE_KEY = 'tbgm_horror_custom_bg_v3';
 export const HORROR_WALLPAPER_CHANGE_EVENT = 'tbgm-horror-bg-change';
@@ -34,9 +35,14 @@ const REMOVED_OLD_SVG_IDS = new Set([
 
 export const BUILTIN_HORROR_WALLPAPERS: HorrorWallpaperItem[] = [
   {
-    id: 'gothic-eternal-graveyard',
-    name: '⛪ Thánh Đường Nghĩa Trang Vĩnh Hằng',
+    id: 'classic-velvet-manor',
+    name: '🕯️ Trang Viên Nhung Đỏ Cổ Điển',
     url: HORROR_DEFAULT_WALLPAPER_URL,
+  },
+  {
+    id: 'gothic-eternal-graveyard',
+    name: '⛪ Thánh Đường Nghĩa Trang Vĩnh Hằng (2D)',
+    url: HORROR_MIDNIGHT_WALLPAPER_URL,
   },
 ];
 
@@ -113,7 +119,8 @@ export function writeHorrorWallpaperState(state: HorrorWallpaperState): void {
 
 export function resolveActiveHorrorWallpaper(
   state: HorrorWallpaperState,
-  vaultImages?: Array<{ id: string; title: string; imageUrl: string }>
+  vaultImages?: Array<{ id: string; title: string; imageUrl: string }>,
+  isMidnight = false
 ): HorrorWallpaperItem {
   const all = [
     ...BUILTIN_HORROR_WALLPAPERS,
@@ -124,5 +131,12 @@ export function resolveActiveHorrorWallpaper(
       url: v.imageUrl,
     })),
   ];
-  return all.find((w) => w.id === state.activeId) || state.items[0] || BUILTIN_HORROR_WALLPAPERS[0];
+  const resolved = all.find((w) => w.id === state.activeId) || state.items[0] || BUILTIN_HORROR_WALLPAPERS[0];
+  if (isMidnight && resolved.id === 'classic-velvet-manor') {
+    return BUILTIN_HORROR_WALLPAPERS[1];
+  }
+  if (!isMidnight && resolved.id === 'gothic-eternal-graveyard') {
+    return BUILTIN_HORROR_WALLPAPERS[0];
+  }
+  return resolved;
 }

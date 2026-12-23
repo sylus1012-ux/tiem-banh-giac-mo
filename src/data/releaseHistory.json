@@ -1,11 +1,21 @@
 {
-  "currentVersion": "v4.33.0",
+  "currentVersion": "v4.33.1",
   "releases": [
+    {
+      "version": "v4.33.1",
+      "date": "22/12/2026",
+      "title": "Tách Riêng Trọn Bộ 2 Bộ Nền: Bộ Ngọt Ngào (Sáng/Tối) & Bộ 2D Anime Ma Ám (Riêng Chế Độ Đêm)",
+      "badge": "Mới nhất",
+      "highlights": [
+        "Khôi phục toàn bộ ảnh nền Ngọt Ngào Pastel & tông chữ gốc dễ đọc cho 2 chế độ Sáng và Tối trên tất cả khu vực Web & App (Trang chủ, Thanh đầu trang, Menu, Kho Nhân Vật, Tiệc Trà, Tiệm Gà Rán Pha Lê, Hòm Thư, Nhật Ký Kẹo Ngọt, Candy Land, Thị Trấn Thú Nhồi Bông, Góc Giải Trí & Máy Nghe Nhạc).",
+        "Cô lập trọn bộ 10 bức họa 2D Anime Ma Ám/Gothic và hệ thống khung kính tím chữ trắng sang hoạt động ĐỘC QUYỀN chỉ khi bật Chế độ Đêm.",
+        "Giữ nguyên kho 185 ảnh 2D Anime Ma Ám/Gothic tách tab riêng trong giao diện Ghé Tiệm Mua Bánh."
+      ]
+    },
     {
       "version": "v4.33.0",
       "date": "22/12/2026",
       "title": "Bộ Ảnh Nền 2D Anime Ma Ám Riêng Cho Từng Khu Web & App + Kho 185 Ảnh 2D Ma Ám/Gothic Mới",
-      "badge": "Mới nhất",
       "highlights": [
         "Áp dụng trọn bộ 10 bức họa 2D Anime Ma Ám/Gothic làm ảnh nền riêng biệt cho từng khu vực tính năng trên toàn bộ Web & App (Trang chủ, Thanh đầu trang, Menu, Kho Nhân Vật, Góc Trà Ngọt, Tiệm Gà Rán Pha Lê, Sách Công Thức, Góc Giải Trí, Hòm Thư, Khu Kinh Dị & Máy Nghe Nhạc).",
         "Bổ sung kho 185 ảnh vẽ tay 2D Anime Ma Ám/Gothic hoàn toàn mới tách tab riêng (2D Ngọt 120 · 2D Ma Ám 185 · Nền Động 62) trong giao diện Ghé Tiệm Mua Bánh, đồng bộ Web & App kèm đổi ngẫu nhiên và tự đổi 8 giây.",

@@ -19,7 +19,6 @@ import {
 import { bakeryAudio } from '../../utils/helpers';
 import { LOCAL_MODULES_SYNCED_EVENT, notifyLocalModuleMutated } from '../../utils/appSync';
 import { useBakery } from '../../context/BakeryContext';
-import { GOTHIC_FEATURE_WALLPAPERS } from '../../data/gothicFeatureWallpapers';
 import type { Character } from '../../types';
 
 // ============================================================================
@@ -157,8 +156,8 @@ export interface DiaryBackgroundConfig {
 const BG_COLLECTION_STORAGE_KEY = 'tbgm_owner_diary_bg_collection_v1';
 const BG_CONFIG_STORAGE_KEY = 'tbgm_owner_diary_bg_config_v1';
 
-// Ảnh nền chính bên ngoài Nhật Ký Chủ Tiệm (The Forgotten Library Gothic 2D)
-export const SWEET_DIARY_OUTER_DEFAULT_BG = GOTHIC_FEATURE_WALLPAPERS.forgottenLibrary;
+// Ảnh nền chính bên ngoài Nhật Ký Chủ Tiệm (bộ nền ngọt ngào Sáng/Tối; Chế độ Đêm tự động chuyển sang 2D Ma Ám qua CSS)
+export const SWEET_DIARY_OUTER_DEFAULT_BG = '/assets/backgrounds/diary-outer-sweet-spot-hd.webp';
 
 // 6 ảnh tiệm bánh pastel cho toàn bộ các mục nhỏ bên trong Nhật Ký Kẹo Ngọt
 export const SWEET_DIARY_INNER_PASTRY_BGS: ReadonlyArray<{

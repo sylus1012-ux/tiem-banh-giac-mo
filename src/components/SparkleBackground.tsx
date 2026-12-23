@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useBakery } from '../context/BakeryContext';
-import { GLOBAL_SITE_BG_IMAGE } from '../data/presets';
+import { GLOBAL_SITE_BG_IMAGE, MIDNIGHT_SITE_BG_IMAGE } from '../data/presets';
 import { GOTHIC_FEATURE_WALLPAPERS } from '../data/gothicFeatureWallpapers';
 import hauntedCircusStageImg from '../assets/images/haunted_circus_stage_1795933752478.jpg';
 import {
@@ -24,7 +24,9 @@ const SparkleBackgroundLayer: React.FC<SparkleBackgroundLayerProps> = React.memo
   ({ viewportBgSrc, isHorrorOrCircus, isHalloweenCorner, isMidnight, showMotifs, animationsEnabled }) => (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none bg-[#05030a]"
+      className={`fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none ${
+        isMidnight ? 'bg-[#05030a]' : 'bg-[#fff8fa] dark:bg-[#141c30]'
+      }`}
       style={{ contain: 'strict', transform: 'translateZ(0)' }}
     >
       {/* Crisp full-viewport edge-to-edge wallpaper on an isolated compositor layer */}
@@ -152,7 +154,7 @@ export const SparkleBackground: React.FC = React.memo(() => {
 
   const showMotifs = randomBg.sparkleEffect && randomBg.lightEffect !== 'none';
   const activeHorrorWallpaper = isHorrorCorner
-    ? resolveActiveHorrorWallpaper(horrorBgState, entertainment.customCharacterImages)
+    ? resolveActiveHorrorWallpaper(horrorBgState, entertainment.customCharacterImages, midnightMode)
     : null;
 
   const viewportBgSrc =
@@ -161,8 +163,12 @@ export const SparkleBackground: React.FC = React.memo(() => {
       : isHauntedCircus
         ? hauntedCircusStageImg
         : isHalloweenCorner
-          ? GOTHIC_FEATURE_WALLPAPERS.eternalGraveyard
-          : GLOBAL_SITE_BG_IMAGE;
+          ? midnightMode
+            ? GOTHIC_FEATURE_WALLPAPERS.eternalGraveyard
+            : '/assets/aistudio/6565012c913f38e950433712a61278b2_d86a3472.jpg'
+          : midnightMode
+            ? MIDNIGHT_SITE_BG_IMAGE
+            : GLOBAL_SITE_BG_IMAGE;
 
   return (
     <SparkleBackgroundLayer

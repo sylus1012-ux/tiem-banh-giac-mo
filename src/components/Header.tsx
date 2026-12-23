@@ -61,7 +61,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onOpenMobileMenu }) =
       style={{
         backgroundImage: midnightMode
           ? `linear-gradient(90deg, rgba(20, 10, 42, 0.28), rgba(26, 12, 54, 0.24)), url('${GOTHIC_FEATURE_WALLPAPERS.forgottenLibrary}')`
-          : `linear-gradient(90deg, rgba(16, 8, 34, 0.22), rgba(20, 10, 42, 0.18)), url('${GOTHIC_FEATURE_WALLPAPERS.forgottenLibrary}')`,
+          : `linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(240, 249, 255, 0.14)), url('/assets/aistudio/9354c35418b020dc3af2b2ba615e99d0_d82a724b.jpg')`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }}

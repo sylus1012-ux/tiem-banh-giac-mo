@@ -21,6 +21,8 @@ import {
   notifyLocalModuleMutated,
 } from '../utils/appSync';
 import { GOTHIC_FEATURE_WALLPAPERS } from '../data/gothicFeatureWallpapers';
+import { useMidnightCursedMode } from '../utils/dreamNightStore';
+import sweetCandyMailbox2dBg from '../assets/images/sweet_candy_mailbox_2d_bg_1796666553108.jpg';
 import sweetMailboxLetterCard2dBg from '../assets/images/sweet_mailbox_letter_card_2d_1796667151591.jpg';
 
 export const SWEET_MAILBOX_STORAGE_KEY = 'tbgm_sweet_mailbox_v1';
@@ -629,6 +631,11 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
     void handleCopyText('all-ideas', text, `danh sách ${filteredIdeas.length} Idea`);
   };
 
+  const midnightMode = useMidnightCursedMode();
+  const mailboxBgSrc = midnightMode
+    ? GOTHIC_FEATURE_WALLPAPERS.hollowSanctuary
+    : sweetCandyMailbox2dBg;
+
   const letterCardBgStyle: React.CSSProperties = {
     backgroundImage: `linear-gradient(rgba(255, 252, 254, 0.26), rgba(255, 245, 251, 0.32)), url(${sweetMailboxLetterCard2dBg})`,
     backgroundSize: 'cover',
@@ -643,33 +650,61 @@ export const SweetMailboxSection: React.FC<SweetMailboxSectionProps> = ({
 
   return (
     <div
-      className="relative overflow-hidden rounded-[2rem] border-2 border-teal-400/70 shadow-xl p-4 sm:p-6 lg:p-7 space-y-6 mb-16 bg-cover bg-center bg-no-repeat tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.96)]"
-      style={{ backgroundImage: `url(${GOTHIC_FEATURE_WALLPAPERS.hollowSanctuary})` }}
+      className={`relative overflow-hidden rounded-[2rem] border-2 shadow-xl p-4 sm:p-6 lg:p-7 space-y-6 mb-16 bg-cover bg-center bg-no-repeat ${
+        midnightMode
+          ? 'border-teal-400/70 tbgm-permanent-white'
+          : 'border-pink-300/80 tbgm-permanent-black [text-shadow:0_1px_0_#fff,0_0_8px_rgba(255,255,255,0.96)]'
+      }`}
+      style={{ backgroundImage: `url(${mailboxBgSrc})` }}
     >
-      {/* Light translucent veil preserving Hollow Sanctuary artwork */}
+      {/* Light translucent veil preserving underlying 2D artwork */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/20 via-teal-950/15 to-slate-950/30"
+        className={`pointer-events-none absolute inset-0 ${
+          midnightMode
+            ? 'bg-gradient-to-b from-slate-950/20 via-teal-950/15 to-slate-950/30'
+            : 'bg-gradient-to-b from-white/18 via-pink-50/12 to-white/22'
+        }`}
       />
 
       {/* 2D Artwork Showcase Header Card */}
-      <div className="relative z-10 overflow-hidden rounded-3xl border-2 border-teal-300/80 shadow-md">
+      <div
+        className={`relative z-10 overflow-hidden rounded-3xl border-2 shadow-md ${
+          midnightMode ? 'border-teal-300/80' : 'border-pink-300/90'
+        }`}
+      >
         <img
-          src={GOTHIC_FEATURE_WALLPAPERS.hollowSanctuary}
+          src={mailboxBgSrc}
           alt="Nền 2D Hòm Thư Kẹo Ngọt"
           className="w-full h-44 sm:h-56 object-cover object-center block select-none"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#091820]/85 via-[#091820]/40 to-transparent"
+          className={`pointer-events-none absolute inset-0 ${
+            midnightMode
+              ? 'bg-gradient-to-t from-[#091820]/85 via-[#091820]/40 to-transparent'
+              : 'bg-gradient-to-t from-white/88 via-white/35 to-transparent'
+          }`}
         />
-        <div className="tbgm-permanent-white [text-shadow:none] absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div
+          className={`[text-shadow:none] absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3 ${
+            midnightMode ? 'tbgm-permanent-white text-white' : 'tbgm-permanent-black text-neutral-950'
+          }`}
+        >
           <div>
-            <h1 className="font-display font-extrabold text-2xl sm:text-3xl flex items-center gap-2 text-white">
-              <Mail className="w-6 h-6 text-teal-300 shrink-0" />
+            <h1 className="font-display font-extrabold text-2xl sm:text-3xl flex items-center gap-2">
+              <Mail
+                className={`w-6 h-6 shrink-0 ${
+                  midnightMode ? 'text-teal-300' : 'text-[var(--tbgm-primary)]'
+                }`}
+              />
               <span>Hòm Thư Kẹo Ngọt</span>
             </h1>
-            <p className="text-xs sm:text-sm font-semibold mt-0.5 text-teal-50">
+            <p
+              className={`text-xs sm:text-sm font-semibold mt-0.5 ${
+                midnightMode ? 'text-teal-50' : 'text-neutral-800'
+              }`}
+            >
               Chọn tab <strong>Đóng Góp Idea</strong> hoặc <strong>Feedback Char</strong> bên dưới để gửi và xem thư.
             </p>
           </div>

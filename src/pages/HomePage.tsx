@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useBakery } from '../context/BakeryContext';
-import { HERO_BAKERY_IMAGE } from '../data/presets';
+import { HERO_BAKERY_IMAGE, MIDNIGHT_HERO_BAKERY_IMAGE } from '../data/presets';
 import { CharacterCard } from '../components/CharacterCard';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { getCharacterModeBadgeLabel } from '../utils/helpers';
@@ -100,7 +100,7 @@ export const HomePage: React.FC = () => {
       <section className="bakery-card relative rounded-3xl overflow-hidden">
         {/* Seamless blurred backdrop on wide desktop screens */}
         <img
-          src={HERO_BAKERY_IMAGE}
+          src={midnightMode ? MIDNIGHT_HERO_BAKERY_IMAGE : HERO_BAKERY_IMAGE}
           alt=""
           aria-hidden="true"
           loading="lazy"
@@ -111,7 +111,7 @@ export const HomePage: React.FC = () => {
 
         {/* Full-size artwork covering the entire hero frame without shrinking on mobile portrait */}
         <img
-          src={HERO_BAKERY_IMAGE}
+          src={midnightMode ? MIDNIGHT_HERO_BAKERY_IMAGE : HERO_BAKERY_IMAGE}
           alt="Nền Tiệm Bánh Giấc Mơ"
           fetchPriority="high"
           decoding="async"
@@ -119,18 +119,34 @@ export const HomePage: React.FC = () => {
           className="relative z-0 block w-full h-auto lg:w-auto lg:h-[660px] lg:mx-auto"
         />
 
-        {/* Soft translucent dark-plum mist so white hero text shines cleanly over the Midnight Café artwork */}
+        {/* Soft mist behind title: crisp white glow in Light/Dark Sweet mode, dark-plum mist in Night mode */}
         <div
           aria-hidden="true"
-          className="tbgm-hero-mist-overlay absolute inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(12,6,26,0.54)_0%,rgba(12,6,26,0.26)_54%,rgba(10,4,20,0.06)_100%)] pointer-events-none"
+          className={`tbgm-hero-mist-overlay absolute inset-0 z-[5] pointer-events-none ${
+            midnightMode
+              ? 'bg-[radial-gradient(ellipse_at_center,rgba(12,6,26,0.54)_0%,rgba(12,6,26,0.26)_54%,rgba(10,4,20,0.06)_100%)]'
+              : 'bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.68)_0%,rgba(255,255,255,0.28)_55%,transparent_100%)]'
+          }`}
         />
 
         {/* Direct text & buttons overlaid cleanly onto the full frame */}
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-6 py-8 sm:px-10 text-center">
-          <h1 className="tbgm-permanent-white font-display font-extrabold text-[1.8rem] sm:text-4xl lg:text-[2.75rem] leading-[1.2] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(6,2,16,0.92)] max-w-lg">
+          <h1
+            className={`font-display font-extrabold text-[1.8rem] sm:text-4xl lg:text-[2.75rem] leading-[1.2] tracking-tight max-w-lg ${
+              midnightMode
+                ? 'tbgm-permanent-white text-white drop-shadow-[0_2px_12px_rgba(6,2,16,0.92)]'
+                : 'tbgm-permanent-black text-neutral-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.98)]'
+            }`}
+          >
             Chào mừng đến với Tiệm Bánh Giấc Mơ ♡
           </h1>
-          <p className="tbgm-permanent-white mt-3.5 text-sm sm:text-lg font-bold text-white/95 drop-shadow-[0_2px_8px_rgba(6,2,16,0.9)] leading-relaxed max-w-md lg:max-w-lg">
+          <p
+            className={`mt-3.5 text-sm sm:text-lg font-bold leading-relaxed max-w-md lg:max-w-lg ${
+              midnightMode
+                ? 'tbgm-permanent-white text-white/95 drop-shadow-[0_2px_8px_rgba(6,2,16,0.9)]'
+                : 'tbgm-permanent-black text-neutral-900 drop-shadow-[0_1px_6px_rgba(255,255,255,0.98)]'
+            }`}
+          >
             “Nơi những giấc mơ được nướng thành câu chuyện.”
           </p>
 
